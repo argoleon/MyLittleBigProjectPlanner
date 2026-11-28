@@ -1390,3 +1390,284 @@ pub async fn scope(mut tx: TenantTx, ApiPath(id): ApiPath<Uuid>) -> Result<ApiJs
         sprint: sprint_view(sprint),
     }))
 }
+
+/// One day of a sprint's burndown.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = BurndownDay)]
+pub struct BurndownDayView {
+    #[schema(value_type = String, format = Date, example = "2026-11-17")]
+    date: Date,
+    /// A working day of the tenant calendar: the ideal line falls on it.
+    working: bool,
+    /// What the ideal line says is left at the end of the day.
+    #[schema(example = 27.2)]
+    ideal: f64,
+    /// What was left at the end of the day; `null` for days to come.
+    #[schema(example = 26.0)]
+    remaining: Option<f64>,
+    /// Scope added that day: tickets joining, estimates growing, tickets reopened.
+    added: f64,
+    /// Scope removed that day: tickets leaving, estimates shrinking.
+    removed: f64,
+    /// Estimates of the tickets done that day.
+    completed: f64,
+}
+
+/// The burndown of a sprint.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = Burndown)]
+pub struct BurndownView {
+    sprint: SprintView,
+    /// Points: story points; hours: the remaining work entered on tickets.
+    estimation: EstimationView,
+    /// What remained when it started: where both lines begin.
+    #[schema(example = 34.0)]
+    start: f64,
+    /// Each day of the sprint, from its first to its last.
+    days: Vec<BurndownDayView>,
+}
+
+/// The working days of the tenant calendar from `from` to `to`.
+async fn working_days(tx: &mut TenantTx, from: Date, to: Date) -> Result<Vec<domain::dates::Date>, Problem> {
+    let inputs = infra::day_capacity::load(tx, &[], from, to).await?;
+    let levels: Vec<(domain::calendars::Source, domain::calendars::Level<'_>)> = inputs
+        .tenant
+        .iter()
+        .map(|tenant| {
+            (
+                domain::calendars::Source::Tenant,
+                domain::calendars::Level {
+                    exceptions: &tenant.exceptions,
+                    holidays: tenant.holidays,
+                },
+            )
+        })
+        .collect();
+    let (Some(first), Some(last)) = (infra::capacity::local_date(from), infra::capacity::local_date(to))
+    else {
+        return Ok(Vec::new());
+    };
+    let mut days = Vec::new();
+    let mut day = first;
+    while day <= last {
+        let open = inputs.default.0[day.weekday().index()] > 0;
+        if open && domain::calendars::status_on(&levels, day).0 == domain::calendars::Status::Working {
+            days.push(day);
+        }
+        day = day.add_days(1);
+    }
+    Ok(days)
+}
+
+/// `GET /api/v1/sprints/{id}/burndown`.
+#[utoipa::path(
+    get,
+    path = "/sprints/{id}/burndown",
+    tag = TAG,
+    operation_id = "getSprintBurndown",
+    summary = "The burndown of a sprint",
+    description = "Members who see its board's node, once it has started. What remained at the end \
+                   of each day of the sprint (story points on a points board, the remaining work \
+                   entered on tickets on an hours board; done tickets count for nothing), replayed \
+                   from its history: tickets joining or leaving, estimates changing, tickets done or \
+                   reopened, each shown on its day as scope added, removed or completed. The ideal \
+                   line falls from what remained at the start to zero over the working days of the \
+                   tenant calendar.",
+    params(("id" = Uuid, Path, description = "Id of the sprint")),
+    responses(
+        (status = 200, description = "The burndown", body = BurndownView),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such sprint visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`sprint.not_started`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn burndown(
+    mut tx: TenantTx,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<ApiJson<BurndownView>, Problem> {
+    let sight = Sight::of(&mut tx).await?;
+    let (sprint, board) = visible_sprint(&mut tx, &sight, id).await?;
+    let (Some(started_at), Some(start), Some(end)) = (sprint.started_at, sprint.start_date, sprint.end_date)
+    else {
+        return Err(Problem::new(ErrorCode::SprintNotStarted));
+    };
+    let estimation = Estimation::parse(&board.estimation).unwrap_or_default();
+    // Hours burn down on the remaining work; points on the story points.
+    let key = match estimation {
+        Estimation::Points => Estimation::Points.field_key(),
+        Estimation::Hours => "remaining",
+    };
+    let stays = repo::local_stays(&mut tx, id).await?;
+    let mut issues: Vec<Uuid> = stays.iter().map(|s| s.issue_id).collect();
+    issues.sort_unstable();
+    issues.dedup();
+    let states = ticket_states(&mut tx, &issues, key).await?;
+    let mut fields = states.field_names.clone();
+    fields.push("status".to_owned());
+    let changes = repo::changes_since(&mut tx, &issues, &fields, started_at, sprint.closed_at).await?;
+    let last = repo::local_day(&mut tx, sprint.closed_at).await?;
+    let working = working_days(&mut tx, start, end).await?;
+    tx.commit().await?;
+
+    let local = |date: Date| infra::capacity::local_date(date);
+    let micros = |at: OffsetDateTime| i64::try_from(at.unix_timestamp_nanos() / 1_000).unwrap_or(i64::MAX);
+    let number = |value: Option<&serde_json::Value>| value.and_then(serde_json::Value::as_f64);
+    let done = |value: Option<&serde_json::Value>| {
+        value
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|status| states.done_statuses.contains(status))
+    };
+    let mut tickets = Vec::with_capacity(issues.len());
+    let mut events = Vec::new();
+    for issue in &issues {
+        let (estimate, is_done) = states.current.get(issue).copied().unwrap_or((None, false));
+        let first_estimate = changes
+            .iter()
+            .find(|c| c.issue_id == *issue && c.field != "status");
+        let first_status = changes
+            .iter()
+            .find(|c| c.issue_id == *issue && c.field == "status");
+        let committed = stays.iter().any(|s| {
+            s.issue_id == *issue && s.added_at <= started_at && s.removed_at.is_none_or(|r| r > started_at)
+        });
+        tickets.push(domain::burndown::Start {
+            issue: *issue,
+            committed,
+            estimate: first_estimate.map_or(estimate, |c| number(c.old_value.as_ref())),
+            done: first_status.map_or(is_done, |c| done(c.old_value.as_ref())),
+        });
+    }
+    for stay in &stays {
+        if stay.added_at > started_at
+            && let Some(date) = local(stay.added_on)
+        {
+            events.push(domain::burndown::Event {
+                date,
+                at: micros(stay.added_at),
+                issue: stay.issue_id,
+                what: domain::burndown::What::Joined,
+            });
+        }
+        if let (Some(at), Some(on)) = (stay.removed_at, stay.removed_on)
+            && at > started_at
+            && let Some(date) = local(on)
+        {
+            events.push(domain::burndown::Event {
+                date,
+                at: micros(at),
+                issue: stay.issue_id,
+                what: domain::burndown::What::Left,
+            });
+        }
+    }
+    for change in &changes {
+        let Some(date) = local(change.on) else {
+            continue;
+        };
+        let what = if change.field == "status" {
+            domain::burndown::What::Done(done(change.new_value.as_ref()))
+        } else {
+            domain::burndown::What::Estimate(number(change.new_value.as_ref()))
+        };
+        events.push(domain::burndown::Event {
+            date,
+            at: micros(change.created_at),
+            issue: change.issue_id,
+            what,
+        });
+    }
+    let (Some(first), Some(last_day), Some(end_day)) = (local(start), local(last.min(end)), local(end))
+    else {
+        return Err(Problem::new(ErrorCode::SprintNotStarted));
+    };
+    let drawn = domain::burndown::burndown(&domain::burndown::Input {
+        start: first,
+        end: end_day,
+        last: last_day,
+        working,
+        tickets,
+        events,
+    });
+    Ok(ApiJson(BurndownView {
+        sprint: sprint_view(sprint),
+        estimation: estimation.into(),
+        start: drawn.start,
+        days: drawn
+            .days
+            .into_iter()
+            .filter_map(|day| {
+                Some(BurndownDayView {
+                    date: infra::capacity::sql_date(day.date)?,
+                    working: day.working,
+                    ideal: day.ideal,
+                    remaining: day.remaining,
+                    added: day.added,
+                    removed: day.removed,
+                    completed: day.completed,
+                })
+            })
+            .collect(),
+    }))
+}
+
+/// What the burndown needs of tickets now: their estimate under a field key
+/// and whether they are done, the names that key's fields are recorded
+/// under in the history (`fields.{id}`, one per configuration), and the
+/// statuses of the `done` category (their ids, as the history keeps them).
+#[derive(Debug, Default)]
+struct TicketStates {
+    current: HashMap<Uuid, (Option<f64>, bool)>,
+    field_names: Vec<String>,
+    done_statuses: std::collections::HashSet<String>,
+}
+
+async fn ticket_states(tx: &mut TenantTx, issues: &[Uuid], key: &str) -> Result<TicketStates, Problem> {
+    let found = infra::issues::find_many(tx, issues).await?;
+    let projects: Vec<Uuid> = found.iter().map(|i| i.project_id).collect();
+    let configs: HashMap<Uuid, Option<Uuid>> = infra::search::projects_of(tx, &projects)
+        .await?
+        .into_iter()
+        .map(|p| (p.id, p.config_id))
+        .collect();
+    let mut contents: BTreeMap<Uuid, Content> = BTreeMap::new();
+    for config in configs.values().flatten() {
+        if let std::collections::btree_map::Entry::Vacant(entry) = contents.entry(*config) {
+            entry.insert(Content::of_config(tx, *config).await?);
+        }
+    }
+    let mut states = TicketStates::default();
+    for content in contents.values() {
+        for field in content.fields.iter().filter(|f| f.key == key) {
+            states.field_names.push(format!("fields.{}", field.item_id));
+        }
+        for status in &content.workflows.statuses {
+            if domain::workflows::Category::parse(&status.category) == Some(domain::workflows::Category::Done)
+            {
+                states.done_statuses.insert(status.item_id.to_string());
+            }
+        }
+    }
+    states.field_names.sort();
+    states.field_names.dedup();
+    for issue in found {
+        let Some(content) = configs
+            .get(&issue.project_id)
+            .copied()
+            .flatten()
+            .and_then(|c| contents.get(&c))
+        else {
+            continue;
+        };
+        let estimate = content
+            .fields
+            .iter()
+            .find(|f| f.key == key)
+            .and_then(|f| issue.fields.get(f.item_id.to_string()))
+            .and_then(serde_json::Value::as_f64);
+        let done = states.done_statuses.contains(&issue.status_id.to_string());
+        states.current.insert(issue.id, (estimate, done));
+    }
+    Ok(states)
+}

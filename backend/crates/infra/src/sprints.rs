@@ -673,3 +673,84 @@ pub async fn scope(conn: &mut PgConnection, sprint: Uuid) -> Result<Vec<ScopeRow
     .fetch_all(conn)
     .await
 }
+
+/// A stay in a sprint, with its days local to the tenant (L09-US04).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalStay {
+    pub issue_id: Uuid,
+    pub committed: bool,
+    pub added_at: OffsetDateTime,
+    pub added_on: Date,
+    pub removed_at: Option<OffsetDateTime>,
+    pub removed_on: Option<Date>,
+}
+
+/// Every stay in the sprint `sprint`, by arrival, its days in the tenant's
+/// time zone.
+pub async fn local_stays(conn: &mut PgConnection, sprint: Uuid) -> Result<Vec<LocalStay>, sqlx::Error> {
+    sqlx::query_as!(
+        LocalStay,
+        r#"
+        SELECT si.issue_id, si.committed, si.added_at,
+               (si.added_at AT TIME ZONE t.time_zone)::date AS "added_on!",
+               si.removed_at,
+               (si.removed_at AT TIME ZONE t.time_zone)::date AS removed_on
+        FROM sprint_issue si JOIN tenant t ON t.id = si.tenant_id
+        WHERE si.sprint_id = $1
+        ORDER BY si.added_at, si.id
+        "#,
+        sprint
+    )
+    .fetch_all(conn)
+    .await
+}
+
+/// A recorded change of a ticket's field, its day local to the tenant.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalChange {
+    pub issue_id: Uuid,
+    /// `status`, `fields.{id}`.
+    pub field: String,
+    pub old_value: Option<serde_json::Value>,
+    pub new_value: Option<serde_json::Value>,
+    pub created_at: OffsetDateTime,
+    pub on: Date,
+}
+
+/// The changes of `fields` of `issues` recorded after `since` (and up to
+/// `until`), in order.
+pub async fn changes_since(
+    conn: &mut PgConnection,
+    issues: &[Uuid],
+    fields: &[String],
+    since: OffsetDateTime,
+    until: Option<OffsetDateTime>,
+) -> Result<Vec<LocalChange>, sqlx::Error> {
+    sqlx::query_as!(
+        LocalChange,
+        r#"
+        SELECT a.entity_id AS issue_id, a.field AS "field!", a.old_value, a.new_value, a.created_at,
+               (a.created_at AT TIME ZONE t.time_zone)::date AS "on!"
+        FROM audit_log a JOIN tenant t ON t.id = a.tenant_id
+        WHERE a.entity_type = 'issue' AND a.entity_id = ANY($1) AND a.action = 'updated'
+          AND a.field = ANY($2) AND a.created_at > $3 AND ($4::timestamptz IS NULL OR a.created_at <= $4)
+        ORDER BY a.created_at, a.id DESC
+        "#,
+        issues,
+        fields,
+        since,
+        until
+    )
+    .fetch_all(conn)
+    .await
+}
+
+/// The day `at` falls on in the tenant's time zone; today when `None`.
+pub async fn local_day(conn: &mut PgConnection, at: Option<OffsetDateTime>) -> Result<Date, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT (coalesce($1, now()) AT TIME ZONE time_zone)::date AS "day!" FROM tenant WHERE id = app_current_tenant()"#,
+        at
+    )
+    .fetch_one(conn)
+    .await
+}
