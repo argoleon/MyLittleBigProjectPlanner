@@ -13,6 +13,7 @@ pub mod auth_policy;
 pub mod availability;
 pub mod boards;
 pub mod bulk;
+pub mod burndown;
 pub mod calendars;
 pub mod capacity;
 pub mod comments;

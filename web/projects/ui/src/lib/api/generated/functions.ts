@@ -131,6 +131,8 @@ export type { UpdateSprint$Params as UpdateSprint$Params } from './fn/sprints/up
 export { updateSprint as updateSprint } from './fn/sprints/update-sprint';
 export type { DeleteSprint$Params as DeleteSprint$Params } from './fn/sprints/delete-sprint';
 export { deleteSprint as deleteSprint } from './fn/sprints/delete-sprint';
+export type { GetSprintBurndown$Params as GetSprintBurndown$Params } from './fn/sprints/get-sprint-burndown';
+export { getSprintBurndown as getSprintBurndown } from './fn/sprints/get-sprint-burndown';
 export type { CloseSprint$Params as CloseSprint$Params } from './fn/sprints/close-sprint';
 export { closeSprint as closeSprint } from './fn/sprints/close-sprint';
 export type { GetSprintScope$Params as GetSprintScope$Params } from './fn/sprints/get-sprint-scope';

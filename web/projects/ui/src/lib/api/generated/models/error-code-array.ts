@@ -72,6 +72,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'sprint.subtask',
   'sprint.not_active',
   'sprint.active_exists',
+  'sprint.not_started',
   'export.too_large',
   'export.not_ready',
   'bulk.too_many',
