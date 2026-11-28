@@ -624,7 +624,8 @@
       "foreign": "This ticket is planned in a sprint of another board.",
       "subtask": "A sub-task follows its parent into sprints.",
       "not_active": "This sprint is not active.",
-      "active_exists": "Another sprint of this board is active: close it first."
+      "active_exists": "Another sprint of this board is active: close it first.",
+      "not_started": "This sprint has not started yet."
     }
   },
   "dialog": {
@@ -2119,7 +2120,8 @@
     "views": {
       "label": "View of the board",
       "backlog": "Backlog",
-      "sprint": "Active sprint"
+      "sprint": "Active sprint",
+      "reports": "Reports"
     },
     "sprint": {
       "remaining": {
@@ -2997,6 +2999,28 @@
         "running": "In progress"
       },
       "hidden": "{{ count }} more tickets you may not see."
+    }
+  },
+  "reports": {
+    "loading": "Loading the reports…",
+    "burndown": {
+      "title": "Burndown",
+      "titleOf": "Burndown · {{ name }}",
+      "none": "No sprint started yet: the burndown shows once one starts.",
+      "sprint": "Sprint",
+      "view": "Show the burndown as",
+      "chart": "Chart",
+      "table": "Table",
+      "remaining": "Remaining",
+      "ideal": "Ideal",
+      "day": "Day",
+      "caption": "Burndown of {{ name }}",
+      "notYet": "{{ remaining }} to do: the first day is not over yet.",
+      "position": {
+        "above": "{{ remaining }} left on {{ date }}, {{ gap }} more than the ideal line.",
+        "below": "{{ remaining }} left on {{ date }}, {{ gap }} less than the ideal line.",
+        "on": "{{ remaining }} left on {{ date }}, on the ideal line."
+      }
     }
   }
 }

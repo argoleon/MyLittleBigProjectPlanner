@@ -110,4 +110,13 @@ test('a sprint is started, followed on its board, and closed with its unfinished
   await expect(page.locator('.closed-sprint .meta')).toHaveText('0 of 0 points completed · 1 of 3 committed tickets');
   await page.getByRole('button', { name: `See the scope of ${key} Sprint 1` }).click();
   await expect(page.getByRole('dialog').locator('tr.mat-mdc-row')).toHaveCount(3);
+  await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+
+  // Its burndown, in the board's reports: as a chart, then as a table.
+  await page.getByRole('radio', { name: 'Reports' }).click();
+  await expect(page.locator('.card-title')).toHaveText(`Burndown · ${key} Sprint 1`);
+  await expect(page.locator('ui-burndown-chart svg[role="img"]')).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await page.getByRole('radio', { name: 'Table' }).click();
+  await expect(page.locator('ui-burndown-chart tbody tr')).toHaveCount(14);
 });

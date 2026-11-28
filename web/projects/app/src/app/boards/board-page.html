@@ -36,6 +36,7 @@
         >
           <mat-button-toggle value="backlog">{{ 'boards.views.backlog' | transloco }}</mat-button-toggle>
           <mat-button-toggle value="sprint">{{ 'boards.views.sprint' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="reports">{{ 'boards.views.reports' | transloco }}</mat-button-toggle>
         </mat-button-toggle-group>
       }
       @if (b.canManage && !b.node.archived) {
@@ -60,6 +61,8 @@
       <a matButton class="open-search" routerLink="/search" [queryParams]="{ q: b.filter }">{{ 'boards.openSearch' | transloco }}</a>
     </div>
     <app-backlog [board]="b" (cycled)="cycled($event)" />
+  } @else if (shownView() === 'reports') {
+    <app-reports [board]="b" />
   } @else {
     @if (b.kind === 'scrum' && cards.hasValue()) {
       @if (cards.value().sprint; as sprint) {

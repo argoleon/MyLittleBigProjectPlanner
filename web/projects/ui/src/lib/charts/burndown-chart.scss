@@ -1,0 +1,95 @@
+:host {
+  display: block;
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 640 / 240;
+  overflow: visible;
+}
+
+.grid {
+  stroke: var(--mat-sys-outline-variant);
+  stroke-width: 1;
+}
+
+.tick {
+  fill: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-small);
+}
+
+.ideal {
+  fill: none;
+  stroke: var(--mat-sys-outline);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+}
+
+.remaining {
+  fill: none;
+  stroke: var(--mat-sys-primary);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+}
+
+.last {
+  fill: var(--mat-sys-primary);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-4);
+  margin-top: var(--app-space-2);
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.key::before {
+  display: inline-block;
+  width: 18px;
+  margin-right: var(--app-space-2);
+  vertical-align: middle;
+  content: '';
+}
+
+.remaining-key::before {
+  border-top: 3px solid var(--mat-sys-primary);
+}
+
+.ideal-key::before {
+  border-top: 2px dashed var(--mat-sys-outline);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font: var(--mat-sys-body-medium);
+
+  caption {
+    margin-bottom: var(--app-space-2);
+    font: var(--mat-sys-title-small);
+    text-align: start;
+  }
+
+  th,
+  td {
+    padding: var(--app-space-1) var(--app-space-3);
+    border-bottom: 1px solid var(--mat-sys-outline-variant);
+    text-align: start;
+  }
+
+  td {
+    text-align: end;
+  }
+
+  thead th:not(:first-child) {
+    text-align: end;
+  }
+
+  .off th {
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
