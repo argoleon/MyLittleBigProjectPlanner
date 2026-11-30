@@ -626,6 +626,11 @@
       "not_active": "Ce sprint n’est pas actif.",
       "active_exists": "Un autre sprint de ce board est actif : clôturez-le d’abord.",
       "not_started": "Ce sprint n’a pas encore démarré."
+    },
+    "version": {
+      "name_taken": "Ce projet a déjà une version de ce nom.",
+      "not_unreleased": "Cette version est déjà publiée ou archivée.",
+      "not_released": "Cette version n’est pas publiée."
     }
   },
   "dialog": {
@@ -656,6 +661,7 @@
     "force_overload": "Forcer la surcharge",
     "manage_sprints": "Gérer les sprints",
     "manage_boards": "Gérer les boards",
+    "manage_versions": "Gérer les versions",
     "manage_members": "Gérer les membres",
     "administer_node": "Administrer le nœud"
   },
@@ -1724,7 +1730,8 @@
         "startDate": "la date de début",
         "dueDate": "l’échéance",
         "parent": "le parent",
-        "removed": "un champ supprimé"
+        "removed": "un champ supprimé",
+        "fixVersions": "les versions corrigées"
       },
       "values": {
         "none": "rien",
@@ -1764,6 +1771,13 @@
     "watch": {
       "watch": "Observer",
       "watching": "Observé ({{ count }})"
+    },
+    "fixVersions": {
+      "label": "Versions corrigées",
+      "edit": "Modifier les versions corrigées",
+      "title": "Versions corrigées de {{ key }}",
+      "none": "Ce projet n’a pas encore de version : créez-en une depuis la page du projet.",
+      "save": "Enregistrer"
     }
   },
   "notifications": {
@@ -3042,6 +3056,87 @@
         "points": "points d’histoire",
         "hours": "heures"
       }
+    }
+  },
+  "versions": {
+    "title": "Versions",
+    "showArchived": "Afficher les archivées",
+    "create": "Nouvelle version",
+    "loading": "Chargement des versions…",
+    "empty": "Aucune version pour l’instant.",
+    "caption": "Versions du projet",
+    "column": {
+      "name": "Version",
+      "status": "Statut",
+      "date": "Date",
+      "progress": "Avancement",
+      "actions": "Actions"
+    },
+    "phase": {
+      "released": "Publiée",
+      "in_progress": "En cours",
+      "planned": "Planifiée",
+      "archived": "Archivée",
+      "unreleased": "Non publiée"
+    },
+    "planned": "Prévue le {{ date }}",
+    "progressLabel": "Tickets terminés dans {{ name }}",
+    "count": "{{ done }} / {{ total }} tickets",
+    "action": {
+      "notes": "Notes de version",
+      "more": "Actions sur {{ name }}",
+      "release": "Publier",
+      "unrelease": "Dépublier",
+      "edit": "Modifier",
+      "archive": "Archiver",
+      "unarchive": "Désarchiver",
+      "delete": "Supprimer"
+    },
+    "delete": {
+      "title": "Supprimer la version {{ name }} ?",
+      "message": "Ses {{ count }} tickets ne l’auront plus. Cette action est irréversible.",
+      "confirm": "Supprimer"
+    },
+    "dialog": {
+      "title": {
+        "create": "Nouvelle version",
+        "edit": "Modifier la version"
+      },
+      "name": "Nom",
+      "nameHint": "Unique dans le projet, par exemple 2.1",
+      "description": "Description",
+      "releaseDate": "Date de sortie",
+      "plannedHint": "Prévue ; fixée à la publication si laissée vide.",
+      "releasedHint": "La date de sa publication.",
+      "conflict": "Quelqu’un a modifié cette version entre-temps : fermez et réessayez.",
+      "submit": {
+        "create": "Créer",
+        "edit": "Enregistrer"
+      }
+    },
+    "release": {
+      "title": "Publier {{ name }}",
+      "summary": "{{ done }} tickets terminés, {{ open }} ouverts.",
+      "date": "Date de sortie",
+      "dateHint": "Aujourd’hui par défaut.",
+      "openLegend": "Les {{ count }} tickets ouverts",
+      "moveTo": "Les reporter dans une autre version",
+      "target": "Version",
+      "noTarget": "Aucune autre version non publiée : créez-en une d’abord, ou laissez-les.",
+      "keep": "Les laisser dans cette version",
+      "submit": "Publier"
+    },
+    "notes": {
+      "title": "Notes de version · {{ name }}",
+      "language": "Langue des notes de version",
+      "languages": {
+        "fr": "Français",
+        "en": "English"
+      },
+      "copy": "Copier en Markdown",
+      "copied": "Copié dans le presse-papiers.",
+      "empty": "Aucun ticket terminé dans cette version pour l’instant.",
+      "notDone": "Non terminés ({{ count }})"
     }
   }
 }

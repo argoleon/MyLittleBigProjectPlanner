@@ -54,4 +54,7 @@
     }
   </section>
   <app-velocity [board]="board()" />
+  @if (board().node.nodeType === 'project') {
+    <app-versions-card class="versions" [projectId]="board().node.id" />
+  }
 </div>

@@ -1,0 +1,54 @@
+<h2 mat-dialog-title>{{ 'versions.notes.title' | transloco: { name: data.version.name } }}</h2>
+<mat-dialog-content class="content">
+  <div class="notes-head">
+    <mat-button-toggle-group
+      hideSingleSelectionIndicator
+      class="language"
+      [aria-label]="'versions.notes.language' | transloco"
+      [value]="language()"
+      (change)="choose($event.value)"
+    >
+      @for (code of languages; track code) {
+        <mat-button-toggle [value]="code">{{ 'versions.notes.languages.' + code | transloco }}</mat-button-toggle>
+      }
+    </mat-button-toggle-group>
+    <button matButton="tonal" type="button" class="copy" [disabled]="!notes.hasValue()" (click)="copy()">
+      <mat-icon aria-hidden="true">content_copy</mat-icon>
+      {{ 'versions.notes.copy' | transloco }}
+    </button>
+  </div>
+  <p class="note" role="status">{{ copied() ? ('versions.notes.copied' | transloco) : '' }}</p>
+  @if (notes.error()) {
+    <ui-error-state [error]="notes.error()" [headingLevel]="3" (retry)="notes.reload()" />
+  } @else if (notes.hasValue()) {
+    @let n = notes.value();
+    @if (n.groups.length === 0) {
+      <p class="empty">{{ 'versions.notes.empty' | transloco }}</p>
+    }
+    @for (group of n.groups; track group.type.id) {
+      <section [attr.aria-labelledby]="'group-' + group.type.id">
+        <h3 class="group-title" [id]="'group-' + group.type.id">{{ group.type.label ?? group.type.key }}</h3>
+        <ul class="notes-list">
+          @for (item of group.items; track item.id) {
+            <li>{{ item.summary }} <span class="key">({{ item.key }})</span></li>
+          }
+        </ul>
+      </section>
+    }
+    @if (n.notDone.length > 0) {
+      <section aria-labelledby="not-done">
+        <h3 class="group-title" id="not-done">{{ 'versions.notes.notDone' | transloco: { count: n.notDone.length } }}</h3>
+        <ul class="notes-list">
+          @for (item of n.notDone; track item.id) {
+            <li>{{ item.summary }} <span class="key">({{ item.key }})</span></li>
+          }
+        </ul>
+      </section>
+    }
+  } @else {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'versions.loading' | transloco" />
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton type="button" mat-dialog-close>{{ 'dialog.close' | transloco }}</button>
+</mat-dialog-actions>

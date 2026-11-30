@@ -1,0 +1,109 @@
+<section class="card" aria-labelledby="versions-title">
+  <header class="card-head">
+    <h2 class="card-title" id="versions-title">{{ 'versions.title' | transloco }}</h2>
+    <div class="head-actions">
+      <mat-slide-toggle [checked]="archived()" (change)="archived.set($event.checked)">{{ 'versions.showArchived' | transloco }}</mat-slide-toggle>
+      @if (versions.hasValue() && versions.value().canManage) {
+        <button matButton="outlined" type="button" class="create" (click)="create()">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          {{ 'versions.create' | transloco }}
+        </button>
+      }
+    </div>
+  </header>
+  @if (message(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+  }
+  @if (versions.error()) {
+    <ui-error-state [error]="versions.error()" [headingLevel]="3" (retry)="versions.reload()" />
+  } @else if (!versions.hasValue()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'versions.loading' | transloco" />
+  } @else if (versions.value().items.length === 0) {
+    <p class="empty">{{ 'versions.empty' | transloco }}</p>
+  } @else {
+    @let canManage = versions.value().canManage;
+    <table mat-table [dataSource]="versions.value().items" class="table">
+      <caption class="cdk-visually-hidden">{{ 'versions.caption' | transloco }}</caption>
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'versions.column.name' | transloco }}</th>
+        <td mat-cell *matCellDef="let v">
+          <span class="name">{{ v.name }}</span>
+          @if (v.description) {
+            <span class="description">{{ v.description }}</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'versions.column.status' | transloco }}</th>
+        <td mat-cell *matCellDef="let v">
+          <ui-status-chip [category]="category(v)" [label]="'versions.phase.' + phase(v) | transloco" />
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="date">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'versions.column.date' | transloco }}</th>
+        <td mat-cell *matCellDef="let v">
+          @if (!v.releaseDate) {
+            —
+          } @else if (v.status === 'unreleased') {
+            {{ 'versions.planned' | transloco: { date: (v.releaseDate | localDate) } }}
+          } @else {
+            {{ v.releaseDate | localDate }}
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="progress">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'versions.column.progress' | transloco }}</th>
+        <td mat-cell *matCellDef="let v">
+          <div class="progress">
+            <mat-progress-bar
+              mode="determinate"
+              [value]="percent(v)"
+              [attr.aria-label]="'versions.progressLabel' | transloco: { name: v.name }"
+            />
+            <span class="count">{{ 'versions.count' | transloco: { done: v.progress.done, total: v.progress.total } }}</span>
+          </div>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef scope="col"><span class="cdk-visually-hidden">{{ 'versions.column.actions' | transloco }}</span></th>
+        <td mat-cell *matCellDef="let v" class="actions">
+          <button matButton type="button" class="notes" (click)="notes(v)">{{ 'versions.action.notes' | transloco }}</button>
+          @if (canManage) {
+            <button matIconButton type="button" class="more" [matMenuTriggerFor]="menu" [attr.aria-label]="'versions.action.more' | transloco: { name: v.name }">
+              <mat-icon aria-hidden="true">more_vert</mat-icon>
+            </button>
+            <mat-menu #menu="matMenu">
+              @if (v.status === 'unreleased') {
+                <button mat-menu-item type="button" class="release" (click)="release(v)">
+                  <mat-icon aria-hidden="true">rocket_launch</mat-icon>{{ 'versions.action.release' | transloco }}
+                </button>
+              }
+              @if (v.status === 'released') {
+                <button mat-menu-item type="button" class="unrelease" (click)="unrelease(v)">
+                  <mat-icon aria-hidden="true">undo</mat-icon>{{ 'versions.action.unrelease' | transloco }}
+                </button>
+              }
+              <button mat-menu-item type="button" class="edit" (click)="edit(v)">
+                <mat-icon aria-hidden="true">edit</mat-icon>{{ 'versions.action.edit' | transloco }}
+              </button>
+              @if (v.status === 'archived') {
+                <button mat-menu-item type="button" class="unarchive" (click)="archive(v, false)">
+                  <mat-icon aria-hidden="true">unarchive</mat-icon>{{ 'versions.action.unarchive' | transloco }}
+                </button>
+              } @else {
+                <button mat-menu-item type="button" class="archive" (click)="archive(v, true)">
+                  <mat-icon aria-hidden="true">archive</mat-icon>{{ 'versions.action.archive' | transloco }}
+                </button>
+              }
+              <button mat-menu-item type="button" class="delete" (click)="remove(v)">
+                <mat-icon aria-hidden="true">delete</mat-icon>{{ 'versions.action.delete' | transloco }}
+              </button>
+            </mat-menu>
+          }
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+  }
+</section>

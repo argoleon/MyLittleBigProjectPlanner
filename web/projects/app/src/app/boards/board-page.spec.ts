@@ -101,6 +101,7 @@ function cards(overrides: Partial<BoardCards> = {}): BoardCards {
 }
 
 const ISSUE: Issue = {
+  fixVersions: [],
   id: 'i2',
   key: 'PLAT-2',
   project: { id: 'p1', key: 'PLAT', name: 'Identity platform' },

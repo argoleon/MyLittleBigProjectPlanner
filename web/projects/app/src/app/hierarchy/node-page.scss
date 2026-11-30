@@ -89,6 +89,8 @@
   }
 }
 
-.workload {
+.workload,
+.versions {
+  display: block;
   margin: var(--app-space-4) 0;
 }
