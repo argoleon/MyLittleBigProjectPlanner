@@ -56,6 +56,7 @@ const APPLICATION = field('f-app', 'Application', {
 const REVIEWERS = field('f-rev', 'Reviewers', { kind: 'user', multiple: true });
 
 const ISSUE: Issue = {
+  fixVersions: [],
   id: 'i142',
   key: 'PLAT-142',
   project: { id: 'p1', key: 'PLAT', name: 'Identity platform' },

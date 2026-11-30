@@ -27,6 +27,7 @@ const SESSION = {
 };
 
 const ISSUE: Issue = {
+  fixVersions: [],
   id: 'i142',
   key: 'PLAT-142',
   project: { id: 'p1', key: 'PLAT', name: 'Identity platform' },

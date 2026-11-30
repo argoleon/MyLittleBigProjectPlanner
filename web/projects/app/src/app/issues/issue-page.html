@@ -102,6 +102,23 @@
             <dt>{{ 'issue.page.dueDate' | transloco }}</dt>
             <dd>{{ (current.dueDate | localDate) || '—' }}</dd>
           </div>
+          <div class="detail fix-versions">
+            <dt>{{ 'issue.fixVersions.label' | transloco }}</dt>
+            <dd>
+              <span class="versions">{{ versionNames(current) || '—' }}</span>
+              @if (canEdit()) {
+                <button
+                  matIconButton
+                  type="button"
+                  class="edit-fix-versions"
+                  [attr.aria-label]="'issue.fixVersions.edit' | transloco"
+                  (click)="fixVersions(current)"
+                >
+                  <mat-icon aria-hidden="true">edit</mat-icon>
+                </button>
+              }
+            </dd>
+          </div>
           @for (value of current.fields; track value.fieldId) {
             <div class="detail custom">
               <dt>{{ value.label ?? value.key }}</dt>
