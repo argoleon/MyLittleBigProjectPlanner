@@ -4511,7 +4511,7 @@
           {
             "name": "expand",
             "in": "query",
-            "description": "Comma-separated: `parent` (the ticket it sits under, in a few\nwords), `children` (its sub-tasks), `links` (its links to tickets\nthe member sees).",
+            "description": "Comma-separated: `parent` (the ticket it sits under, in a few\nwords), `children` (its sub-tasks), `links` (its links to tickets\nthe member sees), `progress` (on an epic, its tickets by status\ncategory).",
             "required": false,
             "schema": {
               "type": "string"
@@ -25934,7 +25934,8 @@
           "canPlan",
           "sprints",
           "backlog",
-          "truncated"
+          "truncated",
+          "epics"
         ],
         "properties": {
           "backlog": {
@@ -25943,6 +25944,13 @@
           "canPlan": {
             "type": "boolean",
             "description": "The member may create sprints and move or rank tickets:\n`manage_sprints` on the board's node, which is not archived."
+          },
+          "epics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BacklogEpic"
+            },
+            "description": "The epics of its tickets the member sees, by key, with their\nprogress (L09-US07)."
           },
           "estimation": {
             "$ref": "#/components/schemas/BoardEstimation"
@@ -25957,6 +25965,22 @@
           "truncated": {
             "type": "boolean",
             "description": "The filter holds more than 1,000 tickets: only the first are shown."
+          }
+        }
+      },
+      "BacklogEpic": {
+        "type": "object",
+        "description": "An epic of a backlog's tickets.",
+        "required": [
+          "epic",
+          "progress"
+        ],
+        "properties": {
+          "epic": {
+            "$ref": "#/components/schemas/IssueRef"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/EpicProgress"
           }
         }
       },
@@ -28202,6 +28226,70 @@
           "non_working"
         ]
       },
+      "EpicProgress": {
+        "type": "object",
+        "description": "How far an epic is: the tickets under it the member sees (sub-tasks\nleft out) by status category.",
+        "required": [
+          "todo",
+          "inProgress",
+          "done",
+          "total",
+          "donePercent"
+        ],
+        "properties": {
+          "done": {
+            "$ref": "#/components/schemas/EpicShare"
+          },
+          "donePercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The share of its tickets done, in whole percent (rounded down).",
+            "example": 40,
+            "minimum": 0
+          },
+          "inProgress": {
+            "$ref": "#/components/schemas/EpicShare"
+          },
+          "todo": {
+            "$ref": "#/components/schemas/EpicShare"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "example": 10,
+            "minimum": 0
+          }
+        }
+      },
+      "EpicShare": {
+        "type": "object",
+        "description": "The tickets of one status category.",
+        "required": [
+          "count",
+          "points",
+          "hours"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "example": 4,
+            "minimum": 0
+          },
+          "hours": {
+            "type": "number",
+            "format": "double",
+            "description": "Their original estimates, in hours.",
+            "example": 52.5
+          },
+          "points": {
+            "type": "number",
+            "format": "double",
+            "description": "Their story points.",
+            "example": 21.0
+          }
+        }
+      },
       "Erasure": {
         "type": "object",
         "description": "Erasure of another account, by an administrator.",
@@ -29772,6 +29860,17 @@
           },
           "priority": {
             "$ref": "#/components/schemas/IssuePriority"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpicProgress",
+                "description": "`expand=progress`, on an epic: its tickets the member sees by status\ncategory (L09-US07)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "project": {
             "$ref": "#/components/schemas/IssueProject"

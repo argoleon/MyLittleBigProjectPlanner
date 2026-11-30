@@ -21,6 +21,7 @@ pub mod configuration;
 pub mod conflicts;
 pub mod dates;
 pub mod devices;
+pub mod epics;
 pub mod erasure;
 pub mod export;
 pub mod fields;

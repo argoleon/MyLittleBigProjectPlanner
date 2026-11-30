@@ -41,6 +41,11 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - **Release notes**: the done tickets grouped by type, in French or English, the others apart; copied as Markdown.
   - `GET|POST /api/v1/nodes/{id}/versions`, `GET|PATCH|DELETE /api/v1/versions/{id}`, `POST /api/v1/versions/{id}/release|unrelease`, `GET /api/v1/versions/{id}/release-notes?language=`, `PUT /api/v1/issues/{idOrKey}/fix-versions`; tickets carry their `fixVersions`; problems `version.name_taken`, `version.not_unreleased`, `version.not_released`.
   - Upgrade: roles that manage sprints (the default Project manager and Node admin among them) get **Manage versions**.
+- **Epic progress** (#284)
+  - An epic's page shows its **progress**: the tickets under it at any depth (sub-tasks left out) by status category, done, in progress and to do, as a segmented bar with the share done; only the tickets of projects the reader may see count.
+  - The **backlog** of a Scrum board lists the epics of its tickets with their progress; one click shows only the tickets of an epic (dragging is off while filtered), another shows them all again.
+  - The segmented bar is a reusable component of the UI library, colored with new `--app-status-*-bar` tokens.
+  - `GET /api/v1/issues/{idOrKey}?expand=progress` (counts, story points and hours by category, `donePercent`); backlogs carry their `epics`.
 
 ## [0.8.0] - 2026-11-27
 

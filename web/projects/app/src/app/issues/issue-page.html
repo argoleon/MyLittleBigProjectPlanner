@@ -57,6 +57,21 @@
           <p class="empty">{{ 'issue.page.noDescription' | transloco }}</p>
         }
       </section>
+      @if (current.progress; as progress) {
+        <section class="card progress" aria-labelledby="issue-progress">
+          <h2 class="card-title" id="issue-progress">{{ 'issue.progress.title' | transloco }}</h2>
+          <p class="progress-summary">
+            {{ 'issue.progress.summary' | transloco: { percent: progress.donePercent, done: progress.done.count, total: progress.total } }}
+          </p>
+          <ui-segmented-progress
+            [todo]="progress.todo.count"
+            [inProgress]="progress.inProgress.count"
+            [done]="progress.done.count"
+            [label]="'issue.progress.label' | transloco: { key: current.key }"
+            [legend]="true"
+          />
+        </section>
+      }
       <app-issue-assignments [issue]="current" [refresh]="refresh()" />
       <app-issue-attachments [issue]="current" [refresh]="refresh()" [canAttach]="canEdit()" (changed)="activityRevision.update(bump)" />
       <app-issue-relations [issue]="current" [canEdit]="canEdit()" (changed)="issue.reload()" />

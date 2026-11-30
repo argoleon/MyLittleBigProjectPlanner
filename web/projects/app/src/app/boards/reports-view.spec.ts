@@ -164,6 +164,7 @@ describe('the reports of a Scrum board', () => {
       estimation: 'points',
       canPlan: true,
       truncated: false,
+      epics: [],
       sprints: [],
       backlog: { items: [], totals: { count: 0, estimate: 0, done: 0, unestimated: 0 } },
     });

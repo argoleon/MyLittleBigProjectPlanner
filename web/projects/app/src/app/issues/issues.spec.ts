@@ -468,11 +468,31 @@ describe('tickets in the application', () => {
     expect((dialog().querySelector('button.confirm') as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it('shows the progress of an epic by status category (L09-US07)', async () => {
+    const { harness, reply, root, text } = await setUp();
+    await harness.navigateByUrl('/issues/PLAT-142');
+    const share = (count: number) => ({ count, points: 0, hours: 0 });
+    await reply((url) => url.startsWith('/api/v1/issues/PLAT-142'), {
+      ...ISSUE,
+      progress: { todo: share(3), inProgress: share(3), done: share(4), total: 10, donePercent: 40 },
+    });
+    await reply((url) => url === '/api/v1/nodes/p1/my-permissions', ['view']);
+    const page = root().querySelector('app-issue-page')!;
+    const card = page.querySelector('.card.progress')!;
+    expect(text(card.querySelector('h2'))).toBe('Progress');
+    expect(text(card.querySelector('.progress-summary'))).toBe('40% done: 4 of 10 tickets, those of projects you may see.');
+    const bar = card.querySelector('[role="progressbar"]')!;
+    expect(bar.getAttribute('aria-valuenow')).toBe('40');
+    expect(bar.getAttribute('aria-label')).toBe('Progress of PLAT-142');
+    expect(Array.from(card.querySelectorAll('.legend .key')).map((k) => text(k))).toEqual(['4 done', '3 in progress', '3 to do']);
+    expect(await axeViolations(page as HTMLElement)).toEqual([]);
+  });
+
   it('shows a ticket: its type, key, status, description, details and fields', async () => {
     const { harness, reply, root, text, texts } = await setUp();
     await harness.navigateByUrl('/issues/PLAT-142');
     const read = await reply((url) => url.startsWith('/api/v1/issues/PLAT-142'), ISSUE);
-    expect(read.request.params.get('expand')).toBe('parent,children,links');
+    expect(read.request.params.get('expand')).toBe('parent,children,links,progress');
     await reply((url) => url === '/api/v1/nodes/p1/my-permissions', ['view', 'create_ticket']);
     await reply(isForm, FORM);
     const page = root().querySelector('app-issue-page')!;
@@ -488,6 +508,8 @@ describe('tickets in the application', () => {
       ['Reporter', 'Lucas Bernard'],
       ['Priority', 'keyboard_arrow_up High'],
     ]);
+    // Not an epic: no progress (L09-US07).
+    expect(page.querySelector('.card.progress')).toBeNull();
     // No fix version yet (L09-US06).
     expect(details[5]).toEqual(['Fix versions', '—']);
     expect(details.slice(6)).toEqual([

@@ -214,7 +214,7 @@ A single query language, inspired by JQL, powers search, filters, boards, the Ga
   - A ticket may be delivered in several versions of its project at once (a fix and its backport), set with the "edit" permission and found with `fixVersion`; a ticket moved to another project loses them.
   - The "manage versions" permission on the project lets one create, change, release, archive and delete them. Releasing a version moves its open tickets to another unreleased version, or leaves them in it.
   - Release notes list the done tickets grouped by type, in the language chosen, and copy as Markdown.
-- **Epics**: an issue type, with its progress bar.
+- **Epics**: an issue type, with its progress bar: the tickets under it (sub-tasks left out) by status category, only those of projects the reader may see. The backlog of a Scrum board shows the epics of its tickets with their progress and filters its lists by one.
 
 **Exports**
 
