@@ -1778,6 +1778,11 @@
       "title": "Fix versions of {{ key }}",
       "none": "This project has no version yet: create one from the project’s page.",
       "save": "Save"
+    },
+    "progress": {
+      "title": "Progress",
+      "summary": "{{ percent }}% done: {{ done }} of {{ total }} tickets, those of projects you may see.",
+      "label": "Progress of {{ key }}"
     }
   },
   "notifications": {
@@ -3013,6 +3018,14 @@
         "running": "In progress"
       },
       "hidden": "{{ count }} more tickets you may not see."
+    },
+    "epics": {
+      "title": "Epics",
+      "filtered": "Tickets of {{ name }} only.",
+      "all": "Show every ticket",
+      "filter": "Show only the tickets of {{ name }}",
+      "progress": "Progress of {{ name }}",
+      "count": "{{ done }} / {{ total }}"
     }
   },
   "reports": {
@@ -3138,5 +3151,11 @@
       "empty": "No ticket done in this version yet.",
       "notDone": "Not done ({{ count }})"
     }
+  },
+  "segmentedProgress": {
+    "text": "{{ percent }}% done: {{ done }} done, {{ inProgress }} in progress, {{ todo }} to do, of {{ total }} tickets",
+    "done": "{{ done }} done",
+    "inProgress": "{{ inProgress }} in progress",
+    "todo": "{{ todo }} to do"
   }
 }

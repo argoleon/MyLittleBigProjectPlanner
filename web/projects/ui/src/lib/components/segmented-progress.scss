@@ -1,0 +1,53 @@
+:host {
+  display: block;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--mat-sys-corner-full);
+  background: var(--mat-sys-surface-container-highest);
+}
+
+.segment {
+  flex-basis: 0;
+  min-width: 4px;
+}
+
+[data-category='done'] {
+  --segment: var(--app-status-done-bar);
+}
+
+[data-category='progress'] {
+  --segment: var(--app-status-progress-bar);
+}
+
+[data-category='todo'] {
+  --segment: var(--app-status-todo-bar);
+}
+
+.segment {
+  background: var(--segment);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-3);
+  margin: var(--app-space-1) 0 0;
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.key::before {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: var(--app-space-1);
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: var(--segment);
+  vertical-align: middle;
+  content: '';
+}

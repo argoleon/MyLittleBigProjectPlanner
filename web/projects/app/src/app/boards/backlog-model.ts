@@ -87,3 +87,8 @@ export function plannable(backlog: Backlog, list: ListId): boolean {
     backlog.sprints.some((s) => s.sprint.id === list && s.own && s.sprint.state !== 'closed')
   );
 }
+
+/** The items of `items` under the epic `epic` (all of them when `null`). */
+export function ofEpic<T extends { readonly card: { readonly epic?: { readonly id: string } | null } }>(items: readonly T[], epic: string | null): readonly T[] {
+  return epic === null ? items : items.filter((item) => item.card.epic?.id === epic);
+}

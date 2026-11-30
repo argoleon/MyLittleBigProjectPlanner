@@ -5,7 +5,7 @@
  */
 import { Backlog, BacklogItem, BoardCard } from 'ui';
 
-import { BACKLOG, itemsOf, listOfItem, moved, placement, plannable, totalsOf } from './backlog-model';
+import { BACKLOG, itemsOf, listOfItem, moved, ofEpic, placement, plannable, totalsOf } from './backlog-model';
 
 function item(n: number, estimate: number | null, category: 'todo' | 'done' = 'todo'): BacklogItem {
   const card = {
@@ -32,6 +32,7 @@ function backlog(): Backlog {
     estimation: 'points',
     canPlan: true,
     truncated: false,
+    epics: [],
     sprints: [sprint('s1', true, [item(1, 8), item(2, 3, 'done')]), sprint('s2', true, []), sprint('x1', false, [item(9, 1)])],
     backlog: { items: rest, totals: totalsOf(rest) },
   };
@@ -86,5 +87,18 @@ describe('the backlog model', () => {
     expect(plannable(b, 's2')).toBe(true);
     expect(plannable(b, 'x1')).toBe(false);
     expect(itemsOf(b, 'unknown')).toEqual([]);
+  });
+});
+
+describe('ofEpic', () => {
+  it('keeps the items of the epic, or all of them', () => {
+    const under = (n: number, epic: string | null): BacklogItem => ({
+      card: { id: `i${n}`, epic: epic ? { id: epic, key: 'PLAT-100', summary: 'Epic' } : null } as BoardCard,
+      subtasks: 0,
+    });
+    const items = [under(1, 'e1'), under(2, null), under(3, 'e2'), under(4, 'e1')];
+    expect(ofEpic(items, 'e1').map((i) => i.card.id)).toEqual(['i1', 'i4']);
+    expect(ofEpic(items, 'e3')).toEqual([]);
+    expect(ofEpic(items, null)).toBe(items);
   });
 });
