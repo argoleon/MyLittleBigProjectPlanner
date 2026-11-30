@@ -106,6 +106,9 @@ pub enum ErrorCode {
     SprintNotActive,
     SprintActiveExists,
     SprintNotStarted,
+    VersionNameTaken,
+    VersionNotUnreleased,
+    VersionNotReleased,
     ExportTooLarge,
     ExportNotReady,
     BulkTooMany,
@@ -159,7 +162,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 114] = [
+    pub const ALL: [Self; 117] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -226,6 +229,9 @@ impl ErrorCode {
         Self::SprintNotActive,
         Self::SprintActiveExists,
         Self::SprintNotStarted,
+        Self::VersionNameTaken,
+        Self::VersionNotUnreleased,
+        Self::VersionNotReleased,
         Self::ExportTooLarge,
         Self::ExportNotReady,
         Self::BulkTooMany,
@@ -344,6 +350,9 @@ impl ErrorCode {
             Self::SprintNotActive => "sprint.not_active",
             Self::SprintActiveExists => "sprint.active_exists",
             Self::SprintNotStarted => "sprint.not_started",
+            Self::VersionNameTaken => "version.name_taken",
+            Self::VersionNotUnreleased => "version.not_unreleased",
+            Self::VersionNotReleased => "version.not_released",
             Self::ExportTooLarge => "export.too_large",
             Self::ExportNotReady => "export.not_ready",
             Self::BulkTooMany => "bulk.too_many",
@@ -460,6 +469,9 @@ impl ErrorCode {
             | Self::SprintNotActive
             | Self::SprintActiveExists
             | Self::SprintNotStarted
+            | Self::VersionNameTaken
+            | Self::VersionNotUnreleased
+            | Self::VersionNotReleased
             | Self::ExportNotReady
             | Self::RoleLabelTaken
             | Self::RoleInUse
@@ -582,6 +594,9 @@ impl ErrorCode {
             Self::SprintNotActive => "The sprint is not active",
             Self::SprintActiveExists => "Another sprint of this board is active",
             Self::SprintNotStarted => "The sprint has not started yet",
+            Self::VersionNameTaken => "This project already has a version with this name",
+            Self::VersionNotUnreleased => "The version is released or archived already",
+            Self::VersionNotReleased => "The version is not released",
             Self::ExportTooLarge => "The query finds more tickets than an export holds",
             Self::ExportNotReady => "The export is not ready",
             Self::BulkTooMany => "More tickets than a bulk action takes",
@@ -1005,7 +1020,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 107] = [
+        let expected: [(ErrorCode, u16); 110] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1061,6 +1076,9 @@ mod tests {
             (ErrorCode::SprintNotActive, 409),
             (ErrorCode::SprintActiveExists, 409),
             (ErrorCode::SprintNotStarted, 409),
+            (ErrorCode::VersionNameTaken, 409),
+            (ErrorCode::VersionNotUnreleased, 409),
+            (ErrorCode::VersionNotReleased, 409),
             (ErrorCode::ExportTooLarge, 422),
             (ErrorCode::ExportNotReady, 409),
             (ErrorCode::BulkTooMany, 422),

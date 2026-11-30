@@ -16,6 +16,7 @@ export const PERMISSION: Permission[] = [
   'force_overload',
   'manage_sprints',
   'manage_boards',
+  'manage_versions',
   'manage_members',
   'administer_node'
 ];

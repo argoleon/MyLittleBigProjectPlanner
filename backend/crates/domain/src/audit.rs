@@ -130,12 +130,14 @@ pub enum Field {
     StartDate,
     DueDate,
     Parent,
+    /// The versions it is to be delivered in (L09-US06): their names.
+    FixVersions,
     /// A custom field, by id.
     Custom(u128),
 }
 
 impl Field {
-    const SYSTEM: [Self; 10] = [
+    const SYSTEM: [Self; 11] = [
         Self::Type,
         Self::Status,
         Self::Summary,
@@ -146,6 +148,7 @@ impl Field {
         Self::StartDate,
         Self::DueDate,
         Self::Parent,
+        Self::FixVersions,
     ];
 
     /// The name stored: `status`, `dueDate`…, `fields.{id}` for a custom
@@ -162,6 +165,7 @@ impl Field {
             Self::StartDate => "startDate",
             Self::DueDate => "dueDate",
             Self::Parent => "parent",
+            Self::FixVersions => "fixVersions",
             Self::Custom(_) => return None,
         })
     }

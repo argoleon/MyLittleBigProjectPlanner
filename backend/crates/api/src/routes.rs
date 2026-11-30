@@ -67,6 +67,7 @@ use crate::sso;
 use crate::teams;
 use crate::tenant::{AppState, PublicTenantTx};
 use crate::transition_rules;
+use crate::versions;
 use crate::workflows;
 use crate::workload_aggregates;
 use crate::workload_availability;
@@ -232,6 +233,12 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(sprints::scope))
         .routes(routes!(sprints::burndown))
         .routes(routes!(sprints::velocity))
+        .routes(routes!(versions::list, versions::create))
+        .routes(routes!(versions::read, versions::update, versions::delete))
+        .routes(routes!(versions::release))
+        .routes(routes!(versions::unrelease))
+        .routes(routes!(versions::release_notes))
+        .routes(routes!(versions::set_fix_versions))
         .routes(routes!(resources::list, resources::create))
         .routes(routes!(resources::linkable_accounts))
         .routes(routes!(resources::read, resources::update))
