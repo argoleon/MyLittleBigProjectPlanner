@@ -13,6 +13,7 @@ import {
   Realtime,
   RealtimeEvent,
   ErrorState,
+  FixVersionList,
   InstantPipe,
   Issue,
   IssueFieldValue,
@@ -20,6 +21,7 @@ import {
   LocalNumberPipe,
   Priority,
   RichText,
+  SegmentedProgress,
   TypeChip,
   getIssue,
   getIssueForm,
@@ -66,6 +68,7 @@ import { chipCategory, chipKind } from './issue-fields';
     Priority,
     RichText,
     RouterLink,
+    SegmentedProgress,
     TranslocoPipe,
     TypeChip,
   ],
@@ -124,7 +127,7 @@ export class IssuePage {
 
   protected readonly issue = resource({
     params: () => this.key(),
-    loader: ({ params }) => this.api.invoke(getIssue, { idOrKey: params, expand: 'parent,children,links' }),
+    loader: ({ params }) => this.api.invoke(getIssue, { idOrKey: params, expand: 'parent,children,links,progress' }),
   });
   private readonly projectId = computed(() => (this.issue.hasValue() ? this.issue.value().project.id : undefined));
   private readonly permissions = resource({
@@ -180,6 +183,11 @@ export class IssuePage {
     }
   }
 
+  /** The names of the versions the ticket is to be delivered in. */
+  protected versionNames(issue: Issue): string {
+    return issue.fixVersions.map((v) => v.name).join(', ');
+  }
+
   protected textOf(value: IssueFieldValue): string {
     if (value.display != null) return value.display;
     return Array.isArray(value.value) ? (value.value as unknown[]).join(', ') : String(value.value);
@@ -205,7 +213,20 @@ export class IssuePage {
    * links of the ticket shown, which they leave as they were.
    */
   protected keepRelations(saved: Issue, shown: Issue): void {
-    this.issue.set({ ...saved, parent: shown.parent, children: shown.children, links: shown.links });
+    this.issue.set({ ...saved, parent: shown.parent, children: shown.children, links: shown.links, progress: shown.progress });
+  }
+
+  /** Sets the versions the ticket is to be delivered in (L09-US06). */
+  protected async fixVersions(issue: Issue): Promise<void> {
+    const { FixVersionsDialog } = await import('./fix-versions-dialog');
+    this.dialog
+      .open(FixVersionsDialog, { data: { issue }, width: 'min(480px, 100vw)' })
+      .afterClosed()
+      .subscribe((saved?: FixVersionList) => {
+        if (!saved) return;
+        this.issue.set({ ...issue, fixVersions: saved.items });
+        this.activityRevision.update(this.bump);
+      });
   }
 
   protected async move(issue: Issue): Promise<void> {

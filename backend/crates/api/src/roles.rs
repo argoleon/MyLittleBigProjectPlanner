@@ -112,6 +112,18 @@ impl Language {
         Self { locale, fallback }
     }
 
+    /// The language `locale` (`fr`, `en`) chosen explicitly, if supported;
+    /// the tenant's default as fallback.
+    pub(crate) fn chosen(tx: &TenantTx, locale: &str) -> Option<Self> {
+        let locale = domain::i18n::SUPPORTED_LOCALES
+            .into_iter()
+            .find(|l| *l == locale)?;
+        Some(Self {
+            locale,
+            fallback: tx.default_locale().to_owned(),
+        })
+    }
+
     /// Its language code (`fr`, `en`).
     pub(crate) const fn locale(&self) -> &'static str {
         self.locale

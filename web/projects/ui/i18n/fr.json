@@ -487,7 +487,8 @@
       "overlap": "Une autre absence occupe cette demi-journée.",
       "inactive": "Cette ressource est désactivée.",
       "no_working_day": "Aucun jour ouvré de la ressource sur cette période.",
-      "outside_issue_dates": "En dehors des dates du ticket."
+      "outside_issue_dates": "En dehors des dates du ticket.",
+      "same_issue": "Un ticket ne peut pas être placé à côté de lui-même."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -506,7 +507,8 @@
     },
     "board": {
       "name_taken": "Ce nœud a déjà un board de ce nom.",
-      "no_transition": "Aucune transition du workflow ne mène à cette colonne."
+      "no_transition": "Aucune transition du workflow ne mène à cette colonne.",
+      "not_scrum": "Seul un board Scrum a un backlog et des sprints."
     },
     "export": {
       "pending": "L’export n’est pas encore prêt.",
@@ -615,6 +617,20 @@
     },
     "workload": {
       "overload": "L’affectation dépasse la capacité de la ressource."
+    },
+    "sprint": {
+      "closed": "Ce sprint est clôturé.",
+      "not_future": "Seul un sprint pas encore démarré peut être supprimé.",
+      "foreign": "Ce ticket est planifié dans un sprint d’un autre board.",
+      "subtask": "Une sous-tâche suit son parent dans les sprints.",
+      "not_active": "Ce sprint n’est pas actif.",
+      "active_exists": "Un autre sprint de ce board est actif : clôturez-le d’abord.",
+      "not_started": "Ce sprint n’a pas encore démarré."
+    },
+    "version": {
+      "name_taken": "Ce projet a déjà une version de ce nom.",
+      "not_unreleased": "Cette version est déjà publiée ou archivée.",
+      "not_released": "Cette version n’est pas publiée."
     }
   },
   "dialog": {
@@ -645,6 +661,7 @@
     "force_overload": "Forcer la surcharge",
     "manage_sprints": "Gérer les sprints",
     "manage_boards": "Gérer les boards",
+    "manage_versions": "Gérer les versions",
     "manage_members": "Gérer les membres",
     "administer_node": "Administrer le nœud"
   },
@@ -1713,7 +1730,8 @@
         "startDate": "la date de début",
         "dueDate": "l’échéance",
         "parent": "le parent",
-        "removed": "un champ supprimé"
+        "removed": "un champ supprimé",
+        "fixVersions": "les versions corrigées"
       },
       "values": {
         "none": "rien",
@@ -1753,6 +1771,18 @@
     "watch": {
       "watch": "Observer",
       "watching": "Observé ({{ count }})"
+    },
+    "fixVersions": {
+      "label": "Versions corrigées",
+      "edit": "Modifier les versions corrigées",
+      "title": "Versions corrigées de {{ key }}",
+      "none": "Ce projet n’a pas encore de version : créez-en une depuis la page du projet.",
+      "save": "Enregistrer"
+    },
+    "progress": {
+      "title": "Avancement",
+      "summary": "{{ percent }} % terminé : {{ done }} tickets sur {{ total }}, ceux des projets que vous pouvez voir.",
+      "label": "Avancement de {{ key }}"
     }
   },
   "notifications": {
@@ -2008,7 +2038,8 @@
       "message": "Créez un board pour suivre le travail d’un projet au fil de son workflow."
     },
     "kind": {
-      "kanban": "Kanban"
+      "kanban": "Kanban",
+      "scrum": "Scrum"
     },
     "total": "{{ count }} tickets",
     "unmapped": "{{ count }} sans colonne",
@@ -2027,7 +2058,7 @@
     },
     "estimation": {
       "points": "Points d’histoire",
-      "hours": "Heures (reste à faire)"
+      "hours": "Heures (estimation initiale)"
     },
     "truncated": "Ce board montre les 1 000 premiers tickets de son filtre : affinez le filtre pour voir les autres.",
     "wip": {
@@ -2053,10 +2084,16 @@
       "priority": "Priorité : {{ priority }}",
       "estimate": {
         "points": "{{ value }} points",
-        "hours": "{{ value }} heures restantes"
+        "hours": "{{ value }} heures estimées"
       },
       "move": "Déplacer {{ key }}",
-      "moveTo": "Déplacer vers {{ column }}"
+      "moveTo": "Déplacer vers {{ column }}",
+      "moveUp": "Monter",
+      "moveDown": "Descendre",
+      "estimateShort": {
+        "points": "{{ value }} pts",
+        "hours": "{{ value }} h"
+      }
     },
     "choose": {
       "title": "Déplacer {{ key }}",
@@ -2094,8 +2131,27 @@
         "title": "Supprimer le board ?",
         "message": "Le board {{ name }} sera supprimé pour tout le monde. Ses tickets restent tels quels.",
         "confirm": "Supprimer"
-      }
-    }
+      },
+      "kind": "Type",
+      "kindHint": "Fixé à la création. Un board Scrum planifie ses tickets en sprints depuis un backlog.",
+      "estimationHint": "La charge reste toujours en heures, via les affectations."
+    },
+    "views": {
+      "label": "Vue du board",
+      "backlog": "Backlog",
+      "sprint": "Sprint actif",
+      "reports": "Rapports"
+    },
+    "sprint": {
+      "remaining": {
+        "left": "{{ count }} jours restants",
+        "lastDay": "Dernier jour",
+        "ended": "Terminé depuis {{ count }} jours"
+      },
+      "none": "Aucun sprint actif : démarrez-en un depuis le backlog.",
+      "openBacklog": "Ouvrir le backlog"
+    },
+    "unestimated": "{{ count }} non estimés"
   },
   "exports": {
     "title": "Export",
@@ -2827,5 +2883,279 @@
       "title": "{{ hours }} à replanifier : la ressource est absente",
       "day": "{{ date }} : {{ hours }}"
     }
+  },
+  "backlog": {
+    "loading": "Chargement du backlog…",
+    "title": "Backlog",
+    "estimatedIn": {
+      "points": "Estimation en points",
+      "hours": "Estimation en heures (estimation initiale)"
+    },
+    "createSprint": "Créer un sprint",
+    "hint": "glissez un ticket vers un sprint pour le planifier",
+    "empty": "Plus aucun ticket à planifier.",
+    "totals": {
+      "points": "{{ count }} tickets · {{ estimate }} points",
+      "hours": "{{ count }} tickets · {{ estimate }} h",
+      "unestimated": "{{ count }} non estimés"
+    },
+    "sprint": {
+      "state": {
+        "future": "Planifié",
+        "active": "Actif",
+        "closed": "Clôturé"
+      },
+      "dates": "{{ start }} → {{ end }}",
+      "goal": "objectif : {{ goal }}",
+      "otherBoard": "Planifié par le board {{ board }}, en lecture seule ici",
+      "empty": "Glissez ici des tickets du backlog pour les planifier.",
+      "emptyOther": "Aucun ticket de ce board.",
+      "rows": "Tickets de {{ name }}",
+      "actions": "Actions sur {{ name }}",
+      "edit": "Modifier le sprint",
+      "delete": {
+        "action": "Supprimer le sprint",
+        "title": "Supprimer {{ name }} ?",
+        "message": "Ses {{ count }} tickets retournent au backlog. Le sprint ne pourra pas être restauré.",
+        "confirm": "Supprimer"
+      },
+      "progress": "Avancement de {{ name }}",
+      "done": {
+        "points": "{{ done }} / {{ estimate }} points terminés",
+        "hours": "{{ done }} / {{ estimate }} h terminées"
+      },
+      "close": "Clôturer le sprint",
+      "start": "Démarrer le sprint"
+    },
+    "item": {
+      "subtasks": "{{ count }} sous-tâches",
+      "unestimated": "Non estimé",
+      "actions": "Planifier {{ key }}",
+      "moveTo": "Déplacer vers {{ name }}",
+      "moveToBacklog": "Renvoyer au backlog",
+      "top": "Placer en haut",
+      "up": "Monter",
+      "down": "Descendre",
+      "bottom": "Placer en bas"
+    },
+    "refused": {
+      "foreign": "{{ key }} est planifié par un autre board : il y reste.",
+      "subtask": "{{ key }} est une sous-tâche : elle suit son parent."
+    },
+    "dialog": {
+      "name": "Nom",
+      "nameHint": "Laissé vide, il prend le nom du projet, par exemple PLAT Sprint 4.",
+      "goal": "Objectif",
+      "dates": "Dates",
+      "start": "Début",
+      "end": "Fin",
+      "datesHint": "Facultatives : les deux dates, ou aucune.",
+      "bothDates": "Indiquez les deux dates, ou aucune.",
+      "conflict": "Quelqu’un a modifié ce sprint entre-temps : fermez puis rouvrez-le.",
+      "title": {
+        "create": "Nouveau sprint",
+        "edit": "Modifier le sprint",
+        "start": "Démarrer le sprint"
+      },
+      "submit": {
+        "create": "Créer",
+        "edit": "Enregistrer",
+        "start": "Démarrer"
+      },
+      "startNote": "Ses tickets deviennent le périmètre engagé, avec leurs estimations.",
+      "datesRequired": "Un sprint démarre avec ses dates.",
+      "datesStartHint": "Obligatoires : premier et dernier jours du sprint."
+    },
+    "scopeChange": {
+      "title": "Modifier le périmètre du sprint actif ?",
+      "added": "{{ key }} va rejoindre {{ name }}, déjà démarré. Le changement est conservé pour son burndown.",
+      "removed": "{{ key }} va quitter {{ name }}, déjà démarré. Le changement est conservé pour son burndown.",
+      "confirm": "Modifier le périmètre"
+    },
+    "close": {
+      "title": "Clôturer {{ name }}",
+      "summary": "{{ done }} tickets terminés, {{ unfinished }} non terminés.",
+      "moveTo": "Déplacer les tickets non terminés vers",
+      "toBacklog": "Le backlog",
+      "toSprint": "Un sprint à venir",
+      "sprint": "Sprint",
+      "toNewSprint": "Un nouveau sprint",
+      "allDone": "Tous les tickets sont terminés.",
+      "note": "Le sprint conserve le périmètre engagé et terminé.",
+      "confirm": "Clôturer le sprint",
+      "conflict": "Quelqu’un a modifié ce sprint entre-temps : fermez la fenêtre et réessayez."
+    },
+    "closed": {
+      "title": "Sprints clôturés",
+      "summary": {
+        "points": "{{ completed }} points terminés sur {{ committed }} · {{ done }} tickets engagés sur {{ count }}",
+        "hours": "{{ completed }} h terminées sur {{ committed }} · {{ done }} tickets engagés sur {{ count }}"
+      },
+      "see": "Voir le périmètre de {{ name }}",
+      "scope": "Voir son périmètre",
+      "none": "Aucun sprint clôturé pour l’instant."
+    },
+    "scope": {
+      "committed": {
+        "points": "Engagé : {{ count }} tickets, {{ estimate }} points",
+        "hours": "Engagé : {{ count }} tickets, {{ estimate }} h"
+      },
+      "completed": {
+        "points": "terminé : {{ count }} tickets, {{ estimate }} points",
+        "hours": "terminé : {{ count }} tickets, {{ estimate }} h"
+      },
+      "key": "Clé",
+      "summary": "Titre",
+      "arrival": "Arrivée",
+      "outcome": "Issue",
+      "estimate": "Estimation",
+      "wasCommitted": "Engagé",
+      "addedLater": "Ajouté en cours",
+      "outcomes": {
+        "done": "Terminé",
+        "notDone": "Non terminé",
+        "removed": "Retiré",
+        "running": "En cours"
+      },
+      "hidden": "{{ count }} autres tickets que vous ne pouvez pas voir."
+    },
+    "epics": {
+      "title": "Epics",
+      "filtered": "Tickets de {{ name }} seulement.",
+      "all": "Afficher tous les tickets",
+      "filter": "N’afficher que les tickets de {{ name }}",
+      "progress": "Avancement de {{ name }}",
+      "count": "{{ done }} / {{ total }}"
+    }
+  },
+  "reports": {
+    "loading": "Chargement des rapports…",
+    "burndown": {
+      "title": "Burndown",
+      "titleOf": "Burndown · {{ name }}",
+      "none": "Aucun sprint démarré : le burndown apparaît dès qu’un sprint démarre.",
+      "sprint": "Sprint",
+      "view": "Afficher le burndown en",
+      "chart": "Graphique",
+      "table": "Tableau",
+      "remaining": "Restant",
+      "ideal": "Idéal",
+      "day": "Jour",
+      "caption": "Burndown de {{ name }}",
+      "notYet": "{{ remaining }} à faire : le premier jour n’est pas fini.",
+      "position": {
+        "above": "{{ remaining }} restants au {{ date }}, {{ gap }} de plus que la courbe idéale.",
+        "below": "{{ remaining }} restants au {{ date }}, {{ gap }} de moins que la courbe idéale.",
+        "on": "{{ remaining }} restants au {{ date }}, sur la courbe idéale."
+      }
+    },
+    "velocity": {
+      "title": "Vélocité",
+      "none": "Aucun sprint clôturé : la vélocité apparaît dès qu’un sprint est clôturé.",
+      "last": "Sprints affichés",
+      "lastOption": "{{ count }} derniers sprints",
+      "view": "Afficher la vélocité en",
+      "chart": "Graphique",
+      "table": "Tableau",
+      "sprint": "Sprint",
+      "committed": "Engagés",
+      "completed": "Terminés",
+      "average": "Moyenne",
+      "caption": "Vélocité des {{ count }} derniers sprints clôturés",
+      "averageSentence": "Moyenne : {{ value }} terminés par sprint.",
+      "noAverage": "Aucun de ces sprints n’a été estimé en {{ unit }} : pas encore de moyenne.",
+      "otherUnit": "Estimé en {{ unit }}",
+      "unit": {
+        "points": "points d’histoire",
+        "hours": "heures"
+      }
+    }
+  },
+  "versions": {
+    "title": "Versions",
+    "showArchived": "Afficher les archivées",
+    "create": "Nouvelle version",
+    "loading": "Chargement des versions…",
+    "empty": "Aucune version pour l’instant.",
+    "caption": "Versions du projet",
+    "column": {
+      "name": "Version",
+      "status": "Statut",
+      "date": "Date",
+      "progress": "Avancement",
+      "actions": "Actions"
+    },
+    "phase": {
+      "released": "Publiée",
+      "in_progress": "En cours",
+      "planned": "Planifiée",
+      "archived": "Archivée",
+      "unreleased": "Non publiée"
+    },
+    "planned": "Prévue le {{ date }}",
+    "progressLabel": "Tickets terminés dans {{ name }}",
+    "count": "{{ done }} / {{ total }} tickets",
+    "action": {
+      "notes": "Notes de version",
+      "more": "Actions sur {{ name }}",
+      "release": "Publier",
+      "unrelease": "Dépublier",
+      "edit": "Modifier",
+      "archive": "Archiver",
+      "unarchive": "Désarchiver",
+      "delete": "Supprimer"
+    },
+    "delete": {
+      "title": "Supprimer la version {{ name }} ?",
+      "message": "Ses {{ count }} tickets ne l’auront plus. Cette action est irréversible.",
+      "confirm": "Supprimer"
+    },
+    "dialog": {
+      "title": {
+        "create": "Nouvelle version",
+        "edit": "Modifier la version"
+      },
+      "name": "Nom",
+      "nameHint": "Unique dans le projet, par exemple 2.1",
+      "description": "Description",
+      "releaseDate": "Date de sortie",
+      "plannedHint": "Prévue ; fixée à la publication si laissée vide.",
+      "releasedHint": "La date de sa publication.",
+      "conflict": "Quelqu’un a modifié cette version entre-temps : fermez et réessayez.",
+      "submit": {
+        "create": "Créer",
+        "edit": "Enregistrer"
+      }
+    },
+    "release": {
+      "title": "Publier {{ name }}",
+      "summary": "{{ done }} tickets terminés, {{ open }} ouverts.",
+      "date": "Date de sortie",
+      "dateHint": "Aujourd’hui par défaut.",
+      "openLegend": "Les {{ count }} tickets ouverts",
+      "moveTo": "Les reporter dans une autre version",
+      "target": "Version",
+      "noTarget": "Aucune autre version non publiée : créez-en une d’abord, ou laissez-les.",
+      "keep": "Les laisser dans cette version",
+      "submit": "Publier"
+    },
+    "notes": {
+      "title": "Notes de version · {{ name }}",
+      "language": "Langue des notes de version",
+      "languages": {
+        "fr": "Français",
+        "en": "English"
+      },
+      "copy": "Copier en Markdown",
+      "copied": "Copié dans le presse-papiers.",
+      "empty": "Aucun ticket terminé dans cette version pour l’instant.",
+      "notDone": "Non terminés ({{ count }})"
+    }
+  },
+  "segmentedProgress": {
+    "text": "{{ percent }} % terminé : {{ done }} terminés, {{ inProgress }} en cours, {{ todo }} à faire, sur {{ total }} tickets",
+    "done": "{{ done }} terminés",
+    "inProgress": "{{ inProgress }} en cours",
+    "todo": "{{ todo }} à faire"
   }
 }

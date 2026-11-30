@@ -5,5 +5,5 @@
 /**
  * The field an `updated` entry changed.
  */
-export type ActivityField = 'type' | 'status' | 'summary' | 'description' | 'priority' | 'reporter' | 'assignee' | 'startDate' | 'dueDate' | 'parent' | 'custom';
+export type ActivityField = 'type' | 'status' | 'summary' | 'description' | 'priority' | 'reporter' | 'assignee' | 'startDate' | 'dueDate' | 'parent' | 'fixVersions' | 'custom';
 

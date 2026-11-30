@@ -1,0 +1,43 @@
+<h2 mat-dialog-title>{{ 'versions.release.title' | transloco: { name: data.version.name } }}</h2>
+<form [formGroup]="form" (ngSubmit)="release()" novalidate>
+  <mat-dialog-content class="content">
+    @if (errorKey(); as errorKey) {
+      <p class="message error" role="alert">{{ errorKey | transloco }}</p>
+    }
+    <p class="summary">
+      {{ 'versions.release.summary' | transloco: { done: data.version.progress.done, open: open } }}
+    </p>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'versions.release.date' | transloco }}</mat-label>
+      <input matInput [matDatepicker]="picker" formControlName="releaseDate" />
+      <mat-datepicker-toggle matIconSuffix [for]="picker" />
+      <mat-datepicker #picker />
+      <mat-hint>{{ 'versions.release.dateHint' | transloco }}</mat-hint>
+    </mat-form-field>
+    @if (open > 0) {
+      <fieldset class="targets">
+        <legend class="legend">{{ 'versions.release.openLegend' | transloco: { count: open } }}</legend>
+        <mat-radio-group formControlName="move" [attr.aria-label]="'versions.release.openLegend' | transloco: { count: open }">
+          <mat-radio-button value="version" [disabled]="targets.length === 0">{{ 'versions.release.moveTo' | transloco }}</mat-radio-button>
+          @if (targets.length > 0) {
+            <mat-form-field appearance="outline" class="target-choice" subscriptSizing="dynamic">
+              <mat-label>{{ 'versions.release.target' | transloco }}</mat-label>
+              <mat-select formControlName="target">
+                @for (target of targets; track target.id) {
+                  <mat-option [value]="target.id">{{ target.name }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          } @else {
+            <p class="note target-choice">{{ 'versions.release.noTarget' | transloco }}</p>
+          }
+          <mat-radio-button value="keep">{{ 'versions.release.keep' | transloco }}</mat-radio-button>
+        </mat-radio-group>
+      </fieldset>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" class="save" [disabled]="saving()">{{ 'versions.release.submit' | transloco }}</button>
+  </mat-dialog-actions>
+</form>

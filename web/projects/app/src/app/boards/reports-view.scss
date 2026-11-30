@@ -1,0 +1,16 @@
+@use 'report-card';
+
+:host {
+  display: block;
+  margin-top: var(--app-space-4);
+}
+
+.reports {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  gap: var(--app-space-5);
+}
+
+.versions {
+  grid-column: 1 / -1;
+}

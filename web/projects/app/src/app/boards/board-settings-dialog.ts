@@ -1,6 +1,7 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
@@ -11,6 +12,7 @@ import {
   Api,
   Board,
   BoardEstimation,
+  BoardKind,
   BoardSwimlanes,
   ConfirmDialog,
   ConfirmDialogData,
@@ -60,14 +62,14 @@ function isNode(item: NodeItem): item is Node {
 }
 
 /**
- * Creates or changes a Kanban board (L06-US05). A new board takes its node,
- * name and filter: its columns (one per status category) and quick filters
- * come by default. Changing it also sets its columns (statuses, work in
+ * Creates or changes a board (L06-US05). A new board takes its node, kind
+ * (Kanban, or Scrum with a backlog and sprints, L09-US01), name and filter:
+ * its columns (one per status category) and quick filters come by default. Changing it also sets its columns (statuses, work in
  * progress limit, order) and quick filters; it may be deleted there.
  */
 @Component({
   selector: 'app-board-settings-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, ReactiveFormsModule, TranslocoPipe],
+  imports: [MatButtonModule, MatButtonToggleModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatInputModule, MatSelectModule, ReactiveFormsModule, TranslocoPipe],
   templateUrl: './board-settings-dialog.html',
   styleUrl: './board-settings-dialog.scss',
 })
@@ -81,6 +83,7 @@ export class BoardSettingsDialog {
   protected readonly editing = !!this.data.board;
   protected readonly maxColumns = MAX_COLUMNS;
   protected readonly maxQuick = MAX_QUICK_FILTERS;
+  protected readonly kinds: readonly BoardKind[] = ['kanban', 'scrum'];
   protected readonly estimations: readonly BoardEstimation[] = ['points', 'hours'];
   protected readonly swimlaneModes: readonly BoardSwimlanes[] = ['none', 'assignee', 'epic'];
 
@@ -88,6 +91,7 @@ export class BoardSettingsDialog {
     nodeId: new FormControl(this.data.board?.node.id ?? this.data.nodeId ?? '', { nonNullable: true, validators: [Validators.required] }),
     name: new FormControl(this.data.board?.name ?? '', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] }),
     filter: new FormControl(this.data.board?.filter ?? '', { nonNullable: true }),
+    kind: new FormControl<BoardKind>(this.data.board?.kind ?? 'kanban', { nonNullable: true }),
     estimation: new FormControl<BoardEstimation>(this.data.board?.estimation ?? 'points', { nonNullable: true }),
     swimlanes: new FormControl<BoardSwimlanes>(this.data.board?.swimlanes ?? 'none', { nonNullable: true }),
     columns: new FormArray<ColumnForm>((this.data.board?.columns ?? []).map((c) => this.columnForm(c.name, c.statuses, c.wipLimit ?? null))),
@@ -198,7 +202,7 @@ export class BoardSettingsDialog {
           },
         });
       } else {
-        saved = await this.api.invoke(createBoard, { body: { ...fields, nodeId: value.nodeId } });
+        saved = await this.api.invoke(createBoard, { body: { ...fields, nodeId: value.nodeId, kind: value.kind } });
       }
       this.dialogRef.close(saved);
     } catch (error) {

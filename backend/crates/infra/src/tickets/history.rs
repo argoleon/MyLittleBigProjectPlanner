@@ -70,6 +70,14 @@ pub fn changes(before: &Snapshot<Json>, after: &Snapshot<Json>) -> Vec<Entry> {
         .collect()
 }
 
+/// The entry of a ticket's fix versions changed: their names before and
+/// after (L09-US06).
+pub fn fix_versions(old: &[String], new: &[String]) -> Entry {
+    // None is nothing, as for the other fields.
+    let names = |list: &[String]| if list.is_empty() { Json::Null } else { json!(list) };
+    Entry::field(field_name(AuditField::FixVersions), names(old), names(new))
+}
+
 /// The entry of a ticket moved from `from` to `to` (keys).
 pub fn moved(from: &str, to: &str) -> Entry {
     Entry {

@@ -4,6 +4,60 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+Work package **L09 Scrum and versions**: Scrum boards with their backlog and sprints, the active sprint's board, estimation in points or hours per board, the burndown and the velocity, project versions with their releases and release notes, and the progress of epics.
+
+### Added
+
+- **Scrum backlog and sprint planning** (#261)
+  - A board is now **Kanban** or **Scrum**, chosen at creation. A Scrum board opens on its backlog: its open sprints, each with its tickets and total in the board's estimation (points or hours), then the backlog of the tickets of its filter in no open sprint, finished ones left out. Sub-tasks follow their parent and show as a count on its row.
+  - A ticket is in one open sprint at most. Another board whose filter holds it shows that sprint read-only, with the board planning it.
+  - Members with **Manage sprints** on the board's node create, change and delete (while not started) sprints: a name ("PLAT Sprint 4" when left empty), a goal and dates. They drag tickets between the backlog and the sprints, or reorder them; each ticket's menu does the same with the keyboard (to a sprint or the backlog, up, down, top, bottom). Others see the changes as they happen.
+  - The rank is kept per board, as lexicographic ranks (a move writes one row). **Kanban** cards follow it too: planners reorder the cards of a column, dragged or through the card's menu.
+  - Every stay of a ticket in a sprint is kept (added, removed), for the burndown and the velocity to come.
+  - The query language runs `sprint = "PLAT Sprint 4"`, `sprint IN openSprints()`, `sprint IS EMPTY`; a sub-task follows its parent. `fixVersion` still answers `query.unsupported` until the versions.
+  - `GET /api/v1/boards/{id}/backlog`, `POST /api/v1/boards/{id}/sprints`, `/api/v1/sprints/{id}` (read, change, delete), `POST /api/v1/boards/{id}/backlog/moves`, `POST /api/v1/boards/{id}/rank`; boards carry their `kind` and `canPlan`; problems `board.not_scrum`, `sprint.closed`, `sprint.not_future`, `sprint.foreign`, `sprint.subtask`.
+- **Running and closing sprints** (#265)
+  - Planners start a future sprint from the backlog when the board has none active (`sprint.active_exists` otherwise): its dates are required (two weeks from today by default), and its tickets become its committed scope, with their estimates.
+  - A Scrum board then opens on its **active sprint**: the board's columns with the sprint's tickets and their sub-tasks only, under a header with its dates, the days left and its goal. A toggle switches between **Backlog** and **Active sprint**; without an active sprint the board opens on its backlog.
+  - Adding a ticket to the active sprint or taking one out asks first: it changes the scope of a sprint under way. Every change is kept for the burndown.
+  - **Close the sprint** (from its board or the backlog) keeps its finished tickets (status of the Done category) as its completed scope, with their estimates, and sends the unfinished ones to the backlog, a future sprint of the board (the next one by default) or a new sprint.
+  - The backlog lists the **closed sprints** on demand, each with the points and tickets it committed to and completed; its scope shows every ticket, committed or added later, done, not done or taken out.
+  - `POST /api/v1/sprints/{id}/start`, `POST /api/v1/sprints/{id}/close`, `GET /api/v1/boards/{id}/sprints?state=open|closed`, `GET /api/v1/sprints/{id}/scope`; sprints carry their committed and completed scope; a Scrum board's cards carry its active `sprint`; problems `sprint.not_active`, `sprint.active_exists`.
+- **Estimation in points or hours** (#270)
+  - A new system field, **Original estimate** (hours, on every type), added to every configuration, its drafts and its general screens. Boards estimated in hours now sum it, for their columns, sprints, backlog and the committed and completed scope of their sprints; **Remaining work** stays for the burndown. Upgrade: tickets with remaining work and no original estimate get their remaining work as original estimate, which hour boards summed until now.
+  - Every column of a board shows the total estimate of its cards, with those not estimated counted apart; estimates read with their unit ("5 pts", "7.5 h"), in the member's locale. The board settings choose the unit with a toggle; workload always stays in hours, through assignments.
+  - Board cards' columns carry their `estimate` and `unestimated`.
+- **Sprint burndown** (#273)
+  - A Scrum board gets a third view, **Reports**, with the burndown of its active sprint (or of a sprint it closed, to pick): what remained at the end of each day, in story points on a points board, in the remaining work entered on tickets on an hours board, done tickets counting for nothing; against the ideal line, which falls from what remained at the start to zero over the working days of the tenant calendar, flat on weekends and public holidays.
+  - The history is replayed from the sprint's start: tickets added or taken out, estimates changed, tickets done or reopened, each on its day (scope added, removed or completed). A sentence tells where the last day stands ("8 pts left on 10 Nov., 2 pts more than the ideal line").
+  - The chart (SVG, the theme's colors) has an equivalent table, a toggle away; it is a reusable component of the UI library for the dashboards to come.
+  - `GET /api/v1/sprints/{id}/burndown`; problem `sprint.not_started`.
+- **Velocity** (#277)
+  - The reports of a Scrum board show its **velocity**: the committed and completed estimates of its last closed sprints (3, 6, 9 or 12; 6 by default), side by side, the oldest first, against their average ("Average: 31 pts completed per sprint"). The chart has an equivalent table, a toggle away; it is a reusable component of the UI library.
+  - A sprint now keeps the estimation it started with, and closes in it, even if its board changed from points to hours meanwhile. A sprint estimated otherwise than its board now is shows in the table as such, with no bars, and stays out of the average. Upgrade: the sprints started before get their board's current estimation.
+  - `GET /api/v1/boards/{id}/velocity?last=N` (1 to 50).
+- **Versions and releases** (#280)
+  - A project's page lists its **versions** (also in the reports of its Scrum boards): status (planned, in progress, released, archived), release date and progress by tickets done. Members with the new **Manage versions** permission create, change, release, unrelease, archive and delete them.
+  - A ticket may be delivered in **several versions** of its project, as in Jira (a fix and its backport): set from its page with **Edit**, kept in its history, found with `fixVersion = "2.1"`, `IN`, `IS EMPTY`. A ticket moved to another project loses them.
+  - **Releasing** a version moves its open tickets to another unreleased version (each change kept in their history) or leaves them in it.
+  - **Release notes**: the done tickets grouped by type, in French or English, the others apart; copied as Markdown.
+  - `GET|POST /api/v1/nodes/{id}/versions`, `GET|PATCH|DELETE /api/v1/versions/{id}`, `POST /api/v1/versions/{id}/release|unrelease`, `GET /api/v1/versions/{id}/release-notes?language=`, `PUT /api/v1/issues/{idOrKey}/fix-versions`; tickets carry their `fixVersions`; problems `version.name_taken`, `version.not_unreleased`, `version.not_released`.
+  - Upgrade: roles that manage sprints (the default Project manager and Node admin among them) get **Manage versions**.
+- **Epic progress** (#284)
+  - An epic's page shows its **progress**: the tickets under it at any depth (sub-tasks left out) by status category, done, in progress and to do, as a segmented bar with the share done; only the tickets of projects the reader may see count.
+  - The **backlog** of a Scrum board lists the epics of its tickets with their progress; one click shows only the tickets of an epic (dragging is off while filtered), another shows them all again.
+  - The segmented bar is a reusable component of the UI library, colored with new `--app-status-*-bar` tokens.
+  - `GET /api/v1/issues/{idOrKey}?expand=progress` (counts, story points and hours by category, `donePercent`); backlogs carry their `epics`.
+
+### Upgrading from 0.8.0
+
+- **Migrations**: they add sprints and their history, the backlog rank, the original estimate, versions and the versions of tickets. Existing boards stay **Kanban**; their cards now follow the board's manual rank, the tickets not ranked yet after in the filter's order, as before.
+- **Original estimate**: every project configuration (published version and drafts) gets the new system field on every type and on its general screens. Tickets with remaining work and no original estimate get their remaining work as original estimate, so that boards estimated in hours, which now sum the original estimate, show the same totals as before.
+- **Permissions**: roles that manage sprints (the default Project manager and Node admin among them) get the new **Manage versions**; organization admins review the custom roles that should have it.
+- **Query language**: `sprint` and `fixVersion` now run (they were refused with `query.unsupported`); saved filters and boards using them start finding tickets.
+
 ## [0.8.0] - 2026-11-27
 
 Work package **L08 Assignments, workload**: assignments of resources to tickets by segments, the daily load, the overload check, absence conflicts, the workload heatmap, load against capacity by portfolio, program, project and team, replacing a generic resource with a person, provisional booking and the availability search.
@@ -387,6 +441,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.9.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.9.0
 [0.8.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.8.0
 [0.7.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.7.0
 [0.6.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.6.0

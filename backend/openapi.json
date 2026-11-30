@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.8.0"
+    "version": "0.9.0"
   },
   "paths": {
     "/api/v1/account/mfa": {
@@ -1952,13 +1952,186 @@
         }
       }
     },
+    "/api/v1/boards/{id}/backlog": {
+      "get": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "The backlog of a Scrum board",
+        "description": "Members who see its node. The tickets of its filter that the member may see (at most 1,000), in the board's rank: those in an open sprint under it (this board's open sprints always show, empty or not; those of other boards only when they hold its tickets), the others in the backlog, finished ones left out. Sub-tasks follow their parent and only count on its row. Totals are in the board's estimation.",
+        "operationId": "getBacklog",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the board",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The backlog",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Backlog"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`query.invalid` when the filter no longer runs",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`board.not_scrum`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/boards/{id}/backlog/moves": {
+      "post": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "Move a ticket between the backlog and the sprints",
+        "description": "Members with `manage_sprints` on the board's node. Puts the ticket in a sprint of this board, open, or back in the backlog (out of the open sprint it was in), and ranks it after `afterId` (or before `beforeId`). A sub-task follows its parent; a ticket planned by another board stays there.",
+        "operationId": "moveBacklogIssue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the Scrum board",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BacklogMove"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Moved"
+          },
+          "400": {
+            "description": "`validation_failed`: `sprintId` `not_found`, `afterId` or `beforeId` `not_found` (not a ticket of the board) or `same_issue`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board or ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`board.not_scrum`, `sprint.subtask`, `sprint.foreign`, `sprint.closed`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/boards/{id}/cards": {
       "get": {
         "tags": [
           "boards"
         ],
         "summary": "The cards of a board",
-        "description": "Members who see its node. The tickets of its filter (`AND` the quick filters toggled on) that the member may see, at most 1,000, in the order of the filter (priority then last change without `ORDER BY`), in the column of their status and grouped in swimlanes. Each column tells its count against its work in progress limit.",
+        "description": "Members who see its node. The tickets of its filter (`AND` the quick filters toggled on) that the member may see, at most 1,000, in the board's rank, the unranked ones last in the order of the filter (priority then last change without `ORDER BY`), in the column of their status (on a Scrum board, those of its active sprint only, and their sub-tasks) and grouped in swimlanes. Each column tells its count against its work in progress limit, and the sum of its estimates in the board's estimation (story points, or original estimate in hours) with its cards not estimated.",
         "operationId": "getBoardCards",
         "parameters": [
           {
@@ -2170,6 +2343,368 @@
           },
           "428": {
             "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/boards/{id}/rank": {
+      "post": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "Move a ticket in a board's order",
+        "description": "Members with `manage_sprints` on the board's node, on a Kanban or Scrum board. Ranks the ticket after `afterId` (or before `beforeId`; neither: last). The board's other tickets keep their order.",
+        "operationId": "rankBoardIssue",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the board",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BoardRank"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Ranked"
+          },
+          "400": {
+            "description": "`validation_failed`: `afterId` or `beforeId` `not_found` (not a ticket of the board) or `same_issue`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board or ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/boards/{id}/sprints": {
+      "get": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "The sprints of a Scrum board",
+        "description": "Members who see its node: its open sprints (the active one first, then by number), then its closed ones (the last closed first), with their committed and completed scope.",
+        "operationId": "listSprints",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the board",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "state",
+            "in": "query",
+            "description": "`open` (future and active, the active one first) or `closed` (the\nlast closed first); all of them when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sprints",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SprintList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `state` `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`board.not_scrum`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "Create a sprint",
+        "description": "Members with `manage_sprints` on the board's node (tenant admins always). The sprint is future, after the board's other sprints; a name left out is \"<node key> Sprint <n>\".",
+        "operationId": "createSprint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the Scrum board",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SprintFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the sprint"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL of the sprint"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sprint"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed` (`name`, `goal`, `startDate` `required`, `endDate` `required` or `before_start`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`board.not_scrum`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/boards/{id}/velocity": {
+      "get": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "The velocity of a Scrum board",
+        "description": "Members who see its node: what its last closed sprints committed to (the estimates of their tickets when they started) and completed (those of their tickets done when they closed), the oldest first, and the average completed. A sprint estimated otherwise than the board now is (points or hours) keeps its ticket counts but has no estimates, and stays out of the average.",
+        "operationId": "getBoardVelocity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the board",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "last",
+            "in": "query",
+            "description": "How many of the last closed sprints, 1 to 50; 6 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The velocity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Velocity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `last` `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`board.not_scrum`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3976,7 +4511,7 @@
           {
             "name": "expand",
             "in": "query",
-            "description": "Comma-separated: `parent` (the ticket it sits under, in a few\nwords), `children` (its sub-tasks), `links` (its links to tickets\nthe member sees).",
+            "description": "Comma-separated: `parent` (the ticket it sits under, in a few\nwords), `children` (its sub-tasks), `links` (its links to tickets\nthe member sees), `progress` (on an epic, its tickets by status\ncategory).",
             "required": false,
             "schema": {
               "type": "string"
@@ -5401,6 +5936,99 @@
           },
           "404": {
             "description": "No such ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issues/{idOrKey}/fix-versions": {
+      "put": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "Set the versions a ticket is to be delivered in",
+        "description": "Members with `edit` on its project. Versions of its project only, several at once (a fix and its backport); an archived one only if the ticket holds it already. The change is kept in its history.",
+        "operationId": "setFixVersions",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FixVersions"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Its fix versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixVersionList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `versionIds` `not_found` or `archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9117,6 +9745,161 @@
           },
           "409": {
             "description": "`node.archived`: the node or the parent is an archived project",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/nodes/{id}/versions": {
+      "get": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "The versions of a project",
+        "description": "Members who see the project: its versions by release date (those without one last), the archived ones only if asked for, after the others; each with its tickets counted by status category.",
+        "operationId": "listVersions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "archived",
+            "in": "query",
+            "description": "The archived versions too (left out by default).",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The versions",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "Create a version of a project",
+        "description": "Members with `manage_versions` on the project. It starts unreleased.",
+        "operationId": "createVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewVersion"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `name` `required` or `too_long`, `description` `too_long`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version.name_taken`, or `node.archived`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -18531,6 +19314,678 @@
         }
       }
     },
+    "/api/v1/sprints/{id}": {
+      "get": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "Read a sprint",
+        "description": "Members who see its board's node.",
+        "operationId": "getSprint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the sprint",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "ETag already held: 304 if still current",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The sprint",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the sprint"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sprint"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified since the `If-None-Match` ETag"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sprint visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "Change a sprint",
+        "description": "Members with `manage_sprints` on its board's node: its name, goal and dates, all replaced. Not once closed.",
+        "operationId": "updateSprint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the sprint",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version being replaced, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SprintFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sprint",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "New version of the sprint"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sprint"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sprint visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sprint.closed`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the sprint changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "Delete a sprint",
+        "description": "Members with `manage_sprints` on its board's node, while it is future: its tickets go back to the backlog.",
+        "operationId": "deleteSprint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the sprint",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the sprint, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sprint visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sprint.not_future`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the sprint changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sprints/{id}/burndown": {
+      "get": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "The burndown of a sprint",
+        "description": "Members who see its board's node, once it has started. What remained at the end of each day of the sprint (story points on a points board, the remaining work entered on tickets on an hours board; done tickets count for nothing), replayed from its history: tickets joining or leaving, estimates changing, tickets done or reopened, each shown on its day as scope added, removed or completed. The ideal line falls from what remained at the start to zero over the working days of the tenant calendar.",
+        "operationId": "getSprintBurndown",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the sprint",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The burndown",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Burndown"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sprint visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sprint.not_started`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sprints/{id}/close": {
+      "post": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "Close a sprint",
+        "description": "Members with `manage_sprints` on its board's node, while it is active. Its tickets whose status is of the `done` category are its completed scope, kept with their estimate; the others go to the backlog, to a future sprint of the board, or to a new sprint after the board's others (\"<node key> Sprint <n>\"). Sub-tasks follow their parent.",
+        "operationId": "closeSprint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the sprint",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the sprint, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SprintClose"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sprint, closed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SprintClosed"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `sprintId` `required` or `not_found` (not a future sprint of the board)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sprint visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sprint.not_active`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the sprint changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sprints/{id}/scope": {
+      "get": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "The scope of a sprint over its life",
+        "description": "Members who see its board's node: every stay of a ticket in the sprint, whether it was committed at the start, added later or taken out, and whether it was completed at the close, with its estimates then. Tickets the member does not see are only counted.",
+        "operationId": "getSprintScope",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the sprint",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SprintScope"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sprint visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/sprints/{id}/start": {
+      "post": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "Start a sprint",
+        "description": "Members with `manage_sprints` on its board's node. The sprint must be future and the board without an active sprint; it takes its dates (both required), and its current tickets become its committed scope, with their estimate.",
+        "operationId": "startSprint",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the sprint",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the sprint, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SprintStart"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sprint, active",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "New version of the sprint"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Sprint"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed` (`name`, `goal`, `startDate` and `endDate` `required`, `endDate` `before_start`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such sprint visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`sprint.not_future`, `sprint.active_exists`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the sprint changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/teams": {
       "get": {
         "tags": [
@@ -22214,6 +23669,586 @@
         }
       }
     },
+    "/api/v1/versions/{id}": {
+      "get": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "Read a version",
+        "description": "Members who see its project.",
+        "operationId": "getVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the version",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "Delete a version",
+        "description": "Members with `manage_versions` on its project. Its tickets no longer have it.",
+        "operationId": "deleteVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the version",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the version changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "Change a version",
+        "description": "Members with `manage_versions` on its project: its name, description and release date; `archived` archives it (hidden from the pickers) or brings it back to released or unreleased, as it was.",
+        "operationId": "updateVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the version",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The version",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `name`, `description`, or `releaseDate` `required` (released)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version.name_taken`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the version changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{id}/release": {
+      "post": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "Release a version",
+        "description": "Members with `manage_versions` on its project, while it is unreleased. Its open tickets (status not of the `done` category) go to `moveTo`, another unreleased version of the project, each change kept in their history; without `moveTo` they stay in it.",
+        "operationId": "releaseVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the version",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VersionRelease"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The version, released",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `moveTo` `invalid` (not another unreleased version of the project)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version.not_unreleased`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the version changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{id}/release-notes": {
+      "get": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "The release notes of a version",
+        "description": "Members who see its project: its done tickets grouped by type (in the order of the project's types, labels in the language asked for), the tickets not done apart, and the groups as Markdown.",
+        "operationId": "getReleaseNotes",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the version",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "language",
+            "in": "query",
+            "description": "`fr` or `en`; the reader's language when left out.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels when `language` is left out",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The release notes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReleaseNotes"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `language` `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/versions/{id}/unrelease": {
+      "post": {
+        "tags": [
+          "versions"
+        ],
+        "summary": "Bring a released version back to unreleased",
+        "description": "Members with `manage_versions` on its project, while it is released. Its release date stays, as planned.",
+        "operationId": "unreleaseVersion",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the version",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version, unreleased",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Version"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such version visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`version.not_released`, or `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the version changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/workload/availability": {
       "get": {
         "tags": [
@@ -23113,6 +25148,7 @@
           "startDate",
           "dueDate",
           "parent",
+          "fixVersions",
           "custom"
         ]
       },
@@ -23890,6 +25926,207 @@
           "type": "string"
         }
       },
+      "Backlog": {
+        "type": "object",
+        "description": "The backlog of a Scrum board.",
+        "required": [
+          "estimation",
+          "canPlan",
+          "sprints",
+          "backlog",
+          "truncated",
+          "epics"
+        ],
+        "properties": {
+          "backlog": {
+            "$ref": "#/components/schemas/BacklogList"
+          },
+          "canPlan": {
+            "type": "boolean",
+            "description": "The member may create sprints and move or rank tickets:\n`manage_sprints` on the board's node, which is not archived."
+          },
+          "epics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BacklogEpic"
+            },
+            "description": "The epics of its tickets the member sees, by key, with their\nprogress (L09-US07)."
+          },
+          "estimation": {
+            "$ref": "#/components/schemas/BoardEstimation"
+          },
+          "sprints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BacklogSprint"
+            },
+            "description": "This board's open sprints (the active one first, then by number),\nthen those of other boards holding its tickets."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "The filter holds more than 1,000 tickets: only the first are shown."
+          }
+        }
+      },
+      "BacklogEpic": {
+        "type": "object",
+        "description": "An epic of a backlog's tickets.",
+        "required": [
+          "epic",
+          "progress"
+        ],
+        "properties": {
+          "epic": {
+            "$ref": "#/components/schemas/IssueRef"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/EpicProgress"
+          }
+        }
+      },
+      "BacklogItem": {
+        "type": "object",
+        "description": "A ticket of the backlog or of a sprint.",
+        "required": [
+          "card",
+          "subtasks"
+        ],
+        "properties": {
+          "card": {
+            "$ref": "#/components/schemas/BoardCard"
+          },
+          "subtasks": {
+            "type": "integer",
+            "description": "Its sub-tasks that the filter holds: they follow it.",
+            "minimum": 0
+          }
+        }
+      },
+      "BacklogList": {
+        "type": "object",
+        "description": "The tickets in no open sprint.",
+        "required": [
+          "items",
+          "totals"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BacklogItem"
+            }
+          },
+          "totals": {
+            "$ref": "#/components/schemas/BacklogTotals"
+          }
+        }
+      },
+      "BacklogMove": {
+        "type": "object",
+        "description": "A ticket moved in the backlog view.",
+        "required": [
+          "issueId"
+        ],
+        "properties": {
+          "afterId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ticket it now follows in the list."
+          },
+          "beforeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ticket it now precedes, when it follows none (top of the list).\nNeither: the end of the board's order."
+          },
+          "issueId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "sprintId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The sprint of this board it goes to; `null` for the backlog."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "afterId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9c",
+          "issueId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a",
+          "sprintId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9b"
+        }
+      },
+      "BacklogSprint": {
+        "type": "object",
+        "description": "An open sprint, with its tickets.",
+        "required": [
+          "sprint",
+          "own",
+          "items",
+          "totals"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BacklogItem"
+            }
+          },
+          "own": {
+            "type": "boolean",
+            "description": "It belongs to this board: its planners change it. The sprints of\nother boards holding tickets of this one are shown read-only."
+          },
+          "sprint": {
+            "$ref": "#/components/schemas/Sprint"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/BacklogTotals"
+          }
+        }
+      },
+      "BacklogTotals": {
+        "type": "object",
+        "description": "The count and estimate of a list, in the board's estimation.",
+        "required": [
+          "count",
+          "estimate",
+          "done",
+          "unestimated"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "example": 4,
+            "minimum": 0
+          },
+          "done": {
+            "type": "number",
+            "format": "double",
+            "description": "The part of `estimate` whose tickets are done.",
+            "example": 3.0
+          },
+          "estimate": {
+            "type": "number",
+            "format": "double",
+            "description": "The sum of the estimates given.",
+            "example": 12.0
+          },
+          "unestimated": {
+            "type": "integer",
+            "description": "Tickets without an estimate.",
+            "example": 1,
+            "minimum": 0
+          }
+        }
+      },
       "Board": {
         "type": "object",
         "description": "A board.",
@@ -23904,12 +26141,17 @@
           "quickFilters",
           "columns",
           "canManage",
+          "canPlan",
           "version"
         ],
         "properties": {
           "canManage": {
             "type": "boolean",
             "description": "The member may change or delete it: `manage_boards` on its node."
+          },
+          "canPlan": {
+            "type": "boolean",
+            "description": "The member may plan its sprints and rank its tickets:\n`manage_sprints` on its node, which is not archived."
           },
           "columns": {
             "type": "array",
@@ -23930,9 +26172,8 @@
             "format": "uuid"
           },
           "kind": {
-            "type": "string",
-            "description": "`kanban`; Scrum boards come with sprints.",
-            "example": "kanban"
+            "$ref": "#/components/schemas/BoardKind",
+            "description": "Set at creation."
           },
           "name": {
             "type": "string",
@@ -24064,6 +26305,17 @@
               "$ref": "#/components/schemas/BoardLane"
             }
           },
+          "sprint": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Sprint",
+                "description": "A Scrum board shows the tickets of its active sprint only (and their\nsub-tasks): that sprint, `null` when none is active."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "swimlanes": {
             "$ref": "#/components/schemas/BoardSwimlanes"
           },
@@ -24131,13 +26383,21 @@
           "name",
           "statuses",
           "count",
-          "wip"
+          "wip",
+          "estimate",
+          "unestimated"
         ],
         "properties": {
           "count": {
             "type": "integer",
             "description": "Its cards, every swimlane included.",
             "minimum": 0
+          },
+          "estimate": {
+            "type": "number",
+            "format": "double",
+            "description": "The sum of its cards' estimates, in the board's estimation.",
+            "example": 13.0
           },
           "id": {
             "type": "string",
@@ -24151,6 +26411,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "unestimated": {
+            "type": "integer",
+            "description": "Its cards without an estimate.",
+            "example": 1,
+            "minimum": 0
           },
           "wip": {
             "$ref": "#/components/schemas/BoardWip"
@@ -24279,6 +26545,14 @@
           ],
           "swimlanes": "none"
         }
+      },
+      "BoardKind": {
+        "type": "string",
+        "description": "What a board is for: the flow of its tickets, or planning them in\nsprints.",
+        "enum": [
+          "kanban",
+          "scrum"
+        ]
       },
       "BoardLane": {
         "type": "object",
@@ -24457,6 +26731,40 @@
           }
         },
         "additionalProperties": false
+      },
+      "BoardRank": {
+        "type": "object",
+        "description": "A ticket moved in a board's order.",
+        "required": [
+          "issueId"
+        ],
+        "properties": {
+          "afterId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ticket it now follows."
+          },
+          "beforeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ticket it now precedes, when it follows none."
+          },
+          "issueId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "beforeId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9c",
+          "issueId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a"
+        }
       },
       "BoardStatus": {
         "type": "object",
@@ -24986,6 +27294,91 @@
             "type": "integer",
             "description": "How many selected tickets a transition leads there from.",
             "minimum": 0
+          }
+        }
+      },
+      "Burndown": {
+        "type": "object",
+        "description": "The burndown of a sprint.",
+        "required": [
+          "sprint",
+          "estimation",
+          "start",
+          "days"
+        ],
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BurndownDay"
+            },
+            "description": "Each day of the sprint, from its first to its last."
+          },
+          "estimation": {
+            "$ref": "#/components/schemas/BoardEstimation",
+            "description": "Points: story points; hours: the remaining work entered on tickets."
+          },
+          "sprint": {
+            "$ref": "#/components/schemas/Sprint"
+          },
+          "start": {
+            "type": "number",
+            "format": "double",
+            "description": "What remained when it started: where both lines begin.",
+            "example": 34.0
+          }
+        }
+      },
+      "BurndownDay": {
+        "type": "object",
+        "description": "One day of a sprint's burndown.",
+        "required": [
+          "date",
+          "working",
+          "ideal",
+          "added",
+          "removed",
+          "completed"
+        ],
+        "properties": {
+          "added": {
+            "type": "number",
+            "format": "double",
+            "description": "Scope added that day: tickets joining, estimates growing, tickets reopened."
+          },
+          "completed": {
+            "type": "number",
+            "format": "double",
+            "description": "Estimates of the tickets done that day."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "example": "2026-11-17"
+          },
+          "ideal": {
+            "type": "number",
+            "format": "double",
+            "description": "What the ideal line says is left at the end of the day.",
+            "example": 27.2
+          },
+          "remaining": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "What was left at the end of the day; `null` for days to come.",
+            "example": 26.0
+          },
+          "removed": {
+            "type": "number",
+            "format": "double",
+            "description": "Scope removed that day: tickets leaving, estimates shrinking."
+          },
+          "working": {
+            "type": "boolean",
+            "description": "A working day of the tenant calendar: the ideal line falls on it."
           }
         }
       },
@@ -25833,6 +28226,70 @@
           "non_working"
         ]
       },
+      "EpicProgress": {
+        "type": "object",
+        "description": "How far an epic is: the tickets under it the member sees (sub-tasks\nleft out) by status category.",
+        "required": [
+          "todo",
+          "inProgress",
+          "done",
+          "total",
+          "donePercent"
+        ],
+        "properties": {
+          "done": {
+            "$ref": "#/components/schemas/EpicShare"
+          },
+          "donePercent": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The share of its tickets done, in whole percent (rounded down).",
+            "example": 40,
+            "minimum": 0
+          },
+          "inProgress": {
+            "$ref": "#/components/schemas/EpicShare"
+          },
+          "todo": {
+            "$ref": "#/components/schemas/EpicShare"
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "example": 10,
+            "minimum": 0
+          }
+        }
+      },
+      "EpicShare": {
+        "type": "object",
+        "description": "The tickets of one status category.",
+        "required": [
+          "count",
+          "points",
+          "hours"
+        ],
+        "properties": {
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "example": 4,
+            "minimum": 0
+          },
+          "hours": {
+            "type": "number",
+            "format": "double",
+            "description": "Their original estimates, in hours.",
+            "example": 52.5
+          },
+          "points": {
+            "type": "number",
+            "format": "double",
+            "description": "Their story points.",
+            "example": 21.0
+          }
+        }
+      },
       "Erasure": {
         "type": "object",
         "description": "Erasure of another account, by an administrator.",
@@ -25846,7 +28303,7 @@
       },
       "ErrorCode": {
         "type": "string",
-        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n",
+        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n",
         "enum": [
           "bad_request",
           "validation_failed",
@@ -25906,6 +28363,17 @@
           "calendar.name_taken",
           "board.name_taken",
           "board.no_transition",
+          "board.not_scrum",
+          "sprint.closed",
+          "sprint.not_future",
+          "sprint.foreign",
+          "sprint.subtask",
+          "sprint.not_active",
+          "sprint.active_exists",
+          "sprint.not_started",
+          "version.name_taken",
+          "version.not_unreleased",
+          "version.not_released",
           "export.too_large",
           "export.not_ready",
           "bulk.too_many",
@@ -26327,6 +28795,44 @@
           }
         },
         "additionalProperties": false
+      },
+      "FixVersionList": {
+        "type": "object",
+        "description": "The fix versions of a ticket.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionRef"
+            }
+          }
+        }
+      },
+      "FixVersions": {
+        "type": "object",
+        "description": "The versions a ticket is to be delivered in.",
+        "required": [
+          "versionIds"
+        ],
+        "properties": {
+          "versionIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Versions of the ticket's project, not archived unless it holds them\nalready; none clears them."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "versionIds": [
+            "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a"
+          ]
+        }
       },
       "ForcedOverload": {
         "type": "object",
@@ -27254,6 +29760,7 @@
           "dueDate",
           "fields",
           "parentId",
+          "fixVersions",
           "createdAt",
           "updatedAt",
           "version"
@@ -27307,6 +29814,13 @@
             },
             "description": "The custom fields that hold a value, in the order of the\nconfiguration."
           },
+          "fixVersions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VersionRef"
+            },
+            "description": "The versions it is to be delivered in (L09-US06)."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -27346,6 +29860,17 @@
           },
           "priority": {
             "$ref": "#/components/schemas/IssuePriority"
+          },
+          "progress": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EpicProgress",
+                "description": "`expand=progress`, on an epic: its tickets the member sees by status\ncategory (L09-US07)."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "project": {
             "$ref": "#/components/schemas/IssueProject"
@@ -29552,6 +32077,10 @@
           "filter": {
             "type": "string"
           },
+          "kind": {
+            "$ref": "#/components/schemas/BoardKind",
+            "description": "Kanban when left out; it cannot change afterwards."
+          },
           "name": {
             "type": "string"
           },
@@ -30196,6 +32725,39 @@
           "name": "Acme Industrie",
           "slug": "acme",
           "timeZone": "Europe/Paris"
+        }
+      },
+      "NewVersion": {
+        "type": "object",
+        "description": "A new version.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "2,000 characters at most."
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters, unique in the project whatever the case."
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The planned release date."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "name": "2.1",
+          "releaseDate": "2026-12-11"
         }
       },
       "NewWorkflow": {
@@ -31422,6 +33984,7 @@
           "force_overload",
           "manage_sprints",
           "manage_boards",
+          "manage_versions",
           "manage_members",
           "administer_node"
         ]
@@ -32270,6 +34833,86 @@
               "null"
             ],
             "description": "Cursor of the next page, `null` on the last page."
+          }
+        }
+      },
+      "ReleaseNoteGroup": {
+        "type": "object",
+        "description": "The done tickets of one type.",
+        "required": [
+          "type",
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseNoteItem"
+            }
+          },
+          "type": {
+            "$ref": "#/components/schemas/IssueTypeRef"
+          }
+        }
+      },
+      "ReleaseNoteItem": {
+        "type": "object",
+        "description": "A ticket of the release notes.",
+        "required": [
+          "id",
+          "key",
+          "summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "PLAT-142"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "ReleaseNotes": {
+        "type": "object",
+        "description": "What a version delivers.",
+        "required": [
+          "version",
+          "language",
+          "groups",
+          "notDone",
+          "markdown"
+        ],
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseNoteGroup"
+            },
+            "description": "Its done tickets by type, in the order of the project's types."
+          },
+          "language": {
+            "type": "string",
+            "description": "The language of the type labels: `fr` or `en`.",
+            "example": "fr"
+          },
+          "markdown": {
+            "type": "string",
+            "description": "The groups as Markdown, to paste."
+          },
+          "notDone": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ReleaseNoteItem"
+            },
+            "description": "Its tickets not done."
+          },
+          "version": {
+            "$ref": "#/components/schemas/Version"
           }
         }
       },
@@ -33685,6 +36328,369 @@
           }
         }
       },
+      "Sprint": {
+        "type": "object",
+        "description": "A sprint.",
+        "required": [
+          "id",
+          "boardId",
+          "boardName",
+          "name",
+          "state",
+          "version"
+        ],
+        "properties": {
+          "boardId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The Scrum board it belongs to."
+          },
+          "boardName": {
+            "type": "string",
+            "example": "Platform board"
+          },
+          "closedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it closed."
+          },
+          "committedCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The scope it committed to when it started: tickets, and their\nestimate in the board's estimation.",
+            "example": 4
+          },
+          "committedEstimate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "example": 34.0
+          },
+          "completedCount": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The scope done when it closed.",
+            "example": 3
+          },
+          "completedEstimate": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "example": 21.0
+          },
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Last day, included.",
+            "example": "2026-11-27"
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Audit and security of sign-ins"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "PLAT Sprint 25"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "First day, a local date.",
+            "example": "2026-11-16"
+          },
+          "state": {
+            "$ref": "#/components/schemas/SprintState"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          }
+        }
+      },
+      "SprintClose": {
+        "type": "object",
+        "description": "How a sprint closes.",
+        "required": [
+          "moveTo"
+        ],
+        "properties": {
+          "moveTo": {
+            "$ref": "#/components/schemas/SprintCloseTarget"
+          },
+          "sprintId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "With `moveTo: sprint`."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "moveTo": "sprint",
+          "sprintId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9b"
+        }
+      },
+      "SprintCloseTarget": {
+        "type": "string",
+        "description": "Where the unfinished tickets of a closing sprint go.",
+        "enum": [
+          "backlog",
+          "sprint",
+          "new_sprint"
+        ]
+      },
+      "SprintClosed": {
+        "type": "object",
+        "description": "What closing a sprint did.",
+        "required": [
+          "sprint",
+          "moved"
+        ],
+        "properties": {
+          "moved": {
+            "type": "integer",
+            "description": "The tickets moved out, unfinished.",
+            "example": 3,
+            "minimum": 0
+          },
+          "sprint": {
+            "$ref": "#/components/schemas/Sprint"
+          },
+          "target": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/Sprint",
+                "description": "Where they went: a sprint of the board, or `null` for the backlog."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SprintFields": {
+        "type": "object",
+        "description": "A sprint to write.",
+        "properties": {
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 1,000 characters."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "1 to 100 characters. Left out at creation: \"<node key> Sprint <n>\"."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Both dates or none."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "endDate": "2026-11-27",
+          "goal": "Audit and security of sign-ins",
+          "name": "PLAT Sprint 25",
+          "startDate": "2026-11-16"
+        }
+      },
+      "SprintList": {
+        "type": "object",
+        "description": "The sprints of a board.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Sprint"
+            }
+          }
+        }
+      },
+      "SprintScope": {
+        "type": "object",
+        "description": "The scope of a sprint over its life.",
+        "required": [
+          "sprint",
+          "items",
+          "hidden"
+        ],
+        "properties": {
+          "hidden": {
+            "type": "integer",
+            "description": "Stays of tickets the member does not see, left out of `items`.",
+            "minimum": 0
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SprintScopeItem"
+            },
+            "description": "Every stay of the tickets the member sees, by arrival."
+          },
+          "sprint": {
+            "$ref": "#/components/schemas/Sprint"
+          }
+        }
+      },
+      "SprintScopeItem": {
+        "type": "object",
+        "description": "A stay of a ticket in a sprint.",
+        "required": [
+          "issueId",
+          "key",
+          "summary",
+          "committed",
+          "addedLater",
+          "removed"
+        ],
+        "properties": {
+          "addedLater": {
+            "type": "boolean",
+            "description": "Added once the sprint had started."
+          },
+          "committed": {
+            "type": "boolean",
+            "description": "In the sprint when it started."
+          },
+          "completed": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "Done when the sprint closed; `null` while it runs, or when it left before."
+          },
+          "estimateAtClose": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "estimateAtStart": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double"
+          },
+          "issueId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "PLAT-142"
+          },
+          "removed": {
+            "type": "boolean",
+            "description": "Taken out before the sprint closed."
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "SprintStart": {
+        "type": "object",
+        "description": "What a sprint starts with.",
+        "properties": {
+          "endDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Required, not before `startDate`."
+          },
+          "goal": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 1,000 characters; its current goal when left out."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "1 to 100 characters; its current name when left out."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Required: `validation_failed` when left out."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "endDate": "2026-12-11",
+          "goal": "Audit of sign-ins",
+          "name": "PLAT Sprint 25",
+          "startDate": "2026-11-30"
+        }
+      },
+      "SprintState": {
+        "type": "string",
+        "description": "Where a sprint stands.",
+        "enum": [
+          "future",
+          "active",
+          "closed"
+        ]
+      },
       "Suggestion": {
         "type": "object",
         "description": "One suggestion.",
@@ -34410,6 +37416,322 @@
           }
         }
       },
+      "Velocity": {
+        "type": "object",
+        "description": "The velocity of a Scrum board.",
+        "required": [
+          "estimation",
+          "last",
+          "sprints"
+        ],
+        "properties": {
+          "average": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The average completed estimate of the sprints estimated as the board\nnow is, to the hundredth; `null` when there are none.",
+            "example": 31.0
+          },
+          "estimation": {
+            "$ref": "#/components/schemas/BoardEstimation",
+            "description": "The board's estimation: points or hours."
+          },
+          "last": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many sprints were asked for.",
+            "example": 6,
+            "minimum": 0
+          },
+          "sprints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VelocitySprint"
+            },
+            "description": "The last closed sprints, the oldest first: `last` of them at most."
+          }
+        }
+      },
+      "VelocitySprint": {
+        "type": "object",
+        "description": "A closed sprint of a board's velocity.",
+        "required": [
+          "sprint",
+          "committedCount",
+          "completedCount"
+        ],
+        "properties": {
+          "committed": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The estimates of the tickets in it when it started; `null` when it\nwas estimated otherwise than the board now is.",
+            "example": 34.0
+          },
+          "committedCount": {
+            "type": "integer",
+            "format": "int32",
+            "example": 9,
+            "minimum": 0
+          },
+          "completed": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The estimates of its tickets done when it closed; `null` likewise.",
+            "example": 31.0
+          },
+          "completedCount": {
+            "type": "integer",
+            "format": "int32",
+            "example": 8,
+            "minimum": 0
+          },
+          "estimation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BoardEstimation",
+                "description": "The estimation it started with; `null` if unknown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sprint": {
+            "$ref": "#/components/schemas/Sprint"
+          }
+        }
+      },
+      "Version": {
+        "type": "object",
+        "description": "A version of a project.",
+        "required": [
+          "id",
+          "projectId",
+          "name",
+          "description",
+          "releaseDate",
+          "status",
+          "releasedAt",
+          "progress",
+          "version"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "2.1"
+          },
+          "progress": {
+            "$ref": "#/components/schemas/VersionProgress"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Planned while unreleased, actual once released; a local date.",
+            "example": "2026-12-11"
+          },
+          "releasedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When it was released; kept while archived."
+          },
+          "status": {
+            "$ref": "#/components/schemas/VersionStatus"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          }
+        }
+      },
+      "VersionChanges": {
+        "type": "object",
+        "description": "Changes to a version: only what is given changes.",
+        "properties": {
+          "archived": {
+            "type": [
+              "boolean",
+              "null"
+            ],
+            "description": "`true` archives it, `false` brings it back to what it was."
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`null` removes it."
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "`null` removes it (not on a released version)."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "releaseDate": "2027-01-15"
+        }
+      },
+      "VersionList": {
+        "type": "object",
+        "description": "The versions of a project.",
+        "required": [
+          "items",
+          "canManage"
+        ],
+        "properties": {
+          "canManage": {
+            "type": "boolean",
+            "description": "The member has `manage_versions` on the project."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Version"
+            }
+          }
+        }
+      },
+      "VersionProgress": {
+        "type": "object",
+        "description": "How many of a version's tickets are in each status category.",
+        "required": [
+          "todo",
+          "inProgress",
+          "done",
+          "total"
+        ],
+        "properties": {
+          "done": {
+            "type": "integer",
+            "format": "int32",
+            "example": 18,
+            "minimum": 0
+          },
+          "inProgress": {
+            "type": "integer",
+            "format": "int32",
+            "example": 5,
+            "minimum": 0
+          },
+          "todo": {
+            "type": "integer",
+            "format": "int32",
+            "example": 4,
+            "minimum": 0
+          },
+          "total": {
+            "type": "integer",
+            "format": "int32",
+            "example": 27,
+            "minimum": 0
+          }
+        }
+      },
+      "VersionRef": {
+        "type": "object",
+        "description": "A version a ticket is to be delivered in.",
+        "required": [
+          "id",
+          "name",
+          "status",
+          "releaseDate"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "2.1"
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "$ref": "#/components/schemas/VersionStatus"
+          }
+        }
+      },
+      "VersionRelease": {
+        "type": "object",
+        "description": "How a version is released.",
+        "properties": {
+          "moveTo": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "Another unreleased version of the project, for its open tickets; left\nout, they stay in this one."
+          },
+          "releaseDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Today (in the tenant's time zone) when left out."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "moveTo": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a",
+          "releaseDate": "2026-12-11"
+        }
+      },
+      "VersionStatus": {
+        "type": "string",
+        "description": "Where a version stands.",
+        "enum": [
+          "unreleased",
+          "released",
+          "archived"
+        ]
+      },
       "Workflow": {
         "type": "object",
         "description": "A workflow with its statuses and transitions.",
@@ -35129,7 +38451,15 @@
     },
     {
       "name": "boards",
-      "description": "Kanban boards: columns mapped to statuses, cards moved through the workflow"
+      "description": "Kanban and Scrum boards: columns mapped to statuses, cards moved through the workflow"
+    },
+    {
+      "name": "sprints",
+      "description": "Sprints and the backlog of Scrum boards, and the manual rank of boards"
+    },
+    {
+      "name": "versions",
+      "description": "Versions and releases of projects, their release notes, and the versions tickets are delivered in"
     },
     {
       "name": "resources",

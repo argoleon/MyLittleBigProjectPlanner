@@ -40,6 +40,7 @@ const BOARD: Board = {
     { id: 'c-done', name: 'Done', statuses: ['done'], wipLimit: null },
   ],
   canManage: true,
+  canPlan: true,
   version: 2,
 };
 
@@ -73,10 +74,10 @@ const CAMILLE = { id: 'a2', name: 'Camille Martin' };
 function cards(overrides: Partial<BoardCards> = {}): BoardCards {
   return {
     columns: [
-      { id: 'c-todo', name: 'To do', statuses: ['todo'], wipLimit: null, count: 1, wip: 'unlimited' },
-      { id: 'c-progress', name: 'In progress', statuses: ['in_progress'], wipLimit: 3, count: 4, wip: 'exceeded' },
-      { id: 'c-review', name: 'Review', statuses: ['in_review'], wipLimit: null, count: 0, wip: 'unlimited' },
-      { id: 'c-done', name: 'Done', statuses: ['done'], wipLimit: null, count: 1, wip: 'unlimited' },
+      { id: 'c-todo', name: 'To do', statuses: ['todo'], wipLimit: null, count: 1, wip: 'unlimited', estimate: 5, unestimated: 0 },
+      { id: 'c-progress', name: 'In progress', statuses: ['in_progress'], wipLimit: 3, count: 4, wip: 'exceeded', estimate: 0, unestimated: 4 },
+      { id: 'c-review', name: 'Review', statuses: ['in_review'], wipLimit: null, count: 0, wip: 'unlimited', estimate: 0, unestimated: 0 },
+      { id: 'c-done', name: 'Done', statuses: ['done'], wipLimit: null, count: 1, wip: 'unlimited', estimate: 0, unestimated: 1 },
     ],
     swimlanes: 'none',
     lanes: [
@@ -100,6 +101,7 @@ function cards(overrides: Partial<BoardCards> = {}): BoardCards {
 }
 
 const ISSUE: Issue = {
+  fixVersions: [],
   id: 'i2',
   key: 'PLAT-2',
   project: { id: 'p1', key: 'PLAT', name: 'Identity platform' },
@@ -229,6 +231,9 @@ describe('the Kanban board', () => {
     expect(first.querySelector('a.summary')?.getAttribute('href')).toBe('/issues/PLAT-1');
     expect(text(first.querySelector('.blocked'))).toBe('block Blocked by PLAT-9');
     expect(first.querySelector('.estimate')?.getAttribute('aria-label')).toBe('5 points');
+    expect(text(first.querySelector('.estimate'))).toBe('5 pts');
+    // Each column's estimate, its cards not estimated apart; none for an empty column.
+    expect(texts('.column-estimate')).toEqual(['5 pts', '0 pts · 4 not estimated', '0 pts · 1 not estimated']);
     expect(text(first.querySelector('ui-avatar'))).toBe('CMCamille Martin');
     expect(first.getAttribute('aria-label')).toBe('PLAT-1 Ticket 1');
     expect(page().querySelector('.configure')).not.toBeNull();
@@ -331,6 +336,31 @@ describe('the Kanban board', () => {
     await settle();
   });
 
+  it('reorders the cards of a column, dragged or with the keyboard (the board rank)', async () => {
+    const { harness, page, reply, cardsAsked, columns, settle, click } = await open();
+    const lists = harness.fixture.debugElement.queryAll(By.directive(CdkDropList)).map((d) => d.injector.get(CdkDropList));
+    const progress = lists[1];
+    progress.dropped.emit({ previousContainer: progress, container: progress, item: { data: card(2, 'in_progress') }, previousIndex: 0, currentIndex: 2 } as never);
+    await settle();
+    expect(columns()[1]).toEqual(['PLAT-3', 'PLAT-4', 'PLAT-2', 'PLAT-5']);
+    const isRank = (url: string, method: string) => url === '/api/v1/boards/b1/rank' && method === 'POST';
+    const ranked = await reply(isRank, null, 204);
+    expect(ranked.request.body).toEqual({ issueId: 'i2', afterId: 'i4', beforeId: null });
+    await reply(cardsAsked(), cards());
+
+    const third = page().querySelectorAll('.cell')[1].querySelectorAll('app-board-card')[2];
+    await click(third.querySelector('button.move'));
+    expect(Array.from(document.querySelectorAll('.move-up, .move-down')).map((b) => b.textContent?.trim())).toEqual(['Move up', 'Move down']);
+    await click(document.querySelector('.move-down'));
+    const down = await reply(isRank, null, 204);
+    expect(down.request.body).toEqual({ issueId: 'i4', afterId: 'i5', beforeId: null });
+    await reply(cardsAsked(), cards());
+
+    // Alone in its column: no moving up or down.
+    await click(page().querySelectorAll('.cell')[0].querySelector('button.move'));
+    expect(document.querySelector('.move-up, .move-down')).toBeNull();
+  });
+
   it('opens the form of a transition with fields, and asks which when several lead there', async () => {
     const { page, click, reply, cardsAsked, dialogs, settle } = await open();
     await click(page().querySelectorAll('app-board-card')[1].querySelector('button.move'));
@@ -375,7 +405,7 @@ describe('the Kanban board', () => {
   it('shows the truncated board, the more button, and a read-only archived board', async () => {
     const many = Array.from({ length: 23 }, (_, i) => card(10 + i, 'todo'));
     const { page, texts, click, text } = await open(
-      { ...BOARD, canManage: false, node: { ...BOARD.node, archived: true } },
+      { ...BOARD, canManage: false, canPlan: false, node: { ...BOARD.node, archived: true } },
       cards({ truncated: true, lanes: [{ id: null, key: null, label: null, cells: [many, [], [], []] }] }),
     );
     expect(text(page().querySelector('[role="status"].warning'))).toContain('first 1,000 tickets');
@@ -387,6 +417,17 @@ describe('the Kanban board', () => {
     expect(page().querySelector('.new-ticket')).toBeNull();
     expect(page().querySelector('button.move')).toBeNull();
     expect(text(page().querySelector('.subtitle'))).toContain('Archived: read-only');
+  });
+
+  it('shows the estimates of an hour board in hours, localized', async () => {
+    const hourly = cards();
+    hourly.columns[0] = { ...hourly.columns[0], estimate: 7.5 };
+    hourly.lanes[0].cells[0] = [card(1, 'todo', { estimate: 7.5 })];
+    const { page, text } = await open({ ...BOARD, estimation: 'hours' }, hourly);
+    const first = page().querySelector('app-board-card')!;
+    expect(text(first.querySelector('.estimate'))).toBe('7.5 h');
+    expect(first.querySelector('.estimate')?.getAttribute('aria-label')).toBe('7.5 hours estimated');
+    expect(text(page().querySelector('.column-estimate'))).toBe('7.5 h');
   });
 
   it('tells when the board cannot be read', async () => {

@@ -206,12 +206,15 @@ A single query language, inspired by JQL, powers search, filters, boards, the Ga
   - A board belongs to a node of the hierarchy: whoever sees the node sees the board (each only sees the tickets they may see), and the "manage boards" permission on the node lets them create, configure and delete it.
   - Quick filters of the board's own (a label and a clause of the query language) join its filter when toggled on.
   - Moving a card to a column runs the workflow transition that leads there, with its conditions, validators and post-functions; when none can, the card goes back and the reason shows. The keyboard offers the same action as drag and drop.
-  - Cards follow the filter's order (`ORDER BY`); manual ranking comes with the Scrum backlog.
+  - Cards follow the board's manual rank, shared with its Scrum backlog; the tickets not ranked yet come after, in the filter's order (`ORDER BY`). Planners ("manage sprints") reorder the cards of a column, with the mouse or the keyboard.
 - **Scrum**: backlog, sprint planning and closing (unfinished tickets move to the next sprint or the backlog), active sprint board.
-- **Estimation**: points or hours, configurable per board. Workload always stays in hours, through assignments.
-- **Reports**: burndown (in points or hours, based on remaining work), velocity over the last N sprints.
+- **Estimation**: points or hours, configurable per board: story points, or the original estimate in hours (a system field; the remaining work feeds the burndown). Columns, sprints and the backlog show their total, the tickets without an estimate counted apart. Workload always stays in hours, through assignments.
+- **Reports**: burndown (in points or hours, based on remaining work), velocity over the last N sprints (committed and completed against their average; a sprint keeps the estimation it started with, and those estimated otherwise than the board now is stay out of the average).
 - **Versions and releases**: per project, with release date, status and release notes generated from the tickets.
-- **Epics**: an issue type, with its progress bar.
+  - A ticket may be delivered in several versions of its project at once (a fix and its backport), set with the "edit" permission and found with `fixVersion`; a ticket moved to another project loses them.
+  - The "manage versions" permission on the project lets one create, change, release, archive and delete them. Releasing a version moves its open tickets to another unreleased version, or leaves them in it.
+  - Release notes list the done tickets grouped by type, in the language chosen, and copy as Markdown.
+- **Epics**: an issue type, with its progress bar: the tickets under it (sub-tasks left out) by status category, only those of projects the reader may see. The backlog of a Scrum board shows the epics of its tickets with their progress and filters its lists by one.
 
 **Exports**
 
@@ -493,7 +496,7 @@ Permissions rely on roles granted on hierarchy nodes and inherited downwards. Po
 **Permission model**
 
 - **Global roles**: platform super admin. Per tenant: tenant admin, configuration admin, resource manager, internal user, external user.
-- **Node roles**: defined by each tenant as sets of permissions. Example permissions: view, create a ticket, edit, comment, log time, assign resources, force an overload, manage sprints, manage boards, manage members, administer the node.
+- **Node roles**: defined by each tenant as sets of permissions. Example permissions: view, create a ticket, edit, comment, log time, assign resources, force an overload, manage sprints, manage boards, manage versions, manage members, administer the node.
 - **Grants**: to users or groups, on a node. Inherited downwards, union in multi-parent, can be blocked (section 4).
 - **In the MVP**: restricted visibility on the portal (requesters only see their own tickets), internal or public comments, confidential projects.
 - **After the MVP**: per-ticket security levels and field-level security.

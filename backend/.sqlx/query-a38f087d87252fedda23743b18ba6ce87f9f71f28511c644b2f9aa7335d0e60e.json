@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT si.issue_id, si.committed, si.added_at,\n               (si.added_at AT TIME ZONE t.time_zone)::date AS \"added_on!\",\n               si.removed_at,\n               (si.removed_at AT TIME ZONE t.time_zone)::date AS removed_on\n        FROM sprint_issue si JOIN tenant t ON t.id = si.tenant_id\n        WHERE si.sprint_id = $1\n        ORDER BY si.added_at, si.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "sprint_issue",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "committed",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "sprint_issue",
+            "name": "committed"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "added_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sprint_issue",
+            "name": "added_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "added_on!",
+        "type_info": "Date",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "removed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "sprint_issue",
+            "name": "removed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "removed_on",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      true,
+      null
+    ]
+  },
+  "hash": "a38f087d87252fedda23743b18ba6ce87f9f71f28511c644b2f9aa7335d0e60e"
+}
