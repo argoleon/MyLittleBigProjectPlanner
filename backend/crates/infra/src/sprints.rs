@@ -36,6 +36,8 @@ pub struct Sprint {
     /// The scope done when it closed.
     pub completed_count: Option<i32>,
     pub completed_estimate: Option<f64>,
+    /// The estimation it started with, `points` or `hours` (L09-US05).
+    pub estimation: Option<String>,
     pub version: i64,
     pub created_at: OffsetDateTime,
 }
@@ -74,6 +76,7 @@ struct Row {
     committed_estimate: Option<f64>,
     completed_count: Option<i32>,
     completed_estimate: Option<f64>,
+    estimation: Option<String>,
     version: i64,
     created_at: OffsetDateTime,
 }
@@ -96,6 +99,7 @@ impl From<Row> for Sprint {
             committed_estimate: row.committed_estimate,
             completed_count: row.completed_count,
             completed_estimate: row.completed_estimate,
+            estimation: row.estimation,
             version: row.version,
             created_at: row.created_at,
         }
@@ -104,12 +108,13 @@ impl From<Row> for Sprint {
 
 /// The sprints `ids`, or the open ones of `board`, or its closed ones: the
 /// active ones first, the last closed first, then by their number on their
-/// board.
+/// board; `limit` of them at most, if given.
 async fn select(
     conn: &mut PgConnection,
     ids: Option<&[Uuid]>,
     open_of_board: Option<Uuid>,
     closed_of_board: Option<Uuid>,
+    limit: Option<i64>,
 ) -> Result<Vec<Sprint>, sqlx::Error> {
     let rows = sqlx::query_as!(
         Row,
@@ -117,16 +122,18 @@ async fn select(
         SELECT s.id, s.board_id, b.name AS board_name, s.sequence, s.name, s.goal,
                s.start_date, s.end_date, s.state, s.started_at, s.closed_at,
                s.committed_count, s.committed_estimate, s.completed_count, s.completed_estimate,
-               s.version, s.created_at
+               s.estimation, s.version, s.created_at
         FROM sprint s JOIN board b ON b.id = s.board_id
         WHERE ($1::uuid[] IS NULL OR s.id = ANY($1))
           AND ($2::uuid IS NULL OR (s.board_id = $2 AND s.state <> 'closed'))
           AND ($3::uuid IS NULL OR (s.board_id = $3 AND s.state = 'closed'))
         ORDER BY (s.state = 'active') DESC, s.closed_at DESC NULLS FIRST, lower(b.name), s.board_id, s.sequence
+        LIMIT $4
         "#,
         ids,
         open_of_board,
-        closed_of_board
+        closed_of_board,
+        limit
     )
     .fetch_all(&mut *conn)
     .await?;
@@ -135,12 +142,21 @@ async fn select(
 
 /// The open sprints of `board`: active first, then by number.
 pub async fn open_of_board(conn: &mut PgConnection, board: Uuid) -> Result<Vec<Sprint>, sqlx::Error> {
-    select(conn, None, Some(board), None).await
+    select(conn, None, Some(board), None, None).await
 }
 
 /// The closed sprints of `board`, the last closed first.
 pub async fn closed_of_board(conn: &mut PgConnection, board: Uuid) -> Result<Vec<Sprint>, sqlx::Error> {
-    select(conn, None, None, Some(board)).await
+    select(conn, None, None, Some(board), None).await
+}
+
+/// The `count` sprints `board` closed last, the last closed first (L09-US05).
+pub async fn last_closed_of_board(
+    conn: &mut PgConnection,
+    board: Uuid,
+    count: i64,
+) -> Result<Vec<Sprint>, sqlx::Error> {
+    select(conn, None, None, Some(board), Some(count)).await
 }
 
 /// The active sprint of `board`, if any.
@@ -153,12 +169,12 @@ pub async fn active_of_board(conn: &mut PgConnection, board: Uuid) -> Result<Opt
 
 /// The sprints `ids`, in the same order.
 pub async fn find_many(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Sprint>, sqlx::Error> {
-    select(conn, Some(ids), None, None).await
+    select(conn, Some(ids), None, None, None).await
 }
 
 /// The sprint `id`.
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Sprint>, sqlx::Error> {
-    Ok(select(conn, Some(&[id]), None, None).await?.pop())
+    Ok(select(conn, Some(&[id]), None, None, None).await?.pop())
 }
 
 /// Locks the board `id` until the end of the transaction: its sprints and
@@ -542,13 +558,14 @@ pub struct Estimated {
 
 /// Starts the future sprint `id`, if its version is expected: its name, goal
 /// and dates as given, and the scope it commits to (every ticket in it now,
-/// with its estimate; `count` and `estimate` their totals). The board's
-/// lock is the caller's.
+/// with its estimate in `estimation`; `count` and `estimate` their totals).
+/// The board's lock is the caller's.
 pub async fn start(
     conn: &mut PgConnection,
     id: Uuid,
     expected_versions: Option<&[i64]>,
     input: &SprintInput<'_>,
+    estimation: &str,
     committed: &[Estimated],
     (count, estimate): (i32, f64),
 ) -> WriteResult<Sprint> {
@@ -556,7 +573,7 @@ pub async fn start(
         r#"
         UPDATE sprint
         SET state = 'active', started_at = now(), name = $3, goal = $4, start_date = $5, end_date = $6,
-            committed_count = $7, committed_estimate = $8, version = version + 1
+            committed_count = $7, committed_estimate = $8, estimation = $9, version = version + 1
         WHERE id = $1 AND state = 'future' AND ($2::bigint[] IS NULL OR version = ANY($2))
         RETURNING id
         "#,
@@ -567,7 +584,8 @@ pub async fn start(
         input.start_date,
         input.end_date,
         count,
-        estimate
+        estimate,
+        estimation
     )
     .fetch_optional(&mut *conn)
     .await?;

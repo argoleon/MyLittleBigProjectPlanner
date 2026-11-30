@@ -1165,6 +1165,7 @@ pub async fn start(
             start_date: body.start_date,
             end_date: body.end_date,
         },
+        estimation.as_str(),
         &committed,
         (count_of(snapshot.count), snapshot.estimate),
     )
@@ -1248,7 +1249,13 @@ pub async fn close(
         CloseRefusal::BadTarget => Problem::validation(vec![FieldError::new("sprintId", "not_found")]),
     })?;
 
-    let estimation = Estimation::parse(&board.estimation).unwrap_or_default();
+    // In the estimation it started with, as its committed scope (L09-US05).
+    let estimation = sprint
+        .estimation
+        .as_deref()
+        .and_then(Estimation::parse)
+        .or_else(|| Estimation::parse(&board.estimation))
+        .unwrap_or_default();
     let issues = repo::issues_in(&mut tx, id).await?;
     let stays = estimated(&mut tx, &issues, estimation).await?;
     let closing = rules::close(&stays_of(&stays));
@@ -1670,4 +1677,121 @@ async fn ticket_states(tx: &mut TenantTx, issues: &[Uuid], key: &str) -> Result<
         states.current.insert(issue.id, (estimate, done));
     }
     Ok(states)
+}
+
+/// `?last=` of a board's velocity.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(rename_all = "camelCase")]
+pub struct VelocityParams {
+    /// How many of the last closed sprints, 1 to 50; 6 when left out.
+    #[param(minimum = 1, maximum = 50)]
+    pub last: Option<u32>,
+}
+
+/// A closed sprint of a board's velocity.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = VelocitySprint)]
+pub struct VelocitySprintView {
+    sprint: SprintView,
+    /// The estimation it started with; `null` if unknown.
+    estimation: Option<EstimationView>,
+    /// The estimates of the tickets in it when it started; `null` when it
+    /// was estimated otherwise than the board now is.
+    #[schema(example = 34.0)]
+    committed: Option<f64>,
+    /// The estimates of its tickets done when it closed; `null` likewise.
+    #[schema(example = 31.0)]
+    completed: Option<f64>,
+    #[schema(example = 9)]
+    committed_count: u32,
+    #[schema(example = 8)]
+    completed_count: u32,
+}
+
+/// The velocity of a Scrum board.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = Velocity)]
+pub struct VelocityView {
+    /// The board's estimation: points or hours.
+    estimation: EstimationView,
+    /// How many sprints were asked for.
+    #[schema(example = 6)]
+    last: u32,
+    /// The last closed sprints, the oldest first: `last` of them at most.
+    sprints: Vec<VelocitySprintView>,
+    /// The average completed estimate of the sprints estimated as the board
+    /// now is, to the hundredth; `null` when there are none.
+    #[schema(example = 31.0)]
+    average: Option<f64>,
+}
+
+/// `GET /api/v1/boards/{id}/velocity`.
+#[utoipa::path(
+    get,
+    path = "/boards/{id}/velocity",
+    tag = TAG,
+    operation_id = "getBoardVelocity",
+    summary = "The velocity of a Scrum board",
+    description = "Members who see its node: what its last closed sprints committed to (the \
+                   estimates of their tickets when they started) and completed (those of their \
+                   tickets done when they closed), the oldest first, and the average completed. A \
+                   sprint estimated otherwise than the board now is (points or hours) keeps its \
+                   ticket counts but has no estimates, and stays out of the average.",
+    params(("id" = Uuid, Path, description = "Id of the board"), VelocityParams),
+    responses(
+        (status = 200, description = "The velocity", body = VelocityView),
+        (status = 400, description = "`validation_failed`: `last` `invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such board visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`board.not_scrum`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn velocity(
+    mut tx: TenantTx,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiQuery(params): ApiQuery<VelocityParams>,
+) -> Result<ApiJson<VelocityView>, Problem> {
+    let Some(last) = domain::velocity::last(params.last) else {
+        return Err(Problem::validation(vec![FieldError::new("last", "invalid")]));
+    };
+    let sight = Sight::of(&mut tx).await?;
+    let board = visible(&mut tx, &sight, id).await?;
+    require_scrum(&board)?;
+    let mut sprints = repo::last_closed_of_board(&mut tx, board.id, i64::from(last)).await?;
+    tx.commit().await?;
+    sprints.reverse();
+    let estimation = Estimation::parse(&board.estimation).unwrap_or_default();
+    let count = |n: Option<i32>| n.and_then(|n| u32::try_from(n).ok()).unwrap_or(0);
+    let closed: Vec<domain::velocity::Closed> = sprints
+        .iter()
+        .map(|s| domain::velocity::Closed {
+            estimation: s.estimation.as_deref().and_then(Estimation::parse),
+            committed: s.committed_estimate.unwrap_or(0.0),
+            completed: s.completed_estimate.unwrap_or(0.0),
+            committed_count: count(s.committed_count),
+            completed_count: count(s.completed_count),
+        })
+        .collect();
+    let measured = domain::velocity::velocity(estimation, &closed);
+    Ok(ApiJson(VelocityView {
+        estimation: estimation.into(),
+        last,
+        average: measured.average,
+        sprints: sprints
+            .into_iter()
+            .zip(closed)
+            .zip(measured.bars)
+            .map(|((sprint, closed), bar)| VelocitySprintView {
+                estimation: closed.estimation.map(Into::into),
+                committed: bar.committed,
+                completed: bar.completed,
+                committed_count: bar.committed_count,
+                completed_count: bar.completed_count,
+                sprint: sprint_view(sprint),
+            })
+            .collect(),
+    }))
 }
