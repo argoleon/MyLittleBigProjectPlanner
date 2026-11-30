@@ -125,6 +125,8 @@ export type { ListSprints$Params as ListSprints$Params } from './fn/sprints/list
 export { listSprints as listSprints } from './fn/sprints/list-sprints';
 export type { CreateSprint$Params as CreateSprint$Params } from './fn/sprints/create-sprint';
 export { createSprint as createSprint } from './fn/sprints/create-sprint';
+export type { GetBoardVelocity$Params as GetBoardVelocity$Params } from './fn/sprints/get-board-velocity';
+export { getBoardVelocity as getBoardVelocity } from './fn/sprints/get-board-velocity';
 export type { GetSprint$Params as GetSprint$Params } from './fn/sprints/get-sprint';
 export { getSprint as getSprint } from './fn/sprints/get-sprint';
 export type { UpdateSprint$Params as UpdateSprint$Params } from './fn/sprints/update-sprint';
