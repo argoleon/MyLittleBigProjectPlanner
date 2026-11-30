@@ -432,6 +432,10 @@ impl CardView {
     pub(crate) const fn estimate(&self) -> Option<f64> {
         self.estimate
     }
+
+    pub(crate) const fn epic(&self) -> Option<&IssueRefView> {
+        self.epic.as_ref()
+    }
 }
 
 /// A swimlane: a row of the board, one cell per column.

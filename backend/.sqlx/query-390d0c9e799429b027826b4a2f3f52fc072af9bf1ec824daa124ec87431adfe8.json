@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH RECURSIVE down AS (\n            SELECT i.parent_id AS epic_id, i.id, i.project_id, i.type_id, i.status_id, i.fields, 1 AS depth\n            FROM issue i\n            WHERE i.parent_id = ANY($1)\n            UNION ALL\n            SELECT down.epic_id, i.id, i.project_id, i.type_id, i.status_id, i.fields, down.depth + 1\n            FROM down JOIN issue i ON i.parent_id = down.id\n            WHERE down.depth < 8\n        )\n        SELECT epic_id AS \"epic_id!\", id AS \"issue_id!\", project_id AS \"project_id!\", type_id AS \"type_id!\",\n               status_id AS \"status_id!\", fields AS \"fields!\"\n        FROM down\n        WHERE $2::uuid[] IS NULL OR project_id = ANY($2)\n        ORDER BY epic_id, id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "epic_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "project_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "type_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "status_id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "fields!",
+        "type_info": "Jsonb",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "390d0c9e799429b027826b4a2f3f52fc072af9bf1ec824daa124ec87431adfe8"
+}

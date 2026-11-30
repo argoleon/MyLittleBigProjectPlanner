@@ -215,6 +215,18 @@ pub struct BacklogView {
     backlog: BacklogListView,
     /// The filter holds more than 1,000 tickets: only the first are shown.
     truncated: bool,
+    /// The epics of its tickets the member sees, by key, with their
+    /// progress (L09-US07).
+    epics: Vec<BacklogEpicView>,
+}
+
+/// An epic of a backlog's tickets.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = BacklogEpic)]
+pub struct BacklogEpicView {
+    epic: crate::issues::IssueRefView,
+    progress: crate::epics::ProgressView,
 }
 
 /// A sprint to write.
@@ -417,7 +429,23 @@ pub async fn backlog(
     foreign_ids.sort_unstable();
     foreign_ids.dedup();
     let foreign = repo::find_many(&mut tx, &foreign_ids).await?;
+    let mut epics: Vec<crate::issues::IssueRefView> = Vec::new();
+    for epic in built.cards.iter().filter_map(|c| c.card.epic()) {
+        if !epics.iter().any(|e| e.id() == epic.id()) {
+            epics.push(epic.clone());
+        }
+    }
+    epics.sort_by_key(crate::issues::IssueRefView::order);
+    let epic_ids: Vec<Uuid> = epics.iter().map(crate::issues::IssueRefView::id).collect();
+    let progress = crate::epics::progress_of(&mut tx, visible_projects.as_deref(), &epic_ids).await?;
     tx.commit().await?;
+    let epics = epics
+        .into_iter()
+        .map(|epic| BacklogEpicView {
+            progress: progress.get(&epic.id()).copied().unwrap_or_default().into(),
+            epic,
+        })
+        .collect();
 
     let plan = rules::plan(
         &built
@@ -469,6 +497,7 @@ pub async fn backlog(
         sprints,
         backlog,
         truncated,
+        epics,
     })
     .into_response();
     language.headers(&mut response);

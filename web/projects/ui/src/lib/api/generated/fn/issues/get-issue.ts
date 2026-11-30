@@ -19,7 +19,8 @@ export interface GetIssue$Params {
 /**
  * Comma-separated: `parent` (the ticket it sits under, in a few
  * words), `children` (its sub-tasks), `links` (its links to tickets
- * the member sees).
+ * the member sees), `progress` (on an epic, its tickets by status
+ * category).
  */
   expand?: string;
 
