@@ -39,6 +39,7 @@ import { createIssueFlow } from '../issues/issue-flow';
 import { TransitionDialog, TransitionDialogData, TransitionOutcome } from '../issues/transition-dialog';
 import { placement } from './backlog-model';
 import { BacklogView } from './backlog-view';
+import { ReportsView } from './reports-view';
 import { BoardCard } from './board-card';
 import { BoardSettingsDialog, BoardSettingsData, BoardSettingsOutcome } from './board-settings-dialog';
 import { ChooseTransitionDialog, ChooseTransitionData } from './choose-transition-dialog';
@@ -83,6 +84,7 @@ interface Message {
   imports: [
     Avatar,
     BacklogView,
+    ReportsView,
     BoardCard,
     CdkDrag,
     CdkDropList,
@@ -117,12 +119,12 @@ export class BoardPage {
     loader: ({ params }) => this.api.invoke(getBoard, { id: params }),
   });
   /** The view of a Scrum board the member chose; `null` until then. */
-  protected readonly view = signal<'backlog' | 'sprint' | null>(null);
+  protected readonly view = signal<'backlog' | 'sprint' | 'reports' | null>(null);
   /**
    * The view shown: a Kanban board's own; on a Scrum board, the one chosen,
    * else the active sprint when there is one, else the backlog.
    */
-  protected readonly shownView = computed<'kanban' | 'backlog' | 'sprint' | null>(() => {
+  protected readonly shownView = computed<'kanban' | 'backlog' | 'sprint' | 'reports' | null>(() => {
     if (!this.board.hasValue()) return null;
     if (this.board.value().kind !== 'scrum') return 'kanban';
     return this.view() ?? (this.cards.error() ? 'sprint' : null);
@@ -137,7 +139,7 @@ export class BoardPage {
   /** What the cards are read for; equal values ask nothing again (the view settling, say). */
   private readonly cardsQuery = computed(
     () =>
-      this.board.hasValue() && (this.board.value().kind !== 'scrum' || this.view() !== 'backlog')
+      this.board.hasValue() && (this.board.value().kind !== 'scrum' || (this.view() !== 'backlog' && this.view() !== 'reports'))
         ? { id: this.board.value().id, quick: this.quick(), swimlanes: this.swimlanes(), version: this.board.value().version }
         : undefined,
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -201,7 +203,7 @@ export class BoardPage {
     }, REALTIME_DELAY_MS);
   }
 
-  protected setView(view: 'backlog' | 'sprint'): void {
+  protected setView(view: 'backlog' | 'sprint' | 'reports'): void {
     this.view.set(view);
   }
 

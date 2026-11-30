@@ -574,3 +574,85 @@ async fn a_sprint_starts_alone_and_closes_keeping_its_scope() {
     );
     tx.commit().await.unwrap();
 }
+
+#[tokio::test]
+async fn burndown_history_is_read_in_the_tenant_time_zone() {
+    let db = TestDb::new().await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let by = admin_of(&db, a).await;
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let plat = project(&mut tx, "PLAT", by).await;
+    let scrum = board(&mut tx, plat, by, "Scrum", "scrum").await;
+    let issue = ticket(&mut tx, plat, 1).await;
+    let other = ticket(&mut tx, plat, 2).await;
+    let s1 = sprint(&mut tx, scrum, by, "PLAT Sprint 1").await;
+    sprints::put(&mut tx, issue, s1, by).await.unwrap();
+    // 23:30 UTC on the 9th is already the 10th in Paris (the tenant's zone).
+    sqlx::query("UPDATE sprint_issue SET added_at = '2026-11-09T23:30:00Z', removed_at = '2026-11-10T22:30:00Z' WHERE sprint_id = $1")
+        .bind(s1)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    for (entity, field, at) in [
+        (issue, "status", "2026-11-09T22:59:00Z"),
+        (issue, "status", "2026-11-12T08:00:00Z"),
+        (issue, "priority", "2026-11-12T09:00:00Z"),
+        (other, "status", "2026-11-12T10:00:00Z"),
+    ] {
+        sqlx::query(
+            "INSERT INTO audit_log (id, tenant_id, entity_type, entity_id, change_id, action, field, old_value, new_value, origin, created_at) \
+             VALUES (uuidv7(), app_current_tenant(), 'issue', $1, uuidv7(), 'updated', $2, '\"a\"', '\"b\"', 'system', $3::timestamptz)",
+        )
+        .bind(entity)
+        .bind(field)
+        .bind(at)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    }
+    let stays = sprints::local_stays(&mut tx, s1).await.unwrap();
+    assert_eq!(stays.len(), 1);
+    assert_eq!(stays[0].added_on, time::macros::date!(2026 - 11 - 10));
+    assert_eq!(stays[0].removed_on, Some(time::macros::date!(2026 - 11 - 10)));
+
+    let since = time::macros::datetime!(2026-11-09 22:00 UTC);
+    let fields = ["status".to_owned()];
+    let changes = sprints::changes_since(&mut tx, &[issue], &fields, since, None)
+        .await
+        .unwrap();
+    let days: Vec<time::Date> = changes.iter().map(|c| c.on).collect();
+    // The 9th at 23:59 in Paris, then the 12th; another field and another ticket left out.
+    assert_eq!(
+        days,
+        [
+            time::macros::date!(2026 - 11 - 09),
+            time::macros::date!(2026 - 11 - 12)
+        ]
+    );
+    let until = Some(time::macros::datetime!(2026-11-10 00:00 UTC));
+    assert_eq!(
+        sprints::changes_since(&mut tx, &[issue], &fields, since, until)
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    assert_eq!(
+        sprints::local_day(&mut tx, Some(time::macros::datetime!(2026-11-20 23:30 UTC)))
+            .await
+            .unwrap(),
+        time::macros::date!(2026 - 11 - 21)
+    );
+    tx.commit().await.unwrap();
+
+    // Another tenant reads none of it.
+    let mut tx = begin_tenant_tx(&db.app_pool, b.id).await.unwrap();
+    assert!(sprints::local_stays(&mut tx, s1).await.unwrap().is_empty());
+    assert!(
+        sprints::changes_since(&mut tx, &[issue], &fields, since, None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    tx.commit().await.unwrap();
+}

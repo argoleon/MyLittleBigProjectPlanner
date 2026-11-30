@@ -1,0 +1,56 @@
+<div class="reports">
+  <section class="card burndown" aria-labelledby="burndown-title">
+    @if (sprints.error()) {
+      <ui-error-state [error]="sprints.error()" (retry)="sprints.reload()" />
+    } @else if (!sprints.hasValue()) {
+      <mat-progress-bar mode="indeterminate" [attr.aria-label]="'reports.loading' | transloco" />
+    } @else if (sprints.value().length === 0) {
+      <h2 class="card-title" id="burndown-title">{{ 'reports.burndown.title' | transloco }}</h2>
+      <p class="empty">{{ 'reports.burndown.none' | transloco }}</p>
+    } @else {
+      <header class="card-head">
+        <h2 class="card-title" id="burndown-title">
+          {{ 'reports.burndown.titleOf' | transloco: { name: burndown.hasValue() ? burndown.value().sprint.name : '' } }}
+        </h2>
+        <span class="unit">{{ 'boards.estimation.' + board().estimation | transloco }}</span>
+      </header>
+      <div class="controls">
+        @if (sprints.value().length > 1) {
+          <mat-form-field appearance="outline" class="sprint-choice" subscriptSizing="dynamic">
+            <mat-label>{{ 'reports.burndown.sprint' | transloco }}</mat-label>
+            <mat-select [value]="sprintId()" (selectionChange)="sprintId.set($event.value)">
+              @for (sprint of sprints.value(); track sprint.id) {
+                <mat-option [value]="sprint.id">{{ sprint.name }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+        }
+        <mat-button-toggle-group
+          hideSingleSelectionIndicator
+          class="view-toggle"
+          [aria-label]="'reports.burndown.view' | transloco"
+          [value]="view()"
+          (change)="view.set($event.value)"
+        >
+          <mat-button-toggle value="chart">{{ 'reports.burndown.chart' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="table">{{ 'reports.burndown.table' | transloco }}</mat-button-toggle>
+        </mat-button-toggle-group>
+      </div>
+      @if (burndown.error()) {
+        <ui-error-state [error]="burndown.error()" (retry)="burndown.reload()" />
+      } @else if (burndown.hasValue()) {
+        <p class="sentence" role="status">{{ sentence() }}</p>
+        <ui-burndown-chart
+          [start]="burndown.value().start"
+          [days]="points()"
+          [labels]="labels()"
+          [format]="format"
+          [dateLabel]="dateLabel"
+          [view]="view()"
+        />
+      } @else {
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'reports.loading' | transloco" />
+      }
+    }
+  </section>
+</div>

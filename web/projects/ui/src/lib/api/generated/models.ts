@@ -79,6 +79,8 @@ export type { BulkOutcome } from './models/bulk-outcome';
 export type { BulkSelection } from './models/bulk-selection';
 export type { BulkStatus } from './models/bulk-status';
 export type { BulkStatusOption } from './models/bulk-status-option';
+export type { Burndown } from './models/burndown';
+export type { BurndownDay } from './models/burndown-day';
 export type { Calendar } from './models/calendar';
 export type { CalendarException } from './models/calendar-exception';
 export type { CalendarExceptionFields } from './models/calendar-exception-fields';
