@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT s.id, s.board_id, b.name AS board_name, s.sequence, s.name, s.goal,\n               s.start_date, s.end_date, s.state, s.started_at, s.closed_at,\n               s.committed_count, s.committed_estimate, s.completed_count, s.completed_estimate,\n               s.version, s.created_at\n        FROM sprint s JOIN board b ON b.id = s.board_id\n        WHERE ($1::uuid[] IS NULL OR s.id = ANY($1))\n          AND ($2::uuid IS NULL OR (s.board_id = $2 AND s.state <> 'closed'))\n          AND ($3::uuid IS NULL OR (s.board_id = $3 AND s.state = 'closed'))\n        ORDER BY (s.state = 'active') DESC, s.closed_at DESC NULLS FIRST, lower(b.name), s.board_id, s.sequence\n        ",
+  "query": "\n        SELECT s.id, s.board_id, b.name AS board_name, s.sequence, s.name, s.goal,\n               s.start_date, s.end_date, s.state, s.started_at, s.closed_at,\n               s.committed_count, s.committed_estimate, s.completed_count, s.completed_estimate,\n               s.estimation, s.version, s.created_at\n        FROM sprint s JOIN board b ON b.id = s.board_id\n        WHERE ($1::uuid[] IS NULL OR s.id = ANY($1))\n          AND ($2::uuid IS NULL OR (s.board_id = $2 AND s.state <> 'closed'))\n          AND ($3::uuid IS NULL OR (s.board_id = $3 AND s.state = 'closed'))\n        ORDER BY (s.state = 'active') DESC, s.closed_at DESC NULLS FIRST, lower(b.name), s.board_id, s.sequence\n        LIMIT $4\n        ",
   "describe": {
     "columns": [
       {
@@ -170,6 +170,17 @@
       },
       {
         "ordinal": 15,
+        "name": "estimation",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "sprint",
+            "name": "estimation"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -195,7 +206,8 @@
       "Left": [
         "UuidArray",
         "Uuid",
-        "Uuid"
+        "Uuid",
+        "Int8"
       ]
     },
     "nullable": [
@@ -214,9 +226,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "afce142edfc4dbb2a4fe214c22b3de32de26392395b29864130416a00261eec5"
+  "hash": "b6fb6783b395763f8990afbdfd22a0d945bcafe8c5541524a88a4602e3198ed6"
 }

@@ -3021,6 +3021,27 @@
         "below": "{{ remaining }} left on {{ date }}, {{ gap }} less than the ideal line.",
         "on": "{{ remaining }} left on {{ date }}, on the ideal line."
       }
+    },
+    "velocity": {
+      "title": "Velocity",
+      "none": "No sprint closed yet: the velocity shows once one closes.",
+      "last": "Sprints shown",
+      "lastOption": "Last {{ count }} sprints",
+      "view": "Show the velocity as",
+      "chart": "Chart",
+      "table": "Table",
+      "sprint": "Sprint",
+      "committed": "Committed",
+      "completed": "Completed",
+      "average": "Average",
+      "caption": "Velocity of the last {{ count }} closed sprints",
+      "averageSentence": "Average: {{ value }} completed per sprint.",
+      "noAverage": "None of these sprints was estimated in {{ unit }}: no average yet.",
+      "otherUnit": "Estimated in {{ unit }}",
+      "unit": {
+        "points": "story points",
+        "hours": "hours"
+      }
     }
   }
 }

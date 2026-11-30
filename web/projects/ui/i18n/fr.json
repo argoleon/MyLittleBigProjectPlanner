@@ -3021,6 +3021,27 @@
         "below": "{{ remaining }} restants au {{ date }}, {{ gap }} de moins que la courbe idéale.",
         "on": "{{ remaining }} restants au {{ date }}, sur la courbe idéale."
       }
+    },
+    "velocity": {
+      "title": "Vélocité",
+      "none": "Aucun sprint clôturé : la vélocité apparaît dès qu’un sprint est clôturé.",
+      "last": "Sprints affichés",
+      "lastOption": "{{ count }} derniers sprints",
+      "view": "Afficher la vélocité en",
+      "chart": "Graphique",
+      "table": "Tableau",
+      "sprint": "Sprint",
+      "committed": "Engagés",
+      "completed": "Terminés",
+      "average": "Moyenne",
+      "caption": "Vélocité des {{ count }} derniers sprints clôturés",
+      "averageSentence": "Moyenne : {{ value }} terminés par sprint.",
+      "noAverage": "Aucun de ces sprints n’a été estimé en {{ unit }} : pas encore de moyenne.",
+      "otherUnit": "Estimé en {{ unit }}",
+      "unit": {
+        "points": "points d’histoire",
+        "hours": "heures"
+      }
     }
   }
 }

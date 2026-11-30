@@ -1,0 +1,62 @@
+@if (view() === 'chart') {
+  @let g = geometry();
+  <svg class="chart" role="img" [attr.aria-label]="labels().summary" [attr.viewBox]="'0 0 ' + frame.width + ' ' + frame.height" preserveAspectRatio="none">
+    @for (tick of g.ticks; track $index) {
+      <line class="grid" [attr.x1]="frame.left" [attr.x2]="frame.width - frame.right" [attr.y1]="tick.y" [attr.y2]="tick.y" />
+      <text class="tick" [attr.x]="frame.left - 6" [attr.y]="tick.y + 4" text-anchor="end">{{ format()(tick.value) }}</text>
+    }
+    @for (group of g.groups; track bars()[$index].id) {
+      @if (group.committed; as r) {
+        <rect class="committed" [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.width" [attr.height]="r.height" />
+      }
+      @if (group.completed; as r) {
+        <rect class="completed" [attr.x]="r.x" [attr.y]="r.y" [attr.width]="r.width" [attr.height]="r.height" />
+      }
+      <text class="tick" [attr.x]="group.x" [attr.y]="frame.height - 8" text-anchor="middle">{{ group.label }}</text>
+    }
+    @if (g.average !== null) {
+      <line class="average" [attr.x1]="frame.left" [attr.x2]="frame.width - frame.right" [attr.y1]="g.average" [attr.y2]="g.average" />
+    }
+  </svg>
+  <div class="legend" aria-hidden="true">
+    <span class="key committed-key">{{ labels().committed }}</span>
+    <span class="key completed-key">{{ labels().completed }}</span>
+    @if (average() !== null) {
+      <span class="key average-key">{{ labels().average }}</span>
+    }
+  </div>
+} @else {
+  <table class="table">
+    <caption>{{ labels().caption }}</caption>
+    <thead>
+      <tr>
+        <th scope="col">{{ labels().sprint }}</th>
+        <th scope="col">{{ labels().committed }}</th>
+        <th scope="col">{{ labels().completed }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (bar of bars(); track bar.id) {
+        <tr>
+          <th scope="row">{{ bar.label }}</th>
+          @if (bar.committed === null && bar.completed === null && bar.note) {
+            <td class="note" colspan="2">{{ bar.note }}</td>
+          } @else {
+            <td>{{ bar.committed === null ? '–' : format()(bar.committed) }}</td>
+            <td>{{ bar.completed === null ? '–' : format()(bar.completed) }}</td>
+          }
+        </tr>
+      }
+    </tbody>
+    @let value = average();
+    @if (value !== null) {
+      <tfoot>
+        <tr>
+          <th scope="row">{{ labels().average }}</th>
+          <td></td>
+          <td>{{ format()(value) }}</td>
+        </tr>
+      </tfoot>
+    }
+  </table>
+}
