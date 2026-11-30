@@ -138,3 +138,11 @@
     color: var(--mat-sys-primary);
   }
 }
+
+.fix-versions dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-1);
+  margin-block: calc(-1 * var(--app-space-2));
+}

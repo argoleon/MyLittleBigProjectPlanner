@@ -39,6 +39,7 @@ const PROGRESS = { id: 's2', key: 'in_progress', label: 'In progress', category:
 const REVIEW = { id: 's3', key: 'in_review', label: 'In review', category: 'in_progress' as const };
 
 const ISSUE: Issue = {
+  fixVersions: [],
   id: 'i142',
   key: 'PLAT-142',
   project: { id: 'p1', key: 'PLAT', name: 'Identity platform' },

@@ -118,7 +118,7 @@ async fn field_suggestions(
     let typed = &completion.partial;
     let mut found: Vec<SuggestionView> = SystemField::ALL
         .into_iter()
-        .filter(|f| !f.is_pending() && starts(f.as_str(), typed))
+        .filter(|f| starts(f.as_str(), typed))
         .map(Field::System)
         .filter(|f| !completion.sorting || is_sortable(f))
         .map(|f| word(SuggestionKind::Field, f.name()))

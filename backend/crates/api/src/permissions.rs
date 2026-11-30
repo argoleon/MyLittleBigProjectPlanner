@@ -35,6 +35,7 @@ pub enum PermissionView {
     ForceOverload,
     ManageSprints,
     ManageBoards,
+    ManageVersions,
     ManageMembers,
     AdministerNode,
 }
@@ -51,6 +52,7 @@ impl From<PermissionView> for Permission {
             PermissionView::ForceOverload => Self::ForceOverload,
             PermissionView::ManageSprints => Self::ManageSprints,
             PermissionView::ManageBoards => Self::ManageBoards,
+            PermissionView::ManageVersions => Self::ManageVersions,
             PermissionView::ManageMembers => Self::ManageMembers,
             PermissionView::AdministerNode => Self::AdministerNode,
         }
@@ -69,6 +71,7 @@ impl From<Permission> for PermissionView {
             Permission::ForceOverload => Self::ForceOverload,
             Permission::ManageSprints => Self::ManageSprints,
             Permission::ManageBoards => Self::ManageBoards,
+            Permission::ManageVersions => Self::ManageVersions,
             Permission::ManageMembers => Self::ManageMembers,
             Permission::AdministerNode => Self::AdministerNode,
         }

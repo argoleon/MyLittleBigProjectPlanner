@@ -206,6 +206,8 @@ pub struct IssueView {
     /// The ticket it sits under; `null`: at the top.
     #[schema(required = true)]
     parent_id: Option<Uuid>,
+    /// The versions it is to be delivered in (L09-US06).
+    fix_versions: Vec<crate::versions::VersionRefView>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
@@ -648,7 +650,12 @@ pub(crate) async fn issue_view(
         .description
         .as_ref()
         .and_then(|json| infra::rich_text::parse(json).ok());
+    let fix_versions = crate::versions::refs_of(tx, &[issue.id])
+        .await?
+        .remove(&issue.id)
+        .unwrap_or_default();
     Ok(IssueView {
+        fix_versions,
         fields: field_values(language, &content, &issue, &people),
         issue_type: language.type_of(&content, issue.type_id),
         status: language.status_view(&content, issue.status_id),

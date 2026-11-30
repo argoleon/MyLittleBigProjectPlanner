@@ -626,6 +626,11 @@
       "not_active": "This sprint is not active.",
       "active_exists": "Another sprint of this board is active: close it first.",
       "not_started": "This sprint has not started yet."
+    },
+    "version": {
+      "name_taken": "This project already has a version with this name.",
+      "not_unreleased": "This version is released or archived already.",
+      "not_released": "This version is not released."
     }
   },
   "dialog": {
@@ -656,6 +661,7 @@
     "force_overload": "Force an overload",
     "manage_sprints": "Manage sprints",
     "manage_boards": "Manage boards",
+    "manage_versions": "Manage versions",
     "manage_members": "Manage members",
     "administer_node": "Administer the node"
   },
@@ -1724,7 +1730,8 @@
         "startDate": "the start date",
         "dueDate": "the due date",
         "parent": "the parent",
-        "removed": "a removed field"
+        "removed": "a removed field",
+        "fixVersions": "the fix versions"
       },
       "values": {
         "none": "nothing",
@@ -1764,6 +1771,13 @@
     "watch": {
       "watch": "Watch",
       "watching": "Watching ({{ count }})"
+    },
+    "fixVersions": {
+      "label": "Fix versions",
+      "edit": "Change the fix versions",
+      "title": "Fix versions of {{ key }}",
+      "none": "This project has no version yet: create one from the project’s page.",
+      "save": "Save"
     }
   },
   "notifications": {
@@ -3042,6 +3056,87 @@
         "points": "story points",
         "hours": "hours"
       }
+    }
+  },
+  "versions": {
+    "title": "Versions",
+    "showArchived": "Show archived",
+    "create": "New version",
+    "loading": "Loading the versions…",
+    "empty": "No version yet.",
+    "caption": "Versions of the project",
+    "column": {
+      "name": "Version",
+      "status": "Status",
+      "date": "Date",
+      "progress": "Progress",
+      "actions": "Actions"
+    },
+    "phase": {
+      "released": "Released",
+      "in_progress": "In progress",
+      "planned": "Planned",
+      "archived": "Archived",
+      "unreleased": "Unreleased"
+    },
+    "planned": "Planned for {{ date }}",
+    "progressLabel": "Tickets done in {{ name }}",
+    "count": "{{ done }} / {{ total }} tickets",
+    "action": {
+      "notes": "Release notes",
+      "more": "Actions on {{ name }}",
+      "release": "Release",
+      "unrelease": "Unrelease",
+      "edit": "Edit",
+      "archive": "Archive",
+      "unarchive": "Unarchive",
+      "delete": "Delete"
+    },
+    "delete": {
+      "title": "Delete version {{ name }}?",
+      "message": "Its {{ count }} tickets will no longer have it. This cannot be undone.",
+      "confirm": "Delete"
+    },
+    "dialog": {
+      "title": {
+        "create": "New version",
+        "edit": "Edit the version"
+      },
+      "name": "Name",
+      "nameHint": "Unique in the project, e.g. 2.1",
+      "description": "Description",
+      "releaseDate": "Release date",
+      "plannedHint": "Planned; set when released if left empty.",
+      "releasedHint": "The date it was released.",
+      "conflict": "Someone changed this version meanwhile: close and try again.",
+      "submit": {
+        "create": "Create",
+        "edit": "Save"
+      }
+    },
+    "release": {
+      "title": "Release {{ name }}",
+      "summary": "{{ done }} tickets done, {{ open }} open.",
+      "date": "Release date",
+      "dateHint": "Today by default.",
+      "openLegend": "The {{ count }} open tickets",
+      "moveTo": "Move them to another version",
+      "target": "Version",
+      "noTarget": "No other unreleased version: create one first, or leave them.",
+      "keep": "Leave them in this version",
+      "submit": "Release"
+    },
+    "notes": {
+      "title": "Release notes · {{ name }}",
+      "language": "Language of the release notes",
+      "languages": {
+        "fr": "Français",
+        "en": "English"
+      },
+      "copy": "Copy as Markdown",
+      "copied": "Copied to the clipboard.",
+      "empty": "No ticket done in this version yet.",
+      "notDone": "Not done ({{ count }})"
     }
   }
 }

@@ -80,6 +80,7 @@ pub mod tenant_switch;
 pub mod tickets;
 pub mod transition_rules;
 pub mod valkey;
+pub mod versions;
 pub mod watchers;
 pub mod workflows;
 pub mod xlsx;

@@ -86,6 +86,7 @@ const ISSUE = {
     { fieldId: 'f-points', key: 'points', label: 'Estimate', kind: 'number', value: 8, display: null },
   ],
   parentId: null,
+  fixVersions: [],
   createdAt: '2026-11-06T09:12:00Z',
   updatedAt: '2026-11-06T18:20:00Z',
   version: 1,

@@ -344,6 +344,28 @@ async fn every_write_tells_who_changed_what_and_from_where() {
         said(&sub_entries[0]),
         row("updated", "parent", json!("PLAT-1"), json!("PLAT-2"))
     );
+    // Its versions are PLAT's: they stay behind (L09-US06).
+    let plat_id = get(&api, t, "/api/v1/issues/PLAT-2").await["project"]["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (status, version) = send(
+        admin(
+            &api,
+            t,
+            Method::POST,
+            &format!("/api/v1/nodes/{plat_id}/versions"),
+        )
+        .json(&json!({"name": "2.1"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{version}");
+    let (status, fixed) = send(
+        admin(&api, t, Method::PUT, "/api/v1/issues/PLAT-2/fix-versions")
+            .json(&json!({"versionIds": [version["id"]]})),
+    )
+    .await;
+    assert_eq!(status, 200, "{fixed}");
     let (status, moved) = send(
         admin(&api, t, Method::POST, "/api/v1/issues/PLAT-2/move")
             .header("if-match", "*")
@@ -355,6 +377,18 @@ async fn every_write_tells_who_changed_what_and_from_where() {
     assert_eq!(
         said(&after_move[0]),
         row("moved", "", json!("PLAT-2"), json!("CRM-1"))
+    );
+    let left = after_move
+        .iter()
+        .find(|e| e["field"] == "fixVersions")
+        .unwrap_or_else(|| panic!("no fixVersions entry: {after_move:#?}"));
+    assert_eq!(
+        said(left),
+        row("updated", "fixVersions", json!("2.1"), Value::Null)
+    );
+    assert_eq!(
+        get(&api, t, "/api/v1/issues/CRM-1").await["fixVersions"],
+        json!([])
     );
     let sub_moved = activity(&api, t, &sub_key).await;
     assert_eq!(

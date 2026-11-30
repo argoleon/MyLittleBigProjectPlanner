@@ -179,6 +179,8 @@ describe('the reports of a Scrum board', () => {
     else await reply((url) => url === '/api/v1/boards/b1/sprints', { code: 'internal', status: 500, title: 'Internal' }, 500);
     if (velocityOf) await reply((url) => url === '/api/v1/boards/b1/velocity?last=6', velocityOf);
     else await reply((url) => url === '/api/v1/boards/b1/velocity?last=6', { code: 'internal', status: 500, title: 'Internal' }, 500);
+    // The project's versions (L09-US06).
+    await reply((url) => url === '/api/v1/nodes/p1/versions?archived=false', { items: [], canManage: false });
     return { http, page, reply, settle, text, click };
   }
 

@@ -10,6 +10,7 @@ import { IssueRef } from '../models/issue-ref';
 import { IssueRelated } from '../models/issue-related';
 import { IssueStatusRef } from '../models/issue-status-ref';
 import { IssueTypeRef } from '../models/issue-type-ref';
+import { VersionRef } from '../models/version-ref';
 
 /**
  * A ticket.
@@ -39,6 +40,11 @@ export interface Issue {
    * configuration.
    */
   fields: Array<IssueFieldValue>;
+
+  /**
+   * The versions it is to be delivered in (L09-US06).
+   */
+  fixVersions: Array<VersionRef>;
   id: string;
   key: string;
 
