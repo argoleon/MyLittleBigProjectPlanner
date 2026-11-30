@@ -21,6 +21,7 @@ import {
   LocalNumberPipe,
   Priority,
   RichText,
+  SegmentedProgress,
   TypeChip,
   getIssue,
   getIssueForm,
@@ -67,6 +68,7 @@ import { chipCategory, chipKind } from './issue-fields';
     Priority,
     RichText,
     RouterLink,
+    SegmentedProgress,
     TranslocoPipe,
     TypeChip,
   ],
@@ -125,7 +127,7 @@ export class IssuePage {
 
   protected readonly issue = resource({
     params: () => this.key(),
-    loader: ({ params }) => this.api.invoke(getIssue, { idOrKey: params, expand: 'parent,children,links' }),
+    loader: ({ params }) => this.api.invoke(getIssue, { idOrKey: params, expand: 'parent,children,links,progress' }),
   });
   private readonly projectId = computed(() => (this.issue.hasValue() ? this.issue.value().project.id : undefined));
   private readonly permissions = resource({
@@ -211,7 +213,7 @@ export class IssuePage {
    * links of the ticket shown, which they leave as they were.
    */
   protected keepRelations(saved: Issue, shown: Issue): void {
-    this.issue.set({ ...saved, parent: shown.parent, children: shown.children, links: shown.links });
+    this.issue.set({ ...saved, parent: shown.parent, children: shown.children, links: shown.links, progress: shown.progress });
   }
 
   /** Sets the versions the ticket is to be delivered in (L09-US06). */

@@ -214,7 +214,7 @@ Un langage de requête unique, inspiré de JQL, sert à la recherche, aux filtre
   - Un ticket peut être livré dans plusieurs versions de son projet à la fois (un correctif et son rétroportage), renseignées avec la permission « modifier » et recherchées avec `fixVersion` ; un ticket déplacé vers un autre projet les perd.
   - La permission « gérer les versions » sur le projet permet de les créer, modifier, publier, archiver et supprimer. Publier une version reporte ses tickets ouverts dans une autre version non publiée, ou les y laisse.
   - Les notes de version listent les tickets terminés groupés par type, dans la langue choisie, et se copient en Markdown.
-- **Epics** : un type de ticket, avec sa barre de progression.
+- **Epics** : un type de ticket, avec sa barre de progression : les tickets placés dessous (hors sous-tâches) par catégorie de statut, seulement ceux des projets que le lecteur peut voir. Le backlog d'un board Scrum affiche les epics de ses tickets avec leur avancement et filtre ses listes par l'une d'elles.
 
 **Exports**
 
