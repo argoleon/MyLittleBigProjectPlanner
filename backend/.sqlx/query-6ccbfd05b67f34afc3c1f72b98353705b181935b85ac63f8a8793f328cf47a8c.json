@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (coalesce($1, now()) AT TIME ZONE time_zone)::date AS \"day!\" FROM tenant WHERE id = app_current_tenant()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6ccbfd05b67f34afc3c1f72b98353705b181935b85ac63f8a8793f328cf47a8c"
+}

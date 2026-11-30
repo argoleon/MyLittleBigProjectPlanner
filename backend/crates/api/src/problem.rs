@@ -105,6 +105,7 @@ pub enum ErrorCode {
     SprintSubtask,
     SprintNotActive,
     SprintActiveExists,
+    SprintNotStarted,
     ExportTooLarge,
     ExportNotReady,
     BulkTooMany,
@@ -158,7 +159,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 113] = [
+    pub const ALL: [Self; 114] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -224,6 +225,7 @@ impl ErrorCode {
         Self::SprintSubtask,
         Self::SprintNotActive,
         Self::SprintActiveExists,
+        Self::SprintNotStarted,
         Self::ExportTooLarge,
         Self::ExportNotReady,
         Self::BulkTooMany,
@@ -341,6 +343,7 @@ impl ErrorCode {
             Self::SprintSubtask => "sprint.subtask",
             Self::SprintNotActive => "sprint.not_active",
             Self::SprintActiveExists => "sprint.active_exists",
+            Self::SprintNotStarted => "sprint.not_started",
             Self::ExportTooLarge => "export.too_large",
             Self::ExportNotReady => "export.not_ready",
             Self::BulkTooMany => "bulk.too_many",
@@ -456,6 +459,7 @@ impl ErrorCode {
             | Self::SprintSubtask
             | Self::SprintNotActive
             | Self::SprintActiveExists
+            | Self::SprintNotStarted
             | Self::ExportNotReady
             | Self::RoleLabelTaken
             | Self::RoleInUse
@@ -577,6 +581,7 @@ impl ErrorCode {
             Self::SprintSubtask => "A sub-task follows its parent into sprints",
             Self::SprintNotActive => "The sprint is not active",
             Self::SprintActiveExists => "Another sprint of this board is active",
+            Self::SprintNotStarted => "The sprint has not started yet",
             Self::ExportTooLarge => "The query finds more tickets than an export holds",
             Self::ExportNotReady => "The export is not ready",
             Self::BulkTooMany => "More tickets than a bulk action takes",
@@ -1000,7 +1005,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 106] = [
+        let expected: [(ErrorCode, u16); 107] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1055,6 +1060,7 @@ mod tests {
             (ErrorCode::SprintSubtask, 409),
             (ErrorCode::SprintNotActive, 409),
             (ErrorCode::SprintActiveExists, 409),
+            (ErrorCode::SprintNotStarted, 409),
             (ErrorCode::ExportTooLarge, 422),
             (ErrorCode::ExportNotReady, 409),
             (ErrorCode::BulkTooMany, 422),

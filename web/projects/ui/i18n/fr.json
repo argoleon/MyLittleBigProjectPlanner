@@ -624,7 +624,8 @@
       "foreign": "Ce ticket est planifié dans un sprint d’un autre board.",
       "subtask": "Une sous-tâche suit son parent dans les sprints.",
       "not_active": "Ce sprint n’est pas actif.",
-      "active_exists": "Un autre sprint de ce board est actif : clôturez-le d’abord."
+      "active_exists": "Un autre sprint de ce board est actif : clôturez-le d’abord.",
+      "not_started": "Ce sprint n’a pas encore démarré."
     }
   },
   "dialog": {
@@ -2119,7 +2120,8 @@
     "views": {
       "label": "Vue du board",
       "backlog": "Backlog",
-      "sprint": "Sprint actif"
+      "sprint": "Sprint actif",
+      "reports": "Rapports"
     },
     "sprint": {
       "remaining": {
@@ -2997,6 +2999,28 @@
         "running": "En cours"
       },
       "hidden": "{{ count }} autres tickets que vous ne pouvez pas voir."
+    }
+  },
+  "reports": {
+    "loading": "Chargement des rapports…",
+    "burndown": {
+      "title": "Burndown",
+      "titleOf": "Burndown · {{ name }}",
+      "none": "Aucun sprint démarré : le burndown apparaît dès qu’un sprint démarre.",
+      "sprint": "Sprint",
+      "view": "Afficher le burndown en",
+      "chart": "Graphique",
+      "table": "Tableau",
+      "remaining": "Restant",
+      "ideal": "Idéal",
+      "day": "Jour",
+      "caption": "Burndown de {{ name }}",
+      "notYet": "{{ remaining }} à faire : le premier jour n’est pas fini.",
+      "position": {
+        "above": "{{ remaining }} restants au {{ date }}, {{ gap }} de plus que la courbe idéale.",
+        "below": "{{ remaining }} restants au {{ date }}, {{ gap }} de moins que la courbe idéale.",
+        "on": "{{ remaining }} restants au {{ date }}, sur la courbe idéale."
+      }
     }
   }
 }

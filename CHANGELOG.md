@@ -25,6 +25,11 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - A new system field, **Original estimate** (hours, on every type), added to every configuration, its drafts and its general screens. Boards estimated in hours now sum it, for their columns, sprints, backlog and the committed and completed scope of their sprints; **Remaining work** stays for the burndown. Upgrade: tickets with remaining work and no original estimate get their remaining work as original estimate, which hour boards summed until now.
   - Every column of a board shows the total estimate of its cards, with those not estimated counted apart; estimates read with their unit ("5 pts", "7.5 h"), in the member's locale. The board settings choose the unit with a toggle; workload always stays in hours, through assignments.
   - Board cards' columns carry their `estimate` and `unestimated`.
+- **Sprint burndown** (#273)
+  - A Scrum board gets a third view, **Reports**, with the burndown of its active sprint (or of a sprint it closed, to pick): what remained at the end of each day, in story points on a points board, in the remaining work entered on tickets on an hours board, done tickets counting for nothing; against the ideal line, which falls from what remained at the start to zero over the working days of the tenant calendar, flat on weekends and public holidays.
+  - The history is replayed from the sprint's start: tickets added or taken out, estimates changed, tickets done or reopened, each on its day (scope added, removed or completed). A sentence tells where the last day stands ("8 pts left on 10 Nov., 2 pts more than the ideal line").
+  - The chart (SVG, the theme's colors) has an equivalent table, a toggle away; it is a reusable component of the UI library for the dashboards to come.
+  - `GET /api/v1/sprints/{id}/burndown`; problem `sprint.not_started`.
 
 ## [0.8.0] - 2026-11-27
 
