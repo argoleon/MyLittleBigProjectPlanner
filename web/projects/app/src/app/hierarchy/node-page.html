@@ -126,6 +126,10 @@
 
   <app-workload-card class="workload" owner="node" [ownerId]="current.id" />
 
+  @if (current.type === 'project') {
+    <app-versions-card class="versions" [projectId]="current.id" />
+  }
+
   <app-hierarchy-tree [under]="current.id" [caption]="'hierarchy.view.caption' | transloco: { name: current.name }">
     <ui-empty-state icon="account_tree" [title]="'hierarchy.view.empty' | transloco" [message]="'hierarchy.view.emptyHint' | transloco">
       @if (canAddChild()) {

@@ -206,12 +206,15 @@ Un langage de requête unique, inspiré de JQL, sert à la recherche, aux filtre
   - Un board appartient à un nœud de la hiérarchie : qui voit le nœud voit le board (chacun n'y voit que les tickets qu'il peut voir), la permission « gérer les boards » sur le nœud permet de le créer, le configurer et le supprimer.
   - Des filtres rapides propres au board (un libellé et une clause du langage de requête) s'ajoutent à son filtre quand on les active.
   - Déplacer une carte vers une colonne lance la transition du workflow qui y mène, avec ses conditions, validateurs et post-fonctions ; sans transition possible, la carte revient à sa place et la raison s'affiche. Le clavier offre la même action qu'un glisser-déposer.
-  - Les cartes suivent l'ordre du filtre (`ORDER BY`) ; le rang manuel arrive avec le backlog Scrum.
+  - Les cartes suivent le rang manuel du board, partagé avec son backlog Scrum ; les tickets pas encore classés viennent après, dans l'ordre du filtre (`ORDER BY`). Les planificateurs (« gérer les sprints ») réordonnent les cartes d'une colonne, à la souris ou au clavier.
 - **Scrum** : backlog, planification et clôture de sprint (les tickets non terminés sont reportés au sprint suivant ou au backlog), board du sprint actif.
-- **Estimation** : points ou heures, configurable par board. Le workload reste toujours en heures, via les affectations.
-- **Rapports** : burndown (en points ou en heures, à partir du reste à faire), vélocité sur les N derniers sprints.
+- **Estimation** : points ou heures, configurable par board : les story points, ou l'estimation initiale en heures (un champ système ; le reste à faire alimente le burndown). Colonnes, sprints et backlog affichent leur total, les tickets sans estimation comptés à part. Le workload reste toujours en heures, via les affectations.
+- **Rapports** : burndown (en points ou en heures, à partir du reste à faire), vélocité sur les N derniers sprints (engagé et terminé, face à leur moyenne ; un sprint garde l'estimation avec laquelle il a démarré, et ceux estimés autrement que le board aujourd'hui restent hors de la moyenne).
 - **Versions et releases** : par projet, avec date de sortie, statut et notes de version générées à partir des tickets.
-- **Epics** : un type de ticket, avec sa barre de progression.
+  - Un ticket peut être livré dans plusieurs versions de son projet à la fois (un correctif et son rétroportage), renseignées avec la permission « modifier » et recherchées avec `fixVersion` ; un ticket déplacé vers un autre projet les perd.
+  - La permission « gérer les versions » sur le projet permet de les créer, modifier, publier, archiver et supprimer. Publier une version reporte ses tickets ouverts dans une autre version non publiée, ou les y laisse.
+  - Les notes de version listent les tickets terminés groupés par type, dans la langue choisie, et se copient en Markdown.
+- **Epics** : un type de ticket, avec sa barre de progression : les tickets placés dessous (hors sous-tâches) par catégorie de statut, seulement ceux des projets que le lecteur peut voir. Le backlog d'un board Scrum affiche les epics de ses tickets avec leur avancement et filtre ses listes par l'une d'elles.
 
 **Exports**
 
@@ -493,7 +496,7 @@ Les droits reposent sur des rôles attribués sur les nœuds de la hiérarchie e
 **Modèle de droits**
 
 - **Rôles globaux** : super-admin de plateforme. Par tenant : admin du tenant, admin de configuration, gestionnaire de ressources, utilisateur interne, utilisateur externe.
-- **Rôles sur les nœuds** : définis par chaque tenant, comme ensembles de permissions. Exemples de permissions : voir, créer un ticket, modifier, commenter, saisir du temps, affecter des ressources, forcer une surcharge, gérer les sprints, gérer les boards, gérer les membres, administrer le nœud.
+- **Rôles sur les nœuds** : définis par chaque tenant, comme ensembles de permissions. Exemples de permissions : voir, créer un ticket, modifier, commenter, saisir du temps, affecter des ressources, forcer une surcharge, gérer les sprints, gérer les boards, gérer les versions, gérer les membres, administrer le nœud.
 - **Attribution** : à des utilisateurs ou à des groupes, sur un nœud. Héritage vers le bas, union en multi-parent, blocage possible (section 4).
 - **Dans le MVP** : visibilité restreinte côté portail (un demandeur ne voit que ses tickets), commentaires internes ou publics, projets confidentiels.
 - **Après le MVP** : niveaux de sécurité par ticket et sécurité au niveau du champ.

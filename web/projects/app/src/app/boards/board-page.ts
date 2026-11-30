@@ -1,5 +1,5 @@
-import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup, transferArrayItem } from '@angular/cdk/drag-drop';
-import { Component, DestroyRef, computed, inject, input, linkedSignal, resource, signal } from '@angular/core';
+import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
+import { Component, DestroyRef, computed, effect, inject, input, linkedSignal, resource, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -22,19 +22,29 @@ import {
   Issue,
   IssueTransition,
   LoadingState,
+  LocalDatePipe,
+  LocalNumberPipe,
   Realtime,
+  SprintClosed,
+  toLocalDate,
   errorTranslationKey,
   getBoard,
   getBoardCards,
   isApiProblem,
   moveBoardCard,
+  rankBoardIssue,
 } from 'ui';
 
 import { createIssueFlow } from '../issues/issue-flow';
 import { TransitionDialog, TransitionDialogData, TransitionOutcome } from '../issues/transition-dialog';
+import { placement } from './backlog-model';
+import { BacklogView } from './backlog-view';
+import { ReportsView } from './reports-view';
 import { BoardCard } from './board-card';
 import { BoardSettingsDialog, BoardSettingsData, BoardSettingsOutcome } from './board-settings-dialog';
 import { ChooseTransitionDialog, ChooseTransitionData } from './choose-transition-dialog';
+import { CloseSprintData, CloseSprintDialog } from './close-sprint-dialog';
+import { Remaining, remaining } from './sprint-dates';
 
 /** Cards a cell shows before "Show N more". */
 export const CELL_LIMIT = 20;
@@ -61,18 +71,28 @@ interface Message {
  * column (or moved through its menu, with the keyboard) runs the workflow's
  * transition: one with fields opens its form, several leading there ask
  * which; a refusal puts the card back and tells why. Moves by others show
- * as they happen.
+ * as they happen. Planners reorder the cards of a column (dragged, or
+ * moved up and down through the menu): the board's rank (L09-US01).
+ *
+ * A Scrum board shows its backlog (`BacklogView`) or its active sprint
+ * (L09-US02): the same columns with the sprint's tickets only, under a
+ * header with its dates, the days left and its goal, from where planners
+ * close it. It opens on the active sprint when there is one.
  */
 @Component({
   selector: 'app-board-page',
   imports: [
     Avatar,
+    BacklogView,
+    ReportsView,
     BoardCard,
     CdkDrag,
     CdkDropList,
     CdkDropListGroup,
     ErrorState,
     LoadingState,
+    LocalDatePipe,
+    LocalNumberPipe,
     MatButtonModule,
     MatButtonToggleModule,
     MatChipsModule,
@@ -98,6 +118,17 @@ export class BoardPage {
     params: () => this.id(),
     loader: ({ params }) => this.api.invoke(getBoard, { id: params }),
   });
+  /** The view of a Scrum board the member chose; `null` until then. */
+  protected readonly view = signal<'backlog' | 'sprint' | 'reports' | null>(null);
+  /**
+   * The view shown: a Kanban board's own; on a Scrum board, the one chosen,
+   * else the active sprint when there is one, else the backlog.
+   */
+  protected readonly shownView = computed<'kanban' | 'backlog' | 'sprint' | 'reports' | null>(() => {
+    if (!this.board.hasValue()) return null;
+    if (this.board.value().kind !== 'scrum') return 'kanban';
+    return this.view() ?? (this.cards.error() ? 'sprint' : null);
+  });
   /** The quick filters toggled on, by position. */
   protected readonly quick = signal<readonly number[]>([]);
   /** The swimlanes shown: the board's own until the member switches. */
@@ -105,11 +136,16 @@ export class BoardPage {
     source: () => (this.board.hasValue() ? this.board.value() : undefined),
     computation: (board, previous) => previous?.value ?? board?.swimlanes ?? 'none',
   });
-  protected readonly cards = resource({
-    params: () =>
-      this.board.hasValue()
+  /** What the cards are read for; equal values ask nothing again (the view settling, say). */
+  private readonly cardsQuery = computed(
+    () =>
+      this.board.hasValue() && (this.board.value().kind !== 'scrum' || (this.view() !== 'backlog' && this.view() !== 'reports'))
         ? { id: this.board.value().id, quick: this.quick(), swimlanes: this.swimlanes(), version: this.board.value().version }
         : undefined,
+    { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
+  );
+  protected readonly cards = resource({
+    params: () => this.cardsQuery(),
     loader: ({ params }) =>
       this.api.invoke(getBoardCards, {
         id: params.id,
@@ -132,6 +168,8 @@ export class BoardPage {
   protected readonly moving = signal<string | null>(null);
   protected readonly message = signal<Message | null>(null);
   protected readonly canMove = computed(() => this.board.hasValue() && !this.board.value().node.archived);
+  /** The member may reorder the cards of a column. */
+  protected readonly canRank = computed(() => this.board.hasValue() && this.board.value().canPlan);
   protected readonly canCreate = computed(
     () => this.board.hasValue() && this.board.value().node.nodeType === 'project' && !this.board.value().node.archived,
   );
@@ -140,6 +178,12 @@ export class BoardPage {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    // A Scrum board opens on its active sprint, or on its backlog without one.
+    effect(() => {
+      if (this.view() === null && this.cards.hasValue() && this.board.hasValue() && this.board.value().kind === 'scrum') {
+        this.view.set(this.cards.value().sprint ? 'sprint' : 'backlog');
+      }
+    });
     inject(Realtime)
       .events.pipe(takeUntilDestroyed())
       .subscribe((event) => {
@@ -157,6 +201,37 @@ export class BoardPage {
       this.refreshTimer = null;
       if (!this.moving()) this.cards.reload();
     }, REALTIME_DELAY_MS);
+  }
+
+  protected setView(view: 'backlog' | 'sprint' | 'reports'): void {
+    this.view.set(view);
+  }
+
+  /** A sprint started or closed from the backlog: its board, then. */
+  protected cycled(change: 'started' | 'closed'): void {
+    if (change === 'started') this.view.set('sprint');
+    else if (this.view() !== 'backlog') this.cards.reload();
+  }
+
+  /** What remains of a sprint ending on `end`, from today. */
+  protected remainingOf(end: string): { kind: Remaining['kind']; days: number } {
+    const left = remaining(toLocalDate(new Date()), end);
+    return { kind: left.kind, days: left.kind === 'lastDay' ? 0 : left.days };
+  }
+
+  /** Closes the active sprint, counting its tickets (sub-tasks aside) done or not. */
+  protected closeSprint(): void {
+    const read = this.cards.hasValue() ? this.cards.value() : undefined;
+    if (!read?.sprint) return;
+    const cards = read.lanes.flatMap((lane) => lane.cells.flat()).filter((card) => !card.type.isSubtask);
+    const done = cards.filter((card) => card.status.category === 'done').length;
+    const data: CloseSprintData = { sprint: read.sprint, done, unfinished: cards.length - done };
+    this.dialog
+      .open<CloseSprintDialog, CloseSprintData, SprintClosed>(CloseSprintDialog, { data, width: 'min(520px, 100vw)', autoFocus: 'first-tabbable' })
+      .afterClosed()
+      .subscribe((closed) => {
+        if (closed) this.view.set('backlog');
+      });
   }
 
   protected toggleQuick(index: number, selected: boolean): void {
@@ -195,7 +270,13 @@ export class BoardPage {
   protected dropped(event: CdkDragDrop<Cell, Cell, Card>): void {
     const from = event.previousContainer.data;
     const to = event.container.data;
-    if (from.column === to.column || this.moving()) return;
+    if (this.moving()) return;
+    if (from.column === to.column) {
+      if (from.lane === to.lane && event.previousIndex !== event.currentIndex) {
+        void this.rank(event.item.data, to, event.previousIndex, event.currentIndex);
+      }
+      return;
+    }
     const columns = this.columns().map((c) => c.id);
     const lanes = this.lanes().map((lane) => ({ ...lane, cells: lane.cells.map((cell) => [...cell]) }));
     const source = lanes[from.lane]?.cells[columns.indexOf(from.column)];
@@ -206,6 +287,42 @@ export class BoardPage {
     transferArrayItem(source, target, index, 0);
     this.lanes.set(lanes);
     void this.move(event.item.data, to.column);
+  }
+
+  /** Moves `card` of a cell one place up (-1) or down (1). */
+  protected step(card: Card, cell: Cell, step: -1 | 1): void {
+    const cards = this.cellCards(cell);
+    const from = cards.findIndex((c) => c.id === card.id);
+    if (from < 0 || from + step < 0 || from + step >= cards.length) return;
+    void this.rank(card, cell, from, from + step);
+  }
+
+  private cellCards(cell: Cell): readonly Card[] {
+    const column = this.columns().findIndex((c) => c.id === cell.column);
+    return this.lanes()[cell.lane]?.cells[column] ?? [];
+  }
+
+  /** Moves `card` from position `from` to `to` of its cell: at once, then in the board's rank. */
+  private async rank(card: Card, cell: Cell, from: number, to: number): Promise<void> {
+    const board = this.board.hasValue() ? this.board.value() : undefined;
+    if (!board || !this.canRank()) return;
+    const column = this.columns().findIndex((c) => c.id === cell.column);
+    const lanes = this.lanes().map((lane) => ({ ...lane, cells: lane.cells.map((c) => [...c]) }));
+    const cards = lanes[cell.lane]?.cells[column];
+    if (!cards) return;
+    moveItemInArray(cards, from, to);
+    this.lanes.set(lanes);
+    const others = cards.filter((c) => c.id !== card.id).map((c) => c.id);
+    this.message.set(null);
+    this.moving.set(card.id);
+    try {
+      await this.api.invoke(rankBoardIssue, { id: board.id, body: { issueId: card.id, ...placement(others, to) } });
+    } catch (error) {
+      this.message.set({ key: isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown') });
+    } finally {
+      this.moving.set(null);
+      this.cards.reload();
+    }
   }
 
   /**

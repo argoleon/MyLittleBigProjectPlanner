@@ -17,5 +17,6 @@ export const ACTIVITY_FIELD: ActivityField[] = [
   'startDate',
   'dueDate',
   'parent',
+  'fixVersions',
   'custom'
 ];

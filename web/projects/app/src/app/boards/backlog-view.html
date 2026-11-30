@@ -1,0 +1,304 @@
+@if (read.error() && !shown()) {
+  <ui-error-state [error]="read.error()" (retry)="retry()" />
+} @else if (!shown()) {
+  <ui-loading-state [label]="'backlog.loading' | transloco" />
+} @else {
+  @let b = shown()!;
+  <div class="toolbar">
+    <p class="estimation">{{ 'backlog.estimatedIn.' + b.estimation | transloco }}</p>
+    @if (canPlan()) {
+      <button matButton="filled" type="button" class="create-sprint" (click)="createSprint()">
+        <mat-icon aria-hidden="true">add</mat-icon>
+        {{ 'backlog.createSprint' | transloco }}
+      </button>
+    }
+  </div>
+  @if (message(); as m) {
+    <div class="message error" role="alert">
+      <mat-icon aria-hidden="true">undo</mat-icon>
+      <span>{{ m.key | transloco: m.params }}</span>
+    </div>
+  }
+  @if (b.truncated) {
+    <p class="message warning" role="status">{{ 'boards.truncated' | transloco }}</p>
+  }
+  @if (read.isLoading()) {
+    <mat-progress-bar
+      mode="indeterminate"
+      class="progress"
+      [attr.aria-label]="'backlog.loading' | transloco"
+    />
+  }
+
+  @if (b.epics.length > 0) {
+    <section class="epics" aria-labelledby="epics-title">
+      <div class="epics-head">
+        <h2 class="epics-title" id="epics-title">{{ 'backlog.epics.title' | transloco }}</h2>
+        @if (epicShown(); as filtered) {
+          <p class="epics-filter" role="status">
+            {{ 'backlog.epics.filtered' | transloco: { name: filtered.epic.summary } }}
+            <button matButton type="button" class="clear-epic" (click)="epic.set(null)">{{ 'backlog.epics.all' | transloco }}</button>
+          </p>
+        }
+      </div>
+      <ul class="epic-list">
+        @for (e of b.epics; track e.epic.id) {
+          <li class="epic">
+            <button
+              matButton
+              type="button"
+              class="epic-filter"
+              [class.selected]="epicShown()?.epic?.id === e.epic.id"
+              [attr.aria-pressed]="epicShown()?.epic?.id === e.epic.id"
+              [attr.aria-label]="'backlog.epics.filter' | transloco: { name: e.epic.summary }"
+              (click)="toggleEpic(e.epic.id)"
+            >
+              {{ e.epic.summary }}
+            </button>
+            <ui-segmented-progress
+              class="epic-progress"
+              [todo]="e.progress.todo.count"
+              [inProgress]="e.progress.inProgress.count"
+              [done]="e.progress.done.count"
+              [label]="'backlog.epics.progress' | transloco: { name: e.epic.summary }"
+            />
+            <span class="epic-count">{{ 'backlog.epics.count' | transloco: { done: e.progress.done.count, total: e.progress.total } }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
+  <div class="lists" cdkDropListGroup>
+    @for (entry of b.sprints; track entry.sprint.id) {
+      @let s = entry.sprint;
+      <section
+        class="list sprint"
+        [class.foreign]="!entry.own"
+        [attr.aria-labelledby]="'sprint-' + s.id"
+      >
+        <header class="list-head">
+          <div class="list-title">
+            <h2 class="name" [id]="'sprint-' + s.id">{{ s.name }}</h2>
+            <span class="state" [attr.data-state]="s.state">{{
+              'backlog.sprint.state.' + s.state | transloco
+            }}</span>
+            <p class="meta">
+              @if (s.startDate && s.endDate) {
+                {{
+                  'backlog.sprint.dates'
+                    | transloco
+                      : {
+                          start: (s.startDate | localDate: { day: 'numeric', month: 'short' }),
+                          end: (s.endDate | localDate: { day: 'numeric', month: 'short' }),
+                        }
+                }}
+              }
+              @if (s.goal) {
+                <span class="goal">{{ 'backlog.sprint.goal' | transloco: { goal: s.goal } }}</span>
+              }
+              @if (!entry.own) {
+                <span class="other">{{
+                  'backlog.sprint.otherBoard' | transloco: { board: s.boardName }
+                }}</span>
+              }
+            </p>
+          </div>
+          @if (s.state === 'active') {
+            <div class="progress-done">
+              <mat-progress-bar
+                mode="determinate"
+                [value]="entry.totals.estimate > 0 ? (entry.totals.done / entry.totals.estimate) * 100 : 0"
+                [attr.aria-label]="'backlog.sprint.progress' | transloco: { name: s.name }"
+              />
+              <span class="totals">{{
+                'backlog.sprint.done.' + b.estimation
+                  | transloco: { done: (entry.totals.done | localNumber), estimate: (entry.totals.estimate | localNumber) }
+              }}</span>
+            </div>
+          } @else {
+            <p class="totals">
+              {{
+                'backlog.totals.' + b.estimation
+                  | transloco
+                    : { count: entry.totals.count, estimate: (entry.totals.estimate | localNumber) }
+              }}
+              @if (entry.totals.unestimated > 0) {
+                · {{ 'backlog.totals.unestimated' | transloco: { count: entry.totals.unestimated } }}
+              }
+            </p>
+          }
+          @if (entry.own && canPlan() && s.state === 'active') {
+            <button matButton="outlined" type="button" class="close-sprint" (click)="closeSprint(entry)">
+              {{ 'backlog.sprint.close' | transloco }}
+            </button>
+          } @else if (entry.own && canPlan() && s.state === 'future' && !hasActive()) {
+            <button matButton="filled" type="button" class="start-sprint" (click)="startSprint(s)">
+              {{ 'backlog.sprint.start' | transloco }}
+            </button>
+          }
+          @if (entry.own && canPlan()) {
+            <button
+              matIconButton
+              type="button"
+              class="sprint-menu"
+              [matMenuTriggerFor]="sprintMenu"
+              [attr.aria-label]="'backlog.sprint.actions' | transloco: { name: s.name }"
+            >
+              <mat-icon aria-hidden="true">more_vert</mat-icon>
+            </button>
+            <mat-menu #sprintMenu="matMenu">
+              <button mat-menu-item type="button" class="edit-sprint" (click)="editSprint(s)">
+                {{ 'backlog.sprint.edit' | transloco }}
+              </button>
+              @if (s.state === 'future') {
+                <button
+                  mat-menu-item
+                  type="button"
+                  class="delete-sprint"
+                  (click)="deleteSprint(entry)"
+                >
+                  {{ 'backlog.sprint.delete.action' | transloco }}
+                </button>
+              }
+            </mat-menu>
+          }
+        </header>
+        <div
+          class="rows"
+          role="list"
+          cdkDropList
+          [cdkDropListData]="s.id"
+          [cdkDropListDisabled]="!movableIn(s.id) || moving() !== null || epicShown() !== null"
+          [attr.aria-label]="'backlog.sprint.rows' | transloco: { name: s.name }"
+          (cdkDropListDropped)="dropped($event)"
+        >
+          @for (item of ofEpic(entry.items); track item.card.id; let i = $index; let n = $count) {
+            <app-backlog-row
+              cdkDrag
+              [cdkDragData]="item"
+              [cdkDragDisabled]="!(entry.own && canPlan()) || moving() !== null"
+              [item]="item"
+              [estimation]="b.estimation"
+              [movable]="entry.own && canPlan()"
+              [busy]="moving() === item.card.id"
+              [targets]="targetsOf(item)"
+              [index]="i"
+              [count]="n"
+              (sendTo)="sendTo(item, $event)"
+              (shift)="shift(item, $event)"
+            />
+          } @empty {
+            <p class="empty" role="listitem">
+              {{ (entry.own ? 'backlog.sprint.empty' : 'backlog.sprint.emptyOther') | transloco }}
+            </p>
+          }
+        </div>
+      </section>
+    }
+
+    <section class="list backlog" aria-labelledby="backlog-title">
+      <header class="list-head">
+        <div class="list-title">
+          <h2 class="name" id="backlog-title">{{ 'backlog.title' | transloco }}</h2>
+          <p class="meta">
+            {{
+              'backlog.totals.' + b.estimation
+                | transloco
+                  : {
+                      count: b.backlog.totals.count,
+                      estimate: (b.backlog.totals.estimate | localNumber),
+                    }
+            }}
+            @if (b.backlog.totals.unestimated > 0) {
+              ·
+              {{
+                'backlog.totals.unestimated' | transloco: { count: b.backlog.totals.unestimated }
+              }}
+            }
+            @if (canPlan() && ownSprints().length > 0) {
+              · {{ 'backlog.hint' | transloco }}
+            }
+          </p>
+        </div>
+      </header>
+      <div
+        class="rows"
+        role="list"
+        cdkDropList
+        [cdkDropListData]="backlogId"
+        [cdkDropListDisabled]="!movableIn(backlogId) || moving() !== null || epicShown() !== null"
+        [attr.aria-label]="'backlog.title' | transloco"
+        (cdkDropListDropped)="dropped($event)"
+      >
+        @for (item of ofEpic(b.backlog.items); track item.card.id; let i = $index; let n = $count) {
+          <app-backlog-row
+            cdkDrag
+            [cdkDragData]="item"
+            [cdkDragDisabled]="!canPlan() || moving() !== null"
+            [item]="item"
+            [estimation]="b.estimation"
+            [movable]="canPlan()"
+            [busy]="moving() === item.card.id"
+            [targets]="targetsOf(item)"
+            [index]="i"
+            [count]="n"
+            (sendTo)="sendTo(item, $event)"
+            (shift)="shift(item, $event)"
+          />
+        } @empty {
+          <p class="empty" role="listitem">{{ 'backlog.empty' | transloco }}</p>
+        }
+      </div>
+    </section>
+
+    <section class="closed" aria-labelledby="closed-title">
+      <button
+        matButton
+        type="button"
+        class="show-closed"
+        id="closed-title"
+        [attr.aria-expanded]="showClosed()"
+        aria-controls="closed-sprints"
+        (click)="showClosed.set(!showClosed())"
+      >
+        <mat-icon aria-hidden="true">{{ showClosed() ? 'expand_less' : 'expand_more' }}</mat-icon>
+        {{ 'backlog.closed.title' | transloco }}
+      </button>
+      @if (showClosed()) {
+        <div id="closed-sprints">
+          @if (closed.hasValue()) {
+            <ul class="closed-list">
+              @for (sprint of closed.value(); track sprint.id) {
+                <li class="closed-sprint">
+                  <span class="name">{{ sprint.name }}</span>
+                  <span class="meta">
+                    {{
+                      'backlog.closed.summary.' + b.estimation
+                        | transloco
+                          : {
+                              completed: (sprint.completedEstimate ?? 0 | localNumber),
+                              committed: (sprint.committedEstimate ?? 0 | localNumber),
+                              done: sprint.completedCount ?? 0,
+                              count: sprint.committedCount ?? 0,
+                            }
+                    }}
+                  </span>
+                  <button matButton type="button" class="see-scope" (click)="seeScope(sprint)" [attr.aria-label]="'backlog.closed.see' | transloco: { name: sprint.name }">
+                    {{ 'backlog.closed.scope' | transloco }}
+                  </button>
+                </li>
+              } @empty {
+                <li class="empty">{{ 'backlog.closed.none' | transloco }}</li>
+              }
+            </ul>
+          } @else if (closed.error()) {
+            <ui-error-state [error]="closed.error()" (retry)="closed.reload()" />
+          } @else {
+            <ui-loading-state [label]="'backlog.loading' | transloco" />
+          }
+        </div>
+      }
+    </section>
+  </div>
+}

@@ -407,11 +407,15 @@ describe('PortfoliosPage and HierarchyTree', () => {
   });
 });
 
-/** Answers the load and capacity card's request (tested in workload-card.spec), so that verify sees the page's own. */
+/**
+ * Answers the requests of the load and capacity card and of a project's
+ * versions card (tested in workload-card.spec and versions.spec), so that
+ * verify sees the page's own.
+ */
 function answerWorkloadCard(): void {
-  TestBed.inject(HttpTestingController)
-    .match((r) => /\/workload\?/.test(r.urlWithParams))
-    .forEach((r) => r.flush({ scale: 'month', periods: [], count: 0, confidentialProjects: 0 }));
+  const http = TestBed.inject(HttpTestingController);
+  http.match((r) => /\/workload\?/.test(r.urlWithParams)).forEach((r) => r.flush({ scale: 'month', periods: [], count: 0, confidentialProjects: 0 }));
+  http.match((r) => /\/versions\?/.test(r.urlWithParams)).forEach((r) => r.flush({ items: [], canManage: false }));
 }
 
 describe('NodePage', () => {

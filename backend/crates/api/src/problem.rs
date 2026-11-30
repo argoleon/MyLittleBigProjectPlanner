@@ -98,6 +98,17 @@ pub enum ErrorCode {
     CalendarNameTaken,
     BoardNameTaken,
     BoardNoTransition,
+    BoardNotScrum,
+    SprintClosed,
+    SprintNotFuture,
+    SprintForeign,
+    SprintSubtask,
+    SprintNotActive,
+    SprintActiveExists,
+    SprintNotStarted,
+    VersionNameTaken,
+    VersionNotUnreleased,
+    VersionNotReleased,
     ExportTooLarge,
     ExportNotReady,
     BulkTooMany,
@@ -151,7 +162,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 106] = [
+    pub const ALL: [Self; 117] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -210,6 +221,17 @@ impl ErrorCode {
         Self::CalendarNameTaken,
         Self::BoardNameTaken,
         Self::BoardNoTransition,
+        Self::BoardNotScrum,
+        Self::SprintClosed,
+        Self::SprintNotFuture,
+        Self::SprintForeign,
+        Self::SprintSubtask,
+        Self::SprintNotActive,
+        Self::SprintActiveExists,
+        Self::SprintNotStarted,
+        Self::VersionNameTaken,
+        Self::VersionNotUnreleased,
+        Self::VersionNotReleased,
         Self::ExportTooLarge,
         Self::ExportNotReady,
         Self::BulkTooMany,
@@ -320,6 +342,17 @@ impl ErrorCode {
             Self::CalendarNameTaken => "calendar.name_taken",
             Self::BoardNameTaken => "board.name_taken",
             Self::BoardNoTransition => "board.no_transition",
+            Self::BoardNotScrum => "board.not_scrum",
+            Self::SprintClosed => "sprint.closed",
+            Self::SprintNotFuture => "sprint.not_future",
+            Self::SprintForeign => "sprint.foreign",
+            Self::SprintSubtask => "sprint.subtask",
+            Self::SprintNotActive => "sprint.not_active",
+            Self::SprintActiveExists => "sprint.active_exists",
+            Self::SprintNotStarted => "sprint.not_started",
+            Self::VersionNameTaken => "version.name_taken",
+            Self::VersionNotUnreleased => "version.not_unreleased",
+            Self::VersionNotReleased => "version.not_released",
             Self::ExportTooLarge => "export.too_large",
             Self::ExportNotReady => "export.not_ready",
             Self::BulkTooMany => "bulk.too_many",
@@ -428,6 +461,17 @@ impl ErrorCode {
             | Self::CalendarNameTaken
             | Self::BoardNameTaken
             | Self::BoardNoTransition
+            | Self::BoardNotScrum
+            | Self::SprintClosed
+            | Self::SprintNotFuture
+            | Self::SprintForeign
+            | Self::SprintSubtask
+            | Self::SprintNotActive
+            | Self::SprintActiveExists
+            | Self::SprintNotStarted
+            | Self::VersionNameTaken
+            | Self::VersionNotUnreleased
+            | Self::VersionNotReleased
             | Self::ExportNotReady
             | Self::RoleLabelTaken
             | Self::RoleInUse
@@ -542,6 +586,17 @@ impl ErrorCode {
             Self::CalendarNameTaken => "Another calendar already has this name",
             Self::BoardNameTaken => "This node already has a board with this name",
             Self::BoardNoTransition => "No transition of the workflow leads to this column",
+            Self::BoardNotScrum => "Only a Scrum board has a backlog and sprints",
+            Self::SprintClosed => "The sprint is closed",
+            Self::SprintNotFuture => "Only a sprint not started yet can be deleted",
+            Self::SprintForeign => "The ticket is planned in a sprint of another board",
+            Self::SprintSubtask => "A sub-task follows its parent into sprints",
+            Self::SprintNotActive => "The sprint is not active",
+            Self::SprintActiveExists => "Another sprint of this board is active",
+            Self::SprintNotStarted => "The sprint has not started yet",
+            Self::VersionNameTaken => "This project already has a version with this name",
+            Self::VersionNotUnreleased => "The version is released or archived already",
+            Self::VersionNotReleased => "The version is not released",
             Self::ExportTooLarge => "The query finds more tickets than an export holds",
             Self::ExportNotReady => "The export is not ready",
             Self::BulkTooMany => "More tickets than a bulk action takes",
@@ -965,7 +1020,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 99] = [
+        let expected: [(ErrorCode, u16); 110] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1013,6 +1068,17 @@ mod tests {
             (ErrorCode::SavedFilterNameTaken, 409),
             (ErrorCode::BoardNameTaken, 409),
             (ErrorCode::BoardNoTransition, 409),
+            (ErrorCode::BoardNotScrum, 409),
+            (ErrorCode::SprintClosed, 409),
+            (ErrorCode::SprintNotFuture, 409),
+            (ErrorCode::SprintForeign, 409),
+            (ErrorCode::SprintSubtask, 409),
+            (ErrorCode::SprintNotActive, 409),
+            (ErrorCode::SprintActiveExists, 409),
+            (ErrorCode::SprintNotStarted, 409),
+            (ErrorCode::VersionNameTaken, 409),
+            (ErrorCode::VersionNotUnreleased, 409),
+            (ErrorCode::VersionNotReleased, 409),
             (ErrorCode::ExportTooLarge, 422),
             (ErrorCode::ExportNotReady, 409),
             (ErrorCode::BulkTooMany, 422),

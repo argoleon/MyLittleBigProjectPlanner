@@ -97,6 +97,8 @@ async function mockHierarchy(page: Page, top: object[] = []) {
   await page.route(`**/api/v1/nodes/${PROGRAM.id}`, (route) => route.fulfill({ json: PROGRAM }));
   await page.route(`**/api/v1/nodes/${PROGRAM.id}/aggregate`, (route) => route.fulfill({ json: AGGREGATE }));
   await page.route(`**/api/v1/nodes/${PROGRAM.id}/my-permissions`, (route) => route.fulfill({ json: [] }));
+  // A project's versions (L09-US06).
+  await page.route('**/api/v1/nodes/*/versions?*', (route) => route.fulfill({ json: { items: [], canManage: false } }));
   // Load against capacity per month (L08-US07), an overloaded one among them.
   await page.route('**/api/v1/nodes/*/workload?*', (route) =>
     route.fulfill({
