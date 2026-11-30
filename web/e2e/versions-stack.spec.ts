@@ -66,6 +66,11 @@ async function search(page: Page, query: string): Promise<string[]> {
   }, query);
 }
 
+/** Waits for the dialogs to finish opening: axe reads colors mid-fade otherwise. */
+async function animationsDone(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+}
+
 function row(page: Page, name: string): Locator {
   return page.locator('app-versions-card tr[mat-row]', { has: page.locator('.name', { hasText: new RegExp(`^${name}$`) }) });
 }
@@ -113,6 +118,7 @@ test('versions are created, set on tickets, released with open tickets moved, an
   await page.getByRole('menuitem', { name: 'Release' }).click();
   const release = page.getByRole('dialog');
   await expect(release.locator('.summary')).toHaveText('1 tickets done, 2 open.');
+  await animationsDone(page);
   expect(await accessibilityViolations(page)).toEqual([]);
   await release.getByRole('button', { name: 'Release' }).click();
   await expect(row(page, '2.1').locator('ui-status-chip')).toContainText('Released');
@@ -125,5 +131,6 @@ test('versions are created, set on tickets, released with open tickets moved, an
   const notes = page.getByRole('dialog');
   await expect(notes.locator('.group-title')).toHaveText(['Story']);
   await expect(notes.locator('.notes-list li')).toHaveText([`Sign in with Entra ID (${key}-1)`]);
+  await animationsDone(page);
   expect(await accessibilityViolations(page)).toEqual([]);
 });
