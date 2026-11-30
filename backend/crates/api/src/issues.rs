@@ -32,7 +32,7 @@ use crate::config_fields::{KindView, ModeView};
 use crate::etag::etag;
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::idempotency::{self, Start};
-use crate::nodes::{ensure_changeable, is_tenant_admin, visible_node};
+use crate::nodes::{Sight, ensure_changeable, is_tenant_admin, visible_node};
 use crate::pagination::{PageParams, encode_cursor};
 use crate::permissions;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
@@ -158,7 +158,7 @@ pub struct FieldValueView {
 }
 
 /// Another ticket, in a few words.
-#[derive(Debug, Serialize, ToSchema)]
+#[derive(Debug, Clone, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = IssueRef)]
 pub struct IssueRefView {
@@ -220,6 +220,10 @@ pub struct IssueView {
     /// `expand=links`: its links to tickets the member sees, oldest first.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) links: Option<Vec<crate::issue_links::LinkView>>,
+    /// `expand=progress`, on an epic: its tickets the member sees by status
+    /// category (L09-US07).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) progress: Option<crate::epics::ProgressView>,
 }
 
 /// A ticket in a list.
@@ -300,7 +304,8 @@ pub struct NewIssueBody {
 pub struct ReadParams {
     /// Comma-separated: `parent` (the ticket it sits under, in a few
     /// words), `children` (its sub-tasks), `links` (its links to tickets
-    /// the member sees).
+    /// the member sees), `progress` (on an epic, its tickets by status
+    /// category).
     pub expand: Option<String>,
 }
 
@@ -617,6 +622,16 @@ impl IssueRefView {
     pub(crate) const fn new(id: Uuid, key: String, summary: String) -> Self {
         Self { id, key, summary }
     }
+
+    pub(crate) const fn id(&self) -> Uuid {
+        self.id
+    }
+
+    /// Its project's key and its number, to sort by.
+    pub(crate) fn order(&self) -> (String, u64) {
+        let (project, number) = self.key.rsplit_once('-').unwrap_or((self.key.as_str(), "0"));
+        (project.to_owned(), number.parse().unwrap_or(0))
+    }
 }
 
 pub(crate) fn issue_ref(issue: &Issue) -> IssueRefView {
@@ -677,6 +692,7 @@ pub(crate) async fn issue_view(
         version: issue.version,
         children: None,
         links: None,
+        progress: None,
     })
 }
 
@@ -954,12 +970,14 @@ pub async fn read(
         .unwrap_or_default();
     if let Some(unknown) = expand
         .iter()
-        .find(|e| !["parent", "children", "links"].contains(e))
+        .find(|e| !["parent", "children", "links", "progress"].contains(e))
     {
         return Err(Problem::new(ErrorCode::InvalidQuery).with_detail(format!("unknown expand: {unknown}")));
     }
     let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
     let language = Language::of(&tx, &accept);
+    let epic = expand.contains("progress")
+        && crate::epics::is_epic(&Content::of(&mut tx, issue.project_id).await?, issue.type_id);
     let mut view = issue_view(
         &state,
         &mut tx,
@@ -976,6 +994,11 @@ pub async fn read(
     }
     if expand.contains("links") {
         view.links = Some(crate::issue_links::link_views(&state, &mut tx, &language, id).await?);
+    }
+    if epic {
+        let sight = Sight::of(&mut tx).await?;
+        let progress = crate::epics::progress_of(&mut tx, sight.visible().as_deref(), &[id]).await?;
+        view.progress = Some(progress.get(&id).copied().unwrap_or_default().into());
     }
     tx.commit().await?;
     let version = view.version;
