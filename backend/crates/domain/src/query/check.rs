@@ -377,10 +377,4 @@ mod tests {
         assert!(parse("ORDER BY description").is_err());
         assert!(parse("ORDER BY points DESC, summary").is_ok());
     }
-
-    #[test]
-    fn versions_wait_for_their_story() {
-        assert!(!SystemField::Sprint.is_pending() && SystemField::FixVersion.is_pending());
-        assert!(SystemField::ALL.iter().filter(|f| f.is_pending()).count() == 1);
-    }
 }

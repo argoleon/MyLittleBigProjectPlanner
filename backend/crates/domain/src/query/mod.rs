@@ -375,13 +375,6 @@ impl SystemField {
             Self::FixVersion => "fixVersion",
         }
     }
-
-    /// Fields that come with a later story: parsed and checked now, refused
-    /// when run (`QueryErrorKind::Unsupported`) until then (`fixVersion`,
-    /// with the versions of L09-US06).
-    pub const fn is_pending(self) -> bool {
-        matches!(self, Self::FixVersion)
-    }
 }
 
 /// One sort key: `priority DESC`.
@@ -455,7 +448,8 @@ pub enum QueryErrorKind {
     UnknownPriority(String),
     /// The field cannot sort (`text`).
     NotSortable(String),
-    /// Comes with a later work package (`sprint`, `fixVersion`, L09).
+    /// A field that comes with a later work package: parsed and checked,
+    /// refused when run (none since `fixVersion`, L09-US06).
     Unsupported(String),
     TooLong,
     TooDeep,

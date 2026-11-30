@@ -64,6 +64,7 @@ pub mod sso;
 pub mod teams;
 pub mod tenant;
 pub mod transition_rules;
+pub mod versions;
 pub mod workflows;
 pub mod workload_aggregates;
 pub mod workload_availability;

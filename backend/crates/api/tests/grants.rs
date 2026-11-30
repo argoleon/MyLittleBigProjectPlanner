@@ -153,7 +153,7 @@ async fn listed(api: &TestApi, tenant: &SeedTenant, session: &Session) -> Vec<St
     names
 }
 
-const PROJECT_MANAGER: [&str; 9] = [
+const PROJECT_MANAGER: [&str; 10] = [
     "view",
     "create_ticket",
     "edit",
@@ -163,6 +163,7 @@ const PROJECT_MANAGER: [&str; 9] = [
     "force_overload",
     "manage_sprints",
     "manage_boards",
+    "manage_versions",
 ];
 
 #[tokio::test]
