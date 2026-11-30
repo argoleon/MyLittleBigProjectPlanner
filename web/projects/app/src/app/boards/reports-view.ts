@@ -19,16 +19,17 @@ import {
 } from 'ui';
 
 import { burndownSummary, defaultSprint } from './burndown-summary';
+import { VelocityCard } from './velocity-card';
 
 /**
  * The reports of a Scrum board (mockup 18): the burndown of its active
  * sprint, or of a sprint it closed (L09-US04): what remained each day
  * against the ideal line, in the board's estimation, as a chart or as a
- * table, with where the last day stands.
+ * table, with where the last day stands; and its velocity (L09-US05).
  */
 @Component({
   selector: 'app-reports',
-  imports: [BurndownChart, ErrorState, MatButtonToggleModule, MatFormFieldModule, MatProgressBarModule, MatSelectModule, TranslocoPipe],
+  imports: [BurndownChart, ErrorState, MatButtonToggleModule, MatFormFieldModule, MatProgressBarModule, MatSelectModule, TranslocoPipe, VelocityCard],
   templateUrl: './reports-view.html',
   styleUrl: './reports-view.scss',
 })

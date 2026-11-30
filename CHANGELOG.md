@@ -30,6 +30,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - The history is replayed from the sprint's start: tickets added or taken out, estimates changed, tickets done or reopened, each on its day (scope added, removed or completed). A sentence tells where the last day stands ("8 pts left on 10 Nov., 2 pts more than the ideal line").
   - The chart (SVG, the theme's colors) has an equivalent table, a toggle away; it is a reusable component of the UI library for the dashboards to come.
   - `GET /api/v1/sprints/{id}/burndown`; problem `sprint.not_started`.
+- **Velocity** (#277)
+  - The reports of a Scrum board show its **velocity**: the committed and completed estimates of its last closed sprints (3, 6, 9 or 12; 6 by default), side by side, the oldest first, against their average ("Average: 31 pts completed per sprint"). The chart has an equivalent table, a toggle away; it is a reusable component of the UI library.
+  - A sprint now keeps the estimation it started with, and closes in it, even if its board changed from points to hours meanwhile. A sprint estimated otherwise than its board now is shows in the table as such, with no bars, and stays out of the average. Upgrade: the sprints started before get their board's current estimation.
+  - `GET /api/v1/boards/{id}/velocity?last=N` (1 to 50).
 
 ## [0.8.0] - 2026-11-27
 
