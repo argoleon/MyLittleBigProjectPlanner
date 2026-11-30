@@ -30,6 +30,45 @@
     />
   }
 
+  @if (b.epics.length > 0) {
+    <section class="epics" aria-labelledby="epics-title">
+      <div class="epics-head">
+        <h2 class="epics-title" id="epics-title">{{ 'backlog.epics.title' | transloco }}</h2>
+        @if (epicShown(); as filtered) {
+          <p class="epics-filter" role="status">
+            {{ 'backlog.epics.filtered' | transloco: { name: filtered.epic.summary } }}
+            <button matButton type="button" class="clear-epic" (click)="epic.set(null)">{{ 'backlog.epics.all' | transloco }}</button>
+          </p>
+        }
+      </div>
+      <ul class="epic-list">
+        @for (e of b.epics; track e.epic.id) {
+          <li class="epic">
+            <button
+              matButton
+              type="button"
+              class="epic-filter"
+              [class.selected]="epicShown()?.epic?.id === e.epic.id"
+              [attr.aria-pressed]="epicShown()?.epic?.id === e.epic.id"
+              [attr.aria-label]="'backlog.epics.filter' | transloco: { name: e.epic.summary }"
+              (click)="toggleEpic(e.epic.id)"
+            >
+              {{ e.epic.summary }}
+            </button>
+            <ui-segmented-progress
+              class="epic-progress"
+              [todo]="e.progress.todo.count"
+              [inProgress]="e.progress.inProgress.count"
+              [done]="e.progress.done.count"
+              [label]="'backlog.epics.progress' | transloco: { name: e.epic.summary }"
+            />
+            <span class="epic-count">{{ 'backlog.epics.count' | transloco: { done: e.progress.done.count, total: e.progress.total } }}</span>
+          </li>
+        }
+      </ul>
+    </section>
+  }
+
   <div class="lists" cdkDropListGroup>
     @for (entry of b.sprints; track entry.sprint.id) {
       @let s = entry.sprint;
@@ -130,11 +169,11 @@
           role="list"
           cdkDropList
           [cdkDropListData]="s.id"
-          [cdkDropListDisabled]="!movableIn(s.id) || moving() !== null"
+          [cdkDropListDisabled]="!movableIn(s.id) || moving() !== null || epicShown() !== null"
           [attr.aria-label]="'backlog.sprint.rows' | transloco: { name: s.name }"
           (cdkDropListDropped)="dropped($event)"
         >
-          @for (item of entry.items; track item.card.id; let i = $index; let n = $count) {
+          @for (item of ofEpic(entry.items); track item.card.id; let i = $index; let n = $count) {
             <app-backlog-row
               cdkDrag
               [cdkDragData]="item"
@@ -188,11 +227,11 @@
         role="list"
         cdkDropList
         [cdkDropListData]="backlogId"
-        [cdkDropListDisabled]="!movableIn(backlogId) || moving() !== null"
+        [cdkDropListDisabled]="!movableIn(backlogId) || moving() !== null || epicShown() !== null"
         [attr.aria-label]="'backlog.title' | transloco"
         (cdkDropListDropped)="dropped($event)"
       >
-        @for (item of b.backlog.items; track item.card.id; let i = $index; let n = $count) {
+        @for (item of ofEpic(b.backlog.items); track item.card.id; let i = $index; let n = $count) {
           <app-backlog-row
             cdkDrag
             [cdkDragData]="item"

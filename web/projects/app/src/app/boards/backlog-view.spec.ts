@@ -93,6 +93,7 @@ function backlog(overrides: Partial<Backlog> = {}): Backlog {
     estimation: 'points',
     canPlan: true,
     truncated: false,
+    epics: [],
     sprints: [
       sprint('sp1', 'PLAT Sprint 1', [item(1, 8, { epic: { id: 'e1', key: 'PLAT-100', summary: 'Unified authentication' } }), item(2, 3, { status: DONE })], {}, {
         goal: 'OIDC in acceptance',
@@ -384,6 +385,49 @@ describe('the Scrum backlog', () => {
     await settle();
     await reply(backlogAsked, backlog());
     expect(http.match((r) => r.url.includes('/backlog')).length).toBe(0);
+  });
+
+  it('shows the epics with their progress and filters the lists by one (L09-US07)', async () => {
+    const progress = (todo: number, inProgress: number, done: number) => ({
+      todo: { count: todo, points: 0, hours: 0 },
+      inProgress: { count: inProgress, points: 0, hours: 0 },
+      done: { count: done, points: 0, hours: 0 },
+      total: todo + inProgress + done,
+      donePercent: Math.floor((done * 100) / (todo + inProgress + done)),
+    });
+    const { page, text, texts, click, lists, dropLists } = await open(
+      backlog({
+        epics: [
+          { epic: { id: 'e1', key: 'PLAT-100', summary: 'Unified authentication' }, progress: progress(3, 3, 4) },
+          { epic: { id: 'e2', key: 'PLAT-200', summary: 'Directory' }, progress: progress(1, 0, 0) },
+        ],
+      }),
+    );
+    expect(texts('.epic-filter')).toEqual(['Unified authentication', 'Directory']);
+    expect(texts('.epic-count')).toEqual(['4 / 10', '0 / 1']);
+    const bar = page().querySelector('.epic [role="progressbar"]')!;
+    expect(bar.getAttribute('aria-label')).toBe('Progress of Unified authentication');
+    expect(bar.getAttribute('aria-valuenow')).toBe('40');
+    expect(await axeViolations(page())).toEqual([]);
+
+    // Only the tickets of the epic, without dragging; then every ticket again.
+    await click(page().querySelector('.epic-filter'));
+    expect(page().querySelector('.epic-filter')?.getAttribute('aria-pressed')).toBe('true');
+    expect(text(page().querySelector('.epics-filter'))).toContain('Tickets of Unified authentication only.');
+    expect(lists()).toEqual([['PLAT-1'], [], [], []]);
+    expect(dropLists().every((list) => list.disabled)).toBe(true);
+    await click(page().querySelector('.clear-epic'));
+    expect(lists()).toEqual([['PLAT-1', 'PLAT-2'], [], ['PLAT-9'], ['PLAT-3', 'PLAT-4', 'PLAT-5']]);
+    // A second click on the epic filtered by clears it too.
+    await click(page().querySelectorAll('.epic-filter')[1]);
+    expect(lists()).toEqual([[], [], [], []]);
+    await click(page().querySelectorAll('.epic-filter')[1]);
+    expect(page().querySelector('.epics-filter')).toBeNull();
+  });
+
+  it('has no epics panel without epics', async () => {
+    const { page } = await open();
+    expect(page().querySelector('.epics')).toBeNull();
   });
 
   it('tells when the backlog cannot be read', async () => {

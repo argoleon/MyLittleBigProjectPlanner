@@ -30,6 +30,7 @@ import {
   LocalDatePipe,
   LocalNumberPipe,
   Realtime,
+  SegmentedProgress,
   Sprint,
   SprintClosed,
   deleteSprint,
@@ -41,7 +42,7 @@ import {
   toLocalDate,
 } from 'ui';
 
-import { BACKLOG, ListId, itemsOf, listOfItem, moved, placement, plannable } from './backlog-model';
+import { BACKLOG, ListId, itemsOf, listOfItem, moved, ofEpic, placement, plannable } from './backlog-model';
 import { BacklogRow, Shift, Target } from './backlog-row';
 import { CloseSprintData, CloseSprintDialog } from './close-sprint-dialog';
 import { SprintDialog, SprintDialogData } from './sprint-dialog';
@@ -85,6 +86,7 @@ interface Message {
     MatIconModule,
     MatMenuModule,
     MatProgressBarModule,
+    SegmentedProgress,
     TranslocoPipe,
   ],
   templateUrl: './backlog-view.html',
@@ -111,6 +113,16 @@ export class BacklogView {
     computation: (read, previous) => read ?? previous?.value,
   });
   protected readonly canPlan = computed(() => this.shown()?.canPlan ?? false);
+  /** The epic the lists are filtered by (L09-US07); `null`: every ticket. */
+  protected readonly epic = signal<string | null>(null);
+  /** The epic filtered by, while the backlog still lists it. */
+  protected readonly epicShown = computed(() => (this.shown()?.epics ?? []).find((e) => e.epic.id === this.epic()) ?? null);
+  protected readonly ofEpic = <T extends BacklogItem>(items: readonly T[]) => ofEpic(items, this.epicShown()?.epic.id ?? null);
+
+  /** Filters by `epic`, or shows every ticket again when it is the one filtered by. */
+  protected toggleEpic(epic: string): void {
+    this.epic.update((current) => (current === epic ? null : epic));
+  }
   /** This board's open sprints: where its tickets may go. */
   protected readonly ownSprints = computed(() =>
     (this.shown()?.sprints ?? []).filter((s) => s.own && s.sprint.state !== 'closed'),

@@ -26,6 +26,7 @@ pub mod day_capacity;
 pub mod day_load;
 pub mod db;
 pub mod email;
+pub mod epics;
 pub mod erasure;
 pub mod events;
 pub mod exports;

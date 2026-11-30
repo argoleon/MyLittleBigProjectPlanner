@@ -146,3 +146,9 @@
   gap: var(--app-space-1);
   margin-block: calc(-1 * var(--app-space-2));
 }
+
+.progress-summary {
+  margin: 0 0 var(--app-space-2);
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
