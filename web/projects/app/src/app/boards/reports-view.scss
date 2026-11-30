@@ -10,3 +10,7 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
   gap: var(--app-space-5);
 }
+
+.versions {
+  grid-column: 1 / -1;
+}

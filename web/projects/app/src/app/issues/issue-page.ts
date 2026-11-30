@@ -13,6 +13,7 @@ import {
   Realtime,
   RealtimeEvent,
   ErrorState,
+  FixVersionList,
   InstantPipe,
   Issue,
   IssueFieldValue,
@@ -180,6 +181,11 @@ export class IssuePage {
     }
   }
 
+  /** The names of the versions the ticket is to be delivered in. */
+  protected versionNames(issue: Issue): string {
+    return issue.fixVersions.map((v) => v.name).join(', ');
+  }
+
   protected textOf(value: IssueFieldValue): string {
     if (value.display != null) return value.display;
     return Array.isArray(value.value) ? (value.value as unknown[]).join(', ') : String(value.value);
@@ -206,6 +212,19 @@ export class IssuePage {
    */
   protected keepRelations(saved: Issue, shown: Issue): void {
     this.issue.set({ ...saved, parent: shown.parent, children: shown.children, links: shown.links });
+  }
+
+  /** Sets the versions the ticket is to be delivered in (L09-US06). */
+  protected async fixVersions(issue: Issue): Promise<void> {
+    const { FixVersionsDialog } = await import('./fix-versions-dialog');
+    this.dialog
+      .open(FixVersionsDialog, { data: { issue }, width: 'min(480px, 100vw)' })
+      .afterClosed()
+      .subscribe((saved?: FixVersionList) => {
+        if (!saved) return;
+        this.issue.set({ ...issue, fixVersions: saved.items });
+        this.activityRevision.update(this.bump);
+      });
   }
 
   protected async move(issue: Issue): Promise<void> {

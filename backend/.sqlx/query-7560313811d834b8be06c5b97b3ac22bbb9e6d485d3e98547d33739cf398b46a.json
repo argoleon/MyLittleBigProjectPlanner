@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO issue_fix_version (tenant_id, issue_id, version_id)\n        SELECT app_current_tenant(), $1, v FROM unnest($2::uuid[]) AS v\n        ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7560313811d834b8be06c5b97b3ac22bbb9e6d485d3e98547d33739cf398b46a"
+}

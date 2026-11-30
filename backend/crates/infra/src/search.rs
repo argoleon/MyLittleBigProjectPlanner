@@ -451,6 +451,7 @@ const PROJECT_KEY_SQL: &str = "pn.key";
 /// left while the sprint was open): a sub-task follows its parent (L09-US01).
 const SPRINT_STAYS_SQL: &str =
     "SELECT 1 FROM sprint_issue si WHERE si.issue_id IN (i.id, i.parent_id) AND si.removed_at IS NULL";
+const FIX_VERSIONS_SQL: &str = "SELECT 1 FROM issue_fix_version fv WHERE fv.issue_id = i.id";
 const PRIORITY_RANK_SQL: &str = "CASE i.priority WHEN 'lowest' THEN 1 WHEN 'low' THEN 2 WHEN 'medium' THEN 3 \
                                  WHEN 'high' THEN 4 ELSE 5 END";
 
@@ -699,12 +700,6 @@ impl Compiler<'_> {
             Field::System(field) => *field,
             Field::Custom(key) => return self.push_custom(qb, clause, key),
         };
-        if field.is_pending() {
-            return Err(not_allowed(
-                clause,
-                QueryErrorKind::Unsupported(field.as_str().to_owned()),
-            ));
-        }
         let condition = &clause.condition;
         if negated(condition) {
             qb.push("NOT ");
@@ -727,6 +722,9 @@ impl Compiler<'_> {
             }
             (SystemField::Sprint, Condition::Empty { .. }) => {
                 qb.push("NOT EXISTS (").push(SPRINT_STAYS_SQL).push(")");
+            }
+            (SystemField::FixVersion, Condition::Empty { .. }) => {
+                qb.push("NOT EXISTS (").push(FIX_VERSIONS_SQL).push(")");
             }
             (
                 SystemField::Assignee
@@ -865,6 +863,17 @@ impl Compiler<'_> {
                     .push(") OR si.sprint_id IN (SELECT s.id FROM sprint s WHERE lower(s.name) = ANY(")
                     .push_bind(lower)
                     .push(")))) END");
+            }
+            SystemField::FixVersion => {
+                // By name, in whichever project the ticket is: a ticket in
+                // no version is unknown, like one in no sprint.
+                qb.push("CASE WHEN EXISTS (")
+                    .push(FIX_VERSIONS_SQL)
+                    .push(") THEN EXISTS (")
+                    .push(FIX_VERSIONS_SQL)
+                    .push(" AND fv.version_id IN (SELECT v.id FROM version v WHERE v.project_id = i.project_id AND lower(v.name) = ANY(")
+                    .push_bind(lower)
+                    .push("))) END");
             }
             _ => return Err(operator_not_allowed(clause, &[])),
         }
@@ -1135,12 +1144,6 @@ impl Compiler<'_> {
                     continue;
                 }
             };
-            if field.is_pending() {
-                return Err(QueryError::new(
-                    order.span,
-                    QueryErrorKind::Unsupported(field.as_str().to_owned()),
-                ));
-            }
             match field {
                 SystemField::Key => {
                     keys.push(key(PROJECT_KEY_SQL, "text", d));
@@ -1308,7 +1311,7 @@ pub fn sql_of(query: &Query, context: &Context<'_>) -> Result<String, QueryError
 
 #[cfg(test)]
 mod tests {
-    use domain::query::{Span, parse};
+    use domain::query::parse;
 
     use super::*;
 
@@ -1405,11 +1408,25 @@ mod tests {
     }
 
     #[test]
-    fn versions_wait_for_their_story() {
-        let query = "fixVersion = \"2.1\"";
-        let error = sql_of(&parse(query).unwrap(), &context()).unwrap_err();
-        assert_eq!(error.code(), "unsupported", "{query}");
-        assert_eq!(error.span, Span::new(0, query.chars().count()));
+    fn fix_versions_compile_to_the_versions_of_the_ticket_project() {
+        for query in [
+            "fixVersion = \"2.1\"",
+            "fixVersion = 2.1",
+            "fixVersion NOT IN (2.1, \"2.0.3\")",
+            "fixVersion IS EMPTY",
+            "fixVersion IS NOT EMPTY",
+        ] {
+            let sql = sql_of(&parse(query).unwrap(), &context()).unwrap();
+            assert!(sql.contains("issue_fix_version fv"), "{query}: {sql}");
+            assert_eq!(
+                sql.matches('(').count(),
+                sql.matches(')').count(),
+                "{query}: {sql}"
+            );
+        }
+        let sql = sql_of(&parse("fixVersion = 2.1").unwrap(), &context()).unwrap();
+        assert!(sql.contains("v.project_id = i.project_id"), "{sql}");
+        assert!(sql_of(&parse("ORDER BY fixVersion").unwrap(), &context()).is_err());
     }
 
     #[test]

@@ -131,6 +131,8 @@ pub enum FieldView {
     StartDate,
     DueDate,
     Parent,
+    /// The fix versions: `text` lists their names.
+    FixVersions,
     /// A custom field: see `fieldLabel`.
     Custom,
 }
@@ -148,6 +150,7 @@ impl From<AuditField> for FieldView {
             AuditField::StartDate => Self::StartDate,
             AuditField::DueDate => Self::DueDate,
             AuditField::Parent => Self::Parent,
+            AuditField::FixVersions => Self::FixVersions,
             AuditField::Custom(_) => Self::Custom,
         }
     }
@@ -316,6 +319,15 @@ impl Reading<'_> {
             }
             AuditField::StartDate | AuditField::DueDate => ValueView::text(ValueKind::Date, plain(json)),
             AuditField::Parent => ValueView::text(ValueKind::Issue, self.name_of(json)),
+            AuditField::FixVersions => {
+                let names: Vec<&str> = json
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(Json::as_str)
+                    .collect();
+                ValueView::text(ValueKind::Text, (!names.is_empty()).then(|| names.join(", ")))
+            }
             AuditField::Custom(id) => match self.fields.get(&id) {
                 None => ValueView::text(ValueKind::Text, plain(json)),
                 Some(def) => self.custom(def, json),

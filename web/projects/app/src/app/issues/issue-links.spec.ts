@@ -53,6 +53,7 @@ const related = (id: string, key: string, summary: string, rest: Partial<IssueRe
 });
 
 const ISSUE: Issue = {
+  fixVersions: [],
   id: 'i142',
   key: 'PLAT-142',
   project: PLAT,

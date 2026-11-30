@@ -27,11 +27,13 @@ pub enum Permission {
     /// Declared last: the bit of each permission is its declaration order,
     /// and cached sets must keep their meaning across versions.
     ManageBoards,
+    /// Versions and releases of a project (L09-US06), after the others.
+    ManageVersions,
 }
 
 impl Permission {
     /// The whole catalog, in display order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::View,
         Self::CreateTicket,
         Self::Edit,
@@ -41,6 +43,7 @@ impl Permission {
         Self::ForceOverload,
         Self::ManageSprints,
         Self::ManageBoards,
+        Self::ManageVersions,
         Self::ManageMembers,
         Self::AdministerNode,
     ];
@@ -56,6 +59,7 @@ impl Permission {
             Self::ForceOverload => "force_overload",
             Self::ManageSprints => "manage_sprints",
             Self::ManageBoards => "manage_boards",
+            Self::ManageVersions => "manage_versions",
             Self::ManageMembers => "manage_members",
             Self::AdministerNode => "administer_node",
         }
@@ -264,6 +268,7 @@ pub const DEFAULT_ROLES: [DefaultRole; 4] = [
             Permission::ForceOverload,
             Permission::ManageSprints,
             Permission::ManageBoards,
+            Permission::ManageVersions,
         ],
     },
     DefaultRole {
@@ -329,6 +334,7 @@ mod tests {
                 "force_overload",
                 "manage_sprints",
                 "manage_boards",
+                "manage_versions",
                 "manage_members",
                 "administer_node"
             ]
@@ -379,6 +385,7 @@ mod tests {
             Permission::ManageMembers,
             Permission::AdministerNode,
             Permission::ManageBoards,
+            Permission::ManageVersions,
         ]
         .into_iter()
         .map(|p| (p.as_str(), PermissionSet::EMPTY.with(p).bits()))
@@ -397,6 +404,7 @@ mod tests {
                 ("manage_members", 1 << 8),
                 ("administer_node", 1 << 9),
                 ("manage_boards", 1 << 10),
+                ("manage_versions", 1 << 11),
             ]
         );
     }

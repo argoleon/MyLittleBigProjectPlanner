@@ -75,6 +75,7 @@ const FORM: IssueForm = {
 };
 
 const ISSUE: Issue = {
+  fixVersions: [],
   id: 'i142',
   key: 'PLAT-142',
   project: { id: 'p1', key: 'PLAT', name: 'Identity platform' },
@@ -487,7 +488,9 @@ describe('tickets in the application', () => {
       ['Reporter', 'Lucas Bernard'],
       ['Priority', 'keyboard_arrow_up High'],
     ]);
-    expect(details.slice(5)).toEqual([
+    // No fix version yet (L09-US06).
+    expect(details[5]).toEqual(['Fix versions', '—']);
+    expect(details.slice(6)).toEqual([
       ['Application', 'Directory'],
       ['Estimate', '8'],
       ['Labels', 'security, directory'],

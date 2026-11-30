@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM issue_fix_version WHERE issue_id = $1 AND NOT version_id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf507ef0f75f1b51850ea88dc22d3d2beed3209e784612d9d1293ea4f1fc2294"
+}

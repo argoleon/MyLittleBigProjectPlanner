@@ -308,6 +308,15 @@ pub async fn execute(
             &super::history::snapshot(issue, &prepared.source_content),
             &super::history::snapshot(&moved, &prepared.target_content),
         ));
+        // The versions of the project it left are not the target's (L09-US06).
+        let left: Vec<String> = crate::versions::drop_foreign(conn, &[moved.id], target.id)
+            .await?
+            .into_iter()
+            .map(|(_, name)| name)
+            .collect();
+        if !left.is_empty() {
+            entries.push(super::history::fix_versions(&left, &[]));
+        }
         crate::audit::record(conn, moved.id, author, &entries).await?;
         crate::outbox::record(
             conn,
