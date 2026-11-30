@@ -231,6 +231,7 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(sprints::close))
         .routes(routes!(sprints::scope))
         .routes(routes!(sprints::burndown))
+        .routes(routes!(sprints::velocity))
         .routes(routes!(resources::list, resources::create))
         .routes(routes!(resources::linkable_accounts))
         .routes(routes!(resources::read, resources::update))

@@ -2630,6 +2630,92 @@
         }
       }
     },
+    "/api/v1/boards/{id}/velocity": {
+      "get": {
+        "tags": [
+          "sprints"
+        ],
+        "summary": "The velocity of a Scrum board",
+        "description": "Members who see its node: what its last closed sprints committed to (the estimates of their tickets when they started) and completed (those of their tickets done when they closed), the oldest first, and the average completed. A sprint estimated otherwise than the board now is (points or hours) keeps its ticket counts but has no estimates, and stays out of the average.",
+        "operationId": "getBoardVelocity",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the board",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "last",
+            "in": "query",
+            "description": "How many of the last closed sprints, 1 to 50; 6 when left out.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "maximum": 50,
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The velocity",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Velocity"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `last` `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such board visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`board.not_scrum`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bulk-actions": {
       "post": {
         "tags": [
@@ -36236,6 +36322,99 @@
             "type": "boolean",
             "description": "Always `true`: tells a veiled project from a project.",
             "example": true
+          }
+        }
+      },
+      "Velocity": {
+        "type": "object",
+        "description": "The velocity of a Scrum board.",
+        "required": [
+          "estimation",
+          "last",
+          "sprints"
+        ],
+        "properties": {
+          "average": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The average completed estimate of the sprints estimated as the board\nnow is, to the hundredth; `null` when there are none.",
+            "example": 31.0
+          },
+          "estimation": {
+            "$ref": "#/components/schemas/BoardEstimation",
+            "description": "The board's estimation: points or hours."
+          },
+          "last": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many sprints were asked for.",
+            "example": 6,
+            "minimum": 0
+          },
+          "sprints": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VelocitySprint"
+            },
+            "description": "The last closed sprints, the oldest first: `last` of them at most."
+          }
+        }
+      },
+      "VelocitySprint": {
+        "type": "object",
+        "description": "A closed sprint of a board's velocity.",
+        "required": [
+          "sprint",
+          "committedCount",
+          "completedCount"
+        ],
+        "properties": {
+          "committed": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The estimates of the tickets in it when it started; `null` when it\nwas estimated otherwise than the board now is.",
+            "example": 34.0
+          },
+          "committedCount": {
+            "type": "integer",
+            "format": "int32",
+            "example": 9,
+            "minimum": 0
+          },
+          "completed": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The estimates of its tickets done when it closed; `null` likewise.",
+            "example": 31.0
+          },
+          "completedCount": {
+            "type": "integer",
+            "format": "int32",
+            "example": 8,
+            "minimum": 0
+          },
+          "estimation": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/BoardEstimation",
+                "description": "The estimation it started with; `null` if unknown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "sprint": {
+            "$ref": "#/components/schemas/Sprint"
           }
         }
       },

@@ -209,7 +209,7 @@ A single query language, inspired by JQL, powers search, filters, boards, the Ga
   - Cards follow the board's manual rank, shared with its Scrum backlog; the tickets not ranked yet come after, in the filter's order (`ORDER BY`). Planners ("manage sprints") reorder the cards of a column, with the mouse or the keyboard.
 - **Scrum**: backlog, sprint planning and closing (unfinished tickets move to the next sprint or the backlog), active sprint board.
 - **Estimation**: points or hours, configurable per board: story points, or the original estimate in hours (a system field; the remaining work feeds the burndown). Columns, sprints and the backlog show their total, the tickets without an estimate counted apart. Workload always stays in hours, through assignments.
-- **Reports**: burndown (in points or hours, based on remaining work), velocity over the last N sprints.
+- **Reports**: burndown (in points or hours, based on remaining work), velocity over the last N sprints (committed and completed against their average; a sprint keeps the estimation it started with, and those estimated otherwise than the board now is stay out of the average).
 - **Versions and releases**: per project, with release date, status and release notes generated from the tickets.
 - **Epics**: an issue type, with its progress bar.
 

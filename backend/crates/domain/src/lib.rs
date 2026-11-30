@@ -55,6 +55,7 @@ pub mod tenant;
 pub mod text_search;
 pub mod transitions;
 pub mod validation;
+pub mod velocity;
 pub mod workflows;
 pub mod workload;
 

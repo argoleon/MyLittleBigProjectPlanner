@@ -383,7 +383,7 @@ async fn the_query_language_finds_tickets_by_sprint() {
     sprints::put(&mut tx, t1, closed, by).await.unwrap();
     sqlx::query(
         "UPDATE sprint SET state = 'closed', started_at = now(), closed_at = now(), start_date = '2026-11-02', \
-         end_date = '2026-11-13', committed_count = 1, completed_count = 0 WHERE id = $1",
+         end_date = '2026-11-13', committed_count = 1, completed_count = 0, estimation = 'points' WHERE id = $1",
     )
         .bind(closed)
         .execute(&mut *tx)
@@ -462,12 +462,12 @@ async fn a_sprint_starts_alone_and_closes_keeping_its_scope() {
     };
     let committed = [estimated(t1, Some(8.0), false), estimated(t2, None, false)];
     assert_eq!(
-        sprints::start(&mut tx, s1, Some(&[9]), &dates, &committed, (2, 8.0))
+        sprints::start(&mut tx, s1, Some(&[9]), &dates, "hours", &committed, (2, 8.0))
             .await
             .unwrap(),
         Err(WriteConflict::VersionMismatch)
     );
-    let started = sprints::start(&mut tx, s1, Some(&[1]), &dates, &committed, (2, 8.0))
+    let started = sprints::start(&mut tx, s1, Some(&[1]), &dates, "hours", &committed, (2, 8.0))
         .await
         .unwrap()
         .unwrap();
@@ -480,6 +480,8 @@ async fn a_sprint_starts_alone_and_closes_keeping_its_scope() {
         ("active", Some(2), Some(8.0))
     );
     assert!(started.started_at.is_some());
+    // It keeps the estimation it started with (L09-US05).
+    assert_eq!(started.estimation.as_deref(), Some("hours"));
     assert_eq!(
         sprints::active_of_board(&mut tx, scrum)
             .await
@@ -491,7 +493,7 @@ async fn a_sprint_starts_alone_and_closes_keeping_its_scope() {
     assert_eq!(sprints::issues_in(&mut tx, s1).await.unwrap(), [t1, t2]);
     // Started already: nothing changes.
     assert_eq!(
-        sprints::start(&mut tx, s1, None, &dates, &committed, (2, 8.0))
+        sprints::start(&mut tx, s1, None, &dates, "hours", &committed, (2, 8.0))
             .await
             .unwrap(),
         Err(WriteConflict::VersionMismatch)
@@ -504,7 +506,7 @@ async fn a_sprint_starts_alone_and_closes_keeping_its_scope() {
     let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
     let refused = sqlx::query(
         "UPDATE sprint SET state = 'active', started_at = now(), start_date = '2026-12-14', end_date = '2026-12-25', \
-         committed_count = 0 WHERE id = $1",
+         committed_count = 0, estimation = 'points' WHERE id = $1",
     )
     .bind(s2)
     .execute(&mut *tx)
@@ -650,6 +652,83 @@ async fn burndown_history_is_read_in_the_tenant_time_zone() {
     assert!(sprints::local_stays(&mut tx, s1).await.unwrap().is_empty());
     assert!(
         sprints::changes_since(&mut tx, &[issue], &fields, since, None)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    tx.commit().await.unwrap();
+}
+
+/// Closes the sprint `id` at `at` (directly), estimated in `estimation`.
+async fn closed_at(conn: &mut PgConnection, id: Uuid, at: &str, estimation: &str) {
+    sqlx::query(
+        "UPDATE sprint SET state = 'closed', started_at = $2::timestamptz - interval '14 days', closed_at = $2::timestamptz, \
+         start_date = '2026-11-02', end_date = '2026-11-13', committed_count = 3, committed_estimate = 13, \
+         completed_count = 2, completed_estimate = 8, estimation = $3 WHERE id = $1",
+    )
+    .bind(id)
+    .bind(at)
+    .bind(estimation)
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_last_closed_sprints_of_a_board_come_last_closed_first_within_the_limit() {
+    let db = TestDb::new().await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let by = admin_of(&db, a).await;
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let plat = project(&mut tx, "PLAT", by).await;
+    let scrum = board(&mut tx, plat, by, "Scrum", "scrum").await;
+    let other = board(&mut tx, plat, by, "Other", "scrum").await;
+    let s1 = sprint(&mut tx, scrum, by, "PLAT Sprint 1").await;
+    let s2 = sprint(&mut tx, scrum, by, "PLAT Sprint 2").await;
+    let s3 = sprint(&mut tx, scrum, by, "PLAT Sprint 3").await;
+    let future = sprint(&mut tx, scrum, by, "PLAT Sprint 4").await;
+    let elsewhere = sprint(&mut tx, other, by, "Other Sprint 1").await;
+    // Closed out of their order: the close decides.
+    closed_at(&mut tx, s1, "2026-11-13T17:00:00Z", "points").await;
+    closed_at(&mut tx, s3, "2026-11-27T17:00:00Z", "hours").await;
+    closed_at(&mut tx, s2, "2026-11-20T17:00:00Z", "points").await;
+    closed_at(&mut tx, elsewhere, "2026-11-28T17:00:00Z", "points").await;
+    tx.commit().await.unwrap();
+
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let last = |sprints: Vec<sprints::Sprint>| sprints.iter().map(|s| s.id).collect::<Vec<_>>();
+    assert_eq!(
+        last(sprints::last_closed_of_board(&mut tx, scrum, 6).await.unwrap()),
+        [s3, s2, s1]
+    );
+    let two = sprints::last_closed_of_board(&mut tx, scrum, 2).await.unwrap();
+    assert_eq!(last(two.clone()), [s3, s2]);
+    assert_eq!(
+        two.iter()
+            .map(|s| (
+                s.estimation.as_deref(),
+                s.committed_estimate,
+                s.completed_estimate
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (Some("hours"), Some(13.0), Some(8.0)),
+            (Some("points"), Some(13.0), Some(8.0))
+        ]
+    );
+    assert!(!last(sprints::last_closed_of_board(&mut tx, scrum, 50).await.unwrap()).contains(&future));
+    // A started sprint keeps an estimation: the database refuses one without.
+    let refused = sqlx::query("UPDATE sprint SET estimation = NULL WHERE id = $1")
+        .bind(s1)
+        .execute(&mut *tx)
+        .await;
+    assert!(refused.is_err(), "{refused:?}");
+    tx.rollback().await.unwrap();
+
+    // Another tenant sees none of them.
+    let mut tx = begin_tenant_tx(&db.app_pool, b.id).await.unwrap();
+    assert!(
+        sprints::last_closed_of_board(&mut tx, scrum, 6)
             .await
             .unwrap()
             .is_empty()

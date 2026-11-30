@@ -372,6 +372,8 @@ export type { UnreadNotifications } from './models/unread-notifications';
 export type { VeiledHierarchyNode } from './models/veiled-hierarchy-node';
 export type { VeiledNode } from './models/veiled-node';
 export type { VeiledProject } from './models/veiled-project';
+export type { Velocity } from './models/velocity';
+export type { VelocitySprint } from './models/velocity-sprint';
 export type { Workflow } from './models/workflow';
 export type { WorkflowCategory } from './models/workflow-category';
 export type { WorkflowFields } from './models/workflow-fields';

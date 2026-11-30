@@ -3,7 +3,9 @@
  * tickets planned in a sprint of a Scrum board are started from the
  * backlog, followed on the active sprint's board where one is moved to
  * Done, then the sprint is closed and its two unfinished tickets go to the
- * next sprint; the closed sprint keeps its committed and completed scope.
+ * next sprint; the closed sprint keeps its committed and completed scope,
+ * shown in the board's reports by its burndown (L09-US04) and the board's
+ * velocity (L09-US05).
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -114,9 +116,16 @@ test('a sprint is started, followed on its board, and closed with its unfinished
 
   // Its burndown, in the board's reports: as a chart, then as a table.
   await page.getByRole('radio', { name: 'Reports' }).click();
-  await expect(page.locator('.card-title')).toHaveText(`Burndown · ${key} Sprint 1`);
+  const burndown = page.locator('.burndown');
+  await expect(burndown.locator('.card-title')).toHaveText(`Burndown · ${key} Sprint 1`);
   await expect(page.locator('ui-burndown-chart svg[role="img"]')).toBeVisible();
+  // The board's velocity: its one closed sprint completed nothing estimated.
+  const velocity = page.locator('app-velocity');
+  await expect(velocity.locator('.sentence')).toHaveText('Average: 0 pts completed per sprint.');
+  await expect(page.locator('ui-velocity-chart svg[role="img"]')).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
-  await page.getByRole('radio', { name: 'Table' }).click();
+  await burndown.getByRole('radio', { name: 'Table' }).click();
   await expect(page.locator('ui-burndown-chart tbody tr')).toHaveCount(14);
+  await velocity.getByRole('radio', { name: 'Table' }).click();
+  await expect(velocity.locator('tbody th')).toHaveText([`${key} Sprint 1`]);
 });
