@@ -1,19 +1,22 @@
 /**
- * Tests of a Scrum board's reports (L09-US04) through the board page, the
- * API mocked at the HTTP level and the real translations: where the last
- * day of the burndown stands, the active sprint's burndown by default, the
- * same values as a table, a closed sprint picked, no sprint started yet,
+ * Tests of a Scrum board's reports (L09-US04, L09-US05) through the board
+ * page, the API mocked at the HTTP level and the real translations: where
+ * the last day of the burndown stands, the active sprint's burndown by
+ * default, the same values as a table, a closed sprint picked, no sprint
+ * started yet; the velocity of the last six sprints then of the last three,
+ * as a table, sprints estimated in another unit, no sprint closed yet;
  * failures and accessibility.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Board, Burndown, EVENT_SOURCE, EventSourceLike, Realtime, Sprint, provideApi, provideMaterialDefaults } from 'ui';
+import { Board, Burndown, EVENT_SOURCE, EventSourceLike, Realtime, Sprint, Velocity, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { BoardPage } from './board-page';
 import { burndownSummary, defaultSprint } from './burndown-summary';
+import { velocityBars } from './velocity-card';
 
 const BOARD: Board = {
   id: 'b1',
@@ -55,6 +58,38 @@ function burndown(of: Sprint, remaining: (number | null)[]): Burndown {
   };
 }
 
+const NO_VELOCITY: Velocity = { estimation: 'points', last: 6, sprints: [], average: null };
+
+/** The velocity of the closed sprints `n` of `numbers`: n + 2 committed, n completed. */
+function velocity(numbers: number[], last = 6): Velocity {
+  return {
+    estimation: 'points',
+    last,
+    sprints: numbers.map((n) => ({
+      sprint: { ...sprint(`c${n}`, `PLAT Sprint ${n}`, 'closed'), committedEstimate: n + 2, completedEstimate: n },
+      estimation: 'points',
+      committed: n + 2,
+      completed: n,
+      committedCount: 2,
+      completedCount: 1,
+    })),
+    average: numbers.length ? numbers.reduce((a, b) => a + b, 0) / numbers.length : null,
+  };
+}
+
+describe('the velocity bars', () => {
+  it('keep the estimates of comparable sprints and note the others with their unit', () => {
+    const v = velocity([1, 2]);
+    const other = { ...v.sprints[1], committed: null, completed: null, estimation: 'hours' as const };
+    const unknown = { ...v.sprints[1], committed: undefined, completed: undefined, estimation: null };
+    expect(velocityBars({ ...v, sprints: [v.sprints[0], other, unknown] }, (unit) => `in ${unit}`)).toEqual([
+      { id: 'c1', label: 'PLAT Sprint 1', committed: 3, completed: 1, note: null },
+      { id: 'c2', label: 'PLAT Sprint 2', committed: null, completed: null, note: 'in hours' },
+      { id: 'c2', label: 'PLAT Sprint 2', committed: null, completed: null, note: null },
+    ]);
+  });
+});
+
 describe('the burndown summary', () => {
   it('tells where the last known day stands against the ideal line', () => {
     expect(burndownSummary(burndown(ACTIVE, [12, 8, null, null]))).toEqual({ date: '2026-11-10', remaining: 8, position: 'above', gap: 2 });
@@ -83,7 +118,7 @@ class FakeSource implements EventSourceLike {
 }
 
 describe('the reports of a Scrum board', () => {
-  async function open(sprints: Sprint[] | null) {
+  async function open(sprints: Sprint[] | null, velocityOf: Velocity | null = NO_VELOCITY) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'boards/:id', component: BoardPage }], withComponentInputBinding()),
@@ -142,6 +177,8 @@ describe('the reports of a Scrum board', () => {
     await click(page().querySelectorAll('.views button')[2]);
     if (sprints) await reply((url) => url === '/api/v1/boards/b1/sprints', { items: sprints });
     else await reply((url) => url === '/api/v1/boards/b1/sprints', { code: 'internal', status: 500, title: 'Internal' }, 500);
+    if (velocityOf) await reply((url) => url === '/api/v1/boards/b1/velocity?last=6', velocityOf);
+    else await reply((url) => url === '/api/v1/boards/b1/velocity?last=6', { code: 'internal', status: 500, title: 'Internal' }, 500);
     return { http, page, reply, settle, text, click };
   }
 
@@ -199,5 +236,77 @@ describe('the reports of a Scrum board', () => {
   it('tells when the sprints cannot be read', async () => {
     const { page } = await open(null);
     expect(page().querySelector('app-reports ui-error-state')).not.toBeNull();
+  });
+  it('draws the velocity of the last six sprints, then of the last three, then as a table', async () => {
+    const { page, reply, text, click } = await open([CLOSED], velocity([1, 2, 3, 4, 5, 6]));
+    await reply((url) => url === '/api/v1/sprints/sp1/burndown', burndown(CLOSED, [9, 6, 6, 0]));
+    const card = () => page().querySelector('app-velocity')!;
+    expect(text(card().querySelector('.card-title'))).toBe('Velocity');
+    expect(text(card().querySelector('.sentence'))).toBe('Average: 3.5 pts completed per sprint.');
+    const svg = card().querySelector('ui-velocity-chart svg')!;
+    expect(svg.getAttribute('aria-label')).toBe('Average: 3.5 pts completed per sprint.');
+    expect(svg.querySelectorAll('.committed').length).toBe(6);
+    expect(svg.querySelectorAll('.completed').length).toBe(6);
+    expect(await axeViolations(page())).toEqual([]);
+
+    await click(card().querySelector('mat-select'));
+    expect(Array.from(document.querySelectorAll('mat-option')).map((o) => text(o))).toEqual([
+      'Last 3 sprints',
+      'Last 6 sprints',
+      'Last 9 sprints',
+      'Last 12 sprints',
+    ]);
+    await click(document.querySelectorAll('mat-option')[0]);
+    await reply((url) => url === '/api/v1/boards/b1/velocity?last=3', velocity([4, 5, 6], 3));
+    expect(text(card().querySelector('.sentence'))).toBe('Average: 5 pts completed per sprint.');
+    expect(card().querySelectorAll('ui-velocity-chart svg .completed').length).toBe(3);
+
+    await click(card().querySelectorAll('.view-toggle button')[1]);
+    expect(card().querySelector('ui-velocity-chart svg')).toBeNull();
+    expect(text(card().querySelector('caption'))).toBe('Velocity of the last 3 closed sprints');
+    const rows = Array.from(card().querySelectorAll('ui-velocity-chart tbody tr, ui-velocity-chart tfoot tr')).map((r) =>
+      Array.from(r.querySelectorAll('th, td')).map((c) => text(c)),
+    );
+    expect(rows).toEqual([
+      ['PLAT Sprint 4', '6 pts', '4 pts'],
+      ['PLAT Sprint 5', '7 pts', '5 pts'],
+      ['PLAT Sprint 6', '8 pts', '6 pts'],
+      ['Average', '', '5 pts'],
+    ]);
+    expect(await axeViolations(page())).toEqual([]);
+  });
+
+  it('notes the sprints estimated in another unit, out of the average', async () => {
+    const mixed = velocity([1, 2]);
+    const changed: Velocity = {
+      ...mixed,
+      estimation: 'hours',
+      average: null,
+      sprints: mixed.sprints.map((s) => ({ ...s, committed: null, completed: null })),
+    };
+    const { page, reply, text, click } = await open([CLOSED], changed);
+    await reply((url) => url === '/api/v1/sprints/sp1/burndown', burndown(CLOSED, [9, 6, 6, 0]));
+    const card = () => page().querySelector('app-velocity')!;
+    expect(text(card().querySelector('.sentence'))).toBe('None of these sprints was estimated in hours: no average yet.');
+    expect(card().querySelectorAll('ui-velocity-chart svg rect').length).toBe(0);
+    await click(card().querySelectorAll('.view-toggle button')[1]);
+    const rows = Array.from(card().querySelectorAll('tbody tr')).map((r) => Array.from(r.querySelectorAll('th, td')).map((c) => text(c)));
+    expect(rows).toEqual([
+      ['PLAT Sprint 1', 'Estimated in story points'],
+      ['PLAT Sprint 2', 'Estimated in story points'],
+    ]);
+    expect(card().querySelector('tfoot')).toBeNull();
+  });
+
+  it('waits for a first sprint to close', async () => {
+    const { page, reply, text } = await open([ACTIVE]);
+    await reply((url) => url === '/api/v1/sprints/sp2/burndown', burndown(ACTIVE, [12, null, null, null]));
+    expect(text(page().querySelector('app-velocity .empty'))).toBe('No sprint closed yet: the velocity shows once one closes.');
+    expect(page().querySelector('ui-velocity-chart')).toBeNull();
+  });
+
+  it('tells when the velocity cannot be read', async () => {
+    const { page } = await open([], null);
+    expect(page().querySelector('app-velocity ui-error-state')).not.toBeNull();
   });
 });

@@ -1,0 +1,38 @@
+<section class="card velocity" aria-labelledby="velocity-title">
+  <header class="card-head">
+    <h2 class="card-title" id="velocity-title">{{ 'reports.velocity.title' | transloco }}</h2>
+    <span class="unit">{{ 'boards.estimation.' + board().estimation | transloco }}</span>
+  </header>
+  @if (velocity.error()) {
+    <ui-error-state [error]="velocity.error()" (retry)="velocity.reload()" />
+  } @else if (velocity.hasValue() && velocity.value().sprints.length === 0) {
+    <p class="empty">{{ 'reports.velocity.none' | transloco }}</p>
+  } @else {
+    <div class="controls">
+      <mat-form-field appearance="outline" class="last-choice" subscriptSizing="dynamic">
+        <mat-label>{{ 'reports.velocity.last' | transloco }}</mat-label>
+        <mat-select [value]="last()" (selectionChange)="last.set($event.value)">
+          @for (count of lasts; track count) {
+            <mat-option [value]="count">{{ 'reports.velocity.lastOption' | transloco: { count } }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-button-toggle-group
+        hideSingleSelectionIndicator
+        class="view-toggle"
+        [aria-label]="'reports.velocity.view' | transloco"
+        [value]="view()"
+        (change)="view.set($event.value)"
+      >
+        <mat-button-toggle value="chart">{{ 'reports.velocity.chart' | transloco }}</mat-button-toggle>
+        <mat-button-toggle value="table">{{ 'reports.velocity.table' | transloco }}</mat-button-toggle>
+      </mat-button-toggle-group>
+    </div>
+    @if (velocity.hasValue()) {
+      <p class="sentence" role="status">{{ sentence() }}</p>
+      <ui-velocity-chart [bars]="bars()" [average]="velocity.value().average ?? null" [labels]="labels()" [format]="format" [view]="view()" />
+    } @else {
+      <mat-progress-bar mode="indeterminate" [attr.aria-label]="'reports.loading' | transloco" />
+    }
+  }
+</section>
