@@ -35,6 +35,7 @@ import {
   previewAssignment,
   toLocalDate,
   updateAssignment,
+  linkDateRange,
 } from 'ui';
 
 import { hoursText } from '../capacity/week-hours';
@@ -96,6 +97,8 @@ function segmentForm(start: string | null | undefined, end: string | null | unde
   });
   // The value reads differently in each mode.
   form.controls.mode.valueChanges.subscribe(() => form.controls.value.updateValueAndValidity());
+  // A period moved later, start first, must not stay invalid.
+  linkDateRange(form.controls.start, form.controls.end);
   return form;
 }
 

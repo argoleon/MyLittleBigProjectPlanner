@@ -24,6 +24,7 @@ import {
   listTeams,
   mondayOf,
   toLocalDate,
+  linkDateRange,
 } from 'ui';
 
 /** What a search asks for: free days, or free hours. */
@@ -119,6 +120,11 @@ export class AvailabilityPage {
     need: new FormControl<Need>('days', { nonNullable: true }),
     amount: new FormControl<number | null>(3, [Validators.min(1), Validators.max(MAX_DAYS)]),
   });
+
+  constructor() {
+    // A period typed later than the one shown, start first, must not stay invalid.
+    linkDateRange(this.form.controls.start, this.form.controls.end);
+  }
   protected readonly includeProvisional = signal(true);
   /** Why the period cannot be searched. */
   protected readonly periodProblem = signal<string | null>(null);
