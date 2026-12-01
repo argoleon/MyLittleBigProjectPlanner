@@ -365,6 +365,28 @@ describe('the Scrum backlog', () => {
     await reply(backlogAsked, backlog());
   });
 
+  it('moves a sprint later, its start typed first', async () => {
+    // The start typed is after the end shown: the dates become valid again
+    // once the end is typed.
+    const { page, reply, click, settle, backlogAsked } = await open();
+    await click(page().querySelectorAll('.sprint-menu')[0]);
+    await click(document.querySelector('.edit-sprint'));
+    const pane = document.querySelector('mat-dialog-container') as HTMLElement;
+    const type = async (control: string, value: string) => {
+      const input = pane.querySelector(`input[formControlName="${control}"]`) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      await settle();
+    };
+    await type('start', '12/7/2026');
+    await type('end', '12/18/2026');
+    await click(pane.querySelector('button.save'));
+    expect(pane.querySelector('.dates-error')).toBeNull();
+    const changed = await reply((url, method) => url === '/api/v1/sprints/sp1' && method === 'PUT', backlog().sprints[0].sprint);
+    expect([changed.request.body.startDate, changed.request.body.endDate]).toEqual(['2026-12-07', '2026-12-18']);
+    await reply(backlogAsked, backlog());
+  });
+
   it('shows the backlog read-only to a member who does not plan', async () => {
     const { page, row, dropLists } = await open(backlog({ canPlan: false }), { ...BOARD, canPlan: false });
     expect(page().querySelector('.create-sprint')).toBeNull();
