@@ -18,6 +18,7 @@ import {
   startSprint,
   toLocalDate,
   updateSprint,
+  linkDateRange,
 } from 'ui';
 
 import { defaultDates } from './sprint-dates';
@@ -74,6 +75,12 @@ export class SprintDialog {
     }),
   });
   protected readonly saving = signal(false);
+
+  constructor() {
+    // Dates moved later, start first, must not stay invalid.
+    linkDateRange(this.form.controls.dates.controls.start, this.form.controls.dates.controls.end);
+  }
+
   protected readonly errorKey = signal<string | null>(null);
   /** Why the dates were refused: one only, none to start, or the end before the start. */
   protected readonly datesError = signal<string | null>(null);

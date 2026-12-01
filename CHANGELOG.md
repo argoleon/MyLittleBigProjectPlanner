@@ -4,6 +4,11 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+
+- A period moved later by typing its start first (after the end shown) no longer stays invalid once its end is typed: the availability search, the sprint dialog and the assignment dialog refused to send it.
+- Build and test tools: `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m, critical, Windows only; never shipped). The dated exception for `picomatch` is gone, the advisory no longer reported.
+
 ## [0.9.0] - 2026-11-30
 
 Work package **L09 Scrum and versions**: Scrum boards with their backlog and sprints, the active sprint's board, estimation in points or hours per board, the burndown and the velocity, project versions with their releases and release notes, and the progress of epics.
