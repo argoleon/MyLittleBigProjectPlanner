@@ -61,10 +61,11 @@ test('time is logged on a ticket, shown with its time spent, changed and deleted
   await page.getByRole('button', { name: 'Log time' }).first().click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: 'Log time' })).toBeVisible();
+  // The dialog focuses its first field once open: typed text would land there otherwise.
+  await animationsDone(page);
   await dialog.getByLabel('Duration').fill('1h30');
   await dialog.getByLabel('Comment').fill('OIDC client set up in staging');
   await expect(dialog.locator('.spent')).toContainText('Time spent on this ticket once saved: 1 h 30 min');
-  await animationsDone(page);
   expect(await accessibilityViolations(page)).toEqual([]);
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
@@ -86,6 +87,7 @@ test('time is logged on a ticket, shown with its time spent, changed and deleted
   await page.getByRole('tab', { name: /^Time spent/ }).click();
   await entry.getByRole('button', { name: /^Change the time/ }).click();
   await expect(dialog.getByRole('heading', { name: 'Change the time logged' })).toBeVisible();
+  await animationsDone(page);
   await dialog.getByLabel('Duration').fill('2h');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
