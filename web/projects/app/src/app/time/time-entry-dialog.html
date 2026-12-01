@@ -1,0 +1,48 @@
+<h2 mat-dialog-title>{{ 'time.dialog.title.' + mode | transloco }}</h2>
+<form [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <mat-dialog-content class="fields">
+    <p class="ticket">{{ data.issue.key }} · {{ data.issue.summary }}</p>
+    @if (errorKey(); as errorKey) {
+      <p class="message error" role="alert">{{ errorKey | transloco }}</p>
+    }
+    <div class="row">
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'time.dialog.date' | transloco }}</mat-label>
+        <input matInput [matDatepicker]="picker" formControlName="workDate" [max]="maxDate" required />
+        <mat-datepicker-toggle matIconSuffix [for]="picker" />
+        <mat-datepicker #picker />
+        <mat-error>
+          {{
+            form.controls.workDate.getError('api') ??
+              (form.controls.workDate.hasError('matDatepickerMax') ? 'errors.field.in_future' : 'errors.field.required') | transloco
+          }}
+        </mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'time.dialog.duration' | transloco }}</mat-label>
+        <input matInput formControlName="duration" autocomplete="off" required />
+        <mat-hint>{{ 'time.dialog.durationHint' | transloco }}</mat-hint>
+        <mat-error>{{ durationErrorKey(form.controls.duration.errors) | transloco }}</mat-error>
+      </mat-form-field>
+    </div>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'time.dialog.comment' | transloco }}</mat-label>
+      <textarea matInput formControlName="comment" rows="2" [maxlength]="commentMax"></textarea>
+      @if (form.controls.comment.getError('api'); as key) {
+        <mat-error>{{ key | transloco }}</mat-error>
+      }
+    </mat-form-field>
+    <mat-slide-toggle formControlName="billable" class="billable">
+      <span class="toggle-label">{{ 'time.dialog.billable' | transloco }}</span>
+      <span class="toggle-hint">{{ 'time.dialog.billableHint' | transloco }}</span>
+    </mat-slide-toggle>
+    <p class="spent" role="status">
+      <mat-icon aria-hidden="true">schedule</mat-icon>
+      {{ 'time.dialog.spentAfter' | transloco: { total: (spentAfter() | duration) } }}
+    </p>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" class="save" [disabled]="saving()">{{ 'time.dialog.save' | transloco }}</button>
+  </mat-dialog-actions>
+</form>

@@ -109,11 +109,21 @@ A ticket changes status only through a transition of its type's workflow (`api::
 - **Mentions and references**: `mention` nodes name accounts, which must be active members (`content` `unknown_member`). Ticket keys typed in text (`PLAT-120`, whole words, not in code nor in a link) or picked (`issueRef` node) become links to `/issues/{key}` (`domain::rich_text::key_spans`).
 - **Events**: `comment.created` (mentions, ticket references, text), `comment.updated` (text before and after, `addedMentions`: only those newly mentioned are to be notified), `comment.deleted` (the text it had). Notifications (L05-US07) read them; the history (L05-US06) records each with its content.
 
+## Time logged (L10-US01)
+
+`time_entry` (`api::time_entries`, `infra::time_entries`, `domain::time_tracking`) holds the time members spent on tickets: a local work date, minutes, a comment, a billable flag, the origin, the account that logged it and its resource when it has one (for the planned vs. actual comparison to come).
+
+- **Rights**: logging takes `log_time` on the project (tenant admins always), for oneself only. The author changes and deletes their entries while they still hold `log_time`; those who administer the project change and delete anyone's. Each entry tells the reader `canChange`; a ticket's page tells `canLog` (false on an archived project).
+- **Rules**: a duration is sent as typed (`duration`: `1h30`, `1.5`, `1,5`, `90m`, `1:30`, parsed by `domain::time_tracking::parse_duration`, mirrored by `parseDuration` in `ui`) or in `minutes`, not both. An entry lasts 1 to 1,440 minutes; the work date is at most the person's today (their time zone, else the tenant's); a person's entries on one date add up to 24 h at most (`day_limit`), checked under a transaction-level advisory lock on the person and the date. A change checks the entry's author's day, the entry itself left out.
+- **History and events**: logging records `time_logged` (the minutes) in the ticket's history; changes and deletions are not shown there but write `time.entry_updated` (with the values before) and `time.entry_deleted` to the outbox, like `time.entry_created`, and an audit log line with the origin.
+- **Lists**: per ticket, newest work date first, with `totalMinutes` and `billableMinutes`; per member over a period (`GET /me/time-entries`, a year at most), oldest first, on the tickets they still see. Both page on `(work_date, id)`.
+- **Erasure**: the `time_entries` step empties the member's comments when `purgeComments` is asked; the entries stay, under the pseudonym.
+
 ## History (L05-US06)
 
 `audit_log` (`infra::audit`, `api::issue_history`) records who changed what on a ticket, when and from where, **in the transaction of the write**: a refused or failed write records nothing.
 
-- **Entries**: `updated`, one per changed field, with its old and new values (`field`: `status`, `summary`, `dueDate`, `fields.{id}`…); `created`; `moved` (old and new keys); `link_added` / `link_removed` (on both tickets, each with its own reading: `blocks` on one, `blocked_by` on the other); `comment_created` / `comment_updated` / `comment_deleted` (the comment's id and content). Entries of one write share `change_id`.
+- **Entries**: `updated`, one per changed field, with its old and new values (`field`: `status`, `summary`, `dueDate`, `fields.{id}`…); `created`; `moved` (old and new keys); `link_added` / `link_removed` (on both tickets, each with its own reading: `blocks` on one, `blocked_by` on the other); `comment_created` / `comment_updated` / `comment_deleted` (the comment's id and content); `time_logged` (the entry's id, work date and minutes). Entries of one write share `change_id`.
 - **Diff**: a write takes a snapshot of the ticket before and after (`issue_history::snapshot`) and records what `domain::audit::diff` finds; a field absent or null is the same. Types and statuses are stored with their labels of the time, since the configuration may change or the ticket move; other values as the ticket holds them, resolved when read (names, keys, list labels of the current configuration).
 - **Origin**: `TenantTx::author()` gives the actor and the origin: `interface` for a session today; API tokens (L15) and the MCP server (L16) will set `api` and `mcp`; jobs record `system` with no actor.
 - **Every write path calls it**: creation, edit, move (each ticket moved, sub-tasks included), transition, parent, links, comments. A new write path must call `issue_history::record` too.

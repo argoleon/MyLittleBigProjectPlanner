@@ -1,0 +1,74 @@
+@if (errorKey(); as key) {
+  <p class="message error" role="alert">{{ key | transloco }}</p>
+}
+
+@if (page.error()) {
+  <ui-error-state [error]="page.error()" [headingLevel]="3" (retry)="page.reload()" />
+} @else if (!page.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else {
+  <div class="head">
+    <p class="totals">
+      <span class="total">{{ 'time.tab.total' | transloco: { total: (total() | duration) } }}</span>
+      @if (billable() > 0) {
+        <span class="billable-total">{{ 'time.tab.billableTotal' | transloco: { total: (billable() | duration) } }}</span>
+      }
+    </p>
+    @if (canLog()) {
+      <button matButton="tonal" type="button" class="log" (click)="log()">
+        <mat-icon aria-hidden="true">more_time</mat-icon>
+        {{ 'time.log' | transloco }}
+      </button>
+    }
+  </div>
+  @if (entries().length === 0) {
+    <p class="empty">{{ 'time.tab.empty' | transloco }}</p>
+  } @else {
+    <ol class="entries">
+      @for (entry of entries(); track entry.id) {
+        @let author = entry.author?.name ?? ('time.tab.formerMember' | transloco);
+        <li class="entry">
+          <div class="meta">
+            <span class="author">{{ author }}</span>
+            <span class="date">{{ entry.workDate | localDate: { dateStyle: 'full' } }}</span>
+            <span class="minutes">{{ entry.minutes | duration }}</span>
+            @if (entry.billable) {
+              <span class="chip">{{ 'time.tab.billable' | transloco }}</span>
+            }
+            @if (entry.origin === 'api' || entry.origin === 'mcp') {
+              <span class="note">{{ 'time.origin.' + entry.origin | transloco }}</span>
+            }
+            @if (entry.canChange) {
+              <span class="actions">
+                <button
+                  matIconButton
+                  type="button"
+                  class="edit"
+                  [attr.aria-label]="'time.tab.editOf' | transloco: { author, date: (entry.workDate | localDate) }"
+                  (click)="edit(entry)"
+                >
+                  <mat-icon aria-hidden="true">edit</mat-icon>
+                </button>
+                <button
+                  matIconButton
+                  type="button"
+                  class="remove"
+                  [attr.aria-label]="'time.tab.removeOf' | transloco: { author, date: (entry.workDate | localDate) }"
+                  (click)="remove(entry)"
+                >
+                  <mat-icon aria-hidden="true">delete</mat-icon>
+                </button>
+              </span>
+            }
+          </div>
+          @if (entry.comment) {
+            <p class="comment">{{ entry.comment }}</p>
+          }
+        </li>
+      }
+    </ol>
+    @if (nextCursor()) {
+      <button matButton type="button" class="more" [disabled]="loadingMore()" (click)="showMore()">{{ 'time.tab.more' | transloco }}</button>
+    }
+  }
+}
