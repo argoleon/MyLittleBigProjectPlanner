@@ -4,6 +4,16 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- **Time logged on tickets** (#287)
+  - Members with **Log time** on a project log the time they spent on its tickets, for themselves: the day (up to today in their time zone), the duration as they type it (`1h30`, `1.5`, `1,5`, `90m`, `1:30`, stored in minutes), a comment and a **billable** flag. From the ticket's **Log time** action or its new **Time spent** tab.
+  - A person's entries on one day add up to 24 h at most, every ticket together; an entry lasts 1 minute to 24 h.
+  - The **Time spent** tab lists the entries, newest day first, with who logged them and from where (the API, MCP), and the ticket's time spent with its billable part, also shown in the ticket's details. Logging shows in the **Activity** tab ("logged 3 h").
+  - Authors change and delete their entries while they may log time there; project administrators change and delete anyone's. An archived project takes no more time.
+  - An erased member's entries stay under their pseudonym; their comments go when the erasure purges comments.
+  - `GET` and `POST /api/v1/issues/{idOrKey}/time-entries`, `PUT` and `DELETE /api/v1/time-entries/{id}` (with `If-Match`), `GET /api/v1/me/time-entries?from=&to=`; events `time.entry_created`, `time.entry_updated`, `time.entry_deleted`; field errors `day_limit` and `in_future`.
+
 ### Fixed
 
 - A period moved later by typing its start first (after the end shown) no longer stays invalid once its end is typed: the availability search, the sprint dialog and the assignment dialog refused to send it.

@@ -127,6 +127,15 @@ describe('sentences of the Activity tab', () => {
     expect(say(entry({ action: 'attachment_added', new: value('text', 'plan.pdf') }), context('fr'))).toBe('Lucas Bernard a joint plan.pdf');
   });
 
+  it('says time logged with its duration, in English and in French', () => {
+    const logged = entry({ action: 'time_logged', origin: 'mcp', new: value('duration', '180') });
+    expect(say(logged, context('en'))).toBe('Lucas Bernard logged 3 h');
+    TestBed.resetTestingModule();
+    expect(say(logged, context('fr'))).toBe('Lucas Bernard a saisi 3 h');
+    TestBed.resetTestingModule();
+    expect(say(entry({ action: 'time_logged', new: value('duration', '90') }), context('fr'))).toBe('Lucas Bernard a saisi 1 h 30');
+  });
+
   it('says an overload forced, in English and in French', () => {
     const forced = entry({ action: 'overload_forced', new: value('text', 'Nathan Roux') });
     expect(say(forced, context('en'))).toBe('Lucas Bernard forced an overload of Nathan Roux');

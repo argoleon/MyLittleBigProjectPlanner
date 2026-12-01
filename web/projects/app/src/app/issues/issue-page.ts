@@ -10,6 +10,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import {
   Api,
   AuthService,
+  DurationPipe,
   Realtime,
   RealtimeEvent,
   ErrorState,
@@ -37,9 +38,11 @@ import { createIssueFlow } from './issue-flow';
 import { IssueParentDialog, ParentOutcome } from './issue-parent-dialog';
 import { IssueRelations } from './issue-relations';
 import { IssueStatus } from './issue-status';
+import { IssueTime } from './issue-time';
 import { IssueWatch } from './issue-watch';
 import type { MoveOutcome } from './issue-move-dialog';
 import { chipCategory, chipKind } from './issue-fields';
+import { openTimeEntryDialog } from '../time/time-entry-dialog';
 
 /**
  * A ticket (mockup 03, L05-US01): its type and key, summary, status,
@@ -50,6 +53,7 @@ import { chipCategory, chipKind } from './issue-fields';
 @Component({
   selector: 'app-issue-page',
   imports: [
+    DurationPipe,
     ErrorState,
     InstantPipe,
     IssueActivity,
@@ -58,6 +62,7 @@ import { chipCategory, chipKind } from './issue-fields';
     IssueComments,
     IssueRelations,
     IssueStatus,
+    IssueTime,
     IssueWatch,
     LocalDatePipe,
     LocalNumberPipe,
@@ -87,6 +92,12 @@ export class IssuePage {
   protected readonly chipCategory = chipCategory;
   /** The number of comments, for their tab's label. */
   protected readonly commentCount = signal(0);
+  /** The time spent on the ticket in minutes (L10-US01), for its tab's label and the details. */
+  protected readonly timeSpent = signal<number | null>(null);
+  /** Bumped when time is logged from the page, for the Time spent tab to read it. */
+  protected readonly timeRevision = signal(0);
+  /** The member may log time on the ticket, as its Time spent tab read it (`log_time`, project not archived). */
+  protected readonly canLogTime = signal(false);
   /** Bumped when a comment changes, for the history to read it. */
   protected readonly activityRevision = signal(0);
   protected readonly bump = (n: number) => n + 1;
@@ -152,6 +163,15 @@ export class IssuePage {
       this.auth.session()?.account.tenantRole === 'tenant_admin' ||
       (this.permissions.hasValue() && this.permissions.value().includes('comment')),
   );
+  /** Logs time on `issue`: the Time spent tab and the history read it again. */
+  protected logTime(issue: Issue): void {
+    openTimeEntryDialog(this.dialog, { issue, spentMinutes: this.timeSpent() ?? 0 }).subscribe((saved) => {
+      if (!saved) return;
+      this.timeRevision.update(this.bump);
+      this.activityRevision.update(this.bump);
+    });
+  }
+
   /** The types of the project, read only when the member may create. */
   private readonly form = resource({
     params: () => (this.canCreate() && this.issue.hasValue() ? this.issue.value().project.key : undefined),

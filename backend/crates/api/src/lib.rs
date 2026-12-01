@@ -64,6 +64,7 @@ pub mod sprints;
 pub mod sso;
 pub mod teams;
 pub mod tenant;
+pub mod time_entries;
 pub mod transition_rules;
 pub mod versions;
 pub mod workflows;

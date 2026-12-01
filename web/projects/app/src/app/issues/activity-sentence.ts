@@ -1,4 +1,4 @@
-import { ActivityEntry, ActivityValue, formatInstant, formatLocalDate, formatNumber } from 'ui';
+import { ActivityEntry, ActivityValue, formatDuration, formatInstant, formatLocalDate, formatNumber } from 'ui';
 
 /** What formatting a sentence needs: the translations, the locale, the time zone. */
 export interface SentenceContext {
@@ -37,6 +37,10 @@ function valueText(value: ActivityValue | null, context: SentenceContext): strin
       return text ? formatLocalDate(text, locale) : t('issue.activity.values.none');
     case 'dateTime':
       return text ? formatInstant(text, locale, timeZone, { dateStyle: 'medium', timeStyle: 'short' }) : t('issue.activity.values.none');
+    case 'duration': {
+      const minutes = Number(text);
+      return text !== null && Number.isFinite(minutes) ? formatDuration(minutes, locale) : t('issue.activity.values.none');
+    }
     case 'number': {
       const number = Number(text);
       return text !== null && Number.isFinite(number) ? formatNumber(number, locale) : (text ?? t('issue.activity.values.none'));
@@ -76,6 +80,8 @@ export function sentenceOf(entry: ActivityEntry, context: SentenceContext): Sent
       return sentence(t('issue.activity.overloadForced', { name: entry.new?.text ?? '' }));
     case 'resource_replaced':
       return sentence(t('issue.activity.resourceReplaced', { old: entry.old?.text ?? '', new: entry.new?.text ?? '' }));
+    case 'time_logged':
+      return sentence(t('issue.activity.timeLogged', { duration: valueText(entry.new, context) }));
     case 'comment_created':
       return sentence(t('issue.activity.commented'));
     case 'comment_updated':

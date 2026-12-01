@@ -18,5 +18,6 @@ export const ACTIVITY_ACTION: ActivityAction[] = [
   'attachment_added',
   'attachment_removed',
   'overload_forced',
-  'resource_replaced'
+  'resource_replaced',
+  'time_logged'
 ];
