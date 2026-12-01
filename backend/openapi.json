@@ -6616,6 +6616,187 @@
         }
       }
     },
+    "/api/v1/issues/{idOrKey}/time-entries": {
+      "get": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "The time logged on a ticket",
+        "description": "Whoever sees its project: the entries, newest work date first, with the time spent on the ticket (all its entries) and its billable part.",
+        "operationId": "listIssueTimeEntries",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 200 (50 by default).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueTimeEntryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: `limit` or `cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Log time on a ticket",
+        "description": "Members with `log_time` on its project (tenant admins always), for themselves. Records `time_logged` in the ticket's history and writes `time.entry_created` to the event outbox.",
+        "operationId": "createIssueTimeEntry",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeEntryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The entry",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the entry"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `duration` or `minutes` (`required`, `invalid`, `out_of_range`: not more than nothing and at most 24 h, `day_limit`: the member's day past 24 h, `not_allowed`: both given), `workDate` (`in_future`), `comment` (`too_long`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/issues/{idOrKey}/transitions": {
       "get": {
         "tags": [
@@ -7989,6 +8170,89 @@
           },
           "404": {
             "description": "`not_found`: not a tenant of the account",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/time-entries": {
+      "get": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "The time the signed-in member logged over a period",
+        "description": "Their entries with a work date from `from` to `to` (local dates), oldest first, on the tickets they still see.",
+        "operationId": "listMyTimeEntries",
+        "parameters": [
+          {
+            "name": "from",
+            "in": "query",
+            "description": "First work date, included.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "description": "Last work date, included: a year at most after `from`.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, 1 to 200 (50 by default).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntryPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: `to` before `from`, a period over a year, `limit` or `cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23669,6 +23933,202 @@
         }
       }
     },
+    "/api/v1/time-entries/{id}": {
+      "put": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Change a time entry",
+        "description": "Its author while they hold `log_time` on the project, or those who administer it. The same rules as logging apply, the entry's own time left out of its author's day. Writes `time.entry_updated` to the event outbox with the values before.",
+        "operationId": "updateTimeEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the entry",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version changed, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TimeEntryBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The entry",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the entry"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TimeEntry"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`, as when logging",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`: neither its author nor administering the project, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry on a ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the entry changed since this version",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: `If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Delete a time entry",
+        "description": "Its author while they hold `log_time` on the project, or those who administer it. Writes `time.entry_deleted` to the event outbox.",
+        "operationId": "deleteTimeEntry",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the entry",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such entry on a ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/versions/{id}": {
       "get": {
         "tags": [
@@ -25032,7 +25492,8 @@
           "attachment_added",
           "attachment_removed",
           "overload_forced",
-          "resource_replaced"
+          "resource_replaced",
+          "time_logged"
         ]
       },
       "ActivityEntry": {
@@ -25225,7 +25686,8 @@
           "boolean",
           "number",
           "person",
-          "issue"
+          "issue",
+          "duration"
         ]
       },
       "AssignTarget": {
@@ -30919,6 +31381,47 @@
           "updatedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "IssueTimeEntryPage": {
+        "type": "object",
+        "description": "A page of the entries of a ticket, with its totals.",
+        "required": [
+          "items",
+          "nextCursor",
+          "totalMinutes",
+          "billableMinutes",
+          "canLog"
+        ],
+        "properties": {
+          "billableMinutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The billable part of it."
+          },
+          "canLog": {
+            "type": "boolean",
+            "description": "The member reading may log time on the ticket."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeEntry"
+            },
+            "description": "Newest work date first."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor of the next page, `null` on the last page."
+          },
+          "totalMinutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The time spent on the ticket: all its entries, in minutes."
           }
         }
       },
@@ -37114,6 +37617,177 @@
           "unread": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "TimeEntry": {
+        "type": "object",
+        "description": "Time a member spent on a ticket.",
+        "required": [
+          "id",
+          "issue",
+          "author",
+          "workDate",
+          "minutes",
+          "comment",
+          "billable",
+          "origin",
+          "createdAt",
+          "updatedAt",
+          "version",
+          "canChange"
+        ],
+        "properties": {
+          "author": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePerson",
+                "description": "Who logged it, for themselves; `null`: no longer a member. Erased\nmembers show as \"Deleted user #N\"."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "billable": {
+            "type": "boolean"
+          },
+          "canChange": {
+            "type": "boolean",
+            "description": "The member reading may change and delete it."
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "OIDC client set up in staging"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "issue": {
+            "$ref": "#/components/schemas/TimeEntryIssue"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int32",
+            "example": 90
+          },
+          "origin": {
+            "$ref": "#/components/schemas/ActivityOrigin",
+            "description": "Where it was logged from."
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the time was spent: a local date.",
+            "example": "2026-11-06"
+          }
+        }
+      },
+      "TimeEntryBody": {
+        "type": "object",
+        "description": "Time to log, or what a change makes of an entry.",
+        "required": [
+          "workDate"
+        ],
+        "properties": {
+          "billable": {
+            "type": "boolean",
+            "description": "`false` when left out."
+          },
+          "comment": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "duration": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The duration as typed: `1h30`, `1.5` or `1,5` (hours), `90m`, `1:30`.\nGive it or `minutes`, not both."
+          },
+          "minutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The duration in minutes, instead of `duration`."
+          },
+          "workDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The day the time was spent, at most today in the member's time zone."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "billable": true,
+          "comment": "OIDC client set up in staging",
+          "duration": "3h",
+          "workDate": "2026-11-06"
+        }
+      },
+      "TimeEntryIssue": {
+        "type": "object",
+        "description": "The ticket of an entry.",
+        "required": [
+          "id",
+          "key",
+          "summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "PLAT-142"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "TimeEntryPage": {
+        "type": "object",
+        "description": "A page of the signed-in member's entries over a period.",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeEntry"
+            },
+            "description": "Oldest work date first."
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Cursor of the next page, `null` on the last page."
           }
         }
       },

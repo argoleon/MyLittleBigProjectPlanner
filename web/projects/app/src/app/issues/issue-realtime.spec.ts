@@ -128,6 +128,8 @@ describe('the ticket page in real time', () => {
             ? { count: 1, watching: true }
             : url.includes('/activity')
               ? { items: [], nextCursor: null }
+              : url.includes('/time-entries')
+                ? { items: [], nextCursor: null, totalMinutes: 0, billableMinutes: 0, canLog: false }
               : url.startsWith('/api/v1/issues/PLAT-142')
                 ? { ...ISSUE }
                 : url.includes('/transitions')
@@ -167,6 +169,7 @@ describe('the ticket page in real time', () => {
       '/api/v1/issues/i142/assignments',
       '/api/v1/issues/i142/attachments',
       '/api/v1/issues/i142/comments',
+      '/api/v1/issues/i142/time-entries',
       '/api/v1/issues/i142/transitions',
       '/api/v1/issues/i142/watchers',
     ]);
