@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-11-30
+
+Work package **L09 Scrum and versions**: Scrum boards with their backlog and sprints, the active sprint's board, estimation in points or hours per board, the burndown and the velocity, project versions with their releases and release notes, and the progress of epics.
+
 ### Added
 
 - **Scrum backlog and sprint planning** (#261)
@@ -46,6 +50,13 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - The **backlog** of a Scrum board lists the epics of its tickets with their progress; one click shows only the tickets of an epic (dragging is off while filtered), another shows them all again.
   - The segmented bar is a reusable component of the UI library, colored with new `--app-status-*-bar` tokens.
   - `GET /api/v1/issues/{idOrKey}?expand=progress` (counts, story points and hours by category, `donePercent`); backlogs carry their `epics`.
+
+### Upgrading from 0.8.0
+
+- **Migrations**: they add sprints and their history, the backlog rank, the original estimate, versions and the versions of tickets. Existing boards stay **Kanban**; their cards now follow the board's manual rank, the tickets not ranked yet after in the filter's order, as before.
+- **Original estimate**: every project configuration (published version and drafts) gets the new system field on every type and on its general screens. Tickets with remaining work and no original estimate get their remaining work as original estimate, so that boards estimated in hours, which now sum the original estimate, show the same totals as before.
+- **Permissions**: roles that manage sprints (the default Project manager and Node admin among them) get the new **Manage versions**; organization admins review the custom roles that should have it.
+- **Query language**: `sprint` and `fixVersion` now run (they were refused with `query.unsupported`); saved filters and boards using them start finding tickets.
 
 ## [0.8.0] - 2026-11-27
 
@@ -430,6 +441,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.9.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.9.0
 [0.8.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.8.0
 [0.7.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.7.0
 [0.6.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.6.0
