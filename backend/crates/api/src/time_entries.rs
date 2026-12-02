@@ -122,6 +122,39 @@ pub struct MinePage {
     /// Cursor of the next page, `null` on the last page.
     #[schema(required = true)]
     next_cursor: Option<String>,
+    /// The time of each day of the period with time logged, oldest first,
+    /// whatever the page.
+    days: Vec<DayTotal>,
+    /// The time of each ISO week (Monday to Sunday) with time logged, oldest
+    /// first; a week only partly in the period counts its days in it.
+    weeks: Vec<WeekTotal>,
+    /// The time logged over the period, in minutes.
+    total_minutes: i64,
+    /// The billable part of it.
+    billable_minutes: i64,
+}
+
+/// The time logged on a day.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TimeDayTotal)]
+pub struct DayTotal {
+    #[schema(value_type = String, format = Date)]
+    date: Date,
+    minutes: i64,
+    billable_minutes: i64,
+}
+
+/// The time logged over an ISO week.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = TimeWeekTotal)]
+pub struct WeekTotal {
+    /// Its Monday.
+    #[schema(value_type = String, format = Date)]
+    start: Date,
+    minutes: i64,
+    billable_minutes: i64,
 }
 
 /// Time to log, or what a change makes of an entry.
@@ -604,7 +637,8 @@ pub async fn delete(
     operation_id = "listMyTimeEntries",
     summary = "The time the signed-in member logged over a period",
     description = "Their entries with a work date from `from` to `to` (local dates), oldest \
-                   first, on the tickets they still see.",
+                   first, on the tickets they still see; with the time logged per day, per ISO \
+                   week and over the period, billable time apart.",
     params(MineParams),
     responses(
         (status = 200, description = "A page of entries", body = MinePage),
@@ -639,6 +673,8 @@ pub async fn mine(
         after,
     )
     .await?;
+    let totals =
+        repo::totals_of_account(&mut tx, account, params.from, params.to, visible.as_deref()).await?;
     // What the member may do with the entries, per project.
     let mut actings: Vec<(Uuid, Acting)> = Vec::new();
     let mut items = Vec::with_capacity(page.items.len());
@@ -654,9 +690,36 @@ pub async fn mine(
         items.push(view(entry, &acting));
     }
     tx.commit().await?;
+    let date = |day: domain::dates::Date| infra::capacity::sql_date(day).ok_or(ErrorCode::Internal);
+    let days = totals
+        .days
+        .iter()
+        .map(|day| {
+            Ok(DayTotal {
+                date: date(day.date)?,
+                minutes: day.spent.minutes,
+                billable_minutes: day.spent.billable_minutes,
+            })
+        })
+        .collect::<Result<_, ErrorCode>>()?;
+    let weeks = totals
+        .weeks
+        .iter()
+        .map(|week| {
+            Ok(WeekTotal {
+                start: date(week.date)?,
+                minutes: week.spent.minutes,
+                billable_minutes: week.spent.billable_minutes,
+            })
+        })
+        .collect::<Result<_, ErrorCode>>()?;
     Ok(ApiJson(MinePage {
         items,
         next_cursor: page.next.map(encode_cursor),
+        days,
+        weeks,
+        total_minutes: totals.period.minutes,
+        billable_minutes: totals.period.billable_minutes,
     }))
 }
 

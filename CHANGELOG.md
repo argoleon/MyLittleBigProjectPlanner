@@ -20,6 +20,11 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - Time logged through the API without a remaining work lowers it by the time logged, never below zero, when the ticket holds some.
   - `PUT /api/v1/issues/{idOrKey}/remaining` (`remaining` as typed, or `remainingMinutes`); `remaining` / `remainingMinutes` when logging or changing time; the Time spent list carries `remainingMinutes` and `canEstimate`.
 
+- **My time** (#297)
+  - A new **My time** entry in the navigation shows the time the member logged over a week, Monday to Sunday in their time zone: entries grouped by day, each day's total, the week's total and its billable part. Previous and next week, back to this week; the week shown stays in the address.
+  - Entries are changed and deleted from the list with the dialog of the ticket page; the totals and the ticket's time spent follow.
+  - `GET /api/v1/me/time-entries` also returns the time per day (`days`), per ISO week (`weeks`, by their Monday) and over the period (`totalMinutes`, `billableMinutes`), whatever the page.
+
 ### Fixed
 
 - A period moved later by typing its start first (after the end shown) no longer stays invalid once its end is typed: the availability search, the sprint dialog and the assignment dialog refused to send it.

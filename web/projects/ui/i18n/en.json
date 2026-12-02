@@ -25,6 +25,7 @@
   "nav": {
     "home": "Home",
     "myTickets": "My tickets",
+    "myTime": "My time",
     "search": "Search",
     "boards": "Boards",
     "gantt": "Gantt",
@@ -3204,6 +3205,25 @@
     },
     "remaining": "Remaining work",
     "remainingEdit": "Re-estimate the remaining work",
-    "remainingSave": "Save the remaining work"
+    "remainingSave": "Save the remaining work",
+    "mine": {
+      "intro": "The time you logged, week by week, on the tickets you see.",
+      "week": "Week {{ number }}: {{ from }} – {{ to }}",
+      "previous": "Previous week",
+      "next": "Next week",
+      "current": "This week",
+      "total": "Week total: {{ total }}",
+      "billable": "Billable: {{ total }}",
+      "empty": "No time logged this week",
+      "emptyHint": "Log time from a ticket's page.",
+      "caption": "Your time this week, by day",
+      "columns": {
+        "ticket": "Ticket",
+        "actions": "Actions"
+      },
+      "billableYes": "Billable",
+      "editOf": "Change the time logged on {{ key }} on {{ date }}",
+      "removeOf": "Delete the time logged on {{ key }} on {{ date }}"
+    }
   }
 }
