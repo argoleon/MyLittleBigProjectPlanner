@@ -15,7 +15,6 @@
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use domain::calendars::{Level, ResourceCalendar, Source};
 use domain::dates::Weekday;
 use domain::permissions::Permission;
 use domain::recurrence::{self as rules, End, Frequency, MonthDay, NonWorkingDay, Occurrence, Rule};
@@ -31,11 +30,12 @@ use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::etag::etag;
-use crate::extract::{ApiJson, ApiPath, ApiQuery};
-use crate::issues::{Content, PriorityView};
+use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
+use crate::issues::{Content, PersonView, PriorityView, ProjectView, StatusView, person, project_view};
 use crate::nodes::{ensure_changeable, is_tenant_admin, visible_node};
 use crate::permissions;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
+use crate::roles::Language;
 use crate::tenant::{AppState, TenantTx};
 
 pub const TAG: &str = "recurring-series";
@@ -273,6 +273,7 @@ pub struct ResourceView {
 pub struct SeriesView {
     id: Uuid,
     project_id: Uuid,
+    project: ProjectView,
     summary: String,
     type_id: Uuid,
     priority: PriorityView,
@@ -460,28 +461,11 @@ fn schedule_with(
 ) -> Vec<Occurrence> {
     let levels = match first {
         Some(id) => inputs.levels(id),
-        None => inputs
-            .tenant
-            .iter()
-            .map(|tenant| {
-                (
-                    Source::Tenant,
-                    Level {
-                        exceptions: &tenant.exceptions,
-                        holidays: tenant.holidays,
-                    },
-                )
-            })
-            .collect(),
+        None => inputs.tenant_levels(),
     };
     let calendar = first
         .and_then(|id| inputs.calendar(id, &levels))
-        .unwrap_or(ResourceCalendar {
-            levels: &levels,
-            periods: &[],
-            default: inputs.default,
-            absences: &[],
-        });
+        .unwrap_or_else(|| inputs.default_calendar(&levels));
     rules::schedule(
         rule,
         exceptions,
@@ -530,6 +514,7 @@ async fn creates(state: &AppState, tx: &mut TenantTx, project: Uuid) -> Result<b
 
 fn view_of(
     series: Series,
+    project: &Node,
     resources: &[SeriesResource],
     next: Vec<OccurrenceView>,
 ) -> Result<SeriesView, Problem> {
@@ -548,6 +533,7 @@ fn view_of(
     Ok(SeriesView {
         id: series.id,
         project_id: series.project_id,
+        project: project_view(project),
         summary: series.summary,
         type_id: series.type_id,
         priority: domain::issues::Priority::parse(&series.priority)
@@ -693,7 +679,7 @@ pub async fn list(
     Ok(ApiJson(ListView {
         items: series
             .into_iter()
-            .map(|s| view_of(s, &resources, Vec::new()))
+            .map(|s| view_of(s, &node, &resources, Vec::new()))
             .collect::<Result<_, _>>()?,
         can_create,
     }))
@@ -708,7 +694,8 @@ pub async fn list(
     summary = "Create a recurring series in a project",
     description = "Members with `create_ticket` and `assign_resources` on the project (tenant admins \
                    always). The form is stored as the RRULE it generates; the series' time zone is \
-                   the member's unless given. Writes `series.created` to the event outbox.",
+                   the member's unless given. Writes `series.created` to the event outbox and \
+                   queues the creation of its occurrences in the tenant's window as tickets.",
     params(("id" = Uuid, Path, description = "Id of the project")),
     request_body = SeriesBody,
     responses(
@@ -827,13 +814,19 @@ pub async fn create(
         },
     )
     .await?;
+    // Its occurrences in the window become tickets (L11-US02).
+    infra::occurrences::queue(&mut tx, Some(series.id)).await?;
     let next = next_occurrences(&mut tx, &series, &rule, &exceptions, &resources).await?;
     let stored = repo::resources_of(&mut tx, &[series.id]).await?;
     let origin = tx.author().origin;
     tracing::info!(target: "audit", actor = %author, origin = origin.as_str(), series = %series.id, project = %node.id, "recurring series created");
     tx.commit().await?;
     let (series_id, version) = (series.id, series.version);
-    let mut response = (StatusCode::CREATED, ApiJson(view_of(series, &stored, next)?)).into_response();
+    let mut response = (
+        StatusCode::CREATED,
+        ApiJson(view_of(series, &node, &stored, next)?),
+    )
+        .into_response();
     if let Ok(location) = format!("/api/v1/recurring-series/{series_id}").parse() {
         response.headers_mut().insert(header::LOCATION, location);
     }
@@ -893,7 +886,7 @@ pub async fn read(
 ) -> Result<Response, Problem> {
     let not_found = || Problem::new(ErrorCode::NotFound).with_detail("no such recurring series");
     let series = repo::find(&mut tx, id).await?.ok_or_else(not_found)?;
-    project(&state, &mut tx, series.project_id)
+    let node = project(&state, &mut tx, series.project_id)
         .await
         .map_err(|_| not_found())?;
     let rule = Rule::parse(&series.rrule, local(series.starts_on)?)
@@ -909,7 +902,177 @@ pub async fn read(
     let next = next_occurrences(&mut tx, &series, &rule, &exceptions, &resources).await?;
     tx.commit().await?;
     let version = series.version;
-    let mut response = ApiJson(view_of(series, &stored, next)?).into_response();
+    let mut response = ApiJson(view_of(series, &node, &stored, next)?).into_response();
     response.headers_mut().insert(header::ETAG, etag(version));
     Ok(response)
+}
+
+/// Which occurrences to list.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+#[schema(as = OccurrencesWhen)]
+pub enum When {
+    /// From today on, soonest first.
+    #[default]
+    Upcoming,
+    /// Before today, latest first.
+    Past,
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct OccurrencesParams {
+    /// `upcoming` (default) or `past`.
+    #[param(inline)]
+    when: Option<When>,
+    /// 1 to 200, 50 by default.
+    limit: Option<i64>,
+}
+
+/// An occurrence of a series: its ticket.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = SeriesOccurrenceTicket)]
+pub struct OccurrenceTicketView {
+    id: Uuid,
+    #[schema(example = "RUN-12")]
+    key: String,
+    summary: String,
+    status: StatusView,
+    /// The day it takes place (its start date).
+    #[schema(value_type = Option<String>, format = Date, required = true)]
+    date: Option<Date>,
+    /// The rule's date it is the occurrence of.
+    #[schema(value_type = String, format = Date)]
+    occurrence_date: Date,
+    #[schema(required = true)]
+    assignee: Option<PersonView>,
+}
+
+/// Occurrences of a series.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = SeriesOccurrenceList)]
+pub struct OccurrenceListView {
+    items: Vec<OccurrenceTicketView>,
+}
+
+impl OccurrenceTicketView {
+    fn of(found: infra::occurrences::Occurrence, status: StatusView) -> Self {
+        Self {
+            status,
+            assignee: person(found.assignee_id, found.assignee_name.as_ref()),
+            id: found.id,
+            key: found.key,
+            summary: found.summary,
+            date: found.date,
+            occurrence_date: found.occurrence_date,
+        }
+    }
+}
+
+/// `GET /api/v1/recurring-series/{id}/occurrences`.
+#[utoipa::path(
+    get,
+    path = "/recurring-series/{id}/occurrences",
+    tag = TAG,
+    operation_id = "listSeriesOccurrences",
+    summary = "The occurrence tickets of a recurring series",
+    description = "Members who see its project: its tickets from today on (in the series' time \
+                   zone), soonest first, or before today, latest first, with their status.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the series"),
+        OccurrencesParams,
+        ("Accept-Language" = Option<String>, Header, description = "Language of the labels"),
+    ),
+    responses(
+        (status = 200, description = "The occurrences", body = OccurrenceListView),
+        (status = 400, description = "`invalid_query`: `when` or `limit`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such series visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn occurrences_list(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    accept: AcceptLanguage,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiQuery(params): ApiQuery<OccurrencesParams>,
+) -> Result<Response, Problem> {
+    let limit = params.limit.unwrap_or(50);
+    if !(1..=200).contains(&limit) {
+        return Err(Problem::new(ErrorCode::InvalidQuery).with_detail("limit must be between 1 and 200"));
+    }
+    let not_found = || Problem::new(ErrorCode::NotFound).with_detail("no such recurring series");
+    let series = repo::find(&mut tx, id).await?.ok_or_else(not_found)?;
+    project(&state, &mut tx, series.project_id)
+        .await
+        .map_err(|_| not_found())?;
+    let today = repo::today_in(&mut tx, &series.time_zone).await?;
+    let upcoming = params.when.unwrap_or_default() == When::Upcoming;
+    let found = infra::occurrences::of_series(&mut tx, series.id, today, upcoming, limit).await?;
+    let content = Content::of(&mut tx, series.project_id).await?;
+    let language = Language::of(&tx, &accept);
+    tx.commit().await?;
+    let items = found
+        .into_iter()
+        .map(|found| {
+            let status = language.status_view(&content, found.status_id);
+            OccurrenceTicketView::of(found, status)
+        })
+        .collect();
+    let mut response = ApiJson(OccurrenceListView { items }).into_response();
+    language.headers(&mut response);
+    Ok(response)
+}
+
+/// The recurring series of a resource.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ResourceRecurringSeriesList)]
+pub struct ResourceListView {
+    /// Those of projects the member sees, oldest first.
+    items: Vec<SeriesView>,
+}
+
+/// `GET /api/v1/resources/{id}/recurring-series`.
+#[utoipa::path(
+    get,
+    path = "/resources/{id}/recurring-series",
+    tag = TAG,
+    operation_id = "listResourceRecurringSeries",
+    summary = "The recurring series of a resource",
+    description = "Members: the series the resource is one of the resources of, on the projects \
+                   the member sees, oldest first.",
+    params(("id" = Uuid, Path, description = "Id of the resource")),
+    responses(
+        (status = 200, description = "The series", body = ResourceListView),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such resource", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn of_resource(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<ApiJson<ResourceListView>, Problem> {
+    if infra::resources::find(&mut tx, id).await?.is_none() {
+        return Err(Problem::new(ErrorCode::NotFound).with_detail("no such resource"));
+    }
+    let ids = infra::occurrences::series_of_resource(&mut tx, id).await?;
+    let resources = repo::resources_of(&mut tx, &ids).await?;
+    let mut items = Vec::new();
+    for series_id in ids {
+        let Some(series) = repo::find(&mut tx, series_id).await? else {
+            continue;
+        };
+        // Only those of projects the member sees.
+        let Ok(node) = project(&state, &mut tx, series.project_id).await else {
+            continue;
+        };
+        items.push(view_of(series, &node, &resources, Vec::new())?);
+    }
+    tx.commit().await?;
+    Ok(ApiJson(ResourceListView { items }))
 }

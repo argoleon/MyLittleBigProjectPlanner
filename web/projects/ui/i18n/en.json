@@ -357,7 +357,12 @@
       "save": "Save",
       "saved": "The workload settings were saved.",
       "countsProvisional": "Count provisional assignments in the overload check",
-      "countsProvisionalHint": "Off, a provisional assignment never blocks anyone and is never blocked."
+      "countsProvisionalHint": "Off, a provisional assignment never blocks anyone and is never blocked.",
+      "recurrence": "Recurring tasks",
+      "window": "Occurrences created ahead",
+      "windowUnit": "days",
+      "windowHint": "Each occurrence becomes a ticket this many days ahead; beyond, the load is computed from the series.",
+      "windowRange": "From 7 to 365 days."
     },
     "forcedOverloads": {
       "intro": "Every assignment saved beyond a resource’s capacity plus tolerance by a member allowed to force overloads. It is also in the ticket’s history.",
@@ -3321,6 +3326,27 @@
       "from": "From {{ date }}",
       "until": "until {{ date }}",
       "times": "{{ count }} occurrences"
+    },
+    "badge": "Occurrence of “{{ summary }}” · {{ date }}",
+    "resourceTab": "Recurring tasks",
+    "resource": {
+      "empty": "No recurring task",
+      "emptyHint": "This resource takes part in no recurring series of the projects you see."
+    },
+    "page": {
+      "breadcrumb": "Where this series belongs",
+      "repeats": "Repeats",
+      "period": "Period",
+      "endless": "no end",
+      "timeZone": "Time zone",
+      "upcoming": "Upcoming occurrences",
+      "past": "Past occurrences",
+      "upcomingEmpty": "No upcoming occurrence in the window: they are created ahead as days pass.",
+      "pastEmpty": "No past occurrence yet.",
+      "date": "Date",
+      "ticket": "Ticket",
+      "status": "Status",
+      "assignee": "Assignee"
     }
   }
 }

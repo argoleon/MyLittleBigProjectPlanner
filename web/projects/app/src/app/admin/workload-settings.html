@@ -42,6 +42,19 @@
       </div>
     </section>
 
+    <section class="block" aria-labelledby="workload-recurrence">
+      <h2 class="block-title" id="workload-recurrence">{{ 'admin.workload.recurrence' | transloco }}</h2>
+      <mat-form-field appearance="outline" class="window">
+        <mat-label>{{ 'admin.workload.window' | transloco }}</mat-label>
+        <input matInput type="number" min="7" max="365" step="1" formControlName="window" />
+        <span matTextSuffix>{{ 'admin.workload.windowUnit' | transloco }}</span>
+        <mat-hint>{{ 'admin.workload.windowHint' | transloco }}</mat-hint>
+        <mat-error>
+          {{ (form.controls.window.getError('api') ?? 'admin.workload.windowRange') | transloco }}
+        </mat-error>
+      </mat-form-field>
+    </section>
+
     <div class="actions">
       <button matButton="filled" type="submit" [disabled]="saving() || form.pristine">{{ 'admin.workload.save' | transloco }}</button>
     </div>

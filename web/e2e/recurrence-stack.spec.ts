@@ -2,7 +2,9 @@
  * Recurring tasks on the production stack, nothing mocked (L11-US01): a
  * weekly on-call duty on Monday and Thursday is created from a project's
  * page; the dialog previews its rule and next occurrences, one occurrence
- * is removed, and the series shows on the project's page.
+ * is removed, and the series shows on the project's page. The worker then
+ * creates its occurrences as tickets (L11-US02), listed on the series'
+ * page, each linking back to its series.
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -92,4 +94,21 @@ test('a weekly recurring task is previewed and created from a project page', asy
   await expect(series.locator('.rule')).toContainText('Monday');
   await expect(series.locator('.rule')).toContainText('Thursday');
   await expect(series.locator('.meta')).toContainText('3 h');
+
+  // The worker creates its occurrences ahead as tickets (L11-US02): the
+  // series' page lists them, each links back to the series.
+  await series.getByRole('link', { name: 'Weekly on-call duty' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Weekly on-call duty');
+  const upcoming = page.locator('section.occurrences').first().locator('tbody tr');
+  await expect(async () => {
+    await page.reload();
+    await expect(upcoming.first()).toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 30_000 });
+  expect(await upcoming.count()).toBeGreaterThan(10);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await upcoming.first().getByRole('link').click();
+  const badge = page.locator('a.series-badge');
+  await expect(badge).toContainText('Occurrence of “Weekly on-call duty”');
+  await badge.click();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Weekly on-call duty');
 });

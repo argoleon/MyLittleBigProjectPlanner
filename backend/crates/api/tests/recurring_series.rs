@@ -3,7 +3,9 @@
 //! weekday, an end after N, exceptions, public holidays and a part-timer's
 //! days off per non-working day policy), its refusals; creating a series
 //! with its resources and next occurrences, reading and listing it; who
-//! creates; archived projects; tenant isolation.
+//! creates; archived projects; tenant isolation. Its occurrences as tickets
+//! (L11-US02): queued on save, listed upcoming and past, linked from their
+//! ticket, listed on their resources; the tenant's window.
 
 #![allow(clippy::unwrap_used)]
 
@@ -665,4 +667,172 @@ async fn series_stay_in_their_tenant() {
         .await,
         errors(&[("resourceIds", "unknown_resource")])
     );
+}
+
+/// Runs the occurrences' creation in `t`, as the worker does.
+async fn materialize(db: &TestDb, t: &SeedTenant) -> infra::occurrences::Materialized {
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, t.id).await.unwrap();
+    let done = infra::occurrences::materialize(&mut tx, None).await.unwrap();
+    tx.commit().await.unwrap();
+    done
+}
+
+async fn queued(db: &TestDb, t: &SeedTenant) -> Vec<Value> {
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, t.id).await.unwrap();
+    let jobs: Vec<Value> = infra::sqlx::query_scalar(
+        "SELECT payload FROM job WHERE kind = 'series.materialize' ORDER BY created_at, id",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    jobs
+}
+
+#[tokio::test]
+async fn occurrences_are_queued_on_save_listed_and_linked_from_their_tickets() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let (t, b) = (&db.tenant_a, &db.tenant_b);
+    let (run, types) = project(&api, t, "RUN").await;
+    let camille = resource(&api, t, "Camille Martin").await;
+    let created = ok(
+        admin(
+            &api,
+            t,
+            Method::POST,
+            &format!("/api/v1/nodes/{run}/recurring-series"),
+        )
+        .json(&json!({
+            "summary": "Daily stand-up", "typeId": types["task"], "duration": "15m",
+            "frequency": "daily", "startsOn": "2026-11-02", "resourceIds": [camille]
+        })),
+        201,
+    )
+    .await;
+    let id = created["id"].as_str().unwrap().to_owned();
+    assert_eq!(created["project"]["key"], "RUN");
+    // Its creation queued, for this series.
+    assert_eq!(queued(&db, t).await, [json!({"seriesId": id})]);
+    let done = materialize(&db, t).await;
+    assert!(done.tickets > 0);
+
+    // Upcoming: from today on, soonest first, with their status; none past.
+    let today = today(&db, t).await.to_string();
+    let path = format!("/api/v1/recurring-series/{id}/occurrences");
+    let upcoming = ok(admin(&api, t, Method::GET, &path), 200).await;
+    let items = upcoming["items"].as_array().unwrap();
+    assert_eq!(items.len(), done.tickets.min(50));
+    assert!(items[0]["date"].as_str().unwrap() >= today.as_str());
+    assert!(
+        items
+            .windows(2)
+            .all(|w| w[0]["date"].as_str() < w[1]["date"].as_str())
+    );
+    assert_eq!(items[0]["status"]["category"], "todo");
+    assert_eq!(items[0]["summary"], "Daily stand-up");
+    let past = ok(admin(&api, t, Method::GET, &format!("{path}?when=past")), 200).await;
+    assert_eq!(past["items"], json!([]));
+    let few = ok(admin(&api, t, Method::GET, &format!("{path}?limit=2")), 200).await;
+    assert_eq!(few["items"].as_array().unwrap().len(), 2);
+    for query in ["limit=0", "limit=201", "when=soon"] {
+        let (status, _) = send(admin(&api, t, Method::GET, &format!("{path}?{query}"))).await;
+        assert_eq!(status, 400, "{query}");
+    }
+
+    // The ticket links back to its series.
+    let ticket = items[0]["key"].as_str().unwrap();
+    let issue = ok(
+        admin(&api, t, Method::GET, &format!("/api/v1/issues/{ticket}")),
+        200,
+    )
+    .await;
+    assert_eq!(issue["series"]["id"], json!(id));
+    assert_eq!(issue["series"]["summary"], "Daily stand-up");
+    assert_eq!(issue["series"]["occurrenceDate"], items[0]["occurrenceDate"]);
+    // Other tickets have none.
+    let one_off = ok(
+        admin(&api, t, Method::POST, "/api/v1/projects/RUN/issues")
+            .json(&json!({"typeId": types["task"], "summary": "One-off"})),
+        201,
+    )
+    .await;
+    assert_eq!(one_off["summary"], "One-off");
+    assert!(one_off.get("series").is_none(), "{one_off}");
+
+    // The resource's series.
+    let mine = ok(
+        admin(
+            &api,
+            t,
+            Method::GET,
+            &format!("/api/v1/resources/{camille}/recurring-series"),
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(mine["items"].as_array().unwrap().len(), 1);
+    assert_eq!(mine["items"][0]["project"]["name"], "RUN");
+
+    // Another tenant sees none of it.
+    let (status, _) = send(admin(&api, b, Method::GET, &path)).await;
+    assert_eq!(status, 404);
+    let (status, _) = send(admin(
+        &api,
+        b,
+        Method::GET,
+        &format!("/api/v1/resources/{camille}/recurring-series"),
+    ))
+    .await;
+    assert_eq!(status, 404);
+}
+
+#[tokio::test]
+async fn the_window_is_a_workload_setting_and_a_new_one_queues_the_occurrences() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let settings = ok(
+        admin(&api, t, Method::GET, "/api/v1/tenant/workload-settings"),
+        200,
+    )
+    .await;
+    assert_eq!(settings["occurrenceWindowDays"], 90);
+    let body = |days: Value| {
+        json!({"defaultCapacityMinutes": [420, 420, 420, 420, 420, 0, 0], "overloadTolerancePercent": 0,
+               "overloadMode": "blocking", "occurrenceWindowDays": days})
+    };
+    for days in [6, 366] {
+        assert_eq!(
+            refused(
+                admin(&api, t, Method::PUT, "/api/v1/tenant/workload-settings")
+                    .header("if-match", "*")
+                    .json(&body(json!(days)))
+            )
+            .await,
+            errors(&[("occurrenceWindowDays", "out_of_range")]),
+            "{days}"
+        );
+    }
+    let changed = ok(
+        admin(&api, t, Method::PUT, "/api/v1/tenant/workload-settings")
+            .header("if-match", "*")
+            .json(&body(json!(30))),
+        200,
+    )
+    .await;
+    assert_eq!(changed["occurrenceWindowDays"], 30);
+    assert_eq!(queued(&db, t).await, [json!({"seriesId": null})]);
+    // Left out: unchanged, nothing queued.
+    let mut same = body(Value::Null);
+    same.as_object_mut().unwrap().remove("occurrenceWindowDays");
+    let kept = ok(
+        admin(&api, t, Method::PUT, "/api/v1/tenant/workload-settings")
+            .header("if-match", "*")
+            .json(&same),
+        200,
+    )
+    .await;
+    assert_eq!(kept["occurrenceWindowDays"], 30);
+    assert_eq!(queued(&db, t).await.len(), 1);
 }

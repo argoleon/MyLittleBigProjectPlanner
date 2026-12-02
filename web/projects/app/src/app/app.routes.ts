@@ -150,6 +150,12 @@ export const routes: Routes = [
         loadComponent: () => import('./issues/my-tickets-page').then((m) => m.MyTicketsPage),
       },
       {
+        // A recurring series and its occurrences (L11-US02).
+        path: 'recurring-series/:id',
+        title: 'recurrence.card.title',
+        loadComponent: () => import('./recurrence/series-page').then((m) => m.SeriesPage),
+      },
+      {
         // "My time" (L10-US03): the member's time over a week.
         path: 'time',
         title: 'nav.myTime',

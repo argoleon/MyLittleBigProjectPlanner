@@ -147,6 +147,10 @@ pub struct SettingsView {
     /// Provisional assignments count in the overload check (L08-US03).
     #[schema(example = true)]
     overload_counts_provisional: bool,
+    /// How far ahead the occurrences of recurring series become tickets,
+    /// in days (L11-US02).
+    #[schema(example = 90)]
+    occurrence_window_days: i32,
     /// Version of the tenant, for `If-Match`.
     #[schema(example = 3)]
     version: i64,
@@ -159,6 +163,7 @@ impl From<WorkloadSettings> for SettingsView {
             overload_tolerance_percent: settings.overload_tolerance_percent,
             overload_mode: settings.overload_mode,
             overload_counts_provisional: settings.overload_counts_provisional,
+            occurrence_window_days: settings.occurrence_window_days,
             version: settings.version,
         }
     }
@@ -184,6 +189,11 @@ pub struct SettingsBody {
     /// out: unchanged.
     #[serde(default)]
     overload_counts_provisional: Option<bool>,
+    /// How far ahead the occurrences of recurring series become tickets:
+    /// 7 to 365 days; left out: unchanged. A new window queues their
+    /// creation.
+    #[serde(default)]
+    occurrence_window_days: Option<i64>,
 }
 
 fn conflict_problem(conflict: WriteConflict) -> Problem {
@@ -447,7 +457,7 @@ pub async fn settings(mut tx: TenantTx) -> Result<Response, Problem> {
             ("ETag" = String, description = "New version of the tenant"),
         )),
         (status = 400, description = "`validation_failed` (`defaultCapacityMinutes`: `length`; \
-                                      `defaultCapacityMinutes.<day>`, `overloadTolerancePercent`: `out_of_range`; \
+                                      `defaultCapacityMinutes.<day>`, `overloadTolerancePercent`, `occurrenceWindowDays`: `out_of_range`; \
                                       `overloadMode`: `format`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`: not a tenant admin; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -468,11 +478,16 @@ pub async fn update_settings(
         overload_mode: body.overload_mode.clone(),
     };
     validate_workload_settings(&input).map_err(Problem::validation)?;
-    let counts_provisional = match body.overload_counts_provisional {
-        Some(counts) => counts,
-        None => repo::workload_settings(&mut tx)
-            .await?
-            .is_none_or(|current| current.overload_counts_provisional),
+    if let Some(days) = body.occurrence_window_days {
+        domain::recurrence::check_window(days, "occurrenceWindowDays").map_err(Problem::validation)?;
+    }
+    let current = repo::workload_settings(&mut tx).await?;
+    let counts_provisional = body
+        .overload_counts_provisional
+        .unwrap_or_else(|| current.as_ref().is_none_or(|c| c.overload_counts_provisional));
+    let occurrence_window_days = match body.occurrence_window_days {
+        Some(days) => i32::try_from(days).unwrap_or(90),
+        None => current.as_ref().map_or(90, |c| c.occurrence_window_days),
     };
     let minutes: Vec<i32> = input
         .default_capacity_minutes
@@ -486,6 +501,7 @@ pub async fn update_settings(
         overload_tolerance_percent: i16::try_from(input.overload_tolerance_percent).unwrap_or(0),
         overload_mode: input.overload_mode,
         overload_counts_provisional: counts_provisional,
+        occurrence_window_days,
         version: 0,
     };
     let actor = tx.account_id();

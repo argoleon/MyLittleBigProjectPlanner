@@ -224,6 +224,22 @@ pub struct IssueView {
     /// category (L09-US07).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) progress: Option<crate::epics::ProgressView>,
+    /// The recurring series it is an occurrence of (L11-US02); absent for
+    /// other tickets.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    series: Option<IssueSeriesView>,
+}
+
+/// The recurring series a ticket is an occurrence of.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = IssueSeries)]
+pub struct IssueSeriesView {
+    id: Uuid,
+    summary: String,
+    /// The rule's date the ticket is the occurrence of.
+    #[schema(value_type = String, format = Date)]
+    occurrence_date: Date,
 }
 
 /// A ticket in a list.
@@ -669,7 +685,15 @@ pub(crate) async fn issue_view(
         .await?
         .remove(&issue.id)
         .unwrap_or_default();
+    let series = infra::occurrences::series_of(tx, issue.id)
+        .await?
+        .map(|link| IssueSeriesView {
+            id: link.series_id,
+            summary: link.summary,
+            occurrence_date: link.occurrence_date,
+        });
     Ok(IssueView {
+        series,
         fix_versions,
         fields: field_values(language, &content, &issue, &people),
         issue_type: language.type_of(&content, issue.type_id),

@@ -259,6 +259,7 @@ async fn only_a_tenant_admin_changes_the_workload_settings() {
         overload_tolerance_percent: 10,
         overload_mode: "warning".to_owned(),
         overload_counts_provisional: false,
+        occurrence_window_days: 30,
         version: 0,
     };
     let after = capacity::update_workload_settings(&mut tx, admin, Some(&[before.version]), &wanted)
@@ -275,6 +276,17 @@ async fn only_a_tenant_admin_changes_the_workload_settings() {
     );
     assert!(before.overload_counts_provisional, "counted by default");
     assert!(!after.overload_counts_provisional);
+    // The occurrence window (L11-US02): 90 days by default; a new one
+    // queues the creation of the occurrences it takes in.
+    assert_eq!(
+        (before.occurrence_window_days, after.occurrence_window_days),
+        (90, 30)
+    );
+    let queued: i64 = sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'series.materialize'")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(queued, 1);
     assert_eq!(
         capacity::update_workload_settings(&mut tx, admin, Some(&[before.version]), &wanted)
             .await
