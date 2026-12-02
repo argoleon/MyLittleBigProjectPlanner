@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT e.work_date,\n               sum(e.minutes)::bigint AS \"minutes!\",\n               coalesce(sum(e.minutes) FILTER (WHERE e.billable), 0)::bigint AS \"billable!\"\n        FROM time_entry e\n        JOIN issue i ON i.id = e.issue_id\n        WHERE e.account_id = $1 AND e.work_date BETWEEN $2 AND $3\n          AND ($4::uuid[] IS NULL OR i.project_id = ANY ($4))\n        GROUP BY e.work_date\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "work_date",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "time_entry",
+            "name": "work_date"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "minutes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "billable!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Date",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "b25bca79ebe4a3ed94037b534a28ad92b2230284b5c7277fc7a4203a4a8a0e29"
+}
