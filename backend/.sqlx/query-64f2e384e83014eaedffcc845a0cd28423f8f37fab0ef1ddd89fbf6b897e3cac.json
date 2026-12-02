@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT (now() AT TIME ZONE coalesce((SELECT a.time_zone FROM account a WHERE a.id = $1), t.time_zone))::date\n               AS \"day!\"\n        FROM tenant t\n        WHERE t.id = app_current_tenant()\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "day!",
+        "type_info": "Date",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "64f2e384e83014eaedffcc845a0cd28423f8f37fab0ef1ddd89fbf6b897e3cac"
+}

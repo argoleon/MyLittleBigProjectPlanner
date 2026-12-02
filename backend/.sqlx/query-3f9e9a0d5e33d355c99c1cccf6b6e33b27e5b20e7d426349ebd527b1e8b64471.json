@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT coalesce(sum(minutes), 0)::bigint AS \"minutes!\",\n               coalesce(sum(minutes) FILTER (WHERE billable), 0)::bigint AS \"billable!\"\n        FROM time_entry\n        WHERE issue_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "minutes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "billable!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "3f9e9a0d5e33d355c99c1cccf6b6e33b27e5b20e7d426349ebd527b1e8b64471"
+}

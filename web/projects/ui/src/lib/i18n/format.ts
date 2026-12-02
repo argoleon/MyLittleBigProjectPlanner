@@ -162,6 +162,44 @@ export function parseHours(text: string, maxMinutes = 24 * 60): number | null {
   return minutes !== null && minutes <= maxMinutes ? minutes : null;
 }
 
+const MINUTES_ONLY = /^(\d{1,6})(?:min|mn|m)$/;
+const HOURS_AND_MINUTES = /^(\d{1,6})(?:h(\d{1,2})(?:min|mn|m)?|:(\d{2}))$/;
+const DECIMAL = /^(?:\d{1,6}(?:[.,]\d*)?|[.,]\d+)h?$/;
+
+/**
+ * The minutes of a time entry's duration, read like the API reads it
+ * (`domain::time_tracking::parse_duration`): `1h30`, `1 h 30`, `1:30`,
+ * decimal hours with a dot or a comma (`1.5`, `1,5`, `2`, `1,5 h`) or
+ * minutes (`90m`, `90 min`). Case and spaces around units do not matter;
+ * decimal hours round to the minute. `null` when empty or unreadable;
+ * whether the duration is allowed (1 minute to 24 h) is the caller's check.
+ */
+export function parseDuration(text: string): number | null {
+  const trimmed = text.trim();
+  // Spaces never split a number: `1 2` is no `12`.
+  if (trimmed === '' || /[\d.,]\s+[\d.,]/.test(trimmed)) return null;
+  const value = trimmed.replace(/\s+/g, '').toLowerCase();
+  const minutes = MINUTES_ONLY.exec(value);
+  if (minutes) return Number(minutes[1]);
+  const clock = HOURS_AND_MINUTES.exec(value);
+  if (clock) {
+    const rest = Number(clock[2] ?? clock[3]);
+    return rest < 60 ? Number(clock[1]) * 60 + rest : null;
+  }
+  if (DECIMAL.test(value)) {
+    const hours = Number(value.replace('h', '').replace(',', '.'));
+    return Number.isFinite(hours) ? Math.round(hours * 60) : null;
+  }
+  return null;
+}
+
+/** Today's local date (`YYYY-MM-DD`) in `timeZone`, at `now`. */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
+  const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? '';
+  return `${part('year')}-${part('month')}-${part('day')}`;
+}
+
 /**
  * The names of the days of the week in `locale`, Monday first: `lundi`…
  * (`long`) or `lun.`… (`short`).

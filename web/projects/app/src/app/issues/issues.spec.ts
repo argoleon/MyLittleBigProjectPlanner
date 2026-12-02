@@ -510,9 +510,11 @@ describe('tickets in the application', () => {
     ]);
     // Not an epic: no progress (L09-US07).
     expect(page.querySelector('.card.progress')).toBeNull();
-    // No fix version yet (L09-US06).
-    expect(details[5]).toEqual(['Fix versions', '—']);
-    expect(details.slice(6)).toEqual([
+    // Its time spent and remaining work, not read yet (L10-US01, US02); no fix version yet (L09-US06).
+    expect(details[5]).toEqual(['Time spent', '—']);
+    expect(details[6]).toEqual(['Remaining work', '—']);
+    expect(details[7]).toEqual(['Fix versions', '—']);
+    expect(details.slice(8)).toEqual([
       ['Application', 'Directory'],
       ['Estimate', '8'],
       ['Labels', 'security, directory'],

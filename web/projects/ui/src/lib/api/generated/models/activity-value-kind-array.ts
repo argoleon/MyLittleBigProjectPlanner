@@ -15,5 +15,6 @@ export const ACTIVITY_VALUE_KIND: ActivityValueKind[] = [
   'boolean',
   'number',
   'person',
-  'issue'
+  'issue',
+  'duration'
 ];

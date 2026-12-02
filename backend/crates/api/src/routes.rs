@@ -56,6 +56,7 @@ use crate::platform;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::query_assist;
 use crate::reference_items;
+use crate::remaining_work;
 use crate::resource_replacement;
 use crate::resources;
 use crate::roles;
@@ -66,6 +67,7 @@ use crate::sprints;
 use crate::sso;
 use crate::teams;
 use crate::tenant::{AppState, PublicTenantTx};
+use crate::time_entries;
 use crate::transition_rules;
 use crate::versions;
 use crate::workflows;
@@ -239,6 +241,10 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(versions::unrelease))
         .routes(routes!(versions::release_notes))
         .routes(routes!(versions::set_fix_versions))
+        .routes(routes!(time_entries::list, time_entries::create))
+        .routes(routes!(time_entries::update, time_entries::delete))
+        .routes(routes!(time_entries::mine))
+        .routes(routes!(remaining_work::update))
         .routes(routes!(resources::list, resources::create))
         .routes(routes!(resources::linkable_accounts))
         .routes(routes!(resources::read, resources::update))

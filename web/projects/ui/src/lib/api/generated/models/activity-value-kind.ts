@@ -5,5 +5,5 @@
 /**
  * How to show a value.
  */
-export type ActivityValueKind = 'text' | 'richText' | 'date' | 'dateTime' | 'priority' | 'boolean' | 'number' | 'person' | 'issue';
+export type ActivityValueKind = 'text' | 'richText' | 'date' | 'dateTime' | 'priority' | 'boolean' | 'number' | 'person' | 'issue' | 'duration';
 

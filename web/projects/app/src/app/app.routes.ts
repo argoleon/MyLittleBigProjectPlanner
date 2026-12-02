@@ -50,7 +50,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       // Screens not built yet show "coming soon".
-      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/portfolios', '/search', '/tickets', '/workload'].includes(item.route)).map((item) => ({
+      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/portfolios', '/search', '/tickets', '/time', '/workload'].includes(item.route)).map((item) => ({
         path: item.route.slice(1),
         pathMatch: 'full' as const,
         title: item.labelKey,
@@ -148,6 +148,12 @@ export const routes: Routes = [
         path: 'tickets',
         title: 'nav.myTickets',
         loadComponent: () => import('./issues/my-tickets-page').then((m) => m.MyTicketsPage),
+      },
+      {
+        // "My time" (L10-US03): the member's time over a week.
+        path: 'time',
+        title: 'nav.myTime',
+        loadComponent: () => import('./time/my-time-page').then((m) => m.MyTimePage),
       },
       {
         // A ticket, by its key (or a former key, or its id).

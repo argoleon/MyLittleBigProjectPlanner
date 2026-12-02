@@ -7,6 +7,7 @@
  * the period checked before asking, no result, accessibility.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { ApplicationRef } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { FormControl, FormGroup } from '@angular/forms';
 import { provideRouter } from '@angular/router';
@@ -178,6 +179,30 @@ describe('AvailabilityPage', () => {
     expect(host.querySelector('td.actions a')?.getAttribute('href')).toBe(
       '/workload/heatmap?scale=day&date=2026-11-16&resourceId=r2&teamId=t1&provisional=false',
     );
+  });
+
+  it('searches a period typed after the one shown, the start first', async () => {
+    // The start typed is after the end shown (next week): the period becomes
+    // valid again once the end is typed.
+    const { host, submit, reply, text } = await open();
+    const type = async (label: string, value: string) => {
+      const input = host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new Event('blur'));
+      await TestBed.inject(ApplicationRef).whenStable();
+    };
+    const later = new Date();
+    later.setDate(later.getDate() + 40);
+    const typed = `${later.getMonth() + 1}/${later.getDate()}/${later.getFullYear()}`;
+    await type('Start of the period', typed);
+    await type('End of the period', typed);
+    await submit();
+    expect(host.querySelector('mat-error')).toBeNull();
+    const day = toLocalDate(later);
+    const asked = await reply(isSearch, page([], { ...CRITERIA, from: day, to: day }));
+    expect([asked.request.params.get('from'), asked.request.params.get('to')]).toEqual([day, day]);
+    expect(text(host.querySelector('[role="status"]'))).toContain('0 resources available');
   });
 
   it('checks the period and the amount before asking', async () => {

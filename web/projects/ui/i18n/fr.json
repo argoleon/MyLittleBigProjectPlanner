@@ -25,6 +25,7 @@
   "nav": {
     "home": "Accueil",
     "myTickets": "Mes tickets",
+    "myTime": "Mon temps",
     "search": "Recherche",
     "boards": "Boards",
     "gantt": "Gantt",
@@ -488,7 +489,9 @@
       "inactive": "Cette ressource est désactivée.",
       "no_working_day": "Aucun jour ouvré de la ressource sur cette période.",
       "outside_issue_dates": "En dehors des dates du ticket.",
-      "same_issue": "Un ticket ne peut pas être placé à côté de lui-même."
+      "same_issue": "Un ticket ne peut pas être placé à côté de lui-même.",
+      "day_limit": "Votre temps sur ce jour dépasserait 24 h.",
+      "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -1743,7 +1746,8 @@
       "attached": "a joint {{ name }}",
       "fileRemoved": "a retiré le fichier {{ name }}",
       "overloadForced": "a forcé une surcharge de {{ name }}",
-      "resourceReplaced": "a remplacé {{ old }} par {{ new }}"
+      "resourceReplaced": "a remplacé {{ old }} par {{ new }}",
+      "timeLogged": "a saisi {{ duration }}"
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -3157,5 +3161,69 @@
     "done": "{{ done }} terminés",
     "inProgress": "{{ inProgress }} en cours",
     "todo": "{{ todo }} à faire"
+  },
+  "time": {
+    "log": "Saisir du temps",
+    "spent": "Temps passé",
+    "dialog": {
+      "title": {
+        "create": "Saisir du temps",
+        "edit": "Modifier le temps saisi"
+      },
+      "date": "Date",
+      "duration": "Durée",
+      "durationHint": "Par exemple 1h30, 1,5 ou 90m",
+      "durationInvalid": "Saisissez une durée comme 1h30, 1,5 ou 90m.",
+      "durationRange": "Entre 1 minute et 24 h.",
+      "comment": "Commentaire",
+      "billable": "Temps facturable",
+      "billableHint": "Compte dans le temps facturé au client",
+      "spentAfter": "Temps passé sur ce ticket après saisie : {{ total }}",
+      "save": "Enregistrer",
+      "conflict": "Cette saisie a changé depuis son ouverture : annulez et modifiez-la à nouveau.",
+      "remaining": "Reste à faire",
+      "remainingBefore": "Avant cette saisie : {{ before }}. Le burndown en heures s’appuie sur cette valeur.",
+      "remainingNone": "Pas encore estimé. Le burndown en heures s’appuie sur cette valeur."
+    },
+    "tab": {
+      "title": "Temps passés ({{ total }})",
+      "total": "Temps passé : {{ total }}",
+      "billableTotal": "dont facturable : {{ total }}",
+      "empty": "Aucun temps saisi pour l’instant.",
+      "billable": "Facturable",
+      "formerMember": "Ancien membre",
+      "editOf": "Modifier le temps saisi par {{ author }} le {{ date }}",
+      "removeOf": "Supprimer le temps saisi par {{ author }} le {{ date }}",
+      "removeTitle": "Supprimer le temps saisi ?",
+      "removeMessage": "Il ne compte plus dans le temps passé du ticket.",
+      "remove": "Supprimer",
+      "more": "Afficher plus"
+    },
+    "origin": {
+      "api": "via l’API",
+      "mcp": "via MCP"
+    },
+    "remaining": "Reste à faire",
+    "remainingEdit": "Ré-estimer le reste à faire",
+    "remainingSave": "Enregistrer le reste à faire",
+    "mine": {
+      "intro": "Le temps que vous avez saisi, semaine par semaine, sur les tickets que vous voyez.",
+      "week": "Semaine {{ number }} : du {{ from }} au {{ to }}",
+      "previous": "Semaine précédente",
+      "next": "Semaine suivante",
+      "current": "Cette semaine",
+      "total": "Total de la semaine : {{ total }}",
+      "billable": "Facturable : {{ total }}",
+      "empty": "Aucun temps saisi cette semaine",
+      "emptyHint": "Saisissez du temps depuis la page d’un ticket.",
+      "caption": "Votre temps de la semaine, par jour",
+      "columns": {
+        "ticket": "Ticket",
+        "actions": "Actions"
+      },
+      "billableYes": "Facturable",
+      "editOf": "Modifier le temps saisi sur {{ key }} le {{ date }}",
+      "removeOf": "Supprimer le temps saisi sur {{ key }} le {{ date }}"
+    }
   }
 }

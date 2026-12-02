@@ -188,6 +188,7 @@ describe('App', () => {
     expect(labels).toEqual([
       'Home',
       'My tickets',
+      'My time',
       'Search',
       'Boards',
       'Gantt',

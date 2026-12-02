@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE time_entry SET comment = NULL, version = version + 1 WHERE account_id = $1 AND comment IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "104d7f0279d9f43f35bb55efb161f9bbbee6e29dc421ee13df10d342eeec47ef"
+}

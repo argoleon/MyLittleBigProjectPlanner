@@ -25,6 +25,7 @@
   "nav": {
     "home": "Home",
     "myTickets": "My tickets",
+    "myTime": "My time",
     "search": "Search",
     "boards": "Boards",
     "gantt": "Gantt",
@@ -488,7 +489,9 @@
       "inactive": "This resource is deactivated.",
       "no_working_day": "The resource has no working day in this period.",
       "outside_issue_dates": "Outside the ticket’s dates.",
-      "same_issue": "A ticket cannot be placed next to itself."
+      "same_issue": "A ticket cannot be placed next to itself.",
+      "day_limit": "Your time on this day would exceed 24 h.",
+      "in_future": "Time is logged up to today, not ahead."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -1743,7 +1746,8 @@
       "attached": "attached {{ name }}",
       "fileRemoved": "removed the file {{ name }}",
       "overloadForced": "forced an overload of {{ name }}",
-      "resourceReplaced": "replaced {{ old }} with {{ new }}"
+      "resourceReplaced": "replaced {{ old }} with {{ new }}",
+      "timeLogged": "logged {{ duration }}"
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -3157,5 +3161,69 @@
     "done": "{{ done }} done",
     "inProgress": "{{ inProgress }} in progress",
     "todo": "{{ todo }} to do"
+  },
+  "time": {
+    "log": "Log time",
+    "spent": "Time spent",
+    "dialog": {
+      "title": {
+        "create": "Log time",
+        "edit": "Change the time logged"
+      },
+      "date": "Date",
+      "duration": "Duration",
+      "durationHint": "Such as 1h30, 1.5 or 90m",
+      "durationInvalid": "Type a duration such as 1h30, 1.5 or 90m.",
+      "durationRange": "Between 1 minute and 24 h.",
+      "comment": "Comment",
+      "billable": "Billable time",
+      "billableHint": "Counts toward the time billed to the customer",
+      "spentAfter": "Time spent on this ticket once saved: {{ total }}",
+      "save": "Save",
+      "conflict": "This entry changed since you opened it: cancel and change it again.",
+      "remaining": "Remaining work",
+      "remainingBefore": "Before this entry: {{ before }}. The burndown in hours relies on this value.",
+      "remainingNone": "Not estimated yet. The burndown in hours relies on this value."
+    },
+    "tab": {
+      "title": "Time spent ({{ total }})",
+      "total": "Time spent: {{ total }}",
+      "billableTotal": "of which billable: {{ total }}",
+      "empty": "No time logged yet.",
+      "billable": "Billable",
+      "formerMember": "Former member",
+      "editOf": "Change the time {{ author }} logged on {{ date }}",
+      "removeOf": "Delete the time {{ author }} logged on {{ date }}",
+      "removeTitle": "Delete the time logged?",
+      "removeMessage": "It no longer counts in the ticket's time spent.",
+      "remove": "Delete",
+      "more": "Show more"
+    },
+    "origin": {
+      "api": "via the API",
+      "mcp": "via MCP"
+    },
+    "remaining": "Remaining work",
+    "remainingEdit": "Re-estimate the remaining work",
+    "remainingSave": "Save the remaining work",
+    "mine": {
+      "intro": "The time you logged, week by week, on the tickets you see.",
+      "week": "Week {{ number }}: {{ from }} – {{ to }}",
+      "previous": "Previous week",
+      "next": "Next week",
+      "current": "This week",
+      "total": "Week total: {{ total }}",
+      "billable": "Billable: {{ total }}",
+      "empty": "No time logged this week",
+      "emptyHint": "Log time from a ticket's page.",
+      "caption": "Your time this week, by day",
+      "columns": {
+        "ticket": "Ticket",
+        "actions": "Actions"
+      },
+      "billableYes": "Billable",
+      "editOf": "Change the time logged on {{ key }} on {{ date }}",
+      "removeOf": "Delete the time logged on {{ key }} on {{ date }}"
+    }
   }
 }

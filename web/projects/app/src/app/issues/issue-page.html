@@ -44,6 +44,12 @@
         {{ 'issue.page.addSubtask' | transloco }}
       </button>
     }
+    @if (canLogTime()) {
+      <button matButton="outlined" type="button" class="log-time" (click)="logTime(current)">
+        <mat-icon aria-hidden="true">more_time</mat-icon>
+        {{ 'time.log' | transloco }}
+      </button>
+    }
     <app-issue-watch [issue]="current" [refresh]="refresh()" />
   </div>
 
@@ -89,6 +95,16 @@
               (changed)="activityRevision.update(bump)"
             />
           </mat-tab>
+          <mat-tab [label]="'time.tab.title' | transloco: { total: (timeSpent() ?? 0 | duration) }">
+            <app-issue-time
+              [issue]="current"
+              [refresh]="refresh() + timeRevision()"
+              (totalChange)="timeSpent.set($event)"
+              (canLogChange)="canLogTime.set($event)"
+              (estimateChange)="estimate.set($event)"
+              (changed)="timeChanged()"
+            />
+          </mat-tab>
         </mat-tab-group>
       </section>
     </div>
@@ -117,6 +133,21 @@
             <dt>{{ 'issue.page.dueDate' | transloco }}</dt>
             <dd>{{ (current.dueDate | localDate) || '—' }}</dd>
           </div>
+          <div class="detail time-spent">
+            <dt>{{ 'time.spent' | transloco }}</dt>
+            <dd>{{ timeSpent() === null ? '—' : (timeSpent() | duration) }}</dd>
+          </div>
+          <div class="detail remaining">
+            <dt>{{ 'time.remaining' | transloco }}</dt>
+            <dd>
+              <app-remaining-detail
+                [issue]="current"
+                [remainingMinutes]="estimate().remainingMinutes"
+                [canEstimate]="estimate().canEstimate"
+                (saved)="timeChanged()"
+              />
+            </dd>
+          </div>
           <div class="detail fix-versions">
             <dt>{{ 'issue.fixVersions.label' | transloco }}</dt>
             <dd>
@@ -134,7 +165,7 @@
               }
             </dd>
           </div>
-          @for (value of current.fields; track value.fieldId) {
+          @for (value of customFields(current); track value.fieldId) {
             <div class="detail custom">
               <dt>{{ value.label ?? value.key }}</dt>
               <dd>

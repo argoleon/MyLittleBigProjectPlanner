@@ -41,6 +41,7 @@ export * from './lib/shell/account-menu';
 // Shared components.
 export * from './lib/components/status-chip';
 export * from './lib/components/segmented-progress';
+export * from './lib/forms/date-range';
 export * from './lib/components/type-chip';
 export * from './lib/components/member-chips';
 export * from './lib/components/resource-chips';

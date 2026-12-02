@@ -8,9 +8,11 @@ import {
   fromLocalDate,
   isoWeek,
   mondayOf,
+  parseDuration,
   parseHours,
   parseLocalDate,
   toLocalDate,
+  todayIn,
   weekdayNames,
 } from './format';
 
@@ -183,5 +185,69 @@ describe('weekdayNames', () => {
   it('names the days Monday first, in the language', () => {
     expect(weekdayNames('fr')).toEqual(['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche']);
     expect(weekdayNames('en', 'short')).toEqual(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+  });
+});
+
+describe('parseDuration', () => {
+  it('reads hours and minutes however they are spelled', () => {
+    const read: [string, number][] = [
+      ['1h30', 90],
+      ['1H30', 90],
+      ['1 h 30', 90],
+      ['1h30m', 90],
+      ['1h30min', 90],
+      ['1h05', 65],
+      ['2h', 120],
+      ['0h45', 45],
+      ['1:30', 90],
+      ['0:05', 5],
+      ['24h', 1440],
+    ];
+    for (const [text, minutes] of read) expect(parseDuration(text), text).toBe(minutes);
+  });
+
+  it('reads decimal hours with a dot or a French comma, rounded to the minute', () => {
+    const read: [string, number][] = [
+      ['1.5', 90],
+      ['1,5', 90],
+      ['1.5h', 90],
+      ['1,5 h', 90],
+      ['2', 120],
+      ['.5', 30],
+      ['0,25', 15],
+      ['7.75', 465],
+      [' 3 ', 180],
+      ['0.33', 20],
+      ['0', 0],
+    ];
+    for (const [text, minutes] of read) expect(parseDuration(text), text).toBe(minutes);
+  });
+
+  it('reads minutes with their suffix', () => {
+    for (const [text, minutes] of [
+      ['90m', 90],
+      ['90 min', 90],
+      ['45mn', 45],
+      ['45M', 45],
+    ] as [string, number][]) {
+      expect(parseDuration(text), text).toBe(minutes);
+    }
+  });
+
+  it('reads nothing else, as the API refuses it', () => {
+    for (const text of ['', '  ', 'abc', '-1', '-1h', '1h-30', '1.5.2', '1,5,2', '1h60', '1h90', '1:60', '1:5', '1:030', 'h30', '1e2', '1.5m', '1h1.5', '1 2', '1d', '.', ',', 'm', '1:', ':30', '+2']) {
+      expect(parseDuration(text), text).toBeNull();
+    }
+  });
+});
+
+describe('todayIn', () => {
+  it('is the calendar day of the time zone, not of UTC', () => {
+    const now = new Date('2026-11-06T23:30:00Z');
+    expect(todayIn('UTC', now)).toBe('2026-11-06');
+    expect(todayIn('Europe/Paris', now)).toBe('2026-11-07');
+    expect(todayIn('Pacific/Kiritimati', now)).toBe('2026-11-07');
+    expect(todayIn('Pacific/Pago_Pago', now)).toBe('2026-11-06');
+    expect(todayIn('America/Los_Angeles', new Date('2026-11-07T05:00:00Z'))).toBe('2026-11-06');
   });
 });

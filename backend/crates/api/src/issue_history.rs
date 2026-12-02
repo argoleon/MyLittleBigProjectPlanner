@@ -71,6 +71,8 @@ pub enum ActionView {
     OverloadForced,
     /// A generic resource replaced by a person: `old` and `new` name them.
     ResourceReplaced,
+    /// Time logged on the ticket: `new` is its duration.
+    TimeLogged,
 }
 
 impl From<Action> for ActionView {
@@ -88,6 +90,7 @@ impl From<Action> for ActionView {
             Action::AttachmentRemoved => Self::AttachmentRemoved,
             Action::OverloadForced => Self::OverloadForced,
             Action::ResourceReplaced => Self::ResourceReplaced,
+            Action::TimeLogged => Self::TimeLogged,
         }
     }
 }
@@ -179,6 +182,8 @@ pub enum ValueKind {
     Person,
     /// `text` is a ticket's key; `null`: a ticket no longer there.
     Issue,
+    /// `text` is a duration in minutes, to format as hours.
+    Duration,
 }
 
 /// A value of an entry.
@@ -411,6 +416,14 @@ impl Reading<'_> {
                 };
                 old = name(entry.old.as_ref());
                 new = name(entry.new.as_ref());
+            }
+            Action::TimeLogged => {
+                new = entry
+                    .new
+                    .as_ref()
+                    .and_then(|j| j.get("minutes"))
+                    .and_then(plain)
+                    .map(|minutes| ValueView::text(ValueKind::Duration, Some(minutes)));
             }
             Action::Created | Action::CommentCreated | Action::CommentUpdated | Action::CommentDeleted => {}
         }

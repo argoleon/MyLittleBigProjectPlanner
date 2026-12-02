@@ -142,6 +142,9 @@ async function mockTickets(page: Page, mine = [SUMMARY]) {
   await page.route('**/api/v1/issues/*/activity**', (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
   // No attachment unless a test adds some (mockAttachments, registered later, wins).
   await page.route('**/api/v1/issues/*/attachments', (route) => route.fulfill({ json: [] }));
+  await page.route('**/api/v1/issues/*/time-entries**', (route) =>
+    route.fulfill({ json: { items: [], nextCursor: null, totalMinutes: 0, billableMinutes: 0, canLog: false } }),
+  );
   // The member watches the ticket.
   await page.route('**/api/v1/issues/*/watchers', (route) => route.fulfill({ json: { count: 1, watching: true } }));
   // Nobody assigned yet (L08-US01).
