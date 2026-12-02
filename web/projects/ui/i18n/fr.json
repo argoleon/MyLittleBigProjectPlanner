@@ -491,7 +491,8 @@
       "outside_issue_dates": "En dehors des dates du ticket.",
       "same_issue": "Un ticket ne peut pas être placé à côté de lui-même.",
       "day_limit": "Votre temps sur ce jour dépasserait 24 h.",
-      "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance."
+      "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance.",
+      "unknown_resource": "Cette ressource n’existe pas ou est inactive."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -3224,6 +3225,102 @@
       "billableYes": "Facturable",
       "editOf": "Modifier le temps saisi sur {{ key }} le {{ date }}",
       "removeOf": "Supprimer le temps saisi sur {{ key }} le {{ date }}"
+    }
+  },
+  "recurrence": {
+    "dialog": {
+      "title": "Nouvelle tâche récurrente",
+      "project": "Projet : {{ name }}",
+      "summary": "Titre",
+      "type": "Type",
+      "frequency": "Fréquence",
+      "interval": "Toutes les",
+      "intervalRange": "De 1 à 99.",
+      "start": "Début",
+      "days": "Jours",
+      "monthly": "Jour du mois",
+      "onDay": "Le {{ day }} du mois",
+      "onWeekday": "Le {{ week }} {{ weekday }} du mois",
+      "end": "Fin",
+      "endsOn": "Dernier jour",
+      "count": "Après",
+      "occurrences": "occurrences",
+      "countRange": "De 1 à 1 000.",
+      "nonWorkingDay": "Si le jour n’est pas ouvré",
+      "duration": "Durée d’une occurrence",
+      "durationHint": "Par exemple 3h, 1h30 ou 90m",
+      "resources": "Ressources",
+      "resourcesHint": "Le calendrier de la première décide des jours ouvrés ; celui de l’organisation sans ressource.",
+      "addResource": "Ajouter…",
+      "calendarOf": "(calendrier)",
+      "removeResource": "Retirer {{ name }}",
+      "next": "Prochaines occurrences",
+      "rule": "Règle générée : ",
+      "previewError": "Complétez la récurrence pour voir ses occurrences.",
+      "none": "Aucune occurrence : aucun jour ouvré ne correspond à la règle.",
+      "movedFrom": "Décalée du {{ date }}",
+      "removeOccurrence": "Retirer l’occurrence du {{ date }}",
+      "removed": "Retirées :",
+      "restore": "Rétablir le {{ date }}",
+      "save": "Créer la série"
+    },
+    "frequency": {
+      "daily": "Chaque jour",
+      "weekly": "Chaque semaine",
+      "monthly": "Chaque mois",
+      "yearly": "Chaque année"
+    },
+    "unit": {
+      "daily": "jour(s)",
+      "weekly": "semaine(s)",
+      "monthly": "mois",
+      "yearly": "an(s)"
+    },
+    "week": {
+      "1": "premier",
+      "2": "deuxième",
+      "3": "troisième",
+      "4": "quatrième",
+      "5": "cinquième",
+      "-1": "dernier"
+    },
+    "end": {
+      "never": "Jamais",
+      "on": "À une date",
+      "after": "Après un nombre d’occurrences"
+    },
+    "policy": {
+      "next": "Décaler au jour ouvré suivant",
+      "previous": "Décaler au jour ouvré précédent",
+      "skip": "Supprimer l’occurrence"
+    },
+    "every": {
+      "daily": {
+        "one": "Chaque jour",
+        "many": "Tous les {{ n }} jours"
+      },
+      "weekly": {
+        "one": "Chaque semaine le",
+        "many": "Toutes les {{ n }} semaines le"
+      },
+      "monthly": {
+        "oneDay": "Chaque mois le {{ day }}",
+        "manyDay": "Tous les {{ n }} mois le {{ day }}",
+        "oneWeekday": "Chaque mois le {{ week }}",
+        "manyWeekday": "Tous les {{ n }} mois le {{ week }}"
+      },
+      "yearly": {
+        "one": "Chaque année",
+        "many": "Tous les {{ n }} ans"
+      }
+    },
+    "card": {
+      "title": "Tâches récurrentes",
+      "create": "Nouvelle tâche récurrente",
+      "empty": "Aucune tâche récurrente dans ce projet.",
+      "from": "À partir du {{ date }}",
+      "until": "jusqu’au {{ date }}",
+      "times": "{{ count }} occurrences"
     }
   }
 }

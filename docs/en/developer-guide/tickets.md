@@ -121,6 +121,16 @@ A ticket changes status only through a transition of its type's workflow (`api::
 - **Erasure**: the `time_entries` step empties the member's comments when `purgeComments` is asked; the entries stay, under the pseudonym.
 - **Remaining work (L10-US02)**: the system field `remaining` (hours, two decimals), not a table of its own: set through `infra::tickets::edit::apply` (`api::remaining_work::set`), so its rules, its history (replayed by the hours burndown) and `issue.updated` follow. Holders of `log_time` or `edit` re-estimate it (`PUT /issues/{idOrKey}/remaining`, or `remaining` / `remainingMinutes` with a time entry, in the same transaction). Logging without it lowers it by the time logged, never below zero (`domain::time_tracking::suggest_remaining`), when the ticket holds some; a rule of the field refusing the value leaves it unchanged.
 
+## Recurring series (L11-US01)
+
+`recurring_series` (`api::recurring_series`, `infra::recurring_series`, `domain::recurrence`) is the template of a project's occurrences, each a real ticket: summary, type (`item_id`, neither a sub-task nor an epic), priority, the duration of an occurrence, its resources in order (`series_assignment`), and its recurrence.
+
+- **Rule**: the form (frequency, interval, weekly days, monthly day or nth weekday, start, end on a date or after N) is a `domain::recurrence::Rule`, stored as the RRULE it writes (`Rule::to_rrule`, the subset `Rule::parse` reads back) with `starts_on` as its `DTSTART`. `Rule::dates` gives the rule's local dates; `schedule` removes the exceptions (`exception_dates`, rule dates), applies the non-working day policy (next, previous, skip, a month at most) and merges two occurrences moved onto one day. `COUNT` counts the rule's dates, as in RFC 5545.
+- **Working days**: those of the first resource's calendar (`ResourceCalendar::day(..).scheduled > 0`: holidays, closures, part time; absences do not count), the tenant calendar and default week without resources.
+- **Time zone**: the series' own (the member's, else the tenant's, by default), checked against `pg_timezone_names`. Dates are local, so daylight saving changes never shift them.
+- **Rights**: `create_ticket` and `assign_resources` on the project (tenant admins always) create; whoever sees the project reads; any member previews.
+- **Occurrences**: `issue.series_id` and `issue.occurrence_date`, one ticket per series and date; a ticket detached from its series keeps its date. L11-US02 creates them.
+
 ## History (L05-US06)
 
 `audit_log` (`infra::audit`, `api::issue_history`) records who changed what on a ticket, when and from where, **in the transaction of the write**: a refused or failed write records nothing.

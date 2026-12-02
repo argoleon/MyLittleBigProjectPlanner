@@ -453,6 +453,14 @@ export type { CreateWorkflowStatus$Params as CreateWorkflowStatus$Params } from 
 export { createWorkflowStatus as createWorkflowStatus } from './fn/configurations/create-workflow-status';
 export type { CreateWorkflowTransition$Params as CreateWorkflowTransition$Params } from './fn/configurations/create-workflow-transition';
 export { createWorkflowTransition as createWorkflowTransition } from './fn/configurations/create-workflow-transition';
+export type { ListRecurringSeries$Params as ListRecurringSeries$Params } from './fn/recurring-series/list-recurring-series';
+export { listRecurringSeries as listRecurringSeries } from './fn/recurring-series/list-recurring-series';
+export type { CreateRecurringSeries$Params as CreateRecurringSeries$Params } from './fn/recurring-series/create-recurring-series';
+export { createRecurringSeries as createRecurringSeries } from './fn/recurring-series/create-recurring-series';
+export type { PreviewRecurringSeries$Params as PreviewRecurringSeries$Params } from './fn/recurring-series/preview-recurring-series';
+export { previewRecurringSeries as previewRecurringSeries } from './fn/recurring-series/preview-recurring-series';
+export type { GetRecurringSeries$Params as GetRecurringSeries$Params } from './fn/recurring-series/get-recurring-series';
+export { getRecurringSeries as getRecurringSeries } from './fn/recurring-series/get-recurring-series';
 export type { Ping$Params as Ping$Params } from './fn/system/ping';
 export { ping as ping } from './fn/system/ping';
 export type { GetCurrentTenant$Params as GetCurrentTenant$Params } from './fn/system/get-current-tenant';
