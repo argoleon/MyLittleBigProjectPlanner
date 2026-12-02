@@ -115,9 +115,10 @@ test('remaining work is re-estimated in place, then suggested and set while logg
   const remaining = page.locator('.detail.remaining dd');
   await expect(remaining.locator('.value')).toHaveText('—');
   await remaining.getByRole('button', { name: 'Re-estimate the remaining work' }).click();
-  await remaining.getByLabel('Remaining work').fill('10h');
+  const field = remaining.getByRole('textbox', { name: 'Remaining work' });
+  await field.fill('10h');
   expect(await accessibilityViolations(page)).toEqual([]);
-  await remaining.getByLabel('Remaining work').press('Enter');
+  await field.press('Enter');
   await expect(remaining.locator('.value')).toHaveText('10 h');
 
   // 3 h logged: 7 h suggested, changed to 6 h.
@@ -125,8 +126,9 @@ test('remaining work is re-estimated in place, then suggested and set while logg
   const dialog = page.getByRole('dialog');
   await animationsDone(page);
   await dialog.getByLabel('Duration').fill('3h');
-  await expect(dialog.getByLabel('Remaining work')).toHaveValue('7h');
-  await dialog.getByLabel('Remaining work').fill('6h');
+  const suggested = dialog.getByRole('textbox', { name: 'Remaining work' });
+  await expect(suggested).toHaveValue('7h');
+  await suggested.fill('6h');
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
   await expect(remaining.locator('.value')).toHaveText('6 h');

@@ -1,4 +1,4 @@
-import { Component, ElementRef, inject, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Injector, afterNextRender, inject, input, output, signal, viewChild } from '@angular/core';
 import { FormControl, FormGroup, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -23,6 +23,7 @@ import { durationText, remainingError } from '../time/time-entry-dialog';
 })
 export class RemainingDetail {
   private readonly api = inject(Api);
+  private readonly injector = inject(Injector);
 
   readonly issue = input.required<Issue>();
   /** In minutes; `null`: not estimated. */
@@ -44,13 +45,18 @@ export class RemainingDetail {
     this.value.setValue(minutes === null ? '' : durationText(minutes));
     this.errorKey.set(null);
     this.editing.set(true);
-    setTimeout(() => this.field()?.nativeElement.select());
+    this.afterRender(() => this.field()?.nativeElement.select());
   }
 
   protected cancel(): void {
     this.editing.set(false);
     this.errorKey.set(null);
-    setTimeout(() => this.editButton()?.nativeElement.focus());
+    this.afterRender(() => this.editButton()?.nativeElement.focus());
+  }
+
+  /** Runs `action` once the view shows the change; never once destroyed. */
+  private afterRender(action: () => void): void {
+    afterNextRender(action, { injector: this.injector });
   }
 
   protected async save(): Promise<void> {
@@ -66,7 +72,7 @@ export class RemainingDetail {
       await this.api.invoke(setIssueRemainingWork, { idOrKey: this.issue().id, body: { remaining: typed } });
       this.editing.set(false);
       this.saved.emit();
-      setTimeout(() => this.editButton()?.nativeElement.focus());
+      this.afterRender(() => this.editButton()?.nativeElement.focus());
     } catch (error) {
       if (!isApiProblem(error)) this.errorKey.set(errorTranslationKey('unknown'));
       else {
