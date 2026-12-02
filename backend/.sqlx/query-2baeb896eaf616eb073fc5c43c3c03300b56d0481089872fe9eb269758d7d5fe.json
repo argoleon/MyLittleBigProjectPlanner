@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT coalesce((SELECT a.time_zone FROM account a WHERE a.id = $1), t.time_zone) AS \"time_zone!\"\n        FROM tenant t\n        WHERE t.id = app_current_tenant()\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "time_zone!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2baeb896eaf616eb073fc5c43c3c03300b56d0481089872fe9eb269758d7d5fe"
+}

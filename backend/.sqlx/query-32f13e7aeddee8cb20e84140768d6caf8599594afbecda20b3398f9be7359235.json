@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO recurring_series (id, tenant_id, project_id, summary, type_id, priority, rrule, starts_on,\n                                      time_zone, exception_dates, duration_minutes, non_working_day, created_by)\n        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Date",
+        "Text",
+        "DateArray",
+        "Int4",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "32f13e7aeddee8cb20e84140768d6caf8599594afbecda20b3398f9be7359235"
+}

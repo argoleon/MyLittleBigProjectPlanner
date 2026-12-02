@@ -62,6 +62,7 @@ pub mod permissions;
 pub mod platform;
 pub mod query_suggestions;
 pub mod rate_limit;
+pub mod recurring_series;
 pub mod reference_items;
 pub mod replacement;
 pub mod resources;

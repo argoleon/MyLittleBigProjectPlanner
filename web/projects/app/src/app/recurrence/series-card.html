@@ -1,0 +1,48 @@
+<section class="card" aria-labelledby="series-title">
+  <header class="card-head">
+    <h2 class="card-title" id="series-title">{{ 'recurrence.card.title' | transloco }}</h2>
+    @if (series.hasValue() && series.value().canCreate) {
+      <button matButton="outlined" type="button" class="create" (click)="create()">
+        <mat-icon aria-hidden="true">event_repeat</mat-icon>
+        {{ 'recurrence.card.create' | transloco }}
+      </button>
+    }
+  </header>
+  @if (series.error()) {
+    <ui-error-state [error]="series.error()" [headingLevel]="3" (retry)="series.reload()" />
+  } @else if (!series.hasValue()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else if (series.value().items.length === 0) {
+    <p class="empty">{{ 'recurrence.card.empty' | transloco }}</p>
+  } @else {
+    <ul class="list">
+      @for (item of series.value().items; track item.id) {
+        @let how = summaryOf(item);
+        <li class="series">
+          <mat-icon class="icon" aria-hidden="true">event_repeat</mat-icon>
+          <div class="body">
+            <span class="name">{{ item.summary }}</span>
+            <span class="rule">
+              <span class="every">{{ how.textKey | transloco: { n: how.n, day: how.day, week: how.week ? (how.week | transloco) : '' } }}</span>
+              @for (day of how.weekdays; track day; let last = $last) {
+                <span class="weekday">{{ weekdayDate(day) | localDate: { weekday: 'long' } }}{{ last ? '' : ',' }}</span>
+              }
+            </span>
+            <span class="meta">
+              <span>{{ 'recurrence.card.from' | transloco: { date: (item.startsOn | localDate) } }}</span>
+              @if (item.endsOn) {
+                <span>{{ 'recurrence.card.until' | transloco: { date: (item.endsOn | localDate) } }}</span>
+              } @else if (item.count) {
+                <span>{{ 'recurrence.card.times' | transloco: { count: item.count } }}</span>
+              }
+              <span>{{ item.durationMinutes | duration }}</span>
+              @if (item.resources.length > 0) {
+                <span>{{ resourceNames(item) }}</span>
+              }
+            </span>
+          </div>
+        </li>
+      }
+    </ul>
+  }
+</section>

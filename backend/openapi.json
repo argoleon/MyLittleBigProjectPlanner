@@ -10121,6 +10121,166 @@
         }
       }
     },
+    "/api/v1/nodes/{id}/recurring-series": {
+      "get": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "The recurring series of a project",
+        "description": "Members who see the project: its series, oldest first, with their resources.",
+        "operationId": "listRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSeriesList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "Create a recurring series in a project",
+        "description": "Members with `create_ticket` and `assign_resources` on the project (tenant admins always). The form is stored as the RRULE it generates; the series' time zone is the member's unless given. Writes `series.created` to the event outbox.",
+        "operationId": "createRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringSeriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The series, with its next occurrences",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the series"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL of the series"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSeries"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: those of the preview, and `summary` (`required`, `too_long`), `typeId` (`required`, `not_found`, `not_allowed`), `duration` (`required`, `invalid`, `out_of_range`), `durationMinutes` (`not_allowed`, `out_of_range`), `timeZone` `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/nodes/{id}/versions": {
       "get": {
         "tags": [
@@ -16117,6 +16277,142 @@
           },
           "404": {
             "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-series/preview": {
+      "post": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "The occurrences a recurrence gives",
+        "description": "Any member: the RRULE the form generates and its first occurrences from its start, on the working days of its first resource (the tenant's calendar without any), with its non-working day policy and exceptions. Only the recurrence and the resources are read.",
+        "operationId": "previewRecurringSeries",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Occurrences to show: 1 to 50, 10 by default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringSeriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The occurrences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `interval`, `monthDay`, `monthWeek`, `count`, `exceptions` `out_of_range`; `weekdays`, `monthDay`, `monthWeek`, `count` `not_allowed`; `monthWeek`, `monthWeekday` `required`; `endsOn` `before_start`; `resourceIds` (`too_many`, `duplicate`, `unknown_resource`); or `invalid_query`: `limit`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-series/{id}": {
+      "get": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "Read a recurring series",
+        "description": "Members who see its project: the series with its next occurrences from today.",
+        "operationId": "getRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the series",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The series",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the series"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSeries"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such series visible to the member",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -34013,6 +34309,15 @@
           "project"
         ]
       },
+      "NonWorkingDayPolicy": {
+        "type": "string",
+        "description": "What a non-working day does to an occurrence.",
+        "enum": [
+          "next",
+          "previous",
+          "skip"
+        ]
+      },
       "NotificationBulk": {
         "type": "object",
         "description": "A bulk action a notification is about.",
@@ -35318,6 +35623,336 @@
           "topic": {
             "type": "string",
             "description": "`issue` or `notifications`."
+          }
+        }
+      },
+      "RecurringSeries": {
+        "type": "object",
+        "description": "A recurring series.",
+        "required": [
+          "id",
+          "projectId",
+          "summary",
+          "typeId",
+          "priority",
+          "durationMinutes",
+          "frequency",
+          "interval",
+          "weekdays",
+          "monthDay",
+          "monthWeek",
+          "monthWeekday",
+          "startsOn",
+          "endsOn",
+          "count",
+          "exceptions",
+          "nonWorkingDay",
+          "timeZone",
+          "rule",
+          "resources",
+          "nextOccurrences",
+          "createdAt",
+          "version"
+        ],
+        "properties": {
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "endsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/SeriesFrequency"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "monthDay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "monthWeek": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "monthWeekday": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesWeekday"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextOccurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesOccurrence"
+            },
+            "description": "The next occurrences from today in the series' time zone (with the\nseries read alone; empty in lists)."
+          },
+          "nonWorkingDay": {
+            "$ref": "#/components/schemas/NonWorkingDayPolicy"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/IssuePriority"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesResource"
+            },
+            "description": "In order: the first one's calendar decides the working days."
+          },
+          "rule": {
+            "type": "string",
+            "description": "The RRULE stored (RFC 5545), without its start."
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "typeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesWeekday"
+            }
+          }
+        }
+      },
+      "RecurringSeriesBody": {
+        "type": "object",
+        "description": "A series as the form fills it; previewing takes the recurrence alone.",
+        "required": [
+          "frequency",
+          "startsOn"
+        ],
+        "properties": {
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number of the rule's occurrences (1 to 1000), exceptions\nincluded.",
+            "minimum": 0
+          },
+          "duration": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The duration of an occurrence as typed (`3h`, `1h30`, `90m`), or in\n`durationMinutes`; up to 24 h; required to create."
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "endsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Its last day, included; or `count`; neither: never ends."
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The rule's dates removed one by one (500 at most)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/SeriesFrequency"
+          },
+          "interval": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Every `interval` days, weeks, months or years: 1 (default) to 99.",
+            "minimum": 0
+          },
+          "monthDay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Monthly only: on this day (1 to 31), months without it skipped…",
+            "minimum": 0
+          },
+          "monthWeek": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "…or on this week of the month (1 to 5, -1 the last one)…"
+          },
+          "monthWeekday": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesWeekday",
+                "description": "…on this day of the week. Neither: the start's day of the month."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nonWorkingDay": {
+            "$ref": "#/components/schemas/NonWorkingDayPolicy",
+            "description": "What a non-working day does to an occurrence (default `next`)."
+          },
+          "priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePriority"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The resources, in order (20 at most): the first one's calendar\ndecides the working days, the tenant's without any."
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day of the series, a local date."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The occurrences' summary; required to create."
+          },
+          "timeZone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An IANA time zone; the member's by default."
+          },
+          "typeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The occurrences' type (`item_id` of the project's configuration), a\nstandard one: neither a sub-task nor an epic; required to create."
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesWeekday"
+            },
+            "description": "Weekly only: the days; the start's day when empty."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "duration": "3h",
+          "frequency": "weekly",
+          "nonWorkingDay": "next",
+          "resourceIds": [
+            "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"
+          ],
+          "startsOn": "2026-11-09",
+          "summary": "Weekly on-call duty",
+          "typeId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e70",
+          "weekdays": [
+            "mo",
+            "th"
+          ]
+        }
+      },
+      "RecurringSeriesList": {
+        "type": "object",
+        "description": "The series of a project.",
+        "required": [
+          "items",
+          "canCreate"
+        ],
+        "properties": {
+          "canCreate": {
+            "type": "boolean",
+            "description": "The member may create series there."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringSeries"
+            },
+            "description": "Oldest first."
           }
         }
       },
@@ -36867,6 +37502,96 @@
           }
         },
         "additionalProperties": false
+      },
+      "SeriesFrequency": {
+        "type": "string",
+        "description": "How often a series repeats.",
+        "enum": [
+          "daily",
+          "weekly",
+          "monthly",
+          "yearly"
+        ]
+      },
+      "SeriesOccurrence": {
+        "type": "object",
+        "description": "An occurrence of a series.",
+        "required": [
+          "date",
+          "plannedDate"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it takes place."
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The rule's date it comes from: another day when moved off a\nnon-working day. Removing an occurrence removes this date."
+          }
+        }
+      },
+      "SeriesPreview": {
+        "type": "object",
+        "description": "The occurrences a form gives.",
+        "required": [
+          "rule",
+          "occurrences",
+          "more"
+        ],
+        "properties": {
+          "more": {
+            "type": "boolean",
+            "description": "There are more of them."
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesOccurrence"
+            },
+            "description": "The first occurrences, from the start."
+          },
+          "rule": {
+            "type": "string",
+            "description": "The RRULE generated (RFC 5545), without its start."
+          }
+        }
+      },
+      "SeriesResource": {
+        "type": "object",
+        "description": "A resource of a series.",
+        "required": [
+          "id",
+          "name",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SeriesWeekday": {
+        "type": "string",
+        "description": "A day of the week, by its RFC 5545 code.",
+        "enum": [
+          "mo",
+          "tu",
+          "we",
+          "th",
+          "fr",
+          "sa",
+          "su"
+        ]
       },
       "Session": {
         "type": "object",
@@ -39388,6 +40113,10 @@
     {
       "name": "versions",
       "description": "Versions and releases of projects, their release notes, and the versions tickets are delivered in"
+    },
+    {
+      "name": "recurring-series",
+      "description": "Recurring tasks: series of a project, their recurrence and occurrences"
     },
     {
       "name": "resources",

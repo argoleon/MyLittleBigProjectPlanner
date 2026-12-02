@@ -1,0 +1,301 @@
+import { Component, computed, inject, resource, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
+import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
+import { MatButtonModule } from '@angular/material/button';
+import { MatChipsModule } from '@angular/material/chips';
+import { provideNativeDateAdapter } from '@angular/material/core';
+import { MatDatepickerModule } from '@angular/material/datepicker';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
+import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
+import { MatRadioModule } from '@angular/material/radio';
+import { MatSelectModule } from '@angular/material/select';
+import { TranslocoPipe } from '@jsverse/transloco';
+import { Observable, debounceTime, filter, map, merge } from 'rxjs';
+import {
+  Api,
+  LocalDatePipe,
+  LocaleService,
+  NonWorkingDayPolicy,
+  RecurringSeries,
+  Resource,
+  SeriesFrequency,
+  SeriesWeekday,
+  createRecurringSeries,
+  errorTranslationKey,
+  fieldErrorTranslationKey,
+  fromLocalDate,
+  getIssueForm,
+  isApiProblem,
+  listResources,
+  parseLocalDate,
+  previewRecurringSeries,
+  toLocalDate,
+  todayIn,
+} from 'ui';
+
+import { durationError, durationErrorKey } from '../time/time-entry-dialog';
+import { EndKind, MonthlyMode, SeriesFormValue, WEEKDAYS, bodyOf, monthWeekOf, recurrenceOf, weekdayDate, weekdayOf } from './series-model';
+
+/** Creates a recurring series in this project. */
+export interface SeriesDialogData {
+  readonly projectId: string;
+  readonly projectKey: string;
+  readonly projectName: string;
+}
+
+/** Occurrences previewed. */
+export const PREVIEW_SIZE = 6;
+/** Resources offered at once in the search. */
+const CHOICES = 20;
+/** The most resources a series takes. */
+export const MAX_RESOURCES = 20;
+const PREVIEW_DEBOUNCE_MS = 300;
+
+export const FREQUENCIES: readonly SeriesFrequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
+export const POLICIES: readonly NonWorkingDayPolicy[] = ['next', 'previous', 'skip'];
+export const ENDS: readonly EndKind[] = ['never', 'on', 'after'];
+
+function durationValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const error = durationError(control.value ?? '');
+  return error ? { [error]: true } : null;
+}
+
+/**
+ * The "New recurring task" dialog (mockup 22, L11-US01): the occurrences'
+ * title, type and duration; the recurrence (daily, weekly on chosen days,
+ * monthly on the start's day or weekday, yearly; every N; from a start; an
+ * end on a date, after N or never); what a non-working day does; the
+ * resources, the first one's calendar deciding the working days. The next
+ * occurrences and the generated rule show as the form changes; one is
+ * removed from the series from there. Closes with the series created.
+ */
+@Component({
+  selector: 'app-series-dialog',
+  imports: [
+    LocalDatePipe,
+    MatAutocompleteModule,
+    MatButtonModule,
+    MatChipsModule,
+    MatDatepickerModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatIconModule,
+    MatInputModule,
+    MatRadioModule,
+    MatSelectModule,
+    ReactiveFormsModule,
+    TranslocoPipe,
+  ],
+  providers: [provideNativeDateAdapter()],
+  templateUrl: './series-dialog.html',
+  styleUrl: './series-dialog.scss',
+})
+export class SeriesDialog {
+  protected readonly data = inject<SeriesDialogData>(MAT_DIALOG_DATA);
+  private readonly api = inject(Api);
+  private readonly locale = inject(LocaleService);
+  private readonly dialogRef = inject<MatDialogRef<SeriesDialog, RecurringSeries>>(MatDialogRef);
+
+  protected readonly weekdays = WEEKDAYS;
+  protected readonly frequencies = FREQUENCIES;
+  protected readonly policies = POLICIES;
+  protected readonly ends = ENDS;
+  protected readonly weekdayDate = weekdayDate;
+  protected readonly durationErrorKey = durationErrorKey;
+
+  protected readonly form = new FormGroup({
+    summary: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(255)] }),
+    typeId: new FormControl('', { nonNullable: true, validators: [Validators.required] }),
+    duration: new FormControl('', { nonNullable: true, validators: [durationValidator] }),
+    frequency: new FormControl<SeriesFrequency>('weekly', { nonNullable: true }),
+    interval: new FormControl<number | null>(1, [Validators.required, Validators.min(1), Validators.max(99)]),
+    startsOn: new FormControl<Date | null>(fromLocalDate(todayIn(this.locale.timeZone())), [Validators.required]),
+    monthlyMode: new FormControl<MonthlyMode>('day', { nonNullable: true }),
+    end: new FormControl<EndKind>('never', { nonNullable: true }),
+    endsOn: new FormControl<Date | null>(null),
+    count: new FormControl<number | null>(10, [Validators.min(1), Validators.max(1000)]),
+    nonWorkingDay: new FormControl<NonWorkingDayPolicy>('next', { nonNullable: true }),
+  });
+  /** Weekly: the days chosen; the start's day at first. */
+  protected readonly chosenDays = signal<readonly SeriesWeekday[]>([weekdayOf(toLocalDate(this.form.controls.startsOn.value ?? new Date()))]);
+  protected readonly resources = signal<readonly Resource[]>([]);
+  /** The rule's dates removed one by one. */
+  protected readonly exceptions = signal<readonly string[]>([]);
+  protected readonly saving = signal(false);
+  protected readonly errorKey = signal<string | null>(null);
+
+  // The types: those of the project but sub-tasks and epics, Task first chosen.
+  private readonly issueForm = resource({
+    params: () => ({ key: this.data.projectKey }),
+    loader: async ({ params }) => {
+      const form = await this.api.invoke(getIssueForm, params);
+      const task = form.types.find((t) => t.key === 'task') ?? form.types.find((t) => !t.isSubtask && t.color !== 'epic');
+      if (task && !this.form.controls.typeId.value) this.form.controls.typeId.setValue(task.id);
+      return form;
+    },
+  });
+  protected readonly types = computed(() => (this.issueForm.hasValue() ? this.issueForm.value().types.filter((t) => !t.isSubtask && t.color !== 'epic') : []));
+
+  protected readonly resourceInput = new FormControl<string | Resource>('', { nonNullable: true });
+  private readonly search = toSignal(
+    this.resourceInput.valueChanges.pipe(
+      filter((value): value is string => typeof value === 'string'),
+      debounceTime(250),
+      map((value) => value.trim()),
+    ),
+    { initialValue: '' },
+  );
+  private readonly found = resource({
+    params: () => ({ search: this.search() }),
+    loader: ({ params }) => this.api.invoke(listResources, { search: params.search || undefined, active: true, limit: CHOICES }),
+  });
+  protected readonly choices = computed<readonly Resource[]>(() => {
+    const chosen = new Set(this.resources().map((r) => r.id));
+    return this.found.hasValue() ? this.found.value().items.filter((r) => !chosen.has(r.id)) : [];
+  });
+
+  /** The form's values, once quiet. */
+  private readonly values = toSignal(merge(this.form.valueChanges, this.form.statusChanges).pipe(debounceTime(PREVIEW_DEBOUNCE_MS)), {
+    initialValue: null,
+  });
+  /** What the form holds once quiet, as the model reads it: for the preview. */
+  protected readonly value = computed<SeriesFormValue>(() => {
+    this.values();
+    return this.current();
+  });
+
+  /** What the form holds now. */
+  private current(): SeriesFormValue {
+    const raw = this.form.getRawValue();
+    return {
+      summary: raw.summary,
+      typeId: raw.typeId,
+      duration: raw.duration,
+      frequency: raw.frequency,
+      interval: raw.interval,
+      startsOn: raw.startsOn ? toLocalDate(raw.startsOn) : null,
+      weekdays: this.chosenDays(),
+      monthlyMode: raw.monthlyMode,
+      end: raw.end,
+      endsOn: raw.endsOn ? toLocalDate(raw.endsOn) : null,
+      count: raw.count,
+      nonWorkingDay: raw.nonWorkingDay,
+      resourceIds: this.resources().map((r) => r.id),
+      exceptions: this.exceptions(),
+    };
+  }
+  /** What the form shows at once, not waiting for the preview. */
+  protected readonly frequency = toSignal(this.form.controls.frequency.valueChanges, { initialValue: this.form.controls.frequency.value });
+  protected readonly end = toSignal(this.form.controls.end.valueChanges, { initialValue: this.form.controls.end.value });
+  private readonly startDate = toSignal(this.form.controls.startsOn.valueChanges, { initialValue: this.form.controls.startsOn.value });
+  /** The start, for the monthly choices. */
+  protected readonly start = computed(() => {
+    const start = this.startDate();
+    return start ? toLocalDate(start) : null;
+  });
+  protected readonly startDay = computed(() => {
+    const start = this.start();
+    return start ? (parseLocalDate(start)?.day ?? null) : null;
+  });
+  protected readonly startWeek = computed(() => {
+    const start = this.start();
+    return start ? String(monthWeekOf(start)) : null;
+  });
+
+  protected readonly preview = resource({
+    params: () => {
+      const intervalOk = this.form.controls.interval.valid;
+      const countOk = this.value().end !== 'after' || this.form.controls.count.valid;
+      return intervalOk && countOk ? (recurrenceOf(this.value()) ?? undefined) : undefined;
+    },
+    loader: ({ params }) => this.api.invoke(previewRecurringSeries, { limit: PREVIEW_SIZE, body: params }),
+  });
+
+  protected toggleDay(day: SeriesWeekday): void {
+    const days = this.chosenDays();
+    // A weekly series keeps at least one day.
+    if (days.includes(day) && days.length === 1) return;
+    this.chosenDays.set(days.includes(day) ? days.filter((d) => d !== day) : WEEKDAYS.filter((d) => d === day || days.includes(d)));
+  }
+
+  protected readonly nameOf = (value: string | Resource | null): string => (typeof value === 'string' ? value : (value?.displayName ?? ''));
+
+  protected choose(event: MatAutocompleteSelectedEvent): void {
+    const chosen = event.option.value as Resource;
+    if (this.resources().length < MAX_RESOURCES) this.resources.update((list) => [...list, chosen]);
+    this.resourceInput.setValue('');
+  }
+
+  protected removeResource(resourceId: string): void {
+    this.resources.update((list) => list.filter((r) => r.id !== resourceId));
+  }
+
+  /** Removes the occurrence of the rule's date `planned` from the series. */
+  protected removeOccurrence(planned: string): void {
+    this.exceptions.update((dates) => [...dates, planned].sort());
+  }
+
+  protected restore(planned: string): void {
+    this.exceptions.update((dates) => dates.filter((d) => d !== planned));
+  }
+
+  protected async save(): Promise<void> {
+    for (const control of Object.values(this.form.controls)) {
+      if (control.hasError('api')) control.updateValueAndValidity();
+    }
+    const body = bodyOf(this.current());
+    if (this.form.invalid || !body) {
+      this.form.markAllAsTouched();
+      return;
+    }
+    this.saving.set(true);
+    this.errorKey.set(null);
+    try {
+      const series = await this.api.invoke(createRecurringSeries, { id: this.data.projectId, body });
+      this.dialogRef.close(series);
+    } catch (error) {
+      this.showError(error);
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /** Field errors on their field; anything else above the form. */
+  private showError(error: unknown): void {
+    if (!isApiProblem(error)) {
+      this.errorKey.set(errorTranslationKey('unknown'));
+      return;
+    }
+    const controls: Record<string, AbstractControl> = {
+      summary: this.form.controls.summary,
+      typeId: this.form.controls.typeId,
+      duration: this.form.controls.duration,
+      durationMinutes: this.form.controls.duration,
+      interval: this.form.controls.interval,
+      startsOn: this.form.controls.startsOn,
+      endsOn: this.form.controls.endsOn,
+      count: this.form.controls.count,
+    };
+    let other: string | null = null;
+    for (const fieldError of error.fieldErrors) {
+      const control = controls[fieldError.field];
+      if (control) {
+        control.setErrors({ api: fieldErrorTranslationKey(fieldError.code) });
+        control.markAsTouched();
+      } else {
+        other ??= fieldErrorTranslationKey(fieldError.code);
+      }
+    }
+    if (other || error.fieldErrors.length === 0) this.errorKey.set(other ?? error.translationKey);
+  }
+}
+
+/** Opens the dialog for `data`; emits the series created, or nothing when cancelled. */
+export function openSeriesDialog(dialog: MatDialog, data: SeriesDialogData): Observable<RecurringSeries | undefined> {
+  return dialog
+    .open<SeriesDialog, SeriesDialogData, RecurringSeries>(SeriesDialog, { data, width: 'min(880px, 100vw)', autoFocus: 'first-tabbable' })
+    .afterClosed();
+}
