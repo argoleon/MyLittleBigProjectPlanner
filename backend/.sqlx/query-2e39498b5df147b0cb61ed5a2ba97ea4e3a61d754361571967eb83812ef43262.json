@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE time_entry\n        SET work_date = $2, minutes = $3, comment = $4, billable = $5, version = version + 1\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Int4",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2e39498b5df147b0cb61ed5a2ba97ea4e3a61d754361571967eb83812ef43262"
+}

@@ -1,0 +1,135 @@
+<div class="header">
+  <h1 class="title">{{ 'nav.myTime' | transloco }}</h1>
+</div>
+<p class="intro">{{ 'time.mine.intro' | transloco }}</p>
+
+<div class="toolbar">
+  <button matIconButton type="button" class="previous" [attr.aria-label]="'time.mine.previous' | transloco" (click)="go(-1)">
+    <mat-icon aria-hidden="true">chevron_left</mat-icon>
+  </button>
+  <h2 class="week" aria-live="polite">
+    {{
+      'time.mine.week'
+        | transloco
+          : {
+              number: weekNumber(),
+              from: (week().from | localDate: { day: 'numeric', month: 'short' }),
+              to: (week().to | localDate: { dateStyle: 'medium' }),
+            }
+    }}
+  </h2>
+  <button
+    matIconButton
+    type="button"
+    class="next"
+    [disabled]="isCurrentWeek()"
+    [attr.aria-label]="'time.mine.next' | transloco"
+    (click)="go(1)"
+  >
+    <mat-icon aria-hidden="true">chevron_right</mat-icon>
+  </button>
+  <button matButton="outlined" type="button" class="current" [disabled]="isCurrentWeek()" (click)="go(0)">
+    {{ 'time.mine.current' | transloco }}
+  </button>
+</div>
+
+@if (errorKey(); as key) {
+  <p class="message error" role="alert">{{ key | transloco }}</p>
+}
+
+@if (page.error()) {
+  <ui-error-state [error]="page.error()" [headingLevel]="2" (retry)="page.reload()" />
+} @else if (!page.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else {
+  <p class="totals" role="status">
+    <span class="total">{{ 'time.mine.total' | transloco: { total: (total() | duration) } }}</span>
+    <span class="billable-total">{{ 'time.mine.billable' | transloco: { total: (billable() | duration) } }}</span>
+  </p>
+  @if (rows().length === 0) {
+    <ui-empty-state icon="schedule" [title]="'time.mine.empty' | transloco" [message]="'time.mine.emptyHint' | transloco" />
+  } @else {
+    <div class="table-card">
+      <table mat-table [dataSource]="rows()" [trackBy]="trackRow" class="table">
+        <caption class="cdk-visually-hidden">{{ 'time.mine.caption' | transloco }}</caption>
+
+        <ng-container matColumnDef="day">
+          <th *matCellDef="let row" scope="rowgroup" class="day-cell" [attr.colspan]="columns.length">
+            <span class="day-date">{{ row.date | localDate: { dateStyle: 'full' } }}</span>
+            <span class="day-total">{{ row.minutes | duration }}</span>
+            @if (row.billableMinutes > 0) {
+              <span class="day-billable">{{ 'time.tab.billableTotal' | transloco: { total: (row.billableMinutes | duration) } }}</span>
+            }
+          </th>
+        </ng-container>
+
+        <ng-container matColumnDef="ticket">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'time.mine.columns.ticket' | transloco }}</th>
+          <td mat-cell *matCellDef="let row" class="ticket">
+            <a [routerLink]="['/issues', row.entry.issue.key]">{{ row.entry.issue.key }}</a>
+            <span class="summary">{{ row.entry.issue.summary }}</span>
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="comment">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'time.dialog.comment' | transloco }}</th>
+          <td mat-cell *matCellDef="let row" class="comment">
+            {{ row.entry.comment }}
+            @if (row.entry.origin === 'api' || row.entry.origin === 'mcp') {
+              <span class="note">{{ 'time.origin.' + row.entry.origin | transloco }}</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="duration">
+          <th mat-header-cell *matHeaderCellDef scope="col" class="number">{{ 'time.dialog.duration' | transloco }}</th>
+          <td mat-cell *matCellDef="let row" class="number minutes">{{ row.entry.minutes | duration }}</td>
+        </ng-container>
+
+        <ng-container matColumnDef="billable">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'time.tab.billable' | transloco }}</th>
+          <td mat-cell *matCellDef="let row" class="billable">
+            @if (row.entry.billable) {
+              <mat-icon class="billable-icon" aria-hidden="true">check</mat-icon>
+              <span class="cdk-visually-hidden">{{ 'time.mine.billableYes' | transloco }}</span>
+            }
+          </td>
+        </ng-container>
+
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef scope="col"><span class="cdk-visually-hidden">{{ 'time.mine.columns.actions' | transloco }}</span></th>
+          <td mat-cell *matCellDef="let row" class="actions">
+            @if (row.entry.canChange) {
+              @let date = row.entry.workDate | localDate;
+              <button
+                matIconButton
+                type="button"
+                class="edit"
+                [attr.aria-label]="'time.mine.editOf' | transloco: { key: row.entry.issue.key, date }"
+                (click)="edit(row.entry)"
+              >
+                <mat-icon aria-hidden="true">edit</mat-icon>
+              </button>
+              <button
+                matIconButton
+                type="button"
+                class="remove"
+                [attr.aria-label]="'time.mine.removeOf' | transloco: { key: row.entry.issue.key, date }"
+                (click)="remove(row.entry)"
+              >
+                <mat-icon aria-hidden="true">delete</mat-icon>
+              </button>
+            }
+          </td>
+        </ng-container>
+
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let row; columns: dayColumns; when: isDay" class="day-row"></tr>
+        <tr mat-row *matRowDef="let row; columns: columns; when: isEntry" class="entry-row"></tr>
+      </table>
+    </div>
+    @if (nextCursor()) {
+      <button matButton type="button" class="more" [disabled]="loadingMore()" (click)="showMore()">{{ 'time.tab.more' | transloco }}</button>
+    }
+  }
+}

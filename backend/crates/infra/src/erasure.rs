@@ -182,6 +182,25 @@ impl ErasureStep for SavedFilters {
     }
 }
 
+/// The member's time entries stay, shown under the pseudonym (the time was
+/// spent); their comments go when `purge_comments` (L10-US01).
+struct TimeEntries;
+
+impl ErasureStep for TimeEntries {
+    fn name(&self) -> &'static str {
+        "time_entries"
+    }
+
+    fn run<'a>(&'a self, conn: &'a mut PgConnection, member: &'a ErasedMember) -> StepFuture<'a> {
+        Box::pin(async move {
+            if !member.purge_comments {
+                return Ok(0);
+            }
+            crate::time_entries::purge_comments_of(conn, member.account_id).await
+        })
+    }
+}
+
 /// The member's comments: emptied (the "Comment deleted" placeholder) when
 /// `purge_comments`, else kept, shown under the pseudonym.
 struct Comments;
@@ -268,6 +287,7 @@ pub fn steps() -> Vec<Box<dyn ErasureStep>> {
         Box::new(History),
         Box::new(Notifications),
         Box::new(SavedFilters),
+        Box::new(TimeEntries),
     ]
 }
 

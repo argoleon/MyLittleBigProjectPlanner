@@ -168,7 +168,7 @@ describe('the Activity tab of the ticket page', () => {
 
   it('shows the activity first, newest first, as sentences with their date, MCP marked', async () => {
     const { tabs, texts, panel, text } = await openTicket();
-    expect(texts('[role="tab"]', tabs())).toEqual(['Activity', 'Comments (3)']);
+    expect(texts('[role="tab"]', tabs())).toEqual(['Activity', 'Comments (3)', 'Time spent (0 h)']);
     expect(tabs().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Activity');
     expect(texts('.entry .sentence')).toEqual([
       'Camille Martin changed Application: Directory → Mail via MCP',

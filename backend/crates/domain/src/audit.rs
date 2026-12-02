@@ -68,10 +68,14 @@ pub enum Action {
     /// A generic resource's assignment moved to a person (old value: the
     /// generic resource; new value: the person and the first day moved).
     ResourceReplaced,
+    /// Time was logged on the ticket (L10-US01; new value: the entry, its
+    /// work date and minutes). Changes and deletions of entries are audited
+    /// elsewhere, not in the Activity tab.
+    TimeLogged,
 }
 
 impl Action {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Created,
         Self::Updated,
         Self::Moved,
@@ -84,6 +88,7 @@ impl Action {
         Self::AttachmentRemoved,
         Self::OverloadForced,
         Self::ResourceReplaced,
+        Self::TimeLogged,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -100,6 +105,7 @@ impl Action {
             Self::AttachmentRemoved => "attachment_removed",
             Self::OverloadForced => "overload_forced",
             Self::ResourceReplaced => "resource_replaced",
+            Self::TimeLogged => "time_logged",
         }
     }
 
