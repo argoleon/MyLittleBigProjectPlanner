@@ -158,7 +158,7 @@ test('"My time" lists the week by day, and changes an entry from the list', asyn
   // In "My time", under today, with the week's totals.
   await page.getByRole('link', { name: 'My time' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('My time');
-  await expect(page.getByRole('heading', { level: 2 })).toContainText(/^Week \d+:/);
+  await expect(page.getByRole('heading', { level: 2 })).toContainText(/Week \d+: /);
   await expect(page.locator('.totals .total')).toContainText('Week total:');
   await expect(page.locator('.totals .billable-total')).toContainText('Billable:');
   const row = page.locator('tr.entry-row', { has: page.getByRole('link', { name: `${key}-1` }) });

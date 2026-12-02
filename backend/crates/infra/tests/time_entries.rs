@@ -319,8 +319,13 @@ async fn today_is_the_members_in_their_time_zone_else_the_tenants() {
     .fetch_one(&mut *tx)
     .await
     .unwrap();
-    // UTC−11 and UTC+14: always a day apart.
-    assert_eq!(far_day - tenant_day, time::Duration::days(1));
+    // UTC−11 and UTC+14, 25 hours apart: one day apart, two from 10:00 to
+    // 11:00 UTC; never the same day.
+    let apart = far_day - tenant_day;
+    assert!(
+        apart == time::Duration::days(1) || apart == time::Duration::days(2),
+        "{apart}"
+    );
     assert_eq!(repo::today_of(&mut tx, member).await.unwrap(), tenant_day);
     assert_eq!(repo::today_of(&mut tx, far).await.unwrap(), far_day);
     tx.commit().await.unwrap();
