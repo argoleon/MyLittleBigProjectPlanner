@@ -25,6 +25,7 @@
   "nav": {
     "home": "Accueil",
     "myTickets": "Mes tickets",
+    "myTime": "Mon temps",
     "search": "Recherche",
     "boards": "Boards",
     "gantt": "Gantt",
@@ -3204,6 +3205,25 @@
     },
     "remaining": "Reste à faire",
     "remainingEdit": "Ré-estimer le reste à faire",
-    "remainingSave": "Enregistrer le reste à faire"
+    "remainingSave": "Enregistrer le reste à faire",
+    "mine": {
+      "intro": "Le temps que vous avez saisi, semaine par semaine, sur les tickets que vous voyez.",
+      "week": "Semaine {{ number }} : du {{ from }} au {{ to }}",
+      "previous": "Semaine précédente",
+      "next": "Semaine suivante",
+      "current": "Cette semaine",
+      "total": "Total de la semaine : {{ total }}",
+      "billable": "Facturable : {{ total }}",
+      "empty": "Aucun temps saisi cette semaine",
+      "emptyHint": "Saisissez du temps depuis la page d’un ticket.",
+      "caption": "Votre temps de la semaine, par jour",
+      "columns": {
+        "ticket": "Ticket",
+        "actions": "Actions"
+      },
+      "billableYes": "Facturable",
+      "editOf": "Modifier le temps saisi sur {{ key }} le {{ date }}",
+      "removeOf": "Supprimer le temps saisi sur {{ key }} le {{ date }}"
+    }
   }
 }

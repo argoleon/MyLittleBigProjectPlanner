@@ -290,6 +290,11 @@ async fn time_logged_shows_on_the_ticket_its_activity_and_the_outbox() {
     )
     .await;
     assert_eq!(rest["items"].as_array().unwrap().len(), 1);
+    // Every page totals the whole period.
+    assert_eq!(
+        (&page["totalMinutes"], &rest["totalMinutes"]),
+        (&json!(360), &json!(360))
+    );
     assert_eq!(rest["nextCursor"], Value::Null);
     assert_eq!(
         code(admin(&api, t, Method::GET, &format!("{PLAT1}?cursor=nope"))).await,
@@ -588,15 +593,15 @@ async fn members_read_their_time_over_a_period_on_tickets_they_see() {
     )
     .await;
 
-    for (path, date, duration) in [
-        (PLAT1, "2026-11-02", "1h"),
-        (PLAT1, "2026-11-06", "3h"),
-        ("/api/v1/issues/CRM-1/time-entries", "2026-11-06", "2h"),
-        (PLAT1, "2026-11-09", "4h"),
+    for (path, date, duration, billable) in [
+        (PLAT1, "2026-11-02", "1h", false),
+        (PLAT1, "2026-11-06", "3h", true),
+        ("/api/v1/issues/CRM-1/time-entries", "2026-11-06", "2h", false),
+        (PLAT1, "2026-11-09", "4h", false),
     ] {
         ok(
             as_member(&api, t, &camille, Method::POST, path)
-                .json(&json!({"workDate": date, "duration": duration})),
+                .json(&json!({"workDate": date, "duration": duration, "billable": billable})),
             201,
         )
         .await;
@@ -643,6 +648,61 @@ async fn members_read_their_time_over_a_period_on_tickets_they_see() {
             .iter()
             .all(|e| e["canChange"] == true)
     );
+    // Totals per day, per ISO week and over the week, billable time apart.
+    assert_eq!(
+        (&mine["days"], &mine["weeks"]),
+        (
+            &json!([
+                {"date": "2026-11-02", "minutes": 60, "billableMinutes": 0},
+                {"date": "2026-11-06", "minutes": 300, "billableMinutes": 180},
+            ]),
+            &json!([{"start": "2026-11-02", "minutes": 360, "billableMinutes": 180}])
+        )
+    );
+    assert_eq!(
+        (&mine["totalMinutes"], &mine["billableMinutes"]),
+        (&json!(360), &json!(180))
+    );
+
+    // Across two weeks, each counts its days within the period only.
+    let span = ok(
+        as_member(
+            &api,
+            t,
+            &camille,
+            Method::GET,
+            "/api/v1/me/time-entries?from=2026-11-04&to=2026-11-09",
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(
+        span["weeks"],
+        json!([
+            {"start": "2026-11-02", "minutes": 300, "billableMinutes": 180},
+            {"start": "2026-11-09", "minutes": 240, "billableMinutes": 0},
+        ])
+    );
+    assert_eq!(span["totalMinutes"], json!(540));
+    // Its bounds are inclusive: one day.
+    let day = ok(
+        as_member(
+            &api,
+            t,
+            &camille,
+            Method::GET,
+            "/api/v1/me/time-entries?from=2026-11-09&to=2026-11-09",
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(
+        (&day["days"], &day["totalMinutes"]),
+        (
+            &json!([{"date": "2026-11-09", "minutes": 240, "billableMinutes": 0}]),
+            &json!(240)
+        )
+    );
 
     // Page by page.
     let page = ok(
@@ -678,6 +738,14 @@ async fn members_read_their_time_over_a_period_on_tickets_they_see() {
     assert_eq!(status, 204);
     let mine = ok(as_member(&api, t, &camille, Method::GET, week), 200).await;
     assert_eq!(mine["items"].as_array().unwrap().len(), 2);
+    // Nor counted.
+    assert_eq!(
+        (&mine["days"][1], &mine["totalMinutes"]),
+        (
+            &json!({"date": "2026-11-06", "minutes": 180, "billableMinutes": 180}),
+            &json!(240)
+        )
+    );
 
     // A period runs forward, a year at most.
     for query in [

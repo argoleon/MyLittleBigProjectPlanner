@@ -5,10 +5,12 @@
 //! midnight UTC in `created_at`, so the API's opaque cursors serve here too.
 
 use domain::audit::Origin;
+use domain::time_tracking;
 use sqlx::postgres::PgConnection;
 use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
+use crate::capacity::local_date;
 use crate::pagination::{Keyset, Page, page_from_rows};
 
 /// An entry as stored, with its author's name and its ticket.
@@ -259,6 +261,48 @@ pub async fn totals_of_issue(conn: &mut PgConnection, issue: Uuid) -> Result<Tot
         minutes: row.minutes,
         billable_minutes: row.billable,
     })
+}
+
+/// The time `account` logged from `from` to `to` (inclusive) on tickets of
+/// `projects` (all when `None`): per local day, per ISO week, in all.
+pub async fn totals_of_account(
+    conn: &mut PgConnection,
+    account: Uuid,
+    from: Date,
+    to: Date,
+    projects: Option<&[Uuid]>,
+) -> Result<time_tracking::Totals, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT e.work_date,
+               sum(e.minutes)::bigint AS "minutes!",
+               coalesce(sum(e.minutes) FILTER (WHERE e.billable), 0)::bigint AS "billable!"
+        FROM time_entry e
+        JOIN issue i ON i.id = e.issue_id
+        WHERE e.account_id = $1 AND e.work_date BETWEEN $2 AND $3
+          AND ($4::uuid[] IS NULL OR i.project_id = ANY ($4))
+        GROUP BY e.work_date
+        "#,
+        account,
+        from,
+        to,
+        projects
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(time_tracking::Totals::of_days(
+        rows.into_iter()
+            .filter_map(|row| {
+                Some(time_tracking::Dated {
+                    date: local_date(row.work_date)?,
+                    spent: time_tracking::Spent {
+                        minutes: row.minutes,
+                        billable_minutes: row.billable,
+                    },
+                })
+            })
+            .collect(),
+    ))
 }
 
 /// A page of the entries `account` logged from `from` to `to` (inclusive),
