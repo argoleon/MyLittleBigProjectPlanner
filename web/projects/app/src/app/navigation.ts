@@ -4,6 +4,7 @@ import { NavItem } from 'ui';
 export const NAVIGATION: readonly NavItem[] = [
   { route: '/', labelKey: 'nav.home', icon: 'home', exact: true },
   { route: '/tickets', labelKey: 'nav.myTickets', icon: 'assignment' },
+  { route: '/time', labelKey: 'nav.myTime', icon: 'schedule' },
   { route: '/search', labelKey: 'nav.search', icon: 'search' },
   { route: '/boards', labelKey: 'nav.boards', icon: 'view_kanban' },
   { route: '/gantt', labelKey: 'nav.gantt', icon: 'view_timeline' },

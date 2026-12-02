@@ -16,6 +16,10 @@
 //! hours with two decimals, whose history the hours burndown replays. Those
 //! who log time or edit there re-estimate it; logging time suggests the
 //! remaining work less the time logged ([`suggest_remaining`]).
+//!
+//! A member reviews their time over a period (L10-US03) with its totals per
+//! local day, per ISO week (Monday to Sunday) and over the period, billable
+//! time apart ([`Totals::of_days`]).
 
 use crate::dates::Date;
 
@@ -241,6 +245,66 @@ pub fn minutes_of(hours: f64) -> Option<i64> {
     (minutes <= REMAINING_MAX_MINUTES).then_some(minutes)
 }
 
+/// Time logged, billable time apart.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Spent {
+    pub minutes: i64,
+    pub billable_minutes: i64,
+}
+
+impl Spent {
+    fn add(&mut self, other: Spent) {
+        self.minutes += other.minutes;
+        self.billable_minutes += other.billable_minutes;
+    }
+}
+
+/// The time of one local day, or of the week starting on `date` (a Monday).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Dated {
+    pub date: Date,
+    pub spent: Spent,
+}
+
+/// A member's time over a period: per day logged, per ISO week, in all.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Totals {
+    /// The days with time logged, oldest first.
+    pub days: Vec<Dated>,
+    /// The ISO weeks with time logged, by their Monday, oldest first. A week
+    /// only partly in the period counts its days in the period.
+    pub weeks: Vec<Dated>,
+    pub period: Spent,
+}
+
+impl Totals {
+    /// The totals of `days`, each a day's time, in any order.
+    pub fn of_days(mut days: Vec<Dated>) -> Self {
+        days.sort_by_key(|day| day.date);
+        let mut weeks: Vec<Dated> = Vec::new();
+        let mut period = Spent::default();
+        for day in &days {
+            period.add(day.spent);
+            let monday = monday_of(day.date);
+            match weeks.last_mut() {
+                Some(week) if week.date == monday => week.spent.add(day.spent),
+                _ => weeks.push(Dated {
+                    date: monday,
+                    spent: day.spent,
+                }),
+            }
+        }
+        Self { days, weeks, period }
+    }
+}
+
+/// The Monday starting the ISO week of `date`.
+pub fn monday_of(date: Date) -> Date {
+    // At most 6: fits an i32.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_possible_wrap)]
+    date.add_days(-(date.weekday().index() as i32))
+}
+
 /// What the member acting may do with time entries on a project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Acting {
@@ -278,6 +342,65 @@ mod tests {
 
     fn date(year: i32, month: u32, day: u32) -> Date {
         Date::from_ymd(year, month, day).unwrap()
+    }
+
+    fn spent(minutes: i64, billable_minutes: i64) -> Spent {
+        Spent {
+            minutes,
+            billable_minutes,
+        }
+    }
+
+    fn dated(date: Date, minutes: i64, billable_minutes: i64) -> Dated {
+        Dated {
+            date,
+            spent: spent(minutes, billable_minutes),
+        }
+    }
+
+    #[test]
+    fn weeks_start_on_monday_across_months_and_years() {
+        assert_eq!(monday_of(date(2026, 11, 2)), date(2026, 11, 2));
+        assert_eq!(monday_of(date(2026, 11, 8)), date(2026, 11, 2));
+        assert_eq!(monday_of(date(2026, 12, 2)), date(2026, 11, 30));
+        // ISO week 53 of 2026 runs into 2027.
+        assert_eq!(monday_of(date(2027, 1, 3)), date(2026, 12, 28));
+        assert_eq!(monday_of(date(2027, 1, 4)), date(2027, 1, 4));
+    }
+
+    #[test]
+    fn totals_add_up_per_day_week_and_period_billable_apart() {
+        let totals = Totals::of_days(vec![
+            dated(date(2027, 1, 2), 60, 0),
+            dated(date(2026, 12, 28), 480, 300),
+            dated(date(2026, 12, 27), 90, 90),
+            dated(date(2027, 1, 4), 30, 30),
+        ]);
+        assert_eq!(
+            totals.days.iter().map(|d| d.date).collect::<Vec<_>>(),
+            [
+                date(2026, 12, 27),
+                date(2026, 12, 28),
+                date(2027, 1, 2),
+                date(2027, 1, 4)
+            ]
+        );
+        assert_eq!(
+            totals.weeks,
+            [
+                dated(date(2026, 12, 21), 90, 90),
+                dated(date(2026, 12, 28), 540, 300),
+                dated(date(2027, 1, 4), 30, 30),
+            ]
+        );
+        assert_eq!(totals.period, spent(660, 420));
+    }
+
+    #[test]
+    fn nothing_logged_totals_nothing() {
+        let totals = Totals::of_days(Vec::new());
+        assert!(totals.days.is_empty() && totals.weeks.is_empty());
+        assert_eq!(totals.period, Spent::default());
     }
 
     #[test]

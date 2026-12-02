@@ -8288,7 +8288,7 @@
           "issues"
         ],
         "summary": "The time the signed-in member logged over a period",
-        "description": "Their entries with a work date from `from` to `to` (local dates), oldest first, on the tickets they still see.",
+        "description": "Their entries with a work date from `from` to `to` (local dates), oldest first, on the tickets they still see; with the time logged per day, per ISO week and over the period, billable time apart.",
         "operationId": "listMyTimeEntries",
         "parameters": [
           {
@@ -37784,6 +37784,29 @@
           }
         }
       },
+      "TimeDayTotal": {
+        "type": "object",
+        "description": "The time logged on a day.",
+        "required": [
+          "date",
+          "minutes",
+          "billableMinutes"
+        ],
+        "properties": {
+          "billableMinutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
       "TimeEntry": {
         "type": "object",
         "description": "Time a member spent on a ticket.",
@@ -37951,9 +37974,25 @@
         "description": "A page of the signed-in member's entries over a period.",
         "required": [
           "items",
-          "nextCursor"
+          "nextCursor",
+          "days",
+          "weeks",
+          "totalMinutes",
+          "billableMinutes"
         ],
         "properties": {
+          "billableMinutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The billable part of it."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeDayTotal"
+            },
+            "description": "The time of each day of the period with time logged, oldest first,\nwhatever the page."
+          },
           "items": {
             "type": "array",
             "items": {
@@ -37967,6 +38006,42 @@
               "null"
             ],
             "description": "Cursor of the next page, `null` on the last page."
+          },
+          "totalMinutes": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The time logged over the period, in minutes."
+          },
+          "weeks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TimeWeekTotal"
+            },
+            "description": "The time of each ISO week (Monday to Sunday) with time logged, oldest\nfirst; a week only partly in the period counts its days in it."
+          }
+        }
+      },
+      "TimeWeekTotal": {
+        "type": "object",
+        "description": "The time logged over an ISO week.",
+        "required": [
+          "start",
+          "minutes",
+          "billableMinutes"
+        ],
+        "properties": {
+          "billableMinutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "minutes": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "Its Monday."
           }
         }
       },

@@ -1,0 +1,134 @@
+// "My time" (L10-US03): a week of the member's time, grouped by day.
+
+:host {
+  display: block;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+}
+
+.title {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+}
+
+.intro {
+  margin: var(--app-space-2) 0 var(--app-space-4);
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.week {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.current {
+  margin-left: auto;
+}
+
+.totals {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-4);
+  margin: var(--app-space-3) 0;
+  font: var(--mat-sys-title-small);
+}
+
+.billable-total {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.table-card {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.table {
+  min-width: 720px;
+  background: transparent;
+}
+
+.day-row {
+  background: var(--mat-sys-surface-container);
+}
+
+.day-cell {
+  padding: var(--app-space-2) var(--app-space-4);
+  font: var(--mat-sys-title-small);
+  text-align: start;
+
+  .day-date {
+    margin-right: var(--app-space-3);
+  }
+
+  .day-billable {
+    margin-left: var(--app-space-2);
+    font: var(--mat-sys-body-medium);
+    color: var(--mat-sys-on-surface-variant);
+  }
+}
+
+.ticket {
+  a {
+    margin-right: var(--app-space-2);
+    color: var(--mat-sys-primary);
+    font: var(--mat-sys-label-large);
+    white-space: nowrap;
+  }
+}
+
+.summary,
+.comment {
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin-left: var(--app-space-2);
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.number {
+  text-align: end;
+  white-space: nowrap;
+}
+
+.billable-icon {
+  color: var(--mat-sys-primary);
+}
+
+.actions {
+  width: 1%;
+  white-space: nowrap;
+}
+
+.more {
+  margin-top: var(--app-space-4);
+}
+
+.message {
+  margin: var(--app-space-3) 0 0;
+  padding: var(--app-space-3) var(--app-space-4);
+  border-radius: var(--mat-sys-corner-small);
+  font: var(--mat-sys-body-medium);
+
+  &.error {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+}

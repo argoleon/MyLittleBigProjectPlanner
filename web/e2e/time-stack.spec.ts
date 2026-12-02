@@ -2,7 +2,8 @@
  * Time logging on the production stack, nothing mocked (L10-US01): 1h30 is
  * logged on a ticket from its page with a comment, then shows in its Time
  * spent tab, its details and its Activity tab; the entry is changed to 2 h,
- * then deleted.
+ * then deleted. Remaining work (L10-US02). "My time" (L10-US03): the
+ * week's entries by day, one changed from the list, then deleted.
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -134,4 +135,63 @@ test('remaining work is re-estimated in place, then suggested and set while logg
   await expect(remaining.locator('.value')).toHaveText('6 h');
   await page.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.locator('app-issue-activity')).toContainText('Remaining work');
+});
+
+test('"My time" lists the week by day, and changes an entry from the list', async ({ page }) => {
+  test.setTimeout(90_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const key = `MT${run}`;
+  await signIn(page, adminEmail!, adminSecret!);
+  await page.goto('/');
+  await project(page, key);
+
+  // 1h30 logged today on the ticket.
+  await page.goto(`/issues/${key}-1`);
+  await page.getByRole('button', { name: 'Log time' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await animationsDone(page);
+  await dialog.getByLabel('Duration').fill('1h30');
+  await dialog.getByLabel('Comment').fill('Week review');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+
+  // In "My time", under today, with the week's totals.
+  await page.getByRole('link', { name: 'My time' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('My time');
+  await expect(page.getByRole('heading', { level: 2 })).toContainText(/Week \d+: /);
+  await expect(page.locator('.totals .total')).toContainText('Week total:');
+  await expect(page.locator('.totals .billable-total')).toContainText('Billable:');
+  const row = page.locator('tr.entry-row', { has: page.getByRole('link', { name: `${key}-1` }) });
+  await expect(row).toHaveCount(1);
+  await expect(row.locator('.minutes')).toHaveText('1 h 30 min');
+  await expect(row.locator('.comment')).toHaveText('Week review');
+  await expect(page.locator('tr.day-row').last()).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Changed to 2 h from the list: the row, then the ticket's time spent.
+  await row.getByRole('button', { name: `Change the time logged on ${key}-1`, exact: false }).click();
+  await expect(dialog.getByRole('heading', { name: 'Change the time logged' })).toBeVisible();
+  await expect(dialog.locator('.spent')).toContainText('1 h 30 min');
+  await animationsDone(page);
+  await dialog.getByLabel('Duration').fill('2h');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(row.locator('.minutes')).toHaveText('2 h');
+
+  // The previous week, then back to this one.
+  await page.getByRole('button', { name: 'Previous week' }).click();
+  await expect(page).toHaveURL(/\/time\?week=\d{4}-\d{2}-\d{2}$/);
+  await expect(row).toHaveCount(0);
+  await page.getByRole('button', { name: 'This week' }).click();
+  await expect(page).toHaveURL(/\/time$/);
+  await expect(row.locator('.minutes')).toHaveText('2 h');
+
+  await row.getByRole('link', { name: `${key}-1` }).click();
+  await expect(page.getByRole('tab', { name: 'Time spent (2 h)' })).toBeVisible();
+
+  // Deleted from "My time": the stack keeps its data, and a day holds 24 h.
+  await page.goBack();
+  await row.getByRole('button', { name: `Delete the time logged on ${key}-1`, exact: false }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  await expect(row).toHaveCount(0);
 });
