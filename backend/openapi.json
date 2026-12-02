@@ -6616,6 +6616,107 @@
         }
       }
     },
+    "/api/v1/issues/{idOrKey}/remaining": {
+      "put": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Re-estimate the remaining work of a ticket",
+        "description": "Members with `log_time` or `edit` on its project (tenant admins always). Sets the system field `remaining` (hours) like an edit: kept in the ticket's history, read by the hours burndown, written to the outbox as `issue.updated`.",
+        "operationId": "setIssueRemainingWork",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RemainingWorkBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The remaining work",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the ticket"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemainingWork"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `remaining` or `remainingMinutes` (`required`, `invalid`, `out_of_range`: below zero or too large, `not_allowed`: both given, `not_applicable`: the ticket's type has no remaining work, or a rule of the field)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/issues/{idOrKey}/time-entries": {
       "get": {
         "tags": [
@@ -6702,7 +6803,7 @@
           "issues"
         ],
         "summary": "Log time on a ticket",
-        "description": "Members with `log_time` on its project (tenant admins always), for themselves. Records `time_logged` in the ticket's history and writes `time.entry_created` to the event outbox.",
+        "description": "Members with `log_time` on its project (tenant admins always), for themselves. Records `time_logged` in the ticket's history and writes `time.entry_created` to the event outbox. In the same transaction, the ticket's remaining work is set to `remaining` or `remainingMinutes`; without either, lowered by the time logged (never below zero) when the ticket holds some.",
         "operationId": "createIssueTimeEntry",
         "parameters": [
           {
@@ -23939,7 +24040,7 @@
           "issues"
         ],
         "summary": "Change a time entry",
-        "description": "Its author while they hold `log_time` on the project, or those who administer it. The same rules as logging apply, the entry's own time left out of its author's day. Writes `time.entry_updated` to the event outbox with the values before.",
+        "description": "Its author while they hold `log_time` on the project, or those who administer it. The same rules as logging apply, the entry's own time left out of its author's day. Writes `time.entry_updated` to the event outbox with the values before. `remaining` or `remainingMinutes` also sets the ticket's remaining work; left out, it stays as it is.",
         "operationId": "updateTimeEntry",
         "parameters": [
           {
@@ -31392,13 +31493,19 @@
           "nextCursor",
           "totalMinutes",
           "billableMinutes",
-          "canLog"
+          "canLog",
+          "remainingMinutes",
+          "canEstimate"
         ],
         "properties": {
           "billableMinutes": {
             "type": "integer",
             "format": "int64",
             "description": "The billable part of it."
+          },
+          "canEstimate": {
+            "type": "boolean",
+            "description": "The member reading may re-estimate it (`log_time` or `edit`)."
           },
           "canLog": {
             "type": "boolean",
@@ -31417,6 +31524,14 @@
               "null"
             ],
             "description": "Cursor of the next page, `null` on the last page."
+          },
+          "remainingMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The ticket's remaining work in minutes (its field `remaining`);\n`null`: not estimated."
           },
           "totalMinutes": {
             "type": "integer",
@@ -35419,6 +35534,55 @@
           }
         }
       },
+      "RemainingWork": {
+        "type": "object",
+        "description": "The remaining work of a ticket.",
+        "required": [
+          "remainingMinutes",
+          "version"
+        ],
+        "properties": {
+          "remainingMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In minutes; `null`: not estimated.",
+            "example": 420
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The ticket's version once set."
+          }
+        }
+      },
+      "RemainingWorkBody": {
+        "type": "object",
+        "description": "Remaining work to set.",
+        "properties": {
+          "remaining": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "As typed: `7h`, `1h30`, `1.5` or `1,5` (hours), `90m`; `\"\"` clears\nit. Give it or `remainingMinutes`, not both."
+          },
+          "remainingMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "In minutes, instead of `remaining`: 0 or more."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "remaining": "7h"
+        }
+      },
       "RemovedIssueType": {
         "type": "object",
         "description": "A type the draft removes.",
@@ -37730,6 +37894,21 @@
             ],
             "format": "int64",
             "description": "The duration in minutes, instead of `duration`."
+          },
+          "remaining": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The ticket's remaining work once logged, as typed (`7h`, `1.5`…; `\"\"`\nclears it). Left out with `remainingMinutes` when logging: lowered by\nthe time logged, never below zero, if the ticket holds some."
+          },
+          "remainingMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "The remaining work in minutes, instead of `remaining`."
           },
           "workDate": {
             "type": "string",
