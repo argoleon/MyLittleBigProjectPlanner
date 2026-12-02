@@ -307,6 +307,8 @@ export type { ReferenceItemPage } from './models/reference-item-page';
 export type { ReleaseNoteGroup } from './models/release-note-group';
 export type { ReleaseNoteItem } from './models/release-note-item';
 export type { ReleaseNotes } from './models/release-notes';
+export type { RemainingWork } from './models/remaining-work';
+export type { RemainingWorkBody } from './models/remaining-work-body';
 export type { RemovedIssueType } from './models/removed-issue-type';
 export type { RemovedWorkflowStatus } from './models/removed-workflow-status';
 export type { ResolvedScreen } from './models/resolved-screen';

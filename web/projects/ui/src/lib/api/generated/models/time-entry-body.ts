@@ -25,6 +25,18 @@ export interface TimeEntryBody {
   minutes?: (number | null);
 
   /**
+   * The ticket's remaining work once logged, as typed (`7h`, `1.5`…; `""`
+   * clears it). Left out with `remainingMinutes` when logging: lowered by
+   * the time logged, never below zero, if the ticket holds some.
+   */
+  remaining?: (string | null);
+
+  /**
+   * The remaining work in minutes, instead of `remaining`.
+   */
+  remainingMinutes?: (number | null);
+
+  /**
    * The day the time was spent, at most today in the member's time zone.
    */
   workDate: string;

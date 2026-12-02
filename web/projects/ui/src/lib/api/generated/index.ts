@@ -313,6 +313,8 @@ export type { ReferenceItemPage } from './models/reference-item-page';
 export type { ReleaseNoteGroup } from './models/release-note-group';
 export type { ReleaseNoteItem } from './models/release-note-item';
 export type { ReleaseNotes } from './models/release-notes';
+export type { RemainingWork } from './models/remaining-work';
+export type { RemainingWorkBody } from './models/remaining-work-body';
 export type { RemovedIssueType } from './models/removed-issue-type';
 export type { RemovedWorkflowStatus } from './models/removed-workflow-status';
 export type { ResolvedScreen } from './models/resolved-screen';
@@ -484,6 +486,8 @@ export type { PlanIssueMove$Params as PlanIssueMove$Params } from './fn/issues/p
 export { planIssueMove as planIssueMove } from './fn/issues/plan-issue-move';
 export type { SetIssueParent$Params as SetIssueParent$Params } from './fn/issues/set-issue-parent';
 export { setIssueParent as setIssueParent } from './fn/issues/set-issue-parent';
+export type { SetIssueRemainingWork$Params as SetIssueRemainingWork$Params } from './fn/issues/set-issue-remaining-work';
+export { setIssueRemainingWork as setIssueRemainingWork } from './fn/issues/set-issue-remaining-work';
 export type { ListIssueTimeEntries$Params as ListIssueTimeEntries$Params } from './fn/issues/list-issue-time-entries';
 export { listIssueTimeEntries as listIssueTimeEntries } from './fn/issues/list-issue-time-entries';
 export type { CreateIssueTimeEntry$Params as CreateIssueTimeEntry$Params } from './fn/issues/create-issue-time-entry';

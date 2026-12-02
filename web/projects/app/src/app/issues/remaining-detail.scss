@@ -1,0 +1,17 @@
+// The remaining work of a ticket in its details, edited in place (L10-US02).
+
+:host {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+}
+
+.edit-form {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-1);
+}
+
+.error {
+  color: var(--mat-sys-error);
+}

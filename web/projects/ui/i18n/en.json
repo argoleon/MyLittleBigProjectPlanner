@@ -3179,7 +3179,10 @@
       "billableHint": "Counts toward the time billed to the customer",
       "spentAfter": "Time spent on this ticket once saved: {{ total }}",
       "save": "Save",
-      "conflict": "This entry changed since you opened it: cancel and change it again."
+      "conflict": "This entry changed since you opened it: cancel and change it again.",
+      "remaining": "Remaining work",
+      "remainingBefore": "Before this entry: {{ before }}. The burndown in hours relies on this value.",
+      "remainingNone": "Not estimated yet. The burndown in hours relies on this value."
     },
     "tab": {
       "title": "Time spent ({{ total }})",
@@ -3198,6 +3201,9 @@
     "origin": {
       "api": "via the API",
       "mcp": "via MCP"
-    }
+    },
+    "remaining": "Remaining work",
+    "remainingEdit": "Re-estimate the remaining work",
+    "remainingSave": "Save the remaining work"
   }
 }

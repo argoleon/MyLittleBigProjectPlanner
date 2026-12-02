@@ -118,6 +118,7 @@ A ticket changes status only through a transition of its type's workflow (`api::
 - **History and events**: logging records `time_logged` (the minutes) in the ticket's history; changes and deletions are not shown there but write `time.entry_updated` (with the values before) and `time.entry_deleted` to the outbox, like `time.entry_created`, and an audit log line with the origin.
 - **Lists**: per ticket, newest work date first, with `totalMinutes` and `billableMinutes`; per member over a period (`GET /me/time-entries`, a year at most), oldest first, on the tickets they still see. Both page on `(work_date, id)`.
 - **Erasure**: the `time_entries` step empties the member's comments when `purgeComments` is asked; the entries stay, under the pseudonym.
+- **Remaining work (L10-US02)**: the system field `remaining` (hours, two decimals), not a table of its own: set through `infra::tickets::edit::apply` (`api::remaining_work::set`), so its rules, its history (replayed by the hours burndown) and `issue.updated` follow. Holders of `log_time` or `edit` re-estimate it (`PUT /issues/{idOrKey}/remaining`, or `remaining` / `remainingMinutes` with a time entry, in the same transaction). Logging without it lowers it by the time logged, never below zero (`domain::time_tracking::suggest_remaining`), when the ticket holds some; a rule of the field refusing the value leaves it unchanged.
 
 ## History (L05-US06)
 

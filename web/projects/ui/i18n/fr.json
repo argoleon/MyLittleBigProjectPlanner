@@ -3179,7 +3179,10 @@
       "billableHint": "Compte dans le temps facturé au client",
       "spentAfter": "Temps passé sur ce ticket après saisie : {{ total }}",
       "save": "Enregistrer",
-      "conflict": "Cette saisie a changé depuis son ouverture : annulez et modifiez-la à nouveau."
+      "conflict": "Cette saisie a changé depuis son ouverture : annulez et modifiez-la à nouveau.",
+      "remaining": "Reste à faire",
+      "remainingBefore": "Avant cette saisie : {{ before }}. Le burndown en heures s’appuie sur cette valeur.",
+      "remainingNone": "Pas encore estimé. Le burndown en heures s’appuie sur cette valeur."
     },
     "tab": {
       "title": "Temps passés ({{ total }})",
@@ -3198,6 +3201,9 @@
     "origin": {
       "api": "via l’API",
       "mcp": "via MCP"
-    }
+    },
+    "remaining": "Reste à faire",
+    "remainingEdit": "Ré-estimer le reste à faire",
+    "remainingSave": "Enregistrer le reste à faire"
   }
 }
