@@ -28,6 +28,7 @@ use infra::jobs::ClaimedJob;
 use infra::list_exports::{self, ExportJob as ListExportJob, PurgeJob as ListPurgeJob, Ran};
 use infra::load_aggregates::AGGREGATES_JOB as LOAD_AGGREGATES_JOB;
 use infra::notifications::{DISPATCH_JOB, DispatchJob, PUBLISH_JOB, PublishJob};
+use infra::occurrences::{MATERIALIZE_JOB, MaterializeJob};
 use infra::platform::PURGE_TENANT_JOB;
 use infra::sqlx::postgres::{PgConnection, PgPool};
 use time::OffsetDateTime;
@@ -164,6 +165,21 @@ impl JobHandler for Jobs {
                     let recompute: Recompute = payload(job)?;
                     let assignments = infra::day_load::run(conn, &recompute).await.map_err(retry)?;
                     tracing::info!(assignments, "daily load recomputed");
+                    Ok(())
+                }
+                MATERIALIZE_JOB => {
+                    let run: MaterializeJob = payload(job)?;
+                    let done = infra::occurrences::materialize(conn, run.series_id)
+                        .await
+                        .map_err(retry)?;
+                    if done.tickets > 0 {
+                        tracing::info!(
+                            series = done.series,
+                            tickets = done.tickets,
+                            provisional = done.provisional,
+                            "recurring occurrences materialized"
+                        );
+                    }
                     Ok(())
                 }
                 LOAD_AGGREGATES_JOB => {

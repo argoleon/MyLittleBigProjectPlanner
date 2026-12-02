@@ -58,13 +58,11 @@
 }
 
 .name {
+  color: var(--mat-sys-primary);
   font: var(--mat-sys-title-small);
 }
 
 .rule {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--app-space-1);
   font: var(--mat-sys-body-medium);
 }
 

@@ -249,6 +249,8 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(recurring_series::list, recurring_series::create))
         .routes(routes!(recurring_series::read))
         .routes(routes!(recurring_series::preview))
+        .routes(routes!(recurring_series::occurrences_list))
+        .routes(routes!(recurring_series::of_resource))
         .routes(routes!(resources::list, resources::create))
         .routes(routes!(resources::linkable_accounts))
         .routes(routes!(resources::read, resources::update))

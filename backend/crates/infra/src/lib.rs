@@ -53,6 +53,7 @@ pub mod mfa;
 pub mod nodes;
 pub mod notification_rules;
 pub mod notifications;
+pub mod occurrences;
 pub mod oidc;
 pub mod oidc_providers;
 pub mod outbox;

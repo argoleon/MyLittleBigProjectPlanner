@@ -357,7 +357,12 @@
       "save": "Enregistrer",
       "saved": "Les réglages de charge ont été enregistrés.",
       "countsProvisional": "Compter les affectations provisoires dans le contrôle de surcharge",
-      "countsProvisionalHint": "Désactivé, une affectation provisoire ne bloque personne et n’est jamais bloquée."
+      "countsProvisionalHint": "Désactivé, une affectation provisoire ne bloque personne et n’est jamais bloquée.",
+      "recurrence": "Tâches récurrentes",
+      "window": "Occurrences créées à l’avance",
+      "windowUnit": "jours",
+      "windowHint": "Chaque occurrence devient un ticket ce nombre de jours à l’avance ; au-delà, la charge est calculée depuis la série.",
+      "windowRange": "De 7 à 365 jours."
     },
     "forcedOverloads": {
       "intro": "Chaque affectation enregistrée au-delà de la capacité et de la tolérance d’une ressource par un membre autorisé à forcer la surcharge. Elle figure aussi dans l’historique du ticket.",
@@ -3321,6 +3326,27 @@
       "from": "À partir du {{ date }}",
       "until": "jusqu’au {{ date }}",
       "times": "{{ count }} occurrences"
+    },
+    "badge": "Occurrence de « {{ summary }} » · {{ date }}",
+    "resourceTab": "Tâches récurrentes",
+    "resource": {
+      "empty": "Aucune tâche récurrente",
+      "emptyHint": "Cette ressource ne fait partie d’aucune série des projets que vous voyez."
+    },
+    "page": {
+      "breadcrumb": "Emplacement de cette série",
+      "repeats": "Répétition",
+      "period": "Période",
+      "endless": "sans fin",
+      "timeZone": "Fuseau horaire",
+      "upcoming": "Prochaines occurrences",
+      "past": "Occurrences passées",
+      "upcomingEmpty": "Aucune occurrence à venir dans la fenêtre : elles sont créées à l’avance au fil des jours.",
+      "pastEmpty": "Aucune occurrence passée pour l’instant.",
+      "date": "Date",
+      "ticket": "Ticket",
+      "status": "Statut",
+      "assignee": "Assigné"
     }
   }
 }
