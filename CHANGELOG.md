@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-02
+
+Work package **L10 Time tracking**: time logged on tickets (date, duration as typed, comment, billable), the remaining work re-estimated while logging or in place, and **My time**, a member's week of time by day with its totals.
+
 ### Added
 
 - **Time logged on tickets** (#287)
@@ -29,6 +33,13 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 - A period moved later by typing its start first (after the end shown) no longer stays invalid once its end is typed: the availability search, the sprint dialog and the assignment dialog refused to send it.
 - Build and test tools: `cross-spawn` 7.1.2 (GHSA-ghv9-86vm-4v8m, critical, Windows only; never shipped). The dated exception for `picomatch` is gone, the advisory no longer reported.
+
+### Upgrading from 0.9.0
+
+- **Migrations**: one, adding the time entries (`time_entry`, under row-level security) and the history action `time_logged`. Nothing existing changes.
+- **Permissions**: the existing **Log time** permission now takes effect: the roles holding it (Contributor, Project manager and Node admin by default) log time; organization admins review the custom roles that should. Remaining work is re-estimated by holders of **Log time** or **Edit**.
+- **Remaining work**: time logged through the API or MCP without a remaining work lowers the ticket's remaining work by the time logged (never below zero), when it holds some; integrations that keep it themselves send `remaining` with the time.
+- **Navigation**: a new **My time** entry, after **My tickets**.
 
 ## [0.9.0] - 2026-11-30
 
@@ -467,6 +478,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.10.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.10.0
 [0.9.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.9.0
 [0.8.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.8.0
 [0.7.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.7.0
