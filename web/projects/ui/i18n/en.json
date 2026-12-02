@@ -491,7 +491,8 @@
       "outside_issue_dates": "Outside the ticket’s dates.",
       "same_issue": "A ticket cannot be placed next to itself.",
       "day_limit": "Your time on this day would exceed 24 h.",
-      "in_future": "Time is logged up to today, not ahead."
+      "in_future": "Time is logged up to today, not ahead.",
+      "unknown_resource": "This resource does not exist or is inactive."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -3224,6 +3225,102 @@
       "billableYes": "Billable",
       "editOf": "Change the time logged on {{ key }} on {{ date }}",
       "removeOf": "Delete the time logged on {{ key }} on {{ date }}"
+    }
+  },
+  "recurrence": {
+    "dialog": {
+      "title": "New recurring task",
+      "project": "Project: {{ name }}",
+      "summary": "Title",
+      "type": "Type",
+      "frequency": "Frequency",
+      "interval": "Every",
+      "intervalRange": "From 1 to 99.",
+      "start": "Start",
+      "days": "Days",
+      "monthly": "Day of the month",
+      "onDay": "On day {{ day }}",
+      "onWeekday": "On the {{ week }} {{ weekday }}",
+      "end": "End",
+      "endsOn": "Last day",
+      "count": "After",
+      "occurrences": "occurrences",
+      "countRange": "From 1 to 1,000.",
+      "nonWorkingDay": "If the day is not a working day",
+      "duration": "Duration of an occurrence",
+      "durationHint": "Such as 3h, 1h30 or 90m",
+      "resources": "Resources",
+      "resourcesHint": "The first one's calendar decides the working days; the organization's without any.",
+      "addResource": "Add…",
+      "calendarOf": "(calendar)",
+      "removeResource": "Remove {{ name }}",
+      "next": "Next occurrences",
+      "rule": "Generated rule: ",
+      "previewError": "Complete the recurrence to see its occurrences.",
+      "none": "No occurrence: no working day matches the rule.",
+      "movedFrom": "Moved from {{ date }}",
+      "removeOccurrence": "Remove the occurrence of {{ date }}",
+      "removed": "Removed:",
+      "restore": "Restore {{ date }}",
+      "save": "Create the series"
+    },
+    "frequency": {
+      "daily": "Every day",
+      "weekly": "Every week",
+      "monthly": "Every month",
+      "yearly": "Every year"
+    },
+    "unit": {
+      "daily": "day(s)",
+      "weekly": "week(s)",
+      "monthly": "month(s)",
+      "yearly": "year(s)"
+    },
+    "week": {
+      "1": "first",
+      "2": "second",
+      "3": "third",
+      "4": "fourth",
+      "5": "fifth",
+      "-1": "last"
+    },
+    "end": {
+      "never": "Never",
+      "on": "On a date",
+      "after": "After a number of occurrences"
+    },
+    "policy": {
+      "next": "Move to the next working day",
+      "previous": "Move to the previous working day",
+      "skip": "Skip the occurrence"
+    },
+    "every": {
+      "daily": {
+        "one": "Every day",
+        "many": "Every {{ n }} days"
+      },
+      "weekly": {
+        "one": "Every week on",
+        "many": "Every {{ n }} weeks on"
+      },
+      "monthly": {
+        "oneDay": "Every month on day {{ day }}",
+        "manyDay": "Every {{ n }} months on day {{ day }}",
+        "oneWeekday": "Every month on the {{ week }}",
+        "manyWeekday": "Every {{ n }} months on the {{ week }}"
+      },
+      "yearly": {
+        "one": "Every year",
+        "many": "Every {{ n }} years"
+      }
+    },
+    "card": {
+      "title": "Recurring tasks",
+      "create": "New recurring task",
+      "empty": "No recurring task in this project.",
+      "from": "From {{ date }}",
+      "until": "until {{ date }}",
+      "times": "{{ count }} occurrences"
     }
   }
 }

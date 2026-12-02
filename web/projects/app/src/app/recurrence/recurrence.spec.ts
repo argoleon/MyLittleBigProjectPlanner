@@ -1,0 +1,378 @@
+/**
+ * Tests of recurring tasks (L11-US01): the form to the request for each
+ * frequency, the sentence telling a series (unit); the "New recurring
+ * task" dialog and the project's card with the API mocked at the HTTP
+ * level and the real translations: the types offered, the preview with its
+ * rule following the form, an occurrence removed, the series created, the
+ * API's refusals on their fields; accessibility.
+ */
+import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
+import { TestBed } from '@angular/core/testing';
+import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { IssueForm, LocaleService, RecurringSeries, RecurringSeriesList, provideApi, provideMaterialDefaults, todayIn } from 'ui';
+import { axeViolations, provideI18nTesting } from 'ui/testing';
+
+import { SeriesCard } from './series-card';
+import { SeriesDialog, SeriesDialogData } from './series-dialog';
+import { SeriesFormValue, bodyOf, monthWeekOf, recurrenceOf, summaryOf, weekdayDate, weekdayOf } from './series-model';
+
+const FORM: SeriesFormValue = {
+  summary: '  Weekly on-call duty ',
+  typeId: 't-task',
+  duration: ' 3h ',
+  frequency: 'weekly',
+  interval: 1,
+  startsOn: '2026-11-09',
+  weekdays: ['th', 'mo'],
+  monthlyMode: 'day',
+  end: 'never',
+  endsOn: null,
+  count: 10,
+  nonWorkingDay: 'next',
+  resourceIds: ['r1'],
+  exceptions: ['2026-11-19'],
+};
+
+function series(rest: Partial<RecurringSeries> = {}): RecurringSeries {
+  return {
+    id: 's1',
+    projectId: 'p1',
+    summary: 'Weekly on-call duty',
+    typeId: 't-task',
+    priority: 'medium',
+    durationMinutes: 180,
+    frequency: 'weekly',
+    interval: 1,
+    weekdays: ['mo', 'th'],
+    monthDay: null,
+    monthWeek: null,
+    monthWeekday: null,
+    startsOn: '2026-11-09',
+    endsOn: null,
+    count: null,
+    exceptions: [],
+    nonWorkingDay: 'next',
+    timeZone: 'Europe/Paris',
+    rule: 'FREQ=WEEKLY;BYDAY=MO,TH',
+    resources: [{ id: 'r1', name: 'Camille Martin', active: true }],
+    nextOccurrences: [],
+    createdAt: '2026-11-02T09:00:00Z',
+    version: 1,
+    ...rest,
+  };
+}
+
+describe('the recurrence of the form', () => {
+  it('is weekly on the days chosen, in week order', () => {
+    expect(recurrenceOf(FORM)).toEqual({
+      frequency: 'weekly',
+      interval: 1,
+      startsOn: '2026-11-09',
+      weekdays: ['mo', 'th'],
+      nonWorkingDay: 'next',
+      resourceIds: ['r1'],
+      exceptions: ['2026-11-19'],
+    });
+  });
+
+  it('is daily or yearly with its interval, and ends on a date or after N', () => {
+    expect(recurrenceOf({ ...FORM, frequency: 'daily', interval: 3, end: 'after', count: 4 })).toEqual({
+      frequency: 'daily',
+      interval: 3,
+      startsOn: '2026-11-09',
+      nonWorkingDay: 'next',
+      resourceIds: ['r1'],
+      exceptions: ['2026-11-19'],
+      count: 4,
+    });
+    const yearly = recurrenceOf({ ...FORM, frequency: 'yearly', end: 'on', endsOn: '2030-11-09' });
+    expect(yearly?.endsOn).toBe('2030-11-09');
+    expect(yearly?.weekdays).toBeUndefined();
+    // An end chosen but not filled: none sent.
+    expect(recurrenceOf({ ...FORM, end: 'on', endsOn: null })?.endsOn).toBeUndefined();
+  });
+
+  it('is monthly on the start’s day, or on its weekday in the same week of the month', () => {
+    expect(recurrenceOf({ ...FORM, frequency: 'monthly' })).toMatchObject({ frequency: 'monthly', monthDay: 9 });
+    expect(recurrenceOf({ ...FORM, frequency: 'monthly', monthlyMode: 'weekday', startsOn: '2026-11-10' })).toMatchObject({
+      monthWeek: 2,
+      monthWeekday: 'tu',
+    });
+    // From the 29th: the last one.
+    expect(recurrenceOf({ ...FORM, frequency: 'monthly', monthlyMode: 'weekday', startsOn: '2026-10-29' })).toMatchObject({
+      monthWeek: -1,
+      monthWeekday: 'th',
+    });
+  });
+
+  it('needs a start, and the series its trimmed title and duration', () => {
+    expect(recurrenceOf({ ...FORM, startsOn: null })).toBeNull();
+    expect(bodyOf({ ...FORM, startsOn: 'soon' })).toBeNull();
+    expect(bodyOf(FORM)).toMatchObject({ summary: 'Weekly on-call duty', typeId: 't-task', duration: '3h' });
+    expect(bodyOf({ ...FORM, typeId: '' })?.typeId).toBeNull();
+  });
+
+  it('names days and weeks of the month from local dates', () => {
+    expect(weekdayOf('2026-11-09')).toBe('mo');
+    expect(weekdayOf('2026-11-15')).toBe('su');
+    expect(weekdayDate('th')).toBe('2026-11-12');
+    expect([1, 7, 8, 28, 29, 31].map((d) => monthWeekOf(`2026-10-${String(d).padStart(2, '0')}`))).toEqual([1, 1, 2, 4, -1, -1]);
+  });
+});
+
+describe('the sentence of a series', () => {
+  it('tells how it repeats', () => {
+    expect(summaryOf(series())).toEqual({ textKey: 'recurrence.every.weekly.one', n: 1, weekdays: ['mo', 'th'] });
+    expect(summaryOf(series({ weekdays: [], interval: 2 }))).toEqual({ textKey: 'recurrence.every.weekly.many', n: 2, weekdays: ['mo'] });
+    expect(summaryOf(series({ frequency: 'monthly', monthWeek: 2, monthWeekday: 'tu' }))).toEqual({
+      textKey: 'recurrence.every.monthly.oneWeekday',
+      n: 1,
+      week: 'recurrence.week.2',
+      weekdays: ['tu'],
+    });
+    expect(summaryOf(series({ frequency: 'monthly', monthDay: 15, interval: 3 }))).toEqual({
+      textKey: 'recurrence.every.monthly.manyDay',
+      n: 3,
+      day: 15,
+      weekdays: [],
+    });
+    expect(summaryOf(series({ frequency: 'daily' }))).toEqual({ textKey: 'recurrence.every.daily.one', n: 1, weekdays: [] });
+  });
+});
+
+async function settle(rounds = 3): Promise<void> {
+  for (let i = 0; i < rounds; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    TestBed.tick();
+  }
+}
+
+const text = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim();
+
+/** The last request to `url` once the form is quiet, the earlier ones answered with `stale`. */
+async function latest(http: HttpTestingController, url: string, stale: object): Promise<TestRequest> {
+  await new Promise((resolve) => setTimeout(resolve, 350));
+  await settle();
+  // `match` takes every request to `url` out of the queue at once.
+  const all = http.match(url);
+  if (all.length === 0) return sent(http, url);
+  for (const earlier of all.slice(0, -1)) if (!earlier.cancelled) earlier.flush(stale);
+  return all[all.length - 1];
+}
+
+/** The request to `url`, once it is sent (the preview waits for the form to be quiet). */
+async function sent(http: HttpTestingController, url: string): Promise<TestRequest> {
+  for (let i = 0; i < 60; i++) {
+    const [request] = http.match(url);
+    if (request) return request;
+    await settle(1);
+  }
+  return http.expectOne(url);
+}
+
+const ISSUE_FORM = {
+  types: [
+    { id: 't-epic', key: 'epic', label: 'Epic', color: 'epic', icon: 'bolt', isSubtask: false, parentIds: [], labelTranslations: {} },
+    { id: 't-story', key: 'story', label: 'Story', color: 'story', icon: 'bookmark', isSubtask: false, parentIds: [], labelTranslations: {} },
+    { id: 't-task', key: 'task', label: 'Task', color: 'task', icon: 'check_box', isSubtask: false, parentIds: [], labelTranslations: {} },
+    { id: 't-sub', key: 'subtask', label: 'Sub-task', color: 'task', icon: 'subdirectory', isSubtask: true, parentIds: [], labelTranslations: {} },
+  ],
+} as unknown as IssueForm;
+
+const PREVIEW = '/api/v1/recurring-series/preview?limit=6';
+
+describe('SeriesDialog', () => {
+  async function open() {
+    const closed: unknown[] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        provideApi(),
+        provideHttpClientTesting(),
+        provideI18nTesting(),
+        provideMaterialDefaults(),
+        { provide: MatDialogRef, useValue: { close: (value: unknown) => closed.push(value) } },
+        { provide: MAT_DIALOG_DATA, useValue: { projectId: 'p1', projectKey: 'RUN', projectName: 'Operations' } satisfies SeriesDialogData },
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(SeriesDialog);
+    const host = fixture.nativeElement as HTMLElement;
+    await settle();
+    http.expectOne('/api/v1/projects/RUN/issue-form').flush(ISSUE_FORM);
+    for (const search of http.match((r) => r.url === '/api/v1/resources')) search.flush({ items: [], nextCursor: null });
+    await settle();
+    return { http, host, closed, fixture };
+  }
+
+  afterEach(() => TestBed.inject(HttpTestingController).verify({ ignoreCancelled: true }));
+
+  async function type(host: HTMLElement, selector: string, value: string): Promise<void> {
+    const input = host.querySelector(selector) as HTMLInputElement;
+    input.value = value;
+    input.dispatchEvent(new Event('input'));
+    input.dispatchEvent(new Event('blur'));
+    await settle();
+  }
+
+  it('previews the occurrences and the rule as the form changes, and removes one', async () => {
+    const { http, host } = await open();
+    const today = todayIn(TestBed.inject(LocaleService).timeZone());
+    // Weekly on the start's day by default, Task chosen, epics and sub-tasks left out.
+    const first = await sent(http, PREVIEW);
+    expect(first.request.body).toEqual({
+      frequency: 'weekly',
+      interval: 1,
+      startsOn: today,
+      weekdays: [weekdayOf(today)],
+      nonWorkingDay: 'next',
+      resourceIds: [],
+      exceptions: [],
+    });
+    first.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
+    await settle();
+
+    // Monday and Thursday: the start's day off, Monday and Thursday on.
+    const days = Array.from(host.querySelectorAll('button.day'));
+    expect(days.map((b) => b.getAttribute('aria-label'))).toEqual(['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']);
+    for (const day of ['mo', 'th']) if (weekdayOf(today) !== day) (days[day === 'mo' ? 0 : 3] as HTMLElement).click();
+    await settle();
+    if (!['mo', 'th'].includes(weekdayOf(today))) {
+      (days[['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'].indexOf(weekdayOf(today))] as HTMLElement).click();
+      await settle();
+    }
+    expect(days.map((b) => b.getAttribute('aria-pressed'))).toEqual(['true', 'false', 'false', 'true', 'false', 'false', 'false']);
+    const empty = { rule: '', occurrences: [], more: false };
+    let request = await latest(http, PREVIEW, empty);
+    expect(request.request.body.weekdays).toEqual(['mo', 'th']);
+    request.flush({
+      rule: 'FREQ=WEEKLY;BYDAY=MO,TH',
+      occurrences: [
+        { date: '2026-12-21', plannedDate: '2026-12-21' },
+        { date: '2026-12-28', plannedDate: '2026-12-25' },
+      ],
+      more: true,
+    });
+    await settle();
+    expect(text(host.querySelector('.rule code'))).toBe('FREQ=WEEKLY;BYDAY=MO,TH');
+    const rows = Array.from(host.querySelectorAll('li.occurrence'));
+    expect(rows.map((li) => text(li.querySelector('.date')))).toEqual(['Mon, Dec 21, 2026', 'Mon, Dec 28, 2026']);
+    expect(text(rows[1].querySelector('.moved'))).toBe('Moved from Fri, Dec 25');
+    expect(text(host.querySelector('mat-select[formcontrolname="typeId"]'))).toBe('Task');
+    expect(await axeViolations(host)).toEqual([]);
+
+    // One removed: its rule date goes to the exceptions, restorable.
+    (rows[1].querySelector('button.remove-occurrence') as HTMLElement).click();
+    await settle();
+    request = await latest(http, PREVIEW, empty);
+    expect(request.request.body.exceptions).toEqual(['2026-12-25']);
+    request.flush({ rule: 'FREQ=WEEKLY;BYDAY=MO,TH', occurrences: [], more: false });
+    await settle();
+    expect(text(host.querySelector('.removed mat-chip'))).toContain('Dec 25, 2026');
+    expect(text(host.querySelector('.preview-note'))).toBe('No occurrence: no working day matches the rule.');
+  });
+
+  it('creates the series, then closes with it', async () => {
+    const { http, host, closed } = await open();
+    (await sent(http, PREVIEW)).flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
+    await type(host, 'input[formcontrolname="summary"]', 'Weekly on-call duty');
+    await type(host, 'input[formcontrolname="duration"]', '3h');
+    for (const preview of http.match(PREVIEW)) preview.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
+    (host.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    const created = await sent(http, '/api/v1/nodes/p1/recurring-series');
+    expect(created.request.method).toBe('POST');
+    expect(created.request.body).toMatchObject({ summary: 'Weekly on-call duty', typeId: 't-task', duration: '3h', frequency: 'weekly' });
+    created.flush(series());
+    await settle();
+    expect(closed).toEqual([series()]);
+    for (const preview of http.match(PREVIEW)) preview.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
+  });
+
+  it('refuses an incomplete form before asking, and shows the API’s refusals on their fields', async () => {
+    const { http, host, closed } = await open();
+    (await sent(http, PREVIEW)).flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
+    (host.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    expect(http.match('/api/v1/nodes/p1/recurring-series')).toEqual([]);
+    expect(host.querySelectorAll('mat-error').length).toBeGreaterThanOrEqual(2);
+
+    await type(host, 'input[formcontrolname="summary"]', 'On call');
+    await type(host, 'input[formcontrolname="duration"]', '3h');
+    for (const preview of http.match(PREVIEW)) preview.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
+    (host.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    (await sent(http, '/api/v1/nodes/p1/recurring-series')).flush(
+      {
+        code: 'validation_failed',
+        status: 400,
+        title: 'Validation failed',
+        errors: [
+          { field: 'durationMinutes', code: 'out_of_range' },
+          { field: 'resourceIds', code: 'unknown_resource' },
+        ],
+      },
+      { status: 400, statusText: 'Bad Request', headers: { 'content-type': 'application/problem+json' } },
+    );
+    await settle();
+    const duration = host.querySelector('input[formcontrolname="duration"]')?.closest('mat-form-field');
+    expect(text(duration?.querySelector('mat-error'))).toBe('The value is out of the allowed range.');
+    expect(text(host.querySelector('.message.error'))).toBe('This resource does not exist or is inactive.');
+    expect(closed).toEqual([]);
+    for (const preview of http.match(PREVIEW)) preview.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
+  });
+});
+
+describe('SeriesCard', () => {
+  async function open(list: RecurringSeriesList) {
+    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), provideI18nTesting(), provideMaterialDefaults()] });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(SeriesCard);
+    fixture.componentRef.setInput('projectId', 'p1');
+    fixture.componentRef.setInput('projectKey', 'RUN');
+    fixture.componentRef.setInput('projectName', 'Operations');
+    await settle();
+    http.expectOne('/api/v1/nodes/p1/recurring-series').flush(list);
+    await settle();
+    return { http, host: fixture.nativeElement as HTMLElement };
+  }
+
+  afterEach(async () => {
+    TestBed.inject(MatDialog).closeAll();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    TestBed.inject(HttpTestingController).verify({ ignoreCancelled: true });
+  });
+
+  it('lists the series with how they repeat, from when, how long and who', async () => {
+    const { host } = await open({
+      items: [series(), series({ id: 's2', summary: 'Month-end close', frequency: 'monthly', weekdays: [], monthWeek: -1, monthWeekday: 'fr', count: 12, resources: [] })],
+      canCreate: true,
+    });
+    const items = Array.from(host.querySelectorAll('li.series'));
+    expect(items.map((li) => text(li.querySelector('.name')))).toEqual(['Weekly on-call duty', 'Month-end close']);
+    expect(Array.from(items[0].querySelectorAll('.rule > span')).map((s) => text(s))).toEqual(['Every week on', 'Monday,', 'Thursday']);
+    expect(Array.from(items[0].querySelectorAll('.meta > span')).map((s) => text(s))).toEqual(['From Nov 9, 2026', '3 h', 'Camille Martin']);
+    expect(Array.from(items[1].querySelectorAll('.rule > span')).map((s) => text(s))).toEqual(['Every month on the last', 'Friday']);
+    expect(text(items[1].querySelector('.meta > span:nth-child(2)'))).toBe('12 occurrences');
+    expect(text(host.querySelector('button.create'))).toBe('event_repeat New recurring task');
+    expect(await axeViolations(host)).toEqual([]);
+  });
+
+  it('offers no creation to those who may not, and says when there is none', async () => {
+    const { host } = await open({ items: [], canCreate: false });
+    expect(host.querySelector('button.create')).toBeNull();
+    expect(text(host.querySelector('.empty'))).toBe('No recurring task in this project.');
+  });
+
+  it('opens the dialog to create one', async () => {
+    const { http, host } = await open({ items: [], canCreate: true });
+    (host.querySelector('button.create') as HTMLElement).click();
+    await settle();
+    expect(text(document.querySelector('mat-dialog-container h2'))).toBe('New recurring task');
+    for (const request of http.match(() => true)) {
+      if (request.request.url.endsWith('/issue-form')) request.flush(ISSUE_FORM);
+      else if (request.request.url.endsWith('/resources')) request.flush({ items: [], nextCursor: null });
+      else request.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
+    }
+    await settle();
+  });
+});

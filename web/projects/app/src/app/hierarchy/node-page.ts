@@ -23,6 +23,7 @@ import { ArchivedBanner } from './archived-banner';
 import { PERCENT, hoursOf } from './hierarchy-rows';
 import { HierarchyTree } from './hierarchy-tree';
 import { NodeDialog, NodeDialogData } from './node-dialog';
+import { SeriesCard } from '../recurrence/series-card';
 import { VersionsCard } from '../versions/versions-card';
 import { WorkloadCard } from '../workload/workload-card';
 
@@ -46,6 +47,7 @@ import { WorkloadCard } from '../workload/workload-card';
     MatProgressBarModule,
     RouterLink,
     TranslocoPipe,
+    SeriesCard,
     VersionsCard,
     WorkloadCard,
   ],
