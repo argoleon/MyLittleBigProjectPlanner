@@ -24,6 +24,12 @@ import { openTimeEntryDialog } from '../time/time-entry-dialog';
 /** Entries read per page. */
 export const PAGE_SIZE = 50;
 
+/** A ticket's remaining work in minutes, and whether the member may re-estimate it. */
+export interface Estimate {
+  readonly remainingMinutes: number | null;
+  readonly canEstimate: boolean;
+}
+
 /**
  * The time logged on a ticket (mockup 03, L10-US01): its time spent and
  * billable part, then each entry, newest day first, with who logged it,
@@ -70,14 +76,18 @@ export class IssueTime {
   readonly totalChange = output<number>();
   /** Whether the member may log time on the ticket, for the page's action. */
   readonly canLogChange = output<boolean>();
-  /** Time was logged: the history changed. */
+  /** The ticket's remaining work and whether the member may re-estimate it, for the details (L10-US02). */
+  readonly estimateChange = output<Estimate>();
+  /** Time was logged or an entry changed: the history, and maybe the remaining work, changed. */
   readonly changed = output<void>();
 
   constructor() {
     effect(() => {
       if (!this.page.hasValue()) return;
-      this.totalChange.emit(this.page.value().totalMinutes);
-      this.canLogChange.emit(this.page.value().canLog);
+      const page = this.page.value();
+      this.totalChange.emit(page.totalMinutes);
+      this.canLogChange.emit(page.canLog);
+      this.estimateChange.emit({ remainingMinutes: page.remainingMinutes, canEstimate: page.canEstimate });
     });
     // A page read again starts the list over.
     effect(() => {
@@ -113,10 +123,17 @@ export class IssueTime {
 
   private open(entry: TimeEntry | undefined): void {
     const issue = this.issue();
-    openTimeEntryDialog(this.dialog, { issue, entry, spentMinutes: this.total() }).subscribe((saved) => {
+    const page = this.page.hasValue() ? this.page.value() : null;
+    openTimeEntryDialog(this.dialog, {
+      issue,
+      entry,
+      spentMinutes: this.total(),
+      remainingMinutes: page?.remainingMinutes ?? null,
+      canEstimate: page?.canEstimate ?? false,
+    }).subscribe((saved) => {
       if (!saved) return;
       this.page.reload();
-      if (!entry) this.changed.emit();
+      this.changed.emit();
     });
   }
 

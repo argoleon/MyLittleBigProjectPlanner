@@ -38,7 +38,8 @@ import { createIssueFlow } from './issue-flow';
 import { IssueParentDialog, ParentOutcome } from './issue-parent-dialog';
 import { IssueRelations } from './issue-relations';
 import { IssueStatus } from './issue-status';
-import { IssueTime } from './issue-time';
+import { Estimate, IssueTime } from './issue-time';
+import { RemainingDetail } from './remaining-detail';
 import { IssueWatch } from './issue-watch';
 import type { MoveOutcome } from './issue-move-dialog';
 import { chipCategory, chipKind } from './issue-fields';
@@ -64,6 +65,7 @@ import { openTimeEntryDialog } from '../time/time-entry-dialog';
     IssueStatus,
     IssueTime,
     IssueWatch,
+    RemainingDetail,
     LocalDatePipe,
     LocalNumberPipe,
     MatButtonModule,
@@ -98,6 +100,8 @@ export class IssuePage {
   protected readonly timeRevision = signal(0);
   /** The member may log time on the ticket, as its Time spent tab read it (`log_time`, project not archived). */
   protected readonly canLogTime = signal(false);
+  /** The ticket's remaining work, as its Time spent tab read it (L10-US02). */
+  protected readonly estimate = signal<Estimate>({ remainingMinutes: null, canEstimate: false });
   /** Bumped when a comment changes, for the history to read it. */
   protected readonly activityRevision = signal(0);
   protected readonly bump = (n: number) => n + 1;
@@ -165,11 +169,23 @@ export class IssuePage {
   );
   /** Logs time on `issue`: the Time spent tab and the history read it again. */
   protected logTime(issue: Issue): void {
-    openTimeEntryDialog(this.dialog, { issue, spentMinutes: this.timeSpent() ?? 0 }).subscribe((saved) => {
+    const { remainingMinutes, canEstimate } = this.estimate();
+    openTimeEntryDialog(this.dialog, { issue, spentMinutes: this.timeSpent() ?? 0, remainingMinutes, canEstimate }).subscribe((saved) => {
       if (!saved) return;
-      this.timeRevision.update(this.bump);
-      this.activityRevision.update(this.bump);
+      this.timeChanged();
     });
+  }
+
+  /** Time logged or remaining work re-estimated: the ticket, its Time spent tab and its history read again. */
+  protected timeChanged(): void {
+    this.issue.reload();
+    this.timeRevision.update(this.bump);
+    this.activityRevision.update(this.bump);
+  }
+
+  /** Custom fields shown as such: remaining work has its own row (L10-US02). */
+  protected customFields(issue: Issue): IssueFieldValue[] {
+    return issue.fields.filter((value) => value.key !== 'remaining');
   }
 
   /** The types of the project, read only when the member may create. */

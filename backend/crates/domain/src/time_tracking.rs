@@ -11,6 +11,11 @@
 //! person on one date add up to at most 24 h; the work date is at most the
 //! person's today. Its author changes and deletes it while they may log time
 //! there; those who administer the project change and delete anyone's.
+//!
+//! Remaining work (L10-US02) is the ticket's system field `remaining`, in
+//! hours with two decimals, whose history the hours burndown replays. Those
+//! who log time or edit there re-estimate it; logging time suggests the
+//! remaining work less the time logged ([`suggest_remaining`]).
 
 use crate::dates::Date;
 
@@ -21,6 +26,10 @@ pub const DAY_MINUTES: i32 = 24 * 60;
 
 /// Longest comment, in characters.
 pub const COMMENT_MAX_CHARS: usize = 2000;
+
+/// The most remaining work a ticket holds, in minutes: what a typed
+/// duration reads up to (about 16,666 hours).
+pub const REMAINING_MAX_MINUTES: i64 = 1_000_000;
 
 /// Why a typed duration was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -196,12 +205,50 @@ pub fn comment(raw: Option<&str>) -> Option<String> {
     raw.map(str::trim).filter(|c| !c.is_empty()).map(str::to_owned)
 }
 
+/// Checks remaining work of `minutes`: none below zero, none past
+/// [`REMAINING_MAX_MINUTES`]. `field` names the field in the errors.
+pub fn check_remaining(minutes: i64, field: &str, violations: &mut Violations) {
+    if !(0..=REMAINING_MAX_MINUTES).contains(&minutes) {
+        violations.add(field, "out_of_range");
+    }
+}
+
+/// The remaining work to suggest once `logged` minutes are logged on a
+/// ticket with `previous` minutes left: the difference, never below zero;
+/// none when the ticket holds no remaining work.
+pub fn suggest_remaining(previous: Option<i64>, logged: i64) -> Option<i64> {
+    previous.map(|left| (left - logged.max(0)).max(0))
+}
+
+/// The value the `remaining` field stores for `minutes`: hours, rounded to
+/// two decimals (the field's precision).
+#[allow(clippy::cast_precision_loss)]
+pub fn hours_of(minutes: i64) -> f64 {
+    // Minutes up to REMAINING_MAX_MINUTES: exact as an f64.
+    (minutes as f64 / 60.0 * 100.0).round() / 100.0
+}
+
+/// The minutes of a `remaining` field value in hours; none when it is not a
+/// sensible amount (negative, not finite, past the most a ticket holds).
+pub fn minutes_of(hours: f64) -> Option<i64> {
+    let minutes = (hours * 60.0).round();
+    if !minutes.is_finite() || minutes < 0.0 {
+        return None;
+    }
+    // Whole and bounded below: exact as an i64 up to the maximum checked.
+    #[allow(clippy::cast_possible_truncation)]
+    let minutes = minutes.min(1e15) as i64;
+    (minutes <= REMAINING_MAX_MINUTES).then_some(minutes)
+}
+
 /// What the member acting may do with time entries on a project.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Acting {
     pub account: u128,
     /// Holds `log_time` on the ticket's project.
     pub logs_time: bool,
+    /// Holds `edit` on the ticket's project.
+    pub edits: bool,
     /// Administers the project (or the tenant).
     pub administers: bool,
 }
@@ -209,6 +256,12 @@ pub struct Acting {
 /// Whether `acting` may log time there: for themselves, with `log_time`.
 pub const fn can_log(acting: &Acting) -> bool {
     acting.logs_time
+}
+
+/// Whether `acting` may re-estimate the remaining work of the project's
+/// tickets: those who log time there, and those who edit its tickets.
+pub const fn can_estimate(acting: &Acting) -> bool {
+    acting.logs_time || acting.edits
 }
 
 /// Whether `acting` may change or delete the entry logged by `author` (none:
@@ -396,10 +449,73 @@ mod tests {
     }
 
     #[test]
+    fn logging_suggests_the_remaining_work_less_the_time_logged() {
+        assert_eq!(suggest_remaining(Some(600), 180), Some(420));
+        assert_eq!(suggest_remaining(Some(120), 180), Some(0), "never below zero");
+        assert_eq!(suggest_remaining(Some(0), 60), Some(0));
+        assert_eq!(suggest_remaining(Some(300), 0), Some(300));
+        assert_eq!(suggest_remaining(Some(300), -60), Some(300));
+        assert_eq!(
+            suggest_remaining(None, 180),
+            None,
+            "nothing estimated, nothing suggested"
+        );
+    }
+
+    #[test]
+    fn remaining_work_is_kept_in_hours_with_two_decimals() {
+        assert_eq!(hours_of(420), 7.0);
+        assert_eq!(hours_of(90), 1.5);
+        assert_eq!(hours_of(1), 0.02);
+        assert_eq!(hours_of(100), 1.67);
+        assert_eq!(hours_of(0), 0.0);
+        assert_eq!(minutes_of(7.0), Some(420));
+        assert_eq!(minutes_of(1.67), Some(100));
+        assert_eq!(minutes_of(0.02), Some(1));
+        assert_eq!(minutes_of(64.0), Some(3840));
+        for minutes in [0, 1, 59, 61, 100, 3840, REMAINING_MAX_MINUTES] {
+            assert_eq!(minutes_of(hours_of(minutes)), Some(minutes), "{minutes}");
+        }
+        assert_eq!(minutes_of(-1.0), None);
+        assert_eq!(minutes_of(f64::NAN), None);
+        assert_eq!(minutes_of(f64::INFINITY), None);
+        assert_eq!(minutes_of(1e12), None);
+    }
+
+    #[test]
+    fn remaining_work_is_zero_or_more_and_bounded() {
+        for (minutes, ok) in [
+            (0, true),
+            (420, true),
+            (REMAINING_MAX_MINUTES, true),
+            (-1, false),
+            (REMAINING_MAX_MINUTES + 1, false),
+        ] {
+            let mut violations = Violations::new();
+            check_remaining(minutes, "remaining", &mut violations);
+            assert_eq!(violations.into_result().is_ok(), ok, "{minutes}");
+        }
+    }
+
+    #[test]
+    fn those_who_log_time_or_edit_re_estimate() {
+        let acting = |logs_time, edits| Acting {
+            account: 1,
+            logs_time,
+            edits,
+            administers: false,
+        };
+        assert!(can_estimate(&acting(true, false)));
+        assert!(can_estimate(&acting(false, true)));
+        assert!(!can_estimate(&acting(false, false)));
+    }
+
+    #[test]
     fn authors_change_their_entries_administrators_anyones() {
         let author = Acting {
             account: 1,
             logs_time: true,
+            edits: false,
             administers: false,
         };
         assert!(can_log(&author));
@@ -416,6 +532,7 @@ mod tests {
         let administrator = Acting {
             account: 9,
             logs_time: false,
+            edits: false,
             administers: true,
         };
         assert!(can_change(Some(1), &administrator));

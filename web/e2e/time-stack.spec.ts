@@ -101,3 +101,35 @@ test('time is logged on a ticket, shown with its time spent, changed and deleted
   await expect(page.getByRole('tab', { name: 'Time spent (0 h)' })).toBeVisible();
   await expect(page.locator('.detail.time-spent dd')).toHaveText('0 h');
 });
+
+test('remaining work is re-estimated in place, then suggested and set while logging time', async ({ page }) => {
+  test.setTimeout(90_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const key = `RW${run}`;
+  await signIn(page, adminEmail!, adminSecret!);
+  await page.goto('/');
+  await project(page, key);
+
+  // 10 h left, set in the details.
+  await page.goto(`/issues/${key}-1`);
+  const remaining = page.locator('.detail.remaining dd');
+  await expect(remaining.locator('.value')).toHaveText('—');
+  await remaining.getByRole('button', { name: 'Re-estimate the remaining work' }).click();
+  await remaining.getByLabel('Remaining work').fill('10h');
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await remaining.getByLabel('Remaining work').press('Enter');
+  await expect(remaining.locator('.value')).toHaveText('10 h');
+
+  // 3 h logged: 7 h suggested, changed to 6 h.
+  await page.getByRole('button', { name: 'Log time' }).first().click();
+  const dialog = page.getByRole('dialog');
+  await animationsDone(page);
+  await dialog.getByLabel('Duration').fill('3h');
+  await expect(dialog.getByLabel('Remaining work')).toHaveValue('7h');
+  await dialog.getByLabel('Remaining work').fill('6h');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toBeHidden();
+  await expect(remaining.locator('.value')).toHaveText('6 h');
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await expect(page.locator('app-issue-activity')).toContainText('Remaining work');
+});

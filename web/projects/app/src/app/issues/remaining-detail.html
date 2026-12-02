@@ -1,0 +1,26 @@
+@if (editing()) {
+  <form class="edit-form" [formGroup]="form" (ngSubmit)="save()" (keydown.escape)="cancel()" novalidate>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'time.remaining' | transloco }}</mat-label>
+      <input #field matInput formControlName="value" autocomplete="off" />
+      @if (errorKey(); as key) {
+        <mat-hint class="error" role="alert">{{ key | transloco }}</mat-hint>
+      } @else {
+        <mat-hint>{{ 'time.dialog.durationHint' | transloco }}</mat-hint>
+      }
+    </mat-form-field>
+    <button matIconButton type="submit" class="save" [disabled]="saving()" [attr.aria-label]="'time.remainingSave' | transloco">
+      <mat-icon aria-hidden="true">check</mat-icon>
+    </button>
+    <button matIconButton type="button" class="cancel" [attr.aria-label]="'dialog.cancel' | transloco" (click)="cancel()">
+      <mat-icon aria-hidden="true">close</mat-icon>
+    </button>
+  </form>
+} @else {
+  <span class="value">{{ remainingMinutes() === null ? '—' : (remainingMinutes() | duration) }}</span>
+  @if (canEstimate()) {
+    <button #editButton matIconButton type="button" class="edit" [attr.aria-label]="'time.remainingEdit' | transloco" (click)="edit()">
+      <mat-icon aria-hidden="true">edit</mat-icon>
+    </button>
+  }
+}

@@ -32,6 +32,20 @@
         <mat-error>{{ key | transloco }}</mat-error>
       }
     </mat-form-field>
+    @if (data.canEstimate) {
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'time.dialog.remaining' | transloco }}</mat-label>
+        <input matInput formControlName="remaining" autocomplete="off" />
+        <mat-hint>
+          @if (data.remainingMinutes === null) {
+            {{ 'time.dialog.remainingNone' | transloco }}
+          } @else {
+            {{ 'time.dialog.remainingBefore' | transloco: { before: (data.remainingMinutes | duration) } }}
+          }
+        </mat-hint>
+        <mat-error>{{ remainingErrorKey(form.controls.remaining.errors) | transloco }}</mat-error>
+      </mat-form-field>
+    }
     <mat-slide-toggle formControlName="billable" class="billable">
       <span class="toggle-label">{{ 'time.dialog.billable' | transloco }}</span>
       <span class="toggle-hint">{{ 'time.dialog.billableHint' | transloco }}</span>

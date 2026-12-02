@@ -15,7 +15,16 @@ import { Issue, IssueTimeEntryPage, LocaleService, TimeEntry, provideApi, provid
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { IssueTime } from '../issues/issue-time';
-import { TimeEntryDialog, TimeEntryDialogData, durationError, durationErrorKey } from './time-entry-dialog';
+import {
+  TimeEntryDialog,
+  TimeEntryDialogData,
+  durationError,
+  durationErrorKey,
+  durationText,
+  remainingError,
+  remainingErrorKey,
+  suggestRemaining,
+} from './time-entry-dialog';
 
 const ISSUE = { id: 'i1', key: 'PLAT-142', summary: 'Migrate to OIDC', project: { id: 'p1', key: 'PLAT', name: 'Identity platform' } } as unknown as Issue;
 
@@ -83,6 +92,33 @@ describe('durations the dialog accepts', () => {
   });
 });
 
+describe('remaining work in the dialog (L10-US02)', () => {
+  it('suggests the remaining work less the time logged, never below zero, nothing when not estimated', () => {
+    expect(suggestRemaining(600, 180)).toBe(420);
+    expect(suggestRemaining(120, 180)).toBe(0);
+    expect(suggestRemaining(300, 0)).toBe(300);
+    expect(suggestRemaining(null, 180)).toBeNull();
+  });
+
+  it('shows durations to change in a form every language reads back', () => {
+    expect(durationText(420)).toBe('7h');
+    expect(durationText(90)).toBe('1h30');
+    expect(durationText(65)).toBe('1h05');
+    expect(durationText(60_000)).toBe('1000h');
+    expect(durationText(0)).toBe('0h');
+  });
+
+  it('takes empty, zero or more, and says why not', () => {
+    for (const typed of ['', '0', '7h', '1,5', '1000h']) expect(remainingError(typed), typed).toBeNull();
+    expect(remainingError('-1')).toBe('invalid');
+    expect(remainingError('soon')).toBe('invalid');
+    expect(remainingError('20000h')).toBe('out_of_range');
+    expect(remainingErrorKey({ invalid: true })).toBe('time.dialog.durationInvalid');
+    expect(remainingErrorKey({ out_of_range: true })).toBe('errors.field.out_of_range');
+    expect(remainingErrorKey({ api: 'errors.field.not_applicable' })).toBe('errors.field.not_applicable');
+  });
+});
+
 describe('TimeEntryDialog', () => {
   function open(data: TimeEntryDialogData) {
     const closed: unknown[] = [];
@@ -105,9 +141,12 @@ describe('TimeEntryDialog', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
   it('logs time today, with the ticket time spent once saved', async () => {
-    const { http, host, closed } = open({ issue: ISSUE, spentMinutes: 720 });
+    const { http, host, closed } = open({ issue: ISSUE, spentMinutes: 720, remainingMinutes: null, canEstimate: true });
     await settle();
     expect(text(host.querySelector('.ticket'))).toBe('PLAT-142 · Migrate to OIDC');
+    const remaining = host.querySelector('input[formcontrolname="remaining"]') as HTMLInputElement;
+    expect(remaining.value).toBe('');
+    expect(text(remaining.closest('mat-form-field')?.querySelector('mat-hint'))).toBe('Not estimated yet. The burndown in hours relies on this value.');
     expect(text(host.querySelector('.spent'))).toBe('schedule Time spent on this ticket once saved: 12 h');
     await type(host, 'input[formcontrolname="duration"]', '3h');
     await type(host, 'textarea[formcontrolname="comment"]', ' OIDC client ');
@@ -120,14 +159,58 @@ describe('TimeEntryDialog', () => {
     const saved = http.expectOne('/api/v1/issues/i1/time-entries');
     expect(saved.request.method).toBe('POST');
     const today = todayIn(TestBed.inject(LocaleService).timeZone());
+    // Not estimated and left empty: no remaining work sent.
     expect(saved.request.body).toEqual({ workDate: today, duration: '3h', comment: 'OIDC client', billable: true });
     saved.flush(entry('e1'));
     await settle();
     expect(closed).toEqual([entry('e1')]);
   });
 
+  it('suggests the remaining work less the time typed, and sends it, until changed by hand', async () => {
+    const { http, host, closed } = open({ issue: ISSUE, spentMinutes: 720, remainingMinutes: 600, canEstimate: true });
+    await settle();
+    const remaining = () => host.querySelector('input[formcontrolname="remaining"]') as HTMLInputElement;
+    expect(remaining().value).toBe('10h');
+    expect(text(remaining().closest('mat-form-field')?.querySelector('mat-hint'))).toBe(
+      'Before this entry: 10 h. The burndown in hours relies on this value.',
+    );
+    await type(host, 'input[formcontrolname="duration"]', '3h');
+    expect(remaining().value).toBe('7h');
+    await type(host, 'input[formcontrolname="duration"]', '12h');
+    expect(remaining().value).toBe('0h');
+    await type(host, 'input[formcontrolname="duration"]', '3h');
+    await type(host, 'input[formcontrolname="remaining"]', '4h');
+    await type(host, 'input[formcontrolname="duration"]', '2h');
+    expect(remaining().value, 'changed by hand: kept').toBe('4h');
+    expect(await axeViolations(host)).toEqual([]);
+    (host.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    const saved = http.expectOne('/api/v1/issues/i1/time-entries');
+    expect(saved.request.body.remaining).toBe('4h');
+    saved.flush(
+      { code: 'validation_failed', status: 400, title: 'Validation failed', errors: [{ field: 'remaining', code: 'not_applicable' }] },
+      { status: 400, statusText: 'Bad Request', headers: { 'content-type': 'application/problem+json' } },
+    );
+    await settle();
+    expect(text(remaining().closest('mat-form-field')?.querySelector('mat-error'))).toBeTruthy();
+    expect(closed).toEqual([]);
+  });
+
+  it('offers no remaining work to those who may not re-estimate, and sends none', async () => {
+    const { http, host } = open({ issue: ISSUE, spentMinutes: 0, remainingMinutes: 600, canEstimate: false });
+    await settle();
+    expect(host.querySelector('input[formcontrolname="remaining"]')).toBeNull();
+    await type(host, 'input[formcontrolname="duration"]', '1h');
+    (host.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    const saved = http.expectOne('/api/v1/issues/i1/time-entries');
+    expect('remaining' in saved.request.body).toBe(false);
+    saved.flush(entry('e1'));
+    await settle();
+  });
+
   it('refuses a duration it cannot read before asking the API', async () => {
-    const { host, closed } = open({ issue: ISSUE, spentMinutes: 0 });
+    const { host, closed } = open({ issue: ISSUE, spentMinutes: 0, remainingMinutes: null, canEstimate: false });
     await settle();
     await type(host, 'input[formcontrolname="duration"]', 'soon');
     (host.querySelector('button.save') as HTMLElement).click();
@@ -140,10 +223,12 @@ describe('TimeEntryDialog', () => {
 
   it('changes an entry with its version, and puts the API field errors on their field', async () => {
     const shown = entry('e1', { minutes: 90, billable: false, version: 3 });
-    const { http, host, closed } = open({ issue: ISSUE, entry: shown, spentMinutes: 600 });
+    const { http, host, closed } = open({ issue: ISSUE, entry: shown, spentMinutes: 600, remainingMinutes: 600, canEstimate: true });
     await settle();
     expect(text(host.querySelector('h2'))).toBe('Change the time logged');
-    expect((host.querySelector('input[formcontrolname="duration"]') as HTMLInputElement).value).toBe('1 h 30 min');
+    expect((host.querySelector('input[formcontrolname="duration"]') as HTMLInputElement).value).toBe('1h30');
+    // Changing an entry shows the remaining work as it is, sent only once changed.
+    expect((host.querySelector('input[formcontrolname="remaining"]') as HTMLInputElement).value).toBe('10h');
     expect(text(host.querySelector('.spent'))).toContain('10 h');
     await type(host, 'input[formcontrolname="duration"]', '2h');
     expect(text(host.querySelector('.spent'))).toContain('10 h 30 min');
@@ -183,6 +268,8 @@ describe('IssueTime', () => {
     totalMinutes: 270,
     billableMinutes: 180,
     canLog: true,
+    remainingMinutes: 3840,
+    canEstimate: true,
   };
 
   async function open(page: IssueTimeEntryPage | null = PAGE) {
@@ -194,14 +281,16 @@ describe('IssueTime', () => {
     fixture.componentRef.setInput('issue', ISSUE);
     const totals: number[] = [];
     const canLog: boolean[] = [];
+    const estimates: unknown[] = [];
     fixture.componentInstance.totalChange.subscribe((t) => totals.push(t));
     fixture.componentInstance.canLogChange.subscribe((c) => canLog.push(c));
+    fixture.componentInstance.estimateChange.subscribe((e) => estimates.push(e));
     await settle();
     const listed = http.expectOne('/api/v1/issues/i1/time-entries?limit=50');
     if (page) listed.flush(page);
     else listed.flush({ code: 'internal', status: 500, title: 'Internal' }, { status: 500, statusText: 'Error', headers: { 'content-type': 'application/problem+json' } });
     await settle();
-    return { http, fixture, host: fixture.nativeElement as HTMLElement, totals, canLog };
+    return { http, fixture, host: fixture.nativeElement as HTMLElement, totals, canLog, estimates };
   }
 
   afterEach(async () => {
@@ -211,7 +300,7 @@ describe('IssueTime', () => {
   });
 
   it('lists the entries with the time spent, its billable part and where they came from', async () => {
-    const { host, totals, canLog } = await open();
+    const { host, totals, canLog, estimates } = await open();
     expect(text(host.querySelector('.total'))).toBe('Time spent: 4 h 30 min');
     expect(text(host.querySelector('.billable-total'))).toBe('of which billable: 3 h');
     const rows = Array.from(host.querySelectorAll('li.entry')).map((li) => Array.from(li.querySelectorAll('.meta > span:not(.actions)')).map((span) => text(span)));
@@ -226,11 +315,20 @@ describe('IssueTime', () => {
     expect(host.querySelector('button.log')).not.toBeNull();
     expect(totals).toEqual([270]);
     expect(canLog).toEqual([true]);
+    expect(estimates).toEqual([{ remainingMinutes: 3840, canEstimate: true }]);
     expect(await axeViolations(host)).toEqual([]);
   });
 
   it('offers no logging to those who may not, and says when nothing is logged', async () => {
-    const { host, canLog } = await open({ items: [], nextCursor: null, totalMinutes: 0, billableMinutes: 0, canLog: false });
+    const { host, canLog } = await open({
+      items: [],
+      nextCursor: null,
+      totalMinutes: 0,
+      billableMinutes: 0,
+      canLog: false,
+      remainingMinutes: null,
+      canEstimate: false,
+    });
     expect(host.querySelector('button.log')).toBeNull();
     expect(text(host.querySelector('.empty'))).toBe('No time logged yet.');
     expect(canLog).toEqual([false]);

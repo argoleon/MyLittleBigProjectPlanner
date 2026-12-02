@@ -14,6 +14,11 @@ export interface IssueTimeEntryPage {
   billableMinutes: number;
 
   /**
+   * The member reading may re-estimate it (`log_time` or `edit`).
+   */
+  canEstimate: boolean;
+
+  /**
    * The member reading may log time on the ticket.
    */
   canLog: boolean;
@@ -27,6 +32,12 @@ export interface IssueTimeEntryPage {
    * Cursor of the next page, `null` on the last page.
    */
   nextCursor: (string | null);
+
+  /**
+   * The ticket's remaining work in minutes (its field `remaining`);
+   * `null`: not estimated.
+   */
+  remainingMinutes: (number | null);
 
   /**
    * The time spent on the ticket: all its entries, in minutes.

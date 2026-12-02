@@ -7,6 +7,10 @@
 //! to at most 24 h (`domain::time_tracking`). Whoever sees the ticket reads
 //! its entries and their total.
 //!
+//! Logging may re-estimate the ticket's remaining work in the same
+//! transaction (L10-US02, `api::remaining_work`): to the value given, or
+//! else lowered by the time logged when the ticket holds some.
+//!
 //! Its author changes and deletes an entry while they may log time there;
 //! those who administer the project change and delete anyone's. Logging
 //! records `time_logged` in the ticket's history (the Activity tab); every
@@ -37,6 +41,7 @@ use crate::nodes::{Sight, ensure_changeable, is_tenant_admin, visible_node};
 use crate::pagination::{PageParams, encode_cursor};
 use crate::permissions;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
+use crate::remaining_work;
 use crate::tenant::{AppState, TenantTx};
 
 /// The longest period `GET /me/time-entries` lists, in days.
@@ -99,6 +104,12 @@ pub struct IssuePage {
     billable_minutes: i64,
     /// The member reading may log time on the ticket.
     can_log: bool,
+    /// The ticket's remaining work in minutes (its field `remaining`);
+    /// `null`: not estimated.
+    #[schema(required = true)]
+    remaining_minutes: Option<i64>,
+    /// The member reading may re-estimate it (`log_time` or `edit`).
+    can_estimate: bool,
 }
 
 /// A page of the signed-in member's entries over a period.
@@ -136,6 +147,14 @@ pub struct TimeEntryBody {
     /// `false` when left out.
     #[serde(default)]
     billable: bool,
+    /// The ticket's remaining work once logged, as typed (`7h`, `1.5`…; `""`
+    /// clears it). Left out with `remainingMinutes` when logging: lowered by
+    /// the time logged, never below zero, if the ticket holds some.
+    #[serde(default)]
+    remaining: Option<String>,
+    /// The remaining work in minutes, instead of `remaining`.
+    #[serde(default)]
+    remaining_minutes: Option<i64>,
 }
 
 /// `from`, `to` and the page of `GET /me/time-entries`.
@@ -166,12 +185,13 @@ pub struct IssueParams {
 }
 
 /// What the member acting may do with time entries on `project`.
-async fn acting(state: &AppState, tx: &mut TenantTx, project: Uuid) -> Result<Acting, Problem> {
+pub(crate) async fn acting(state: &AppState, tx: &mut TenantTx, project: Uuid) -> Result<Acting, Problem> {
     let account = tx.account_id().as_u128();
     if is_tenant_admin(tx) {
         return Ok(Acting {
             account,
             logs_time: true,
+            edits: true,
             administers: true,
         });
     }
@@ -179,6 +199,7 @@ async fn acting(state: &AppState, tx: &mut TenantTx, project: Uuid) -> Result<Ac
     Ok(Acting {
         account,
         logs_time: permissions.contains(Permission::LogTime),
+        edits: permissions.contains(Permission::Edit),
         administers: permissions.contains(Permission::AdministerNode),
     })
 }
@@ -315,6 +336,8 @@ pub async fn list(
     let acting = acting(&state, &mut tx, project.id).await?;
     let page = repo::of_issue(&mut tx, issue.id, limit, after).await?;
     let totals = repo::totals_of_issue(&mut tx, issue.id).await?;
+    let content = infra::tickets::content::Content::of(&mut tx, project.id).await?;
+    let remaining_minutes = remaining_work::minutes_in(&issue, &content);
     tx.commit().await?;
     Ok(ApiJson(IssuePage {
         items: page.items.into_iter().map(|e| view(e, &acting)).collect(),
@@ -322,6 +345,8 @@ pub async fn list(
         total_minutes: totals.minutes,
         billable_minutes: totals.billable_minutes,
         can_log: rules::can_log(&acting) && !project.archived,
+        remaining_minutes,
+        can_estimate: rules::can_estimate(&acting) && !project.archived,
     }))
 }
 
@@ -334,7 +359,9 @@ pub async fn list(
     summary = "Log time on a ticket",
     description = "Members with `log_time` on its project (tenant admins always), for themselves. \
                    Records `time_logged` in the ticket's history and writes `time.entry_created` \
-                   to the event outbox.",
+                   to the event outbox. In the same transaction, the ticket's remaining work is set \
+                   to `remaining` or `remainingMinutes`; without either, lowered by the time logged \
+                   (never below zero) when the ticket holds some.",
     params(("idOrKey" = String, Path, description = "Id, key or former key of the ticket")),
     request_body = TimeEntryBody,
     responses(
@@ -360,6 +387,7 @@ pub async fn create(
         return Err(Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: log_time"));
     }
     ensure_changeable(&project)?;
+    let remaining = remaining_work::asked(body.remaining.as_deref(), body.remaining_minutes)?;
     let account = tx.account_id();
     let (minutes, comment) = checked(&mut tx, &body, account, None).await?;
     let author = tx.author();
@@ -401,6 +429,12 @@ pub async fn create(
         event_payload(&entry, &issue),
     )
     .await?;
+    match remaining {
+        Some(remaining) => {
+            remaining_work::set(&mut tx, project.id, issue.id, remaining).await?;
+        }
+        None => remaining_work::adjust(&mut tx, project.id, issue.id, i64::from(entry.minutes)).await?,
+    }
     tracing::info!(target: "audit", actor = %account, origin = author.origin.as_str(), issue = %issue.id, time_entry = %entry.id, minutes = entry.minutes, "time logged");
     tx.commit().await?;
     let version = entry.version;
@@ -441,7 +475,8 @@ async fn locked(
     description = "Its author while they hold `log_time` on the project, or those who administer \
                    it. The same rules as logging apply, the entry's own time left out of its \
                    author's day. Writes `time.entry_updated` to the event outbox with the values \
-                   before.",
+                   before. `remaining` or `remainingMinutes` also sets the ticket's remaining work; \
+                   left out, it stays as it is.",
     params(
         ("id" = Uuid, Path, description = "Id of the entry"),
         ("If-Match" = String, Header, description = "ETag of the version changed, or `*`"),
@@ -475,6 +510,12 @@ pub async fn update(
             .with_detail("only its author or a project administrator changes a time entry"));
     }
     ensure_changeable(&project)?;
+    let remaining = remaining_work::asked(body.remaining.as_deref(), body.remaining_minutes)?;
+    if remaining.is_some() && !rules::can_estimate(&acting) {
+        return Err(
+            Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: log_time or edit")
+        );
+    }
     // Checked in the day of the entry's author: an administrator changing
     // someone else's entry checks it there; an erased account has none.
     let person = entry.account_id.unwrap_or(Uuid::nil());
@@ -497,6 +538,9 @@ pub async fn update(
         "billable": entry.billable,
     });
     record_event(&mut tx, "time.entry_updated", &issue, payload).await?;
+    if let Some(remaining) = remaining {
+        remaining_work::set(&mut tx, project.id, issue.id, remaining).await?;
+    }
     let actor = tx.account_id();
     let origin = tx.author().origin;
     tracing::info!(target: "audit", actor = %actor, origin = origin.as_str(), issue = %issue.id, time_entry = %changed.id, minutes_before = entry.minutes, minutes = changed.minutes, "time entry changed");
@@ -627,6 +671,8 @@ mod tests {
             minutes,
             comment: None,
             billable: false,
+            remaining: None,
+            remaining_minutes: None,
         }
     }
 

@@ -53,6 +53,7 @@ pub mod platform;
 pub mod problem;
 pub mod query_assist;
 pub mod reference_items;
+pub mod remaining_work;
 pub mod resource_replacement;
 pub mod resources;
 pub mod roles;
