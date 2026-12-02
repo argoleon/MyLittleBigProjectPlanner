@@ -1,0 +1,668 @@
+//! Integration tests of recurring series (L11-US01) on real PostgreSQL and
+//! Valkey: the preview of a form (its RRULE, weekly, monthly on the nth
+//! weekday, an end after N, exceptions, public holidays and a part-timer's
+//! days off per non-working day policy), its refusals; creating a series
+//! with its resources and next occurrences, reading and listing it; who
+//! creates; archived projects; tenant isolation.
+
+#![allow(clippy::unwrap_used)]
+
+mod common;
+
+use common::{TestApi, json, multi};
+use infra::accounts::TenantRole;
+use infra::uuid::Uuid;
+use reqwest::Method;
+use serde_json::{Value, json};
+use testkit::{SeedTenant, TestDb};
+use time::Date;
+
+async fn send(request: reqwest::RequestBuilder) -> (u16, Value) {
+    json(request.send().await.unwrap()).await
+}
+
+fn admin(api: &TestApi, tenant: &SeedTenant, method: Method, path: &str) -> reqwest::RequestBuilder {
+    api.request(method, tenant, path).header("accept-language", "en")
+}
+
+async fn ok(request: reqwest::RequestBuilder, expected: u16) -> Value {
+    let (status, body) = send(request).await;
+    assert_eq!(status, expected, "{body}");
+    body
+}
+
+/// The field errors of a refused request, sorted.
+async fn refused(request: reqwest::RequestBuilder) -> Vec<(String, String)> {
+    let (status, body) = send(request).await;
+    assert_eq!(status, 400, "{body}");
+    assert_eq!(body["code"], "validation_failed", "{body}");
+    let mut errors: Vec<(String, String)> = body["errors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            (
+                e["field"].as_str().unwrap().to_owned(),
+                e["code"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect();
+    errors.sort();
+    errors
+}
+
+fn errors(list: &[(&str, &str)]) -> Vec<(String, String)> {
+    let mut errors: Vec<(String, String)> = list
+        .iter()
+        .map(|(f, c)| ((*f).to_owned(), (*c).to_owned()))
+        .collect();
+    errors.sort();
+    errors
+}
+
+/// The project `key`: its id, and the ids of its types by key.
+async fn project(api: &TestApi, tenant: &SeedTenant, key: &str) -> (String, Value) {
+    let node = ok(
+        admin(api, tenant, Method::POST, "/api/v1/nodes")
+            .json(&json!({"type": "project", "name": key, "key": key})),
+        201,
+    )
+    .await;
+    let form = ok(
+        admin(
+            api,
+            tenant,
+            Method::GET,
+            &format!("/api/v1/projects/{key}/issue-form"),
+        ),
+        200,
+    )
+    .await;
+    let mut types = serde_json::Map::new();
+    for t in form["types"].as_array().unwrap() {
+        types.insert(t["key"].as_str().unwrap().to_owned(), t["id"].clone());
+    }
+    (node["id"].as_str().unwrap().to_owned(), Value::Object(types))
+}
+
+async fn resource(api: &TestApi, tenant: &SeedTenant, name: &str) -> String {
+    let created = ok(
+        admin(api, tenant, Method::POST, "/api/v1/resources")
+            .json(&json!({"kind": "generic", "displayName": name})),
+        201,
+    )
+    .await;
+    created["id"].as_str().unwrap().to_owned()
+}
+
+/// A session of `account` in `t`: its cookie and CSRF token.
+async fn session(api: &TestApi, t: &SeedTenant, account: Uuid) -> (String, String) {
+    let settings = common::session_settings();
+    let opened = infra::sessions::SessionStore::new(
+        api.valkey.clone(),
+        api.key_prefix.clone(),
+        infra::sessions::SessionLifetime {
+            idle: settings.idle,
+            max_age: settings.max_age,
+        },
+    )
+    .create(account, t.id)
+    .await
+    .unwrap();
+    (
+        format!("mlbpp_session={}", opened.token),
+        opened.session.csrf_token,
+    )
+}
+
+struct Member {
+    cookie: String,
+    csrf: String,
+}
+
+/// A member granted the default role `role` (English label) on `node`.
+async fn member_with(api: &TestApi, db: &TestDb, t: &SeedTenant, node: &str, role: &str) -> Member {
+    let account = db.add_member(t, TenantRole::Member).await.account_id;
+    let role: Uuid =
+        infra::sqlx::query_scalar("SELECT id FROM role WHERE tenant_id = $1 AND label ->> 'en' = $2")
+            .bind(t.id)
+            .bind(role)
+            .fetch_one(&db.owner_pool)
+            .await
+            .unwrap();
+    ok(
+        admin(api, t, Method::POST, &format!("/api/v1/nodes/{node}/grants"))
+            .json(&json!({"roleId": role, "accountId": account})),
+        201,
+    )
+    .await;
+    let (cookie, csrf) = session(api, t, account).await;
+    Member { cookie, csrf }
+}
+
+fn as_member(
+    api: &TestApi,
+    t: &SeedTenant,
+    member: &Member,
+    method: Method,
+    path: &str,
+) -> reqwest::RequestBuilder {
+    api.anonymous(method, t, path)
+        .header("cookie", &member.cookie)
+        .header("x-csrf-token", &member.csrf)
+}
+
+const PREVIEW: &str = "/api/v1/recurring-series/preview";
+
+/// The `(date, plannedDate)` of the occurrences of a preview or a series.
+fn dates(occurrences: &Value) -> Vec<(String, String)> {
+    occurrences
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| {
+            (
+                o["date"].as_str().unwrap().to_owned(),
+                o["plannedDate"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+fn same(days: &[&str]) -> Vec<(String, String)> {
+    days.iter().map(|d| ((*d).to_owned(), (*d).to_owned())).collect()
+}
+
+#[tokio::test]
+async fn the_preview_gives_the_rule_and_its_occurrences() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let preview = |body: Value, limit: usize| {
+        admin(&api, t, Method::POST, &format!("{PREVIEW}?limit={limit}")).json(&body)
+    };
+
+    // Weekly on Monday and Thursday from 9 November 2026.
+    let weekly = ok(
+        preview(
+            json!({"frequency": "weekly", "weekdays": ["th", "mo"], "startsOn": "2026-11-09"}),
+            6,
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(weekly["rule"], "FREQ=WEEKLY;BYDAY=MO,TH");
+    assert_eq!(
+        dates(&weekly["occurrences"]),
+        same(&[
+            "2026-11-09",
+            "2026-11-12",
+            "2026-11-16",
+            "2026-11-19",
+            "2026-11-23",
+            "2026-11-26"
+        ])
+    );
+    assert_eq!(weekly["more"], true);
+
+    // Monthly on the 2nd Tuesday.
+    let monthly = ok(
+        preview(
+            json!({"frequency": "monthly", "monthWeek": 2, "monthWeekday": "tu", "startsOn": "2026-11-01"}),
+            3,
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(monthly["rule"], "FREQ=MONTHLY;BYDAY=2TU");
+    assert_eq!(
+        dates(&monthly["occurrences"]),
+        same(&["2026-11-10", "2026-12-08", "2027-01-12"])
+    );
+
+    // After 10 occurrences: exactly 10; one removed leaves 9.
+    let ten = json!({"frequency": "weekly", "startsOn": "2026-11-09", "count": 10});
+    let all = ok(preview(ten.clone(), 50), 200).await;
+    assert_eq!(all["rule"], "FREQ=WEEKLY;COUNT=10");
+    assert_eq!(
+        (all["occurrences"].as_array().unwrap().len(), &all["more"]),
+        (10, &json!(false))
+    );
+    let mut fewer = ten;
+    fewer["exceptions"] = json!(["2026-11-16"]);
+    let fewer = ok(preview(fewer, 50), 200).await;
+    assert_eq!(fewer["occurrences"].as_array().unwrap().len(), 9);
+    assert!(
+        dates(&fewer["occurrences"])
+            .iter()
+            .all(|(d, _)| d != "2026-11-16")
+    );
+
+    // Fridays over Christmas and New Year's Day (French public holidays of
+    // the tenant calendar): moved forward, back, or dropped.
+    let fridays = |policy: &str| json!({"frequency": "weekly", "startsOn": "2026-12-18", "endsOn": "2027-01-08", "nonWorkingDay": policy});
+    let next = ok(preview(fridays("next"), 10), 200).await;
+    assert_eq!(
+        dates(&next["occurrences"]),
+        vec![
+            ("2026-12-18".to_owned(), "2026-12-18".to_owned()),
+            ("2026-12-28".to_owned(), "2026-12-25".to_owned()),
+            ("2027-01-04".to_owned(), "2027-01-01".to_owned()),
+            ("2027-01-08".to_owned(), "2027-01-08".to_owned()),
+        ]
+    );
+    let previous = ok(preview(fridays("previous"), 10), 200).await;
+    assert_eq!(
+        dates(&previous["occurrences"])
+            .into_iter()
+            .map(|(d, _)| d)
+            .collect::<Vec<_>>(),
+        ["2026-12-18", "2026-12-24", "2026-12-31", "2027-01-08"]
+    );
+    let skip = ok(preview(fridays("skip"), 10), 200).await;
+    assert_eq!(dates(&skip["occurrences"]), same(&["2026-12-18", "2027-01-08"]));
+
+    // The first resource's calendar: a part-timer off on Wednesdays, and a
+    // day off of their own; the second resource changes nothing.
+    let part_timer = resource(&api, t, "Camille Martin").await;
+    let other = resource(&api, t, "Dominique Bernard").await;
+    ok(
+        admin(
+            &api,
+            t,
+            Method::POST,
+            &format!("/api/v1/resources/{part_timer}/capacity-patterns"),
+        )
+        .json(&json!({"effectiveFrom": "2026-01-01", "minutes": [420, 420, 0, 420, 420, 0, 0]})),
+        201,
+    )
+    .await;
+    ok(
+        admin(
+            &api,
+            t,
+            Method::POST,
+            &format!("/api/v1/resources/{part_timer}/exceptions"),
+        )
+        .json(&json!({"day": "2026-11-13", "kind": "non_working"})),
+        201,
+    )
+    .await;
+    let daily = ok(
+        preview(
+            json!({"frequency": "daily", "startsOn": "2026-11-09", "endsOn": "2026-11-15",
+                   "resourceIds": [part_timer, other]}),
+            10,
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(
+        dates(&daily["occurrences"])
+            .into_iter()
+            .map(|(d, _)| d)
+            .collect::<Vec<_>>(),
+        // Wednesday 11 November is also a holiday; Friday 13 is their day off.
+        ["2026-11-09", "2026-11-10", "2026-11-12", "2026-11-16"]
+    );
+    // Without resources: the tenant calendar only.
+    let tenant_only = ok(
+        preview(
+            json!({"frequency": "daily", "startsOn": "2026-11-09", "endsOn": "2026-11-15"}),
+            10,
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(
+        dates(&tenant_only["occurrences"])
+            .into_iter()
+            .map(|(d, _)| d)
+            .collect::<Vec<_>>(),
+        [
+            "2026-11-09",
+            "2026-11-10",
+            "2026-11-12",
+            "2026-11-13",
+            "2026-11-16"
+        ]
+    );
+
+    // Any member previews.
+    let member = db.add_member(t, TenantRole::Member).await.account_id;
+    let (cookie, csrf) = session(&api, t, member).await;
+    let (status, _) = send(
+        api.anonymous(Method::POST, t, PREVIEW)
+            .header("cookie", cookie)
+            .header("x-csrf-token", csrf)
+            .json(&json!({"frequency": "daily", "startsOn": "2026-11-09"})),
+    )
+    .await;
+    assert_eq!(status, 200);
+}
+
+#[tokio::test]
+async fn the_preview_refuses_what_the_form_cannot_be() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let gone = resource(&api, t, "Former contractor").await;
+    ok(
+        admin(&api, t, Method::PUT, &format!("/api/v1/resources/{gone}"))
+            .header("if-match", "*")
+            .json(&json!({"kind": "generic", "displayName": "Former contractor", "active": false})),
+        200,
+    )
+    .await;
+    let kept = resource(&api, t, "Camille Martin").await;
+    let cases = [
+        (
+            json!({"frequency": "daily", "interval": 0, "weekdays": ["mo"], "startsOn": "2026-11-09",
+                   "endsOn": "2026-11-01"}),
+            vec![
+                ("interval", "out_of_range"),
+                ("weekdays", "not_allowed"),
+                ("endsOn", "before_start"),
+            ],
+        ),
+        (
+            json!({"frequency": "monthly", "monthWeek": 2, "startsOn": "2026-11-09", "count": 3,
+                   "endsOn": "2027-01-01"}),
+            vec![("monthWeekday", "required"), ("count", "not_allowed")],
+        ),
+        (
+            json!({"frequency": "monthly", "monthDay": 32, "startsOn": "2026-11-09", "count": 1001}),
+            vec![("monthDay", "out_of_range"), ("count", "out_of_range")],
+        ),
+        (
+            json!({"frequency": "monthly", "monthDay": 3, "monthWeek": 1, "monthWeekday": "mo",
+                   "startsOn": "2026-11-09"}),
+            vec![("monthWeek", "not_allowed")],
+        ),
+        (
+            json!({"frequency": "weekly", "startsOn": "2026-11-09", "resourceIds": [kept, kept]}),
+            vec![("resourceIds", "duplicate")],
+        ),
+        (
+            json!({"frequency": "weekly", "startsOn": "2026-11-09", "resourceIds": [kept, gone]}),
+            vec![("resourceIds", "unknown_resource")],
+        ),
+        (
+            json!({"frequency": "weekly", "startsOn": "2026-11-09", "resourceIds": [Uuid::nil()]}),
+            vec![("resourceIds", "unknown_resource")],
+        ),
+    ];
+    for (body, expected) in cases {
+        assert_eq!(
+            refused(admin(&api, t, Method::POST, PREVIEW).json(&body)).await,
+            errors(&expected),
+            "{body}"
+        );
+    }
+    let body = json!({"frequency": "daily", "startsOn": "2026-11-09"});
+    for limit in ["0", "51", "x"] {
+        let (status, problem) =
+            send(admin(&api, t, Method::POST, &format!("{PREVIEW}?limit={limit}")).json(&body)).await;
+        assert_eq!(
+            (status, &problem["code"]),
+            (400, &json!("invalid_query")),
+            "{limit}"
+        );
+    }
+    let (status, _) = send(
+        admin(&api, t, Method::POST, PREVIEW).json(&json!({"frequency": "hourly", "startsOn": "2026-11-09"})),
+    )
+    .await;
+    assert_eq!(status, 400);
+}
+
+async fn outbox(db: &TestDb, tenant: &SeedTenant, kind: &str) -> Vec<Value> {
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
+    let events: Vec<Value> =
+        infra::sqlx::query_scalar("SELECT payload FROM outbox_event WHERE kind = $1 ORDER BY created_at, id")
+            .bind(kind)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    tx.commit().await.unwrap();
+    events
+}
+
+async fn today(db: &TestDb, t: &SeedTenant) -> Date {
+    infra::sqlx::query_scalar("SELECT (now() AT TIME ZONE time_zone)::date FROM tenant WHERE id = $1")
+        .bind(t.id)
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn project_managers_create_series_and_members_read_them() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (run, types) = project(&api, t, "RUN").await;
+    let camille = resource(&api, t, "Camille Martin").await;
+    let dominique = resource(&api, t, "Dominique Bernard").await;
+    let series_path = format!("/api/v1/nodes/{run}/recurring-series");
+    let body = json!({
+        "summary": "  Weekly on-call duty ", "typeId": types["task"], "priority": "high", "duration": "3h",
+        "frequency": "weekly", "weekdays": ["mo", "th"], "startsOn": "2026-11-09",
+        "exceptions": ["2026-11-19", "2026-11-19"], "nonWorkingDay": "next",
+        "resourceIds": [dominique, camille]
+    });
+
+    // A project manager creates it.
+    let manager = member_with(&api, &db, t, &run, "Project manager").await;
+    let (status, created) = send(as_member(&api, t, &manager, Method::POST, &series_path).json(&body)).await;
+    assert_eq!(status, 201, "{created}");
+    let id = created["id"].as_str().unwrap().to_owned();
+    assert_eq!(created["summary"], "Weekly on-call duty");
+    assert_eq!(created["typeId"], types["task"]);
+    assert_eq!(created["priority"], "high");
+    assert_eq!(created["durationMinutes"], 180);
+    assert_eq!(created["rule"], "FREQ=WEEKLY;BYDAY=MO,TH");
+    assert_eq!(
+        (&created["frequency"], &created["interval"], &created["weekdays"]),
+        (&json!("weekly"), &json!(1), &json!(["mo", "th"]))
+    );
+    assert_eq!(
+        (&created["endsOn"], &created["count"], &created["monthDay"]),
+        (&Value::Null, &Value::Null, &Value::Null)
+    );
+    assert_eq!(created["exceptions"], json!(["2026-11-19"]));
+    assert_eq!(created["nonWorkingDay"], "next");
+    // The member has no time zone of their own: the tenant's.
+    assert_eq!(created["timeZone"], "Europe/Paris");
+    assert_eq!(
+        created["resources"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|r| r["name"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["Dominique Bernard", "Camille Martin"]
+    );
+    // Its next 10 occurrences, from today, on Mondays and Thursdays.
+    let today = today(&db, t).await;
+    let next = dates(&created["nextOccurrences"]);
+    assert_eq!(next.len(), 10);
+    for (date, _) in &next {
+        let parts: Vec<u32> = date.split('-').map(|p| p.parse().unwrap()).collect();
+        let day = Date::from_calendar_date(
+            i32::try_from(parts[0]).unwrap(),
+            time::Month::try_from(u8::try_from(parts[1]).unwrap()).unwrap(),
+            u8::try_from(parts[2]).unwrap(),
+        )
+        .unwrap();
+        assert!(day >= today, "{date}");
+        // Mondays and Thursdays, a day later off a public holiday.
+        assert!(
+            matches!(
+                day.weekday(),
+                time::Weekday::Monday
+                    | time::Weekday::Tuesday
+                    | time::Weekday::Thursday
+                    | time::Weekday::Friday
+            ),
+            "{date}"
+        );
+    }
+
+    // Read back, alone and with the project's.
+    let (status, read) = send(admin(
+        &api,
+        t,
+        Method::GET,
+        &format!("/api/v1/recurring-series/{id}"),
+    ))
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(read, created);
+    let reader = member_with(&api, &db, t, &run, "Reader").await;
+    let listed = ok(as_member(&api, t, &reader, Method::GET, &series_path), 200).await;
+    assert_eq!(listed["items"].as_array().unwrap().len(), 1);
+    assert_eq!(listed["items"][0]["id"], json!(id));
+    assert_eq!(listed["items"][0]["nextOccurrences"], json!([]));
+    assert_eq!(listed["canCreate"], false);
+    let listed = ok(as_member(&api, t, &manager, Method::GET, &series_path), 200).await;
+    assert_eq!(listed["canCreate"], true);
+
+    // Written to the outbox.
+    let events = outbox(&db, t, "series.created").await;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["seriesId"], json!(id));
+    assert_eq!(events[0]["rule"], "FREQ=WEEKLY;BYDAY=MO,TH");
+
+    // Contributors create tickets but assign no resources: refused.
+    let contributor = member_with(&api, &db, t, &run, "Contributor").await;
+    let (status, problem) =
+        send(as_member(&api, t, &contributor, Method::POST, &series_path).json(&body)).await;
+    assert_eq!((status, &problem["code"]), (403, &json!("permission.denied")));
+    let (status, _) = send(as_member(&api, t, &reader, Method::POST, &series_path).json(&body)).await;
+    assert_eq!(status, 403);
+
+    // A time zone of its own, kept.
+    let mut in_new_york = body.clone();
+    in_new_york["timeZone"] = json!("America/New_York");
+    let created = ok(admin(&api, t, Method::POST, &series_path).json(&in_new_york), 201).await;
+    assert_eq!(created["timeZone"], "America/New_York");
+}
+
+#[tokio::test]
+async fn a_series_is_refused_field_by_field_and_on_archived_projects() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (run, types) = project(&api, t, "RUN").await;
+    let series_path = format!("/api/v1/nodes/{run}/recurring-series");
+    let base = json!({"frequency": "weekly", "startsOn": "2026-11-09"});
+    let with = |extra: Value| {
+        let mut body = base.clone();
+        for (k, v) in extra.as_object().unwrap() {
+            body[k] = v.clone();
+        }
+        admin(&api, t, Method::POST, &series_path).json(&body)
+    };
+    assert_eq!(
+        refused(with(json!({"summary": " ", "interval": 100}))).await,
+        errors(&[
+            ("summary", "required"),
+            ("typeId", "required"),
+            ("duration", "required"),
+            ("interval", "out_of_range"),
+        ])
+    );
+    assert_eq!(
+        refused(with(
+            json!({"summary": "x".repeat(256), "typeId": types["subtask"], "duration": "soon",
+                            "timeZone": "Mars/Olympus"})
+        ))
+        .await,
+        errors(&[
+            ("summary", "too_long"),
+            ("typeId", "not_allowed"),
+            ("duration", "invalid"),
+            ("timeZone", "invalid"),
+        ])
+    );
+    assert_eq!(
+        refused(with(
+            json!({"summary": "On call", "typeId": types["epic"], "durationMinutes": 1441})
+        ))
+        .await,
+        errors(&[("typeId", "not_allowed"), ("durationMinutes", "out_of_range")])
+    );
+    assert_eq!(
+        refused(with(
+            json!({"summary": "On call", "typeId": Uuid::nil(), "duration": "1h",
+                            "durationMinutes": 60})
+        ))
+        .await,
+        errors(&[("typeId", "not_found"), ("durationMinutes", "not_allowed")])
+    );
+
+    // An archived project takes no series.
+    let valid = json!({"summary": "On call", "typeId": types["task"], "duration": "1h",
+                       "frequency": "daily", "startsOn": "2026-11-09"});
+    ok(
+        admin(&api, t, Method::PUT, &format!("/api/v1/nodes/{run}/archiving"))
+            .header("if-match", "*")
+            .json(&json!({"archived": true})),
+        200,
+    )
+    .await;
+    let (status, problem) = send(admin(&api, t, Method::POST, &series_path).json(&valid)).await;
+    assert_eq!((status, &problem["code"]), (409, &json!("node.archived")));
+    let listed = ok(admin(&api, t, Method::GET, &series_path), 200).await;
+    assert_eq!(listed["canCreate"], false);
+}
+
+#[tokio::test]
+async fn series_stay_in_their_tenant() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let (run, types) = project(&api, a, "RUN").await;
+    let theirs = resource(&api, b, "Someone else").await;
+    let created = ok(
+        admin(
+            &api,
+            a,
+            Method::POST,
+            &format!("/api/v1/nodes/{run}/recurring-series"),
+        )
+        .json(
+            &json!({"summary": "On call", "typeId": types["task"], "duration": "1h",
+                      "frequency": "daily", "startsOn": "2026-11-09"}),
+        ),
+        201,
+    )
+    .await;
+    let id = created["id"].as_str().unwrap();
+    let (status, _) = send(admin(
+        &api,
+        b,
+        Method::GET,
+        &format!("/api/v1/recurring-series/{id}"),
+    ))
+    .await;
+    assert_eq!(status, 404);
+    let (status, _) = send(admin(
+        &api,
+        b,
+        Method::GET,
+        &format!("/api/v1/nodes/{run}/recurring-series"),
+    ))
+    .await;
+    assert_eq!(status, 404);
+    // Another tenant's resource is unknown.
+    assert_eq!(
+        refused(
+            admin(&api, a, Method::POST, PREVIEW)
+                .json(&json!({"frequency": "daily", "startsOn": "2026-11-09", "resourceIds": [theirs]}))
+        )
+        .await,
+        errors(&[("resourceIds", "unknown_resource")])
+    );
+}

@@ -1,0 +1,95 @@
+/**
+ * Recurring tasks on the production stack, nothing mocked (L11-US01): a
+ * weekly on-call duty on Monday and Thursday is created from a project's
+ * page; the dialog previews its rule and next occurrences, one occurrence
+ * is removed, and the series shows on the project's page.
+ *
+ * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
+ * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
+ */
+import { type Page, expect, test } from '@playwright/test';
+
+import { accessibilityViolations } from './fixtures';
+
+const adminEmail = process.env['E2E_ADMIN_EMAIL'];
+const adminSecret = process.env['E2E_ADMIN_SECRET'];
+
+test.skip(!adminEmail || !adminSecret, 'needs the compose stack (just compose-e2e)');
+
+async function signIn(page: Page, email: string, secret: string) {
+  await page.context().addInitScript(() => localStorage.setItem('mlbpp.language', 'en'));
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(secret);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+}
+
+/** Through the API, as the admin signed in on `page`: the project `key`; its id. */
+async function project(page: Page, key: string): Promise<string> {
+  return page.evaluate(async (key) => {
+    const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+    const response = await fetch('/api/v1/nodes', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'accept-language': 'en', 'x-csrf-token': session.csrfToken },
+      body: JSON.stringify({ type: 'project', name: `Operations ${key}`, key }),
+    });
+    if (response.status >= 300) throw new Error(`project: ${response.status} ${await response.text()}`);
+    return ((await response.json()) as { id: string }).id;
+  }, key);
+}
+
+/** Waits for the dialogs to finish opening: axe reads colors mid-fade otherwise. */
+async function animationsDone(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
+}
+
+test('a weekly recurring task is previewed and created from a project page', async ({ page }) => {
+  test.setTimeout(90_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const key = `RC${run}`;
+  await signIn(page, adminEmail!, adminSecret!);
+  await page.goto('/');
+  const id = await project(page, key);
+
+  await page.goto(`/nodes/${id}`);
+  const card = page.locator('app-series-card');
+  await expect(card.getByText('No recurring task in this project.')).toBeVisible();
+  await card.getByRole('button', { name: 'New recurring task' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'New recurring task' })).toBeVisible();
+  await animationsDone(page);
+  await dialog.getByLabel('Title').fill('Weekly on-call duty');
+  await dialog.getByLabel('Duration of an occurrence').fill('3h');
+
+  // Monday and Thursday only (the start's day is chosen at first).
+  const days = dialog.getByRole('group', { name: 'Days' });
+  for (const day of ['Monday', 'Thursday']) {
+    const button = days.getByRole('button', { name: day, exact: true });
+    if ((await button.getAttribute('aria-pressed')) !== 'true') await button.click();
+  }
+  for (const day of ['Tuesday', 'Wednesday', 'Friday', 'Saturday', 'Sunday']) {
+    const button = days.getByRole('button', { name: day, exact: true });
+    if ((await button.getAttribute('aria-pressed')) === 'true') await button.click();
+  }
+  await expect(dialog.locator('.rule code')).toHaveText('FREQ=WEEKLY;BYDAY=MO,TH');
+  const occurrences = dialog.locator('li.occurrence');
+  await expect(occurrences).toHaveCount(6);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // The first occurrence removed: restorable, the next ones shown.
+  const first = (await occurrences.first().locator('.date').textContent())?.trim() ?? '';
+  await occurrences.first().getByRole('button', { name: /^Remove the occurrence of/ }).click();
+  await expect(dialog.locator('.removed mat-chip')).toHaveCount(1);
+  await expect(occurrences.first().locator('.date')).not.toHaveText(first);
+
+  await dialog.getByRole('button', { name: 'Create the series' }).click();
+  await expect(dialog).toBeHidden();
+  const series = card.locator('li.series');
+  await expect(series).toHaveCount(1);
+  await expect(series.locator('.name')).toHaveText('Weekly on-call duty');
+  await expect(series.locator('.rule')).toContainText('Every week on');
+  await expect(series.locator('.rule')).toContainText('Monday');
+  await expect(series.locator('.rule')).toContainText('Thursday');
+  await expect(series.locator('.meta')).toContainText('3 h');
+});

@@ -4,6 +4,15 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- **Recurring tasks** (#300)
+  - A project's page lists its **recurring tasks**; members who may create tickets and assign resources there create one with **New recurring task**: a title, a type (neither a sub-task nor an epic), the duration of an occurrence, and the recurrence: every N days, weeks (on chosen days), months (on the start's day, or on its weekday in the same week of the month: "the second Tuesday", "the last Friday") or years, from a start, ending on a date, after N occurrences or never.
+  - What a non-working day does to an occurrence: moved to the next or the previous working day, or dropped. The working days are those of the series' first resource (public holidays, closures, part time), the organization's calendar without any.
+  - The dialog shows the rule it generates (RRULE, RFC 5545) and the next occurrences, moved ones with their original day; an occurrence is removed from the series there, and restored.
+  - The series keeps local dates in its time zone (the member's by default), so a daylight saving change never moves an occurrence. Its occurrences become tickets in the next stories of the work package.
+  - `POST /api/v1/recurring-series/preview`, `GET` and `POST /api/v1/nodes/{id}/recurring-series`, `GET /api/v1/recurring-series/{id}`; event `series.created`; field errors `unknown_resource`, `before_start`.
+
 ## [0.10.0] - 2026-12-02
 
 Work package **L10 Time tracking**: time logged on tickets (date, duration as typed, comment, billable), the remaining work re-estimated while logging or in place, and **My time**, a member's week of time by day with its totals.

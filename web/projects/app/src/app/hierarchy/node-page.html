@@ -128,6 +128,7 @@
 
   @if (current.type === 'project') {
     <app-versions-card class="versions" [projectId]="current.id" />
+    <app-series-card class="series" [projectId]="current.id" [projectKey]="current.key" [projectName]="current.name" />
   }
 
   <app-hierarchy-tree [under]="current.id" [caption]="'hierarchy.view.caption' | transloco: { name: current.name }">
