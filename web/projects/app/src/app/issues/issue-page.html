@@ -101,7 +101,8 @@
               [refresh]="refresh() + timeRevision()"
               (totalChange)="timeSpent.set($event)"
               (canLogChange)="canLogTime.set($event)"
-              (changed)="activityRevision.update(bump)"
+              (estimateChange)="estimate.set($event)"
+              (changed)="timeChanged()"
             />
           </mat-tab>
         </mat-tab-group>
@@ -136,6 +137,17 @@
             <dt>{{ 'time.spent' | transloco }}</dt>
             <dd>{{ timeSpent() === null ? '—' : (timeSpent() | duration) }}</dd>
           </div>
+          <div class="detail remaining">
+            <dt>{{ 'time.remaining' | transloco }}</dt>
+            <dd>
+              <app-remaining-detail
+                [issue]="current"
+                [remainingMinutes]="estimate().remainingMinutes"
+                [canEstimate]="estimate().canEstimate"
+                (saved)="timeChanged()"
+              />
+            </dd>
+          </div>
           <div class="detail fix-versions">
             <dt>{{ 'issue.fixVersions.label' | transloco }}</dt>
             <dd>
@@ -153,7 +165,7 @@
               }
             </dd>
           </div>
-          @for (value of current.fields; track value.fieldId) {
+          @for (value of customFields(current); track value.fieldId) {
             <div class="detail custom">
               <dt>{{ value.label ?? value.key }}</dt>
               <dd>

@@ -14,6 +14,12 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - An erased member's entries stay under their pseudonym; their comments go when the erasure purges comments.
   - `GET` and `POST /api/v1/issues/{idOrKey}/time-entries`, `PUT` and `DELETE /api/v1/time-entries/{id}` (with `If-Match`), `GET /api/v1/me/time-entries?from=&to=`; events `time.entry_created`, `time.entry_updated`, `time.entry_deleted`; field errors `day_limit` and `in_future`.
 
+- **Remaining work re-estimated** (#293)
+  - The log time dialog proposes the ticket's remaining work less the time typed (10 h left, 3 h logged: 7 h), which the member changes or keeps; the remaining work is set with the time, in one go. The ticket's details show it and re-estimate it in place.
+  - Those who may log time or edit tickets on the project re-estimate. Remaining work stays the field **Remaining work** (hours): every change is in the ticket's history and the burndown in hours reads it on its day.
+  - Time logged through the API without a remaining work lowers it by the time logged, never below zero, when the ticket holds some.
+  - `PUT /api/v1/issues/{idOrKey}/remaining` (`remaining` as typed, or `remainingMinutes`); `remaining` / `remainingMinutes` when logging or changing time; the Time spent list carries `remainingMinutes` and `canEstimate`.
+
 ### Fixed
 
 - A period moved later by typing its start first (after the end shown) no longer stays invalid once its end is typed: the availability search, the sprint dialog and the assignment dialog refused to send it.
