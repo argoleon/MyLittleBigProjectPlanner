@@ -4,6 +4,7 @@ import {
   RecurringSeriesBody,
   SeriesFrequency,
   SeriesMissedPolicy,
+  SeriesSlot,
   SeriesWeekday,
   addDays,
   parseLocalDate,
@@ -34,6 +35,32 @@ export function monthWeekOf(date: string): number {
   return day > 28 ? -1 : Math.ceil(day / 7);
 }
 
+/** A fixed time slot of the form (L11-US06): weekly, for one day; otherwise for every occurrence (`all`). */
+export type SlotDay = SeriesWeekday | 'all';
+
+/** The times of a slot, `HH:MM`. */
+export interface SlotTimes {
+  readonly start: string;
+  readonly end: string;
+}
+
+/** The slot a day starts with. */
+export const DEFAULT_SLOT: SlotTimes = { start: '09:00', end: '10:00' };
+
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+/** Whether `times` make a slot: two times of day, the end after the start. */
+export function slotValid(times: SlotTimes): boolean {
+  return TIME.test(times.start) && TIME.test(times.end) && times.end > times.start;
+}
+
+/** The length of a slot in minutes; 0 when it is not one. */
+export function slotMinutes(times: SlotTimes): number {
+  if (!slotValid(times)) return 0;
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+  return minutes(times.end) - minutes(times.start);
+}
+
 /** How the series ends, as the form asks it. */
 export type EndKind = 'never' | 'on' | 'after';
 
@@ -57,8 +84,25 @@ export interface SeriesFormValue {
   readonly nonWorkingDay: NonWorkingDayPolicy;
   /** What happens to a missed occurrence (L11-US05). */
   readonly missed: SeriesMissedPolicy;
+  /** At a fixed time (L11-US06), the slots by day: those of the days the series repeats on are sent. */
+  readonly fixedTime: boolean;
+  readonly slots: Readonly<Partial<Record<SlotDay, SlotTimes>>>;
   readonly resourceIds: readonly string[];
   readonly exceptions: readonly string[];
+}
+
+/** The days the form's slots are for: weekly, the days chosen; otherwise every occurrence. */
+export function slotDaysOf(frequency: SeriesFrequency, weekdays: readonly SeriesWeekday[]): SlotDay[] {
+  return frequency === 'weekly' ? WEEKDAYS.filter((d) => weekdays.includes(d)) : ['all'];
+}
+
+/** The fixed time of the form as the API takes it; `null` without one. */
+export function fixedTimeOf(value: SeriesFormValue): SeriesSlot[] | null {
+  if (!value.fixedTime) return null;
+  return slotDaysOf(value.frequency, value.weekdays).map((day) => ({
+    weekday: day === 'all' ? null : day,
+    ...(value.slots[day] ?? DEFAULT_SLOT),
+  }));
 }
 
 /**
@@ -87,6 +131,8 @@ export function recurrenceOf(value: SeriesFormValue): RecurringSeriesBody | null
   }
   if (value.end === 'on' && value.endsOn) body.endsOn = value.endsOn;
   if (value.end === 'after' && value.count !== null) body.count = value.count;
+  const fixedTime = fixedTimeOf(value);
+  if (fixedTime) body.fixedTime = fixedTime;
   return body;
 }
 
@@ -94,7 +140,9 @@ export function recurrenceOf(value: SeriesFormValue): RecurringSeriesBody | null
 export function bodyOf(value: SeriesFormValue): RecurringSeriesBody | null {
   const recurrence = recurrenceOf(value);
   if (!recurrence) return null;
-  return { ...recurrence, summary: value.summary.trim(), typeId: value.typeId || null, duration: value.duration.trim(), missed: value.missed };
+  // At a fixed time, the slots give the duration.
+  const duration = recurrence.fixedTime ? {} : { duration: value.duration.trim() };
+  return { ...recurrence, summary: value.summary.trim(), typeId: value.typeId || null, ...duration, missed: value.missed };
 }
 
 /** A sentence telling the recurrence of a series: its translation key and parameters. */
@@ -142,6 +190,8 @@ export function formValueOf(series: RecurringSeries): SeriesFormValue {
     count: series.count,
     nonWorkingDay: series.nonWorkingDay,
     missed: series.missed,
+    fixedTime: series.fixedTime !== null,
+    slots: Object.fromEntries((series.fixedTime ?? []).map((s) => [s.weekday ?? 'all', { start: s.start, end: s.end }])),
     resourceIds: series.resources.map((r) => r.id),
     exceptions: series.exceptions,
   };

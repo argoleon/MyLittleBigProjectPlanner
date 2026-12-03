@@ -5,6 +5,7 @@ import { ErrorCode } from '../models/error-code';
 import { FieldError } from '../models/field-error';
 import { OverloadProblem } from '../models/overload-problem';
 import { QueryProblem } from '../models/query-problem';
+import { SlotProblem } from '../models/slot-problem';
 
 /**
  * Body of every error response (`application/problem+json`).
@@ -23,6 +24,7 @@ export interface Problem {
   errors?: Array<FieldError>;
   overload?: (OverloadProblem | null);
   query?: (QueryProblem | null);
+  slots?: (SlotProblem | null);
 
   /**
    * HTTP status, repeated from the response.

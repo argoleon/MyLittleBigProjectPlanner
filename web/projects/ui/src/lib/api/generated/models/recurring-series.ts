@@ -8,6 +8,7 @@ import { SeriesFrequency } from '../models/series-frequency';
 import { SeriesMissedPolicy } from '../models/series-missed-policy';
 import { SeriesOccurrence } from '../models/series-occurrence';
 import { SeriesResource } from '../models/series-resource';
+import { SeriesSlot } from '../models/series-slot';
 import { SeriesWeekday } from '../models/series-weekday';
 
 /**
@@ -25,6 +26,11 @@ export interface RecurringSeries {
   durationMinutes: number;
   endsOn: (string | null);
   exceptions: Array<string>;
+
+  /**
+   * Its fixed time, if any (L11-US06).
+   */
+  fixedTime: (Array<SeriesSlot> | null);
   frequency: SeriesFrequency;
   id: string;
   interval: number;

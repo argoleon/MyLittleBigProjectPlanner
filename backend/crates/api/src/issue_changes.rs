@@ -314,6 +314,11 @@ pub async fn update(
     if series_owned_changed(&before, &edited.issue) {
         infra::series_edits::detach(&mut tx, before.id, author).await?;
     }
+    // Moved to other dates, it is no longer at its series' fixed time: its
+    // slots are released (L11-US06).
+    if before.start_date != edited.issue.start_date || before.due_date != edited.issue.due_date {
+        infra::time_slots::release(&mut tx, before.id).await?;
+    }
     let language = Language::of(&tx, &accept);
     let view = issue_view(&state, &mut tx, &language, edited.issue, &project, false).await?;
     tx.commit().await?;
