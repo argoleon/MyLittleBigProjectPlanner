@@ -328,6 +328,8 @@ fn overload_day(overload: &Overload) -> Option<OverloadDay> {
         planned_minutes: overload.planned,
         available_minutes: overload.available,
         limit_minutes: overload.limit,
+        resource_id: None,
+        resource_name: None,
     })
 }
 
@@ -433,7 +435,7 @@ async fn require_assign(state: &AppState, tx: &mut TenantTx, project: &Node) -> 
 }
 
 /// Whether the member acting forces overloads on `project`.
-async fn forces(state: &AppState, tx: &mut TenantTx, project: &Node) -> Result<bool, Problem> {
+pub(crate) async fn forces(state: &AppState, tx: &mut TenantTx, project: &Node) -> Result<bool, Problem> {
     if is_tenant_admin(tx) {
         return Ok(true);
     }
@@ -1493,6 +1495,8 @@ mod tests {
                 planned_minutes: 500,
                 available_minutes: 420,
                 limit_minutes: 462,
+                resource_id: None,
+                resource_name: None,
             }
         );
     }

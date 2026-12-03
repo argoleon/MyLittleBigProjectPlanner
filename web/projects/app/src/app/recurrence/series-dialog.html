@@ -5,6 +5,19 @@
     @if (errorKey(); as key) {
       <p class="message error" role="alert">{{ key | transloco }}</p>
     }
+    @if (refusal(); as refused) {
+      <div class="message error refusal" role="alert">
+        <p class="refusal-line">
+          <mat-icon aria-hidden="true">block</mat-icon>
+          <span>{{ (refused.forceable ? 'recurrence.capacity.refusedForceable' : 'recurrence.capacity.refused') | transloco }}</span>
+        </p>
+        <ul class="conflicts">
+          @for (line of refusalLines(); track $index) {
+            <li>{{ line }}</li>
+          }
+        </ul>
+      </div>
+    }
 
     <div class="row wide-first">
       <mat-form-field appearance="outline">
@@ -136,13 +149,14 @@
               </button>
             </mat-chip-row>
           }
-          <input
-            [formControl]="resourceInput"
-            [matChipInputFor]="chips"
-            [matAutocomplete]="resourceChoices"
-            [placeholder]="'recurrence.dialog.addResource' | transloco"
-          />
         </mat-chip-grid>
+        <!-- Beside the grid, which holds only its rows (axe aria-required-children once a chip is there). -->
+        <input
+          [formControl]="resourceInput"
+          [matChipInputFor]="chips"
+          [matAutocomplete]="resourceChoices"
+          [placeholder]="'recurrence.dialog.addResource' | transloco"
+        />
         <mat-hint>{{ 'recurrence.dialog.resourcesHint' | transloco }}</mat-hint>
         <mat-autocomplete #resourceChoices="matAutocomplete" [displayWith]="nameOf" (optionSelected)="choose($event)">
           @for (choice of choices(); track choice.id) {
@@ -175,9 +189,12 @@
           <ul class="occurrences">
             @for (occurrence of preview.value().occurrences; track occurrence.plannedDate) {
               @let date = occurrence.date | localDate: { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
-              <li class="occurrence">
-                <mat-icon aria-hidden="true">event_available</mat-icon>
+              <li class="occurrence" [class.conflict]="occurrence.conflict">
+                <mat-icon aria-hidden="true">{{ occurrence.conflict ? 'warning' : 'event_available' }}</mat-icon>
                 <span class="date">{{ date }}</span>
+                @if (occurrence.conflict) {
+                  <span class="over">{{ 'recurrence.capacity.over' | transloco }}</span>
+                }
                 @if (occurrence.date !== occurrence.plannedDate) {
                   <span class="moved">{{ 'recurrence.dialog.movedFrom' | transloco: { date: (occurrence.plannedDate | localDate: { weekday: 'short', day: 'numeric', month: 'short' }) } }}</span>
                 }
@@ -193,6 +210,22 @@
               </li>
             }
           </ul>
+        }
+        @if (capacityLine(); as line) {
+          <div class="capacity" [class.conflicts]="line.conflicts">
+            <p class="capacity-line">
+              <mat-icon aria-hidden="true">{{ line.conflicts ? 'warning' : 'check_circle' }}</mat-icon>
+              <span>{{ line.textKey | transloco: line.params }}</span>
+            </p>
+            @if (line.conflicts) {
+              <ul class="conflicts" [attr.aria-label]="'recurrence.capacity.conflicts' | transloco">
+                @for (conflict of conflictLines(); track $index) {
+                  <li>{{ conflict }}</li>
+                }
+              </ul>
+              <p class="capacity-note">{{ (line.blocking ? 'recurrence.capacity.blocking' : 'recurrence.capacity.warning') | transloco }}</p>
+            }
+          </div>
         }
       }
       @if (exceptions().length > 0) {
@@ -215,6 +248,17 @@
   </mat-dialog-content>
   <mat-dialog-actions align="end">
     <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
-    <button matButton="filled" type="submit" class="save" [disabled]="saving()">{{ 'recurrence.dialog.save' | transloco }}</button>
+    @if (refusal()?.forceable) {
+      <button matButton="outlined" type="button" class="force" [disabled]="saving()" (click)="force()">
+        <mat-icon aria-hidden="true">warning</mat-icon>
+        {{ 'recurrence.capacity.force' | transloco }}
+      </button>
+    }
+    <button matButton="filled" type="submit" class="save" [disabled]="saving() || refusal() !== null">
+      {{ 'recurrence.dialog.save' | transloco }}
+    </button>
   </mat-dialog-actions>
+  @if (refusal()?.forceable) {
+    <p class="force-note">{{ 'assignments.overload.forceNote' | transloco }}</p>
+  }
 </form>

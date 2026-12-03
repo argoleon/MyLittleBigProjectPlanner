@@ -18,6 +18,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - Each occurrence has the series' title, type, priority and fields, its day as start and due date, the member of the series' first resource as assignee, and an assignment of the whole duration for each resource on its day; an assignment that would overload its resource is created **provisional**.
   - A ticket shows the series it is an occurrence of; the series' page lists its upcoming and past occurrences with their status and assignee; a resource's page gets a **Recurring tasks** tab.
   - `GET /api/v1/recurring-series/{id}/occurrences?when=upcoming|past`, `GET /api/v1/resources/{id}/recurring-series`; tickets carry their `series`; workload settings carry `occurrenceWindowDays`; job `series.materialize`.
+- **Future recurring load** (#309)
+  - The occurrences of a series not yet tickets count in the workload of its resources, up to its end, or 12 months ahead for a series that never ends (rolled on every day): in the heatmap, its cells (one line per series, linking to it), the aggregates, the availability search and the overload check of later assignments. An occurrence becoming a ticket hands its load over to its assignments, never counted twice; a capacity, calendar or absence change moves it with the occurrences.
+  - The series dialog checks the capacity of its resources over that horizon as it is filled ("Capacity checked over 12 months: 1 conflict"), the conflicting days listed and the occurrences concerned marked. Saving follows the overload policy: in blocking mode a conflict refuses the series unless forced by a member with **Force an overload**; in warning mode it is saved.
+  - The preview of a series carries `capacity` and each occurrence `conflict`; creating a series takes `force` and may answer `workload.overload`, whose days carry `resourceId` and `resourceName`; heatmap cell items carry `series`; `series.created` carries `forcedOverloads`. `resource_day_load` holds series rows (`series_id`, without assignment).
 
 ## [0.10.0] - 2026-12-02
 

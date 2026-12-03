@@ -56,12 +56,21 @@ const CELL: HeatmapCell = {
   items: [
     {
       issue: { id: 'i1', key: 'PLAT-142', summary: 'OIDC sign-in', project: { id: 'p1', key: 'PLAT', name: 'Identity platform' } },
+      series: null,
       minutes: 1050,
       provisional: false,
       segments: [{ mode: 'percentage', value: 50 }],
       inNode: true,
     },
-    { issue: null, minutes: 1302, provisional: false, segments: [], inNode: false },
+    {
+      issue: null,
+      series: { id: 's1', summary: 'Weekly on-call duty', project: { id: 'p2', key: 'RUN', name: 'Operations' } },
+      minutes: 360,
+      provisional: false,
+      segments: [],
+      inNode: false,
+    },
+    { issue: null, series: null, minutes: 942, provisional: false, segments: [], inNode: false },
   ],
   forced: [{ issueKey: 'PLAT-142', actorName: 'Lucas Bernard', createdAt: '2026-11-03T09:00:00Z' }],
 };
@@ -164,7 +173,7 @@ describe('HeatmapPage', () => {
     expect((await reply(isHeatmap, DATA)).request.params.get('includeProvisional')).toBe('false');
   });
 
-  it('opens a cell in the side panel with its tickets, busy time and forced overload', async () => {
+  it('opens a cell in the side panel with its tickets, recurring series, busy time and forced overload', async () => {
     const { host, reply, text, grid, settle, fixture } = await open();
     grid()?.activate.emit({ row: 0, column: 0 });
     await settle();
@@ -181,9 +190,19 @@ describe('HeatmapPage', () => {
     const items = Array.from(panel?.querySelectorAll('li.item') ?? []);
     expect(text(items[0].querySelector('.issue-key'))).toBe('PLAT-142');
     expect(Array.from(items[0].querySelectorAll('.tag')).map((t) => text(t))).toEqual(['50% of the capacity', 'In the filter']);
+    // L11-US03: a series' occurrences not created yet, linking to it.
+    const series = items[1].querySelector('a.series-link');
+    expect(text(series?.querySelector('mat-icon'))).toBe('event_repeat');
+    expect(text(series)).toMatch(/Recurring task$/);
+    expect(series?.getAttribute('href')).toBe('/recurring-series/s1');
+    expect(Array.from(items[1].querySelectorAll('.summary-line')).map((p) => text(p))).toEqual([
+      'Weekly on-call duty',
+      'Upcoming occurrences, not created yet · Operations',
+    ]);
+    expect(text(items[1].querySelector('.hours'))).toBe('6 h');
     // AC5: busy time, without name.
-    expect(text(items[1].querySelector('.busy'))).toBe('Busy (confidential)');
-    expect(items[1].querySelector('a')).toBeNull();
+    expect(text(items[2].querySelector('.busy'))).toBe('Busy (confidential)');
+    expect(items[2].querySelector('a')).toBeNull();
     expect(await axeViolations(fixture.nativeElement)).toEqual([]);
     // The averages have no details; closing hides the panel.
     grid()?.activate.emit({ row: 2, column: 0 });

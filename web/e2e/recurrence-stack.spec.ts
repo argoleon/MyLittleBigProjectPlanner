@@ -4,7 +4,8 @@
  * page; the dialog previews its rule and next occurrences, one occurrence
  * is removed, and the series shows on the project's page. The worker then
  * creates its occurrences as tickets (L11-US02), listed on the series'
- * page, each linking back to its series.
+ * page, each linking back to its series. With a resource and a duration,
+ * the dialog checks the capacity over the series' horizon (L11-US03).
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -41,6 +42,19 @@ async function project(page: Page, key: string): Promise<string> {
   }, key);
 }
 
+/** Through the API, as the admin signed in on `page`: a generic resource named `name`. */
+async function resource(page: Page, name: string): Promise<void> {
+  await page.evaluate(async (name) => {
+    const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+    const response = await fetch('/api/v1/resources', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'accept-language': 'en', 'x-csrf-token': session.csrfToken },
+      body: JSON.stringify({ kind: 'generic', displayName: name }),
+    });
+    if (response.status >= 300) throw new Error(`resource: ${response.status} ${await response.text()}`);
+  }, name);
+}
+
 /** Waits for the dialogs to finish opening: axe reads colors mid-fade otherwise. */
 async function animationsDone(page: Page) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
@@ -53,6 +67,8 @@ test('a weekly recurring task is previewed and created from a project page', asy
   await signIn(page, adminEmail!, adminSecret!);
   await page.goto('/');
   const id = await project(page, key);
+  const operator = `On-call operator ${run}`;
+  await resource(page, operator);
 
   await page.goto(`/nodes/${id}`);
   const card = page.locator('app-series-card');
@@ -77,6 +93,11 @@ test('a weekly recurring task is previewed and created from a project page', asy
   await expect(dialog.locator('.rule code')).toHaveText('FREQ=WEEKLY;BYDAY=MO,TH');
   const occurrences = dialog.locator('li.occurrence');
   await expect(occurrences).toHaveCount(6);
+
+  // A resource: its capacity is checked over the 12 months of the series.
+  await dialog.getByPlaceholder('Add…').fill(operator);
+  await page.getByRole('option', { name: operator }).click();
+  await expect(dialog.locator('.capacity-line')).toHaveText(/Capacity checked over 12 months: no conflict\./);
   expect(await accessibilityViolations(page)).toEqual([]);
 
   // The first occurrence removed: restorable, the next ones shown.

@@ -26,4 +26,11 @@ export interface OverloadDay {
    * Minutes planned that day: the other assignments and this one.
    */
   plannedMinutes: number;
+
+  /**
+   * The resource, when the write loads several (a recurring series,
+   * L11-US03); absent for an assignment.
+   */
+  resourceId?: (string | null);
+  resourceName?: (string | null);
 }

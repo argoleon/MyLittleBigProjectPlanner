@@ -53,8 +53,9 @@ pub async fn resources(
                   SELECT 1 FROM team_member tm WHERE tm.team_id = $1 AND tm.resource_id = r.id))
           AND ($2::uuid IS NULL OR EXISTS (
                   SELECT 1 FROM resource_day_load l
-                  JOIN issue i ON i.id = l.issue_id
-                  JOIN node_closure c ON c.descendant_id = i.project_id AND c.ancestor_id = $2
+                  LEFT JOIN issue i ON i.id = l.issue_id
+                  LEFT JOIN recurring_series s ON s.id = l.series_id
+                  JOIN node_closure c ON c.descendant_id = coalesce(i.project_id, s.project_id) AND c.ancestor_id = $2
                   WHERE l.resource_id = r.id AND l.day BETWEEN $3 AND $4))
         ORDER BY lower(coalesce(app_member_name(r.account_id), r.display_name)), r.id
         "#,
@@ -91,8 +92,10 @@ pub async fn hidden_by_day(
         r#"
         SELECT l.resource_id, l.day, sum(l.minutes)::integer AS "minutes!"
         FROM resource_day_load l
-        JOIN issue i ON i.id = l.issue_id
-        WHERE l.resource_id = ANY($1) AND l.day BETWEEN $2 AND $3 AND NOT (i.project_id = ANY($4))
+        LEFT JOIN issue i ON i.id = l.issue_id
+        LEFT JOIN recurring_series s ON s.id = l.series_id
+        WHERE l.resource_id = ANY($1) AND l.day BETWEEN $2 AND $3
+          AND NOT (coalesce(i.project_id, s.project_id) = ANY($4))
         GROUP BY l.resource_id, l.day
         "#,
         resources,
@@ -140,7 +143,7 @@ pub async fn cell_items(
 ) -> Result<Vec<CellItem>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
-        SELECT l.assignment_id, l.issue_id, i.key, i.summary, i.project_id, n.key AS "project_key!",
+        SELECT l.assignment_id AS "assignment_id!", l.issue_id AS "issue_id!", i.key, i.summary, i.project_id, n.key AS "project_key!",
                n.name AS project_name, sum(l.minutes)::integer AS "minutes!", bool_or(l.provisional) AS "provisional!",
                coalesce((
                    SELECT array_agg(s.mode ORDER BY s.position) FROM assignment_segment s
@@ -153,7 +156,7 @@ pub async fn cell_items(
         FROM resource_day_load l
         JOIN issue i ON i.id = l.issue_id
         JOIN node n ON n.id = i.project_id
-        WHERE l.resource_id = $1 AND l.day BETWEEN $2 AND $3
+        WHERE l.resource_id = $1 AND l.day BETWEEN $2 AND $3 AND l.assignment_id IS NOT NULL
         GROUP BY l.assignment_id, l.issue_id, i.key, i.summary, i.project_id, n.key, n.name
         ORDER BY sum(l.minutes) DESC, i.key
         "#,
@@ -181,6 +184,56 @@ pub async fn cell_items(
                 .zip(&r.values)
                 .filter_map(|(mode, value)| Some((Mode::parse(mode)?, u32::try_from(*value).ok()?)))
                 .collect(),
+        })
+        .collect())
+}
+
+/// A recurring series behind a cell: the load of its occurrences not yet
+/// tickets (L11-US03).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CellSeries {
+    pub series_id: Uuid,
+    pub summary: String,
+    pub project_id: Uuid,
+    pub project_key: String,
+    pub project_name: String,
+    pub minutes: u32,
+}
+
+/// The recurring series behind the load of `resource_id` from `from` to
+/// `to`, the most loaded first.
+pub async fn cell_series(
+    conn: &mut PgConnection,
+    resource_id: Uuid,
+    from: Date,
+    to: Date,
+) -> Result<Vec<CellSeries>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT s.id, s.summary, s.project_id, n.key AS "project_key!", n.name AS project_name,
+               sum(l.minutes)::integer AS "minutes!"
+        FROM resource_day_load l
+        JOIN recurring_series s ON s.id = l.series_id
+        JOIN node n ON n.id = s.project_id
+        WHERE l.resource_id = $1 AND l.day BETWEEN $2 AND $3
+        GROUP BY s.id, s.summary, s.project_id, n.key, n.name
+        ORDER BY sum(l.minutes) DESC, s.summary, s.id
+        "#,
+        resource_id,
+        from,
+        to
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| CellSeries {
+            series_id: r.id,
+            summary: r.summary,
+            project_id: r.project_id,
+            project_key: r.project_key,
+            project_name: r.project_name,
+            minutes: u32::try_from(r.minutes).unwrap_or(0),
         })
         .collect())
 }

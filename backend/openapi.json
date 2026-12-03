@@ -10179,7 +10179,7 @@
           "recurring-series"
         ],
         "summary": "Create a recurring series in a project",
-        "description": "Members with `create_ticket` and `assign_resources` on the project (tenant admins always). The form is stored as the RRULE it generates; the series' time zone is the member's unless given. Writes `series.created` to the event outbox and queues the creation of its occurrences in the tenant's window as tickets.",
+        "description": "Members with `create_ticket` and `assign_resources` on the project (tenant admins always). The form is stored as the RRULE it generates; the series' time zone is the member's unless given. The capacity of its resources is checked over its horizon (its end, 12 months for an endless series) with the tenant's overload policy: in blocking mode a conflict refuses it (`workload.overload`, the days listed with their resource) unless `force` (`force_overload`, traced). Writes `series.created` to the event outbox, keeps its future load in the workload and queues the creation of its occurrences in the tenant's window as tickets.",
         "operationId": "createRecurringSeries",
         "parameters": [
           {
@@ -10249,7 +10249,7 @@
             }
           },
           "403": {
-            "description": "`permission.denied`, or `csrf.invalid`",
+            "description": "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10269,7 +10269,7 @@
             }
           },
           "409": {
-            "description": "`node.archived`",
+            "description": "`node.archived`; `workload.overload` (blocking mode): the days a resource would be beyond its capacity plus tolerance, 100 at most, each with `resourceId` and `resourceName`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16294,7 +16294,7 @@
           "recurring-series"
         ],
         "summary": "The occurrences a recurrence gives",
-        "description": "Any member: the RRULE the form generates and its first occurrences from its start, on the working days of its first resource (the tenant's calendar without any), with its non-working day policy and exceptions. Only the recurrence and the resources are read.",
+        "description": "Any member: the RRULE the form generates and its first occurrences from its start, on the working days of its first resource (the tenant's calendar without any), with its non-working day policy and exceptions. With a duration and resources, the capacity check over the series' horizon (its end, 12 months for an endless series): the days a resource would be beyond its capacity plus the tolerance, its occurrences marked. The summary and type are not read.",
         "operationId": "previewRecurringSeries",
         "parameters": [
           {
@@ -25373,7 +25373,7 @@
           "resources"
         ],
         "summary": "What is behind a cell of the heatmap",
-        "description": "Internal members: a resource's capacity and load over a period, the tickets behind it with their hours (those the member does not see as one busy entry, without name), and the overloads forced there.",
+        "description": "Internal members: a resource's capacity and load over a period, the tickets behind it with their hours, then the recurring series whose occurrences are not tickets yet (those the member does not see as one busy entry, without name), and the overloads forced there.",
         "operationId": "getWorkloadCell",
         "parameters": [
           {
@@ -30207,7 +30207,7 @@
             "items": {
               "$ref": "#/components/schemas/HeatmapCellItem"
             },
-            "description": "The most loaded first; busy time last."
+            "description": "The tickets, the most loaded first; then the recurring series; busy\ntime last."
           },
           "loadMinutes": {
             "type": "integer",
@@ -30262,9 +30262,10 @@
       },
       "HeatmapCellItem": {
         "type": "object",
-        "description": "What a cell's load is made of: a ticket, or busy time on tickets the\nmember does not see.",
+        "description": "What a cell's load is made of: a ticket, the upcoming occurrences of a\nrecurring series, or busy time on what the member does not see.",
         "required": [
           "issue",
+          "series",
           "minutes",
           "provisional",
           "segments",
@@ -30279,7 +30280,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/HeatmapCellIssue",
-                "description": "`null` for busy time."
+                "description": "`null` for a series or busy time."
               },
               {
                 "type": "null"
@@ -30301,6 +30302,17 @@
               "$ref": "#/components/schemas/HeatmapCellSegment"
             },
             "description": "The segments meeting the period: how the ticket loads it."
+          },
+          "series": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeatmapCellSeries",
+                "description": "A recurring series whose occurrences are not tickets yet; `null`\nfor a ticket or busy time."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -30319,6 +30331,27 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "HeatmapCellSeries": {
+        "type": "object",
+        "description": "The recurring series of a cell item: the load of its occurrences not\nyet tickets (L11-US03).",
+        "required": [
+          "id",
+          "summary",
+          "project"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project": {
+            "$ref": "#/components/schemas/AssignedProject"
+          },
+          "summary": {
+            "type": "string"
           }
         }
       },
@@ -34946,6 +34979,20 @@
             "description": "Minutes planned that day: the other assignments and this one.",
             "example": 480,
             "minimum": 0
+          },
+          "resourceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The resource, when the write loads several (a recurring series,\nL11-US03); absent for an assignment."
+          },
+          "resourceName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -36012,6 +36059,10 @@
               "type": "string"
             },
             "description": "The rule's dates removed one by one (500 at most)."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Creates it even when it takes a resource beyond its capacity plus\ntolerance within its horizon, in blocking mode: members with\n`force_overload` on the project (tenant admins always). Traced."
           },
           "frequency": {
             "$ref": "#/components/schemas/SeriesFrequency"
@@ -37711,6 +37762,56 @@
         },
         "additionalProperties": false
       },
+      "SeriesCapacityCheck": {
+        "type": "object",
+        "description": "The capacity of a series' resources checked over its horizon.",
+        "required": [
+          "from",
+          "through",
+          "endless",
+          "occurrences",
+          "mode",
+          "conflicts",
+          "conflictCount"
+        ],
+        "properties": {
+          "conflictCount": {
+            "type": "integer",
+            "description": "All of them.",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverloadDay"
+            },
+            "description": "The days a resource would be beyond its capacity plus the tolerance,\nby date, each with its resource; 100 at most."
+          },
+          "endless": {
+            "type": "boolean",
+            "description": "The series never ends: checked over 12 months."
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day checked: today in the series' time zone, or its start."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OverloadMode",
+            "description": "What saving does with a conflict: refused unless forced\n(`blocking`), or saved (`warning`)."
+          },
+          "occurrences": {
+            "type": "integer",
+            "description": "The occurrences checked.",
+            "minimum": 0
+          },
+          "through": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day checked: the series' end (an occurrence moved past it\nincluded), 12 months on for an endless series; ten years at most."
+          }
+        }
+      },
       "SeriesFrequency": {
         "type": "string",
         "description": "How often a series repeats.",
@@ -37814,9 +37915,21 @@
         "required": [
           "rule",
           "occurrences",
-          "more"
+          "more",
+          "capacity"
         ],
         "properties": {
+          "capacity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesCapacityCheck",
+                "description": "The capacity check over the series' horizon; `null` without a valid\nduration or any resource."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "more": {
             "type": "boolean",
             "description": "There are more of them."
@@ -37824,13 +37937,38 @@
           "occurrences": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/SeriesOccurrence"
+              "$ref": "#/components/schemas/SeriesPreviewOccurrence"
             },
             "description": "The first occurrences, from the start."
           },
           "rule": {
             "type": "string",
             "description": "The RRULE generated (RFC 5545), without its start."
+          }
+        }
+      },
+      "SeriesPreviewOccurrence": {
+        "type": "object",
+        "description": "An occurrence of a previewed series.",
+        "required": [
+          "date",
+          "plannedDate",
+          "conflict"
+        ],
+        "properties": {
+          "conflict": {
+            "type": "boolean",
+            "description": "It would take a resource beyond its capacity plus the tolerance."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it takes place."
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The rule's date it comes from."
           }
         }
       },
