@@ -32,6 +32,7 @@ function result(n: number, overrides: Partial<SearchResult> = {}): SearchResult 
     parentId: null,
     createdAt: '2026-11-06T09:12:00Z',
     updatedAt: '2026-11-06T18:20:00Z',
+    late: false,
     ...overrides,
   };
 }
@@ -151,12 +152,14 @@ describe('the search screen', () => {
 
   it('runs the query of the address and shows the results with their total', async () => {
     const { searched, page, text, texts, field } = await open('/search?q=status%20%3D%20todo');
-    const request = await searched({ items: [result(1), result(2, { priority: 'low', assignee: null })], nextCursor: null, total: 2 });
+    const request = await searched({ items: [result(1), result(2, { priority: 'low', assignee: null, late: true })], nextCursor: null, total: 2 });
     expect(request.request.body).toEqual({ query: 'status = todo', limit: 50 });
     expect(field().value).toBe('status = todo');
     expect(text(page().querySelector('.subtitle'))).toBe('Results: 2');
     expect(texts('th:not(.select)')).toEqual(['Key', 'Summary', 'Type', 'Status', 'Assignee', 'Priority', 'Due']);
     expect(texts('td.key a')).toEqual(['PLAT-1', 'PLAT-2']);
+    // A late recurring occurrence says so, in words (L11-US05).
+    expect(texts('td.key ui-status-chip')).toEqual(['Status: Late']);
     expect(page().querySelector('td.key a')?.getAttribute('href')).toBe('/issues/PLAT-1');
     expect(texts('tr.mat-mdc-row')[0]).toContain('Lucas Bernard');
     const table = page().querySelector('table')!;

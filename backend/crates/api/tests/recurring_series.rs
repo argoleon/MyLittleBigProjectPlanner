@@ -12,7 +12,9 @@
 //! in warning mode). Edits and deletions (L11-US04): this occurrence, this
 //! and the following ones, or all; past, completed and detached tickets
 //! untouched; dropped tickets deleted unless worked on; a ticket edited on
-//! its own detached; overloads refused; history.
+//! its own detached; overloads refused; history. Missed occurrences
+//! (L11-US05): late on the ticket, in lists and for the query language,
+//! no longer once done; the series' policy for them.
 
 #![allow(clippy::unwrap_used)]
 
@@ -1543,4 +1545,141 @@ async fn a_series_is_deleted_for_this_the_following_or_all_occurrences() {
             .collect::<Vec<_>>(),
         ["this", "following", "all"]
     );
+}
+
+/// Moves the occurrence `key` of `t` to `days` ago, then runs the missed
+/// detection as the worker does.
+async fn missed(db: &TestDb, t: &SeedTenant, key: &str, days: i64) {
+    let day = today(db, t).await - time::Duration::days(days);
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, t.id).await.unwrap();
+    infra::sqlx::query(
+        "UPDATE issue SET start_date = $2, due_date = $2, occurrence_date = $2 WHERE key = $1",
+    )
+    .bind(key)
+    .bind(day)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    infra::missed::run(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+}
+
+/// The keys `query` finds in `t`.
+async fn found(api: &TestApi, t: &SeedTenant, query: &str) -> Vec<String> {
+    let page = ok(
+        admin(api, t, Method::POST, "/api/v1/search")
+            .json(&json!({"query": query, "fields": ["key", "late"]})),
+        200,
+    )
+    .await;
+    page["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|i| i["key"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test]
+async fn missed_occurrences_are_late_on_tickets_in_lists_and_for_the_query_language() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (id, _, _, tickets) = edited_setup(&api, &db, t).await;
+    let key = tickets[0].0.clone();
+    missed(&db, t, &key, 6).await;
+
+    // The ticket says it.
+    let (_, late) = ticket(&api, t, &key).await;
+    assert_eq!(
+        (&late["series"]["late"], &late["series"]["notDone"]),
+        (&json!(true), &json!(false))
+    );
+    assert_eq!(ticket(&api, t, &tickets[1].0).await.1["series"]["late"], false);
+    // The query language finds it, its results and the series' past
+    // occurrences tell it.
+    assert_eq!(found(&api, t, "late = true").await, std::slice::from_ref(&key));
+    assert_eq!(
+        found(&api, t, "project = RUN AND late = TRUE").await,
+        std::slice::from_ref(&key)
+    );
+    assert!(!found(&api, t, "late = false").await.contains(&key));
+    assert!(found(&api, t, "late != true").await.contains(&tickets[1].0));
+    let page = ok(
+        admin(&api, t, Method::POST, "/api/v1/search").json(&json!({"query": "late = true"})),
+        200,
+    )
+    .await;
+    assert_eq!(page["items"][0]["late"], true);
+    let past = ok(
+        admin(
+            &api,
+            t,
+            Method::GET,
+            &format!("/api/v1/recurring-series/{id}/occurrences?when=past"),
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(
+        (&past["items"][0]["key"], &past["items"][0]["late"]),
+        (&json!(key), &json!(true))
+    );
+    // A value it does not take.
+    let (status, problem) =
+        send(admin(&api, t, Method::POST, "/api/v1/search").json(&json!({"query": "late = maybe"}))).await;
+    assert_eq!(status, 400, "{problem}");
+    // Another tenant finds none of it.
+    assert!(found(&api, &db.tenant_b, "late = true").await.is_empty());
+
+    // Done: no longer late, at once.
+    complete(&api, t, &key).await;
+    assert_eq!(ticket(&api, t, &key).await.1["series"]["late"], false);
+    assert!(found(&api, t, "late = true").await.is_empty());
+}
+
+#[tokio::test]
+async fn a_series_says_what_happens_to_its_missed_occurrences() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (run, types) = project(&api, t, "RUN").await;
+    let start = day(next_monday(today(&db, t).await));
+    let form = |missed: Option<&str>| {
+        let mut body = json!({
+            "summary": "Weekly backup check", "typeId": types["task"], "duration": "1h", "frequency": "weekly",
+            "startsOn": start
+        });
+        if let Some(missed) = missed {
+            body["missed"] = json!(missed);
+        }
+        body
+    };
+    let path = format!("/api/v1/nodes/{run}/recurring-series");
+    // By default it stays open.
+    let kept = ok(admin(&api, t, Method::POST, &path).json(&form(None)), 201).await;
+    assert_eq!(kept["missed"], "stay_open");
+    let closing = ok(
+        admin(&api, t, Method::POST, &path).json(&form(Some("close"))),
+        201,
+    )
+    .await;
+    assert_eq!(closing["missed"], "close");
+    // Changed for all.
+    let id = closing["id"].as_str().unwrap();
+    let changed = ok(
+        admin(
+            &api,
+            t,
+            Method::PATCH,
+            &format!("/api/v1/recurring-series/{id}?scope=all"),
+        )
+        .header("if-match", "*")
+        .json(&form(Some("stay_open"))),
+        200,
+    )
+    .await;
+    assert_eq!(changed["missed"], "stay_open");
+    let (status, problem) = send(admin(&api, t, Method::POST, &path).json(&form(Some("drop")))).await;
+    assert_eq!(status, 400, "{problem}");
 }

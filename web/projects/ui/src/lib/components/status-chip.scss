@@ -12,3 +12,13 @@
   --chip-container: var(--app-status-done-container);
   --chip-on: var(--app-status-done-on);
 }
+
+[data-category='late'] {
+  --chip-container: var(--app-status-late-container);
+  --chip-on: var(--app-status-late-on);
+}
+
+[data-category='not_done'] {
+  --chip-container: var(--app-status-not-done-container);
+  --chip-on: var(--app-status-not-done-on);
+}

@@ -14,6 +14,11 @@ export interface IssueSummary {
   assignee: (IssuePerson | null);
   id: string;
   key: string;
+
+  /**
+   * A recurring occurrence still open while its day has passed (L11-US05).
+   */
+  late: boolean;
   priority: IssuePriority;
   project: IssueProject;
   status: IssueStatusRef;

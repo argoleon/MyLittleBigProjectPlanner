@@ -120,6 +120,8 @@ test('a weekly recurring task is previewed and created from a project page', asy
   // series' page lists them, each links back to the series.
   await series.getByRole('link', { name: 'Weekly on-call duty' }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Weekly on-call duty');
+  // A missed occurrence stays open, marked late, by default (L11-US05).
+  await expect(page.locator('.details')).toContainText('Keep it open, marked late, and alert its assignee');
   const upcoming = page.locator('section.occurrences').first().locator('tbody tr');
   await expect(async () => {
     await page.reload();

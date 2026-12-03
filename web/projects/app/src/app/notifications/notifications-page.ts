@@ -38,6 +38,7 @@ export const KINDS: readonly MemberNotificationEvent[] = [
   'commented',
   'created',
   'absence_conflict',
+  'occurrence_late',
   'export_ready',
   'bulk_done',
 ];
@@ -49,6 +50,7 @@ const ICONS: Record<MemberNotificationEvent, string> = {
   commented: 'chat',
   created: 'add_task',
   absence_conflict: 'event_busy',
+  occurrence_late: 'schedule',
   export_ready: 'download',
   bulk_done: 'library_add_check',
 };

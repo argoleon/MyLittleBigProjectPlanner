@@ -39,7 +39,7 @@ pub const DEFAULT_LIMIT: u32 = 50;
 pub const MAX_LIMIT: u32 = 100;
 
 /// The fields of a result, for `fields`.
-const RESULT_FIELDS: [&str; 15] = [
+const RESULT_FIELDS: [&str; 16] = [
     "id",
     "key",
     "summary",
@@ -55,6 +55,7 @@ const RESULT_FIELDS: [&str; 15] = [
     "parent",
     "createdAt",
     "updatedAt",
+    "late",
 ];
 
 /// A search.
@@ -119,6 +120,9 @@ pub struct ResultView {
     created_at: OffsetDateTime,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
+    /// A recurring occurrence still open while its day has passed
+    /// (L11-US05; the query language's `late`).
+    late: bool,
 }
 
 /// A page of results.
@@ -341,6 +345,8 @@ pub async fn search(
         HashMap::new()
     };
     let language = Language::of(&tx, &accept);
+    let ids: Vec<Uuid> = page.items.iter().map(|i| i.id).collect();
+    let marked = infra::missed::marked_late(&mut tx, &ids).await?;
     let mut items = Vec::with_capacity(page.items.len());
     for issue in page.items {
         let Some(project) = projects.get(&issue.project_id) else {
@@ -370,6 +376,8 @@ pub async fn search(
             parent: issue.parent_id.and_then(|p| parents.get(&p).map(issue_ref)),
             created_at: issue.created_at,
             updated_at: issue.updated_at,
+            late: marked.contains(&issue.id)
+                && content.is_some_and(|c| !crate::issues::is_done(c, issue.status_id)),
         };
         let json = serde_json::to_value(&view).unwrap_or_default();
         items.push(match &selection {

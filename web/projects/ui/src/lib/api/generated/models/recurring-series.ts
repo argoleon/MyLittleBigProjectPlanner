@@ -5,6 +5,7 @@ import { IssuePriority } from '../models/issue-priority';
 import { IssueProject } from '../models/issue-project';
 import { NonWorkingDayPolicy } from '../models/non-working-day-policy';
 import { SeriesFrequency } from '../models/series-frequency';
+import { SeriesMissedPolicy } from '../models/series-missed-policy';
 import { SeriesOccurrence } from '../models/series-occurrence';
 import { SeriesResource } from '../models/series-resource';
 import { SeriesWeekday } from '../models/series-weekday';
@@ -27,6 +28,11 @@ export interface RecurringSeries {
   frequency: SeriesFrequency;
   id: string;
   interval: number;
+
+  /**
+   * What happens to a missed occurrence.
+   */
+  missed: SeriesMissedPolicy;
   monthDay: (number | null);
   monthWeek: (number | null);
   monthWeekday: (SeriesWeekday | null);
