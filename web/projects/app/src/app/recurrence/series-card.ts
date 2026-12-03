@@ -3,11 +3,12 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Api, DurationPipe, ErrorState, LocalDatePipe, RecurringSeries, listRecurringSeries } from 'ui';
 
 import { openSeriesDialog } from './series-dialog';
-import { Summary, summaryOf, weekdayDate } from './series-model';
+import { SeriesSentence } from './series-sentence';
 
 /**
  * The recurring tasks of a project (L11-US01), on its page: each series
@@ -17,7 +18,7 @@ import { Summary, summaryOf, weekdayDate } from './series-model';
  */
 @Component({
   selector: 'app-series-card',
-  imports: [DurationPipe, ErrorState, LocalDatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, TranslocoPipe],
+  imports: [DurationPipe, ErrorState, LocalDatePipe, MatButtonModule, MatIconModule, MatProgressBarModule, RouterLink, SeriesSentence, TranslocoPipe],
   templateUrl: './series-card.html',
   styleUrl: './series-card.scss',
 })
@@ -33,12 +34,6 @@ export class SeriesCard {
     params: () => ({ id: this.projectId() }),
     loader: ({ params }) => this.api.invoke(listRecurringSeries, params),
   });
-  protected readonly weekdayDate = weekdayDate;
-
-  protected summaryOf(series: RecurringSeries): Summary {
-    return summaryOf(series);
-  }
-
   protected resourceNames(series: RecurringSeries): string {
     return series.resources.map((r) => r.name).join(', ');
   }

@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT occurrence_window_days FROM tenant WHERE id = app_current_tenant()",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "occurrence_window_days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "tenant",
+            "name": "occurrence_window_days"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "31df4626fe4479eee081acd78567fccab46b7faaf52ca1e49ff341f3acb222a2"
+}

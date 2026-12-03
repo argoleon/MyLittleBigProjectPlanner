@@ -13,6 +13,12 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - The series keeps local dates in its time zone (the member's by default), so a daylight saving change never moves an occurrence. Its occurrences become tickets in the next stories of the work package.
   - `POST /api/v1/recurring-series/preview`, `GET` and `POST /api/v1/nodes/{id}/recurring-series`, `GET /api/v1/recurring-series/{id}`; event `series.created`; field errors `unknown_resource`, `before_start`.
 
+- **Occurrences as tickets** (#305)
+  - The occurrences of a recurring series become real tickets ahead of time, from today to the organization's window (90 days by default, 7 to 365, in **Administration › Workload**): saving a series creates them, the worker adds those entering the window every day, never twice. Past occurrences of a series started earlier get none.
+  - Each occurrence has the series' title, type, priority and fields, its day as start and due date, the member of the series' first resource as assignee, and an assignment of the whole duration for each resource on its day; an assignment that would overload its resource is created **provisional**.
+  - A ticket shows the series it is an occurrence of; the series' page lists its upcoming and past occurrences with their status and assignee; a resource's page gets a **Recurring tasks** tab.
+  - `GET /api/v1/recurring-series/{id}/occurrences?when=upcoming|past`, `GET /api/v1/resources/{id}/recurring-series`; tickets carry their `series`; workload settings carry `occurrenceWindowDays`; job `series.materialize`.
+
 ## [0.10.0] - 2026-12-02
 
 Work package **L10 Time tracking**: time logged on tickets (date, duration as typed, comment, billable), the remaining work re-estimated while logging or in place, and **My time**, a member's week of time by day with its totals.

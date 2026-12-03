@@ -230,6 +230,7 @@ describe('WorkloadSettingsTab', () => {
       overloadTolerancePercent: 0,
       overloadMode: 'blocking',
       overloadCountsProvisional: true,
+      occurrenceWindowDays: 90,
       version: 4,
     });
     return { ...kit, fixture, host: fixture.nativeElement as HTMLElement };
@@ -254,12 +255,17 @@ describe('WorkloadSettingsTab', () => {
     expect(provisional?.getAttribute('aria-checked')).toBe('true');
     expect(text(host.querySelector('mat-slide-toggle'))).toContain('Count provisional assignments in the overload check');
     await click(provisional);
+    // The occurrences of recurring series 30 days ahead (L11-US02).
+    const window = host.querySelector<HTMLInputElement>('input[formcontrolname="window"]');
+    expect(window?.value).toBe('90');
+    await type(window, '30');
     await click(host.querySelector('button[type="submit"]'));
     const saved = await reply((url, method) => url === SETTINGS && method === 'PUT', {
       defaultCapacityMinutes: [420, 420, 420, 420, 210, 0, 0],
       overloadTolerancePercent: 10,
       overloadMode: 'warning',
       overloadCountsProvisional: false,
+      occurrenceWindowDays: 30,
       version: 5,
     });
     expect(saved.request.headers.get('If-Match')).toBe('"4"');
@@ -268,6 +274,7 @@ describe('WorkloadSettingsTab', () => {
       overloadTolerancePercent: 10,
       overloadMode: 'warning',
       overloadCountsProvisional: false,
+      occurrenceWindowDays: 30,
     });
     expect(host.querySelector('mat-slide-toggle button')?.getAttribute('aria-checked')).toBe('false');
     expect(text(host.querySelector('[role="status"]'))).toBe('The workload settings were saved.');
@@ -279,12 +286,16 @@ describe('WorkloadSettingsTab', () => {
     await click(host.querySelector('button[type="submit"]'));
     await reply(
       (url, method) => url === SETTINGS && method === 'PUT',
-      problem(400, 'validation_failed', [{ field: 'defaultCapacityMinutes.6', code: 'out_of_range' }]),
+      problem(400, 'validation_failed', [
+        { field: 'defaultCapacityMinutes.6', code: 'out_of_range' },
+        { field: 'occurrenceWindowDays', code: 'out_of_range' },
+      ]),
       400,
     );
     expect(text(host.querySelector('[role="alert"]'))).toBe('Some fields are invalid.');
     expect(text(host.querySelectorAll('app-week-hours mat-form-field')[6].querySelector('mat-error'))).toBe(
       'The value is out of the allowed range.',
     );
+    expect(text(host.querySelector('mat-form-field.window mat-error'))).toBe('The value is out of the allowed range.');
   });
 });

@@ -63,6 +63,9 @@ pub struct WorkloadSettings {
     pub overload_mode: String,
     /// Provisional assignments count in the overload check.
     pub overload_counts_provisional: bool,
+    /// How far ahead the occurrences of recurring series are tickets, in
+    /// days (L11-US02).
+    pub occurrence_window_days: i32,
     /// Version of the tenant.
     pub version: i64,
 }
@@ -288,7 +291,7 @@ pub async fn workload_settings(conn: &mut PgConnection) -> Result<Option<Workloa
     let row = sqlx::query!(
         r#"
         SELECT default_capacity_minutes, overload_tolerance_percent, overload_mode,
-               overload_counts_provisional, version
+               overload_counts_provisional, occurrence_window_days, version
         FROM tenant WHERE id = app_current_tenant()
         "#
     )
@@ -300,6 +303,7 @@ pub async fn workload_settings(conn: &mut PgConnection) -> Result<Option<Workloa
         overload_tolerance_percent: row.overload_tolerance_percent,
         overload_mode: row.overload_mode,
         overload_counts_provisional: row.overload_counts_provisional,
+        occurrence_window_days: row.occurrence_window_days,
         version: row.version,
     }))
 }
@@ -318,15 +322,17 @@ pub async fn update_workload_settings(
         r#"
         SELECT default_capacity_minutes AS "default_capacity_minutes!", overload_tolerance_percent AS "overload_tolerance_percent!",
                overload_mode AS "overload_mode!",
-               overload_counts_provisional AS "overload_counts_provisional!", version AS "version!"
-        FROM app_update_workload_settings($1, $2, $3, $4, $5, $6)
+               overload_counts_provisional AS "overload_counts_provisional!",
+               occurrence_window_days AS "occurrence_window_days!", version AS "version!"
+        FROM app_update_workload_settings($1, $2, $3, $4, $5, $6, $7)
         "#,
         actor,
         expected_versions,
         &minutes_of(settings.default_capacity),
         settings.overload_tolerance_percent,
         settings.overload_mode,
-        settings.overload_counts_provisional
+        settings.overload_counts_provisional,
+        settings.occurrence_window_days
     )
     .fetch_optional(&mut *conn)
     .await?;
@@ -339,9 +345,13 @@ pub async fn update_workload_settings(
         overload_tolerance_percent: row.overload_tolerance_percent,
         overload_mode: row.overload_mode,
         overload_counts_provisional: row.overload_counts_provisional,
+        occurrence_window_days: row.occurrence_window_days,
         version: row.version,
     };
-    if before.is_some_and(|b| b.default_capacity != after.default_capacity) {
+    if before
+        .as_ref()
+        .is_some_and(|b| b.default_capacity != after.default_capacity)
+    {
         let tenant = sqlx::query_scalar!(r#"SELECT app_current_tenant() AS "id!""#)
             .fetch_one(&mut *conn)
             .await?;
@@ -356,6 +366,10 @@ pub async fn update_workload_settings(
             },
         )
         .await?;
+    }
+    // A new window creates the occurrences it now takes in.
+    if before.is_some_and(|b| b.occurrence_window_days != after.occurrence_window_days) {
+        crate::occurrences::queue(conn, None).await?;
     }
     Ok(Some(after))
 }

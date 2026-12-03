@@ -17,17 +17,11 @@
   } @else {
     <ul class="list">
       @for (item of series.value().items; track item.id) {
-        @let how = summaryOf(item);
         <li class="series">
           <mat-icon class="icon" aria-hidden="true">event_repeat</mat-icon>
           <div class="body">
-            <span class="name">{{ item.summary }}</span>
-            <span class="rule">
-              <span class="every">{{ how.textKey | transloco: { n: how.n, day: how.day, week: how.week ? (how.week | transloco) : '' } }}</span>
-              @for (day of how.weekdays; track day; let last = $last) {
-                <span class="weekday">{{ weekdayDate(day) | localDate: { weekday: 'long' } }}{{ last ? '' : ',' }}</span>
-              }
-            </span>
+            <a class="name" [routerLink]="['/recurring-series', item.id]">{{ item.summary }}</a>
+            <app-series-sentence class="rule" [series]="item" />
             <span class="meta">
               <span>{{ 'recurrence.card.from' | transloco: { date: (item.startsOn | localDate) } }}</span>
               @if (item.endsOn) {

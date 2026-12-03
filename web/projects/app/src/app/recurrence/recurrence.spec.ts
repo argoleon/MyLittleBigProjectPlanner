@@ -4,16 +4,22 @@
  * task" dialog and the project's card with the API mocked at the HTTP
  * level and the real translations: the types offered, the preview with its
  * rule following the form, an occurrence removed, the series created, the
- * API's refusals on their fields; accessibility.
+ * API's refusals on their fields; the page of a series with its upcoming
+ * and past occurrence tickets, and a resource's series (L11-US02);
+ * accessibility.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { IssueForm, LocaleService, RecurringSeries, RecurringSeriesList, provideApi, provideMaterialDefaults, todayIn } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
+import { ResourceSeries } from './resource-series';
 import { SeriesCard } from './series-card';
 import { SeriesDialog, SeriesDialogData } from './series-dialog';
+import { SeriesPage } from './series-page';
 import { SeriesFormValue, bodyOf, monthWeekOf, recurrenceOf, summaryOf, weekdayDate, weekdayOf } from './series-model';
 
 const FORM: SeriesFormValue = {
@@ -37,6 +43,7 @@ function series(rest: Partial<RecurringSeries> = {}): RecurringSeries {
   return {
     id: 's1',
     projectId: 'p1',
+    project: { id: 'p1', key: 'RUN', name: 'Operations' },
     summary: 'Weekly on-call duty',
     typeId: 't-task',
     priority: 'medium',
@@ -324,7 +331,9 @@ describe('SeriesDialog', () => {
 
 describe('SeriesCard', () => {
   async function open(list: RecurringSeriesList) {
-    TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), provideI18nTesting(), provideMaterialDefaults()] });
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideApi(), provideHttpClientTesting(), provideI18nTesting(), provideMaterialDefaults()],
+    });
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(SeriesCard);
     fixture.componentRef.setInput('projectId', 'p1');
@@ -349,7 +358,8 @@ describe('SeriesCard', () => {
     });
     const items = Array.from(host.querySelectorAll('li.series'));
     expect(items.map((li) => text(li.querySelector('.name')))).toEqual(['Weekly on-call duty', 'Month-end close']);
-    expect(Array.from(items[0].querySelectorAll('.rule > span')).map((s) => text(s))).toEqual(['Every week on', 'Monday,', 'Thursday']);
+    expect(items[0].querySelector('a.name')?.getAttribute('href')).toBe('/recurring-series/s1');
+    expect(Array.from(items[0].querySelectorAll('.rule > span')).map((s) => text(s))).toEqual(['Every week on', 'Monday, Thursday']);
     expect(Array.from(items[0].querySelectorAll('.meta > span')).map((s) => text(s))).toEqual(['From Nov 9, 2026', '3 h', 'Camille Martin']);
     expect(Array.from(items[1].querySelectorAll('.rule > span')).map((s) => text(s))).toEqual(['Every month on the last', 'Friday']);
     expect(text(items[1].querySelector('.meta > span:nth-child(2)'))).toBe('12 occurrences');
@@ -374,5 +384,111 @@ describe('SeriesCard', () => {
       else request.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
     }
     await settle();
+  });
+});
+
+function ticket(id: string, date: string, rest: object = {}) {
+  return {
+    id,
+    key: `RUN-${id}`,
+    summary: 'Weekly on-call duty',
+    status: { id: 'st1', key: 'todo', label: 'To do', category: 'todo' },
+    date,
+    occurrenceDate: date,
+    assignee: { id: 'a1', name: 'Camille Martin' },
+    ...rest,
+  };
+}
+
+describe('SeriesPage', () => {
+  async function open() {
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([{ path: 'recurring-series/:id', component: SeriesPage }], withComponentInputBinding()),
+        provideApi(),
+        provideHttpClientTesting(),
+        provideI18nTesting(),
+        provideMaterialDefaults(),
+      ],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl('/recurring-series/s1');
+    await settle();
+    return { http, host: () => harness.routeNativeElement as HTMLElement };
+  }
+
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('shows the series, its upcoming occurrence tickets and its past ones', async () => {
+    const { http, host } = await open();
+    http.expectOne('/api/v1/recurring-series/s1').flush(series({ count: 20, resources: [{ id: 'r1', name: 'Camille Martin', active: true }] }));
+    http
+      .expectOne('/api/v1/recurring-series/s1/occurrences?when=upcoming&limit=50')
+      .flush({ items: [ticket('12', '2026-12-09'), ticket('13', '2026-12-10', { date: '2026-12-11', assignee: null })] });
+    http.expectOne('/api/v1/recurring-series/s1/occurrences?when=past&limit=50').flush({ items: [] });
+    await settle();
+    expect(text(host().querySelector('h1'))).toBe('event_repeat Weekly on-call duty');
+    expect(host().querySelector('nav.eyebrow a')?.getAttribute('href')).toBe('/nodes/p1');
+    const details = Array.from(host().querySelectorAll('.details dd')).map((dd) => text(dd));
+    expect(details).toEqual([
+      'Every week on Monday, Thursday',
+      'From Nov 9, 2026 · 20 occurrences',
+      '3 h',
+      'Move to the next working day',
+      'Camille Martin',
+      'Europe/Paris',
+    ]);
+    const rows = Array.from(host().querySelectorAll('section.occurrences')[0].querySelectorAll('tbody tr')).map((tr) =>
+      Array.from(tr.querySelectorAll('td')).map((td) => text(td)),
+    );
+    expect(rows).toEqual([
+      ['Wed, Dec 9, 2026', 'RUN-12', 'Status: To do', 'Camille Martin'],
+      ['Fri, Dec 11, 2026', 'RUN-13', 'Status: To do', '—'],
+    ]);
+    expect(host().querySelector('tbody a')?.getAttribute('href')).toBe('/issues/RUN-12');
+    expect(text(host().querySelectorAll('section.occurrences')[1].querySelector('.empty'))).toBe('No past occurrence yet.');
+    expect(await axeViolations(host())).toEqual([]);
+  });
+
+  it('tells when the series cannot be read', async () => {
+    const { http, host } = await open();
+    http
+      .expectOne('/api/v1/recurring-series/s1')
+      .flush({ code: 'not_found', status: 404, title: 'Not found' }, { status: 404, statusText: 'Not Found', headers: { 'content-type': 'application/problem+json' } });
+    for (const request of http.match(() => true)) request.flush({ items: [] });
+    await settle();
+    expect(host().querySelector('ui-error-state')).not.toBeNull();
+  });
+});
+
+describe('ResourceSeries', () => {
+  async function open(items: RecurringSeries[]) {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideApi(), provideHttpClientTesting(), provideI18nTesting(), provideMaterialDefaults()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(ResourceSeries);
+    fixture.componentRef.setInput('resourceId', 'r1');
+    await settle();
+    http.expectOne('/api/v1/resources/r1/recurring-series').flush({ items });
+    await settle();
+    return fixture.nativeElement as HTMLElement;
+  }
+
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('lists the series of the resource with their project', async () => {
+    const host = await open([series()]);
+    const item = host.querySelector('li.series')!;
+    expect(text(item.querySelector('.name'))).toBe('Weekly on-call duty');
+    expect(text(item.querySelector('.meta a'))).toBe('Operations');
+    expect(text(item.querySelector('.rule'))).toBe('Every week on Monday, Thursday');
+    expect(await axeViolations(host)).toEqual([]);
+  });
+
+  it('says when it takes part in none', async () => {
+    const host = await open([]);
+    expect(text(host.querySelector('ui-empty-state'))).toContain('No recurring task');
   });
 });

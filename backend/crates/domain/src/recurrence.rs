@@ -32,6 +32,19 @@ pub const MAX_EXCEPTIONS: usize = 500;
 pub const MAX_MOVE_DAYS: i32 = 31;
 /// The most rule dates computed at once: ten years of a daily series.
 pub const MAX_DATES: usize = 3660;
+/// How far ahead occurrences become tickets (L11-US02): a week to a year,
+/// 90 days by default.
+pub const WINDOW_DAYS: std::ops::RangeInclusive<i64> = 7..=365;
+pub const DEFAULT_WINDOW_DAYS: i64 = 90;
+
+/// Checks a materialization window of `days` (field `field`).
+pub fn check_window(days: i64, field: &str) -> Result<(), Vec<FieldError>> {
+    let mut violations = Violations::new();
+    if !WINDOW_DAYS.contains(&days) {
+        violations.add(field, "out_of_range");
+    }
+    violations.into_result()
+}
 
 /// How often a series repeats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -698,6 +711,20 @@ mod tests {
             .check()
             .is_ok()
         );
+    }
+
+    #[test]
+    fn the_window_is_a_week_to_a_year() {
+        for days in [7, DEFAULT_WINDOW_DAYS, 365] {
+            assert!(check_window(days, "w").is_ok(), "{days}");
+        }
+        for days in [6, 0, -1, 366] {
+            assert_eq!(
+                check_window(days, "w").unwrap_err()[0].code,
+                "out_of_range",
+                "{days}"
+            );
+        }
     }
 
     #[test]

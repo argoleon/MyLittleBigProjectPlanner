@@ -488,6 +488,22 @@ describe('tickets in the application', () => {
     expect(await axeViolations(page as HTMLElement)).toEqual([]);
   });
 
+  it('links an occurrence to its recurring series (L11-US02)', async () => {
+    const { harness, reply, root, text } = await setUp();
+    await harness.navigateByUrl('/issues/PLAT-142');
+    await reply((url) => url.startsWith('/api/v1/issues/PLAT-142'), {
+      ...ISSUE,
+      series: { id: 's1', summary: 'Weekly on-call duty', occurrenceDate: '2026-12-09' },
+    });
+    await reply((url) => url === '/api/v1/nodes/p1/my-permissions', ['view']);
+    const page = root().querySelector('app-issue-page')!;
+    const badge = page.querySelector('a.series-badge')!;
+    // The icon is hidden from assistive technologies.
+    expect(text(badge)).toBe('event_repeat Occurrence of “Weekly on-call duty” · Dec 9, 2026');
+    expect(badge.getAttribute('href')).toBe('/recurring-series/s1');
+    expect(await axeViolations(page as HTMLElement)).toEqual([]);
+  });
+
   it('shows a ticket: its type, key, status, description, details and fields', async () => {
     const { harness, reply, root, text, texts } = await setUp();
     await harness.navigateByUrl('/issues/PLAT-142');
@@ -499,6 +515,7 @@ describe('tickets in the application', () => {
     expect(texts('nav.eyebrow a', page)).toEqual(['Identity platform', 'PLAT-100 Unified authentication']);
     expect(text(page.querySelector('.identity'))).toContain('Story PLAT-142');
     expect(text(page.querySelector('h1'))).toBe('Migrate the authentication to OIDC');
+    expect(page.querySelector('a.series-badge')).toBeNull();
     expect(text(page.querySelector('ui-status-chip'))).toBe('Status: In progress');
     expect(text(page.querySelector('ui-rich-text'))).toBe('Replace the local accounts.');
     expect(page.querySelector('ui-rich-text strong')).not.toBeNull();
