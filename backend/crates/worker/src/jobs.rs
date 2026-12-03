@@ -180,6 +180,10 @@ impl JobHandler for Jobs {
                             "recurring occurrences materialized"
                         );
                     }
+                    // The round of every series also catches missed ones (L11-US05).
+                    if run.series_id.is_none() {
+                        infra::missed::run(conn).await.map_err(retry)?;
+                    }
                     Ok(())
                 }
                 LOAD_AGGREGATES_JOB => {

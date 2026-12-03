@@ -158,6 +158,19 @@ pub async fn set_rule(
     find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
+/// What the series `id` does with its missed occurrences (L11-US05):
+/// `stay_open` or `close`.
+pub async fn set_missed(conn: &mut PgConnection, id: Uuid, missed: &str) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE recurring_series SET missed = $2 WHERE id = $1 AND missed <> $2",
+        id,
+        missed
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Records that the series `id` comes from splitting `from`.
 pub async fn set_split_from(conn: &mut PgConnection, id: Uuid, from: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(

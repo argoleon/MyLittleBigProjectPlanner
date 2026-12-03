@@ -37,6 +37,7 @@ pub mod links;
 pub mod members;
 pub mod mfa;
 pub mod migration;
+pub mod missed;
 pub mod notifications;
 pub mod notify;
 pub mod oidc;

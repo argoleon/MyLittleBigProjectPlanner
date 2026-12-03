@@ -20,6 +20,7 @@ import {
   LocaleService,
   NonWorkingDayPolicy,
   OverloadDay,
+  SeriesMissedPolicy,
   RecurringSeries,
   Resource,
   SeriesFrequency,
@@ -68,6 +69,7 @@ export const CONFLICTS_SPELLED_OUT = 5;
 export const FREQUENCIES: readonly SeriesFrequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
 export const POLICIES: readonly NonWorkingDayPolicy[] = ['next', 'previous', 'skip'];
 export const ENDS: readonly EndKind[] = ['never', 'on', 'after'];
+export const MISSED: readonly SeriesMissedPolicy[] = ['stay_open', 'close'];
 
 function durationValidator(control: AbstractControl<string>): ValidationErrors | null {
   const error = durationError(control.value ?? '');
@@ -125,6 +127,7 @@ export class SeriesDialog {
   protected readonly frequencies = FREQUENCIES;
   protected readonly policies = POLICIES;
   protected readonly ends = ENDS;
+  protected readonly missedPolicies = MISSED;
   protected readonly weekdayDate = weekdayDate;
   protected readonly durationErrorKey = durationErrorKey;
 
@@ -140,6 +143,7 @@ export class SeriesDialog {
     endsOn: new FormControl<Date | null>(null),
     count: new FormControl<number | null>(10, [Validators.min(1), Validators.max(1000)]),
     nonWorkingDay: new FormControl<NonWorkingDayPolicy>('next', { nonNullable: true }),
+    missed: new FormControl<SeriesMissedPolicy>('stay_open', { nonNullable: true }),
   });
   /** Weekly: the days chosen; the start's day at first. */
   protected readonly chosenDays = signal<readonly SeriesWeekday[]>([weekdayOf(toLocalDate(this.form.controls.startsOn.value ?? new Date()))]);
@@ -209,6 +213,7 @@ export class SeriesDialog {
       endsOn: raw.endsOn ? toLocalDate(raw.endsOn) : null,
       count: raw.count,
       nonWorkingDay: raw.nonWorkingDay,
+      missed: raw.missed,
       resourceIds: this.resources().map((r) => r.id),
       exceptions: this.exceptions(),
     };
@@ -288,6 +293,7 @@ export class SeriesDialog {
         endsOn: value.endsOn ? fromLocalDate(value.endsOn) : null,
         count: value.count ?? 10,
         nonWorkingDay: value.nonWorkingDay,
+        missed: value.missed,
       });
       this.chosenDays.set(value.weekdays);
       this.exceptions.set(value.exceptions);

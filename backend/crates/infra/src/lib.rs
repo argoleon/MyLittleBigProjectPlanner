@@ -50,6 +50,7 @@ pub mod load_aggregates;
 pub mod members;
 pub mod memberships;
 pub mod mfa;
+pub mod missed;
 pub mod nodes;
 pub mod notification_rules;
 pub mod notifications;

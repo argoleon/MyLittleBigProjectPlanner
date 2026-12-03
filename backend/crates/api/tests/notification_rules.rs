@@ -88,6 +88,8 @@ async fn ticket_created_notifies_the_reporter_and_the_project_managers() {
             ("commented", &json!(["reporter", "assignee", "watchers"])),
             ("mentioned", &json!(["mentioned"])),
             ("absence_conflict", &json!(["assignee"])),
+            // A late recurring occurrence (L11-US05): its assignee.
+            ("occurrence_late", &json!(["assignee"])),
         ]
     );
 

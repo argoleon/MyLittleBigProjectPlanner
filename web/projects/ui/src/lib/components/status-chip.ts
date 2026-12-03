@@ -4,6 +4,9 @@ import { TranslocoPipe } from '@jsverse/transloco';
 /** Every workflow status belongs to one of these categories. */
 export type StatusCategory = 'todo' | 'progress' | 'done';
 
+/** A missed recurring occurrence (L11-US05): late while open, closed as not done. */
+export type OccurrenceState = 'late' | 'not_done';
+
 /**
  * Label of a ticket status, colored by its category
  * (`--app-status-<category>-*` tokens). The status name itself is configured
@@ -20,7 +23,7 @@ export type StatusCategory = 'todo' | 'progress' | 'done';
   styleUrls: ['./chip.scss', './status-chip.scss'],
 })
 export class StatusChip {
-  readonly category = input.required<StatusCategory>();
+  readonly category = input.required<StatusCategory | OccurrenceState>();
   /** Name of the status, e.g. "In review"; defaults to the category name. */
   readonly label = input<string | null>(null);
 }

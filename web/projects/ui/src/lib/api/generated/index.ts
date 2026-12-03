@@ -358,6 +358,7 @@ export type { SearchResult } from './models/search-result';
 export type { SelfErasure } from './models/self-erasure';
 export type { SeriesCapacityCheck } from './models/series-capacity-check';
 export type { SeriesFrequency } from './models/series-frequency';
+export type { SeriesMissedPolicy } from './models/series-missed-policy';
 export type { SeriesOccurrence } from './models/series-occurrence';
 export type { SeriesOccurrenceList } from './models/series-occurrence-list';
 export type { SeriesOccurrenceTicket } from './models/series-occurrence-ticket';

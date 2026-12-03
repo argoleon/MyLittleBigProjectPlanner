@@ -41,15 +41,18 @@ pub enum EventView {
     Mentioned,
     /// Hours of the ticket fall on an absence of their resource.
     AbsenceConflict,
+    /// A recurring occurrence's day passed while it is open.
+    OccurrenceLate,
 }
 
-const EVENTS: [(EventView, Event); 6] = [
+const EVENTS: [(EventView, Event); 7] = [
     (EventView::Created, Event::Created),
     (EventView::Assigned, Event::Assigned),
     (EventView::StatusChanged, Event::StatusChanged),
     (EventView::Commented, Event::Commented),
     (EventView::Mentioned, Event::Mentioned),
     (EventView::AbsenceConflict, Event::AbsenceConflict),
+    (EventView::OccurrenceLate, Event::OccurrenceLate),
 ];
 
 impl From<Event> for EventView {

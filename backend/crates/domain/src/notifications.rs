@@ -24,16 +24,19 @@ pub enum Event {
     /// Hours planned in hours per day or total effort fall on an absence of
     /// their resource (L08-US04): to reschedule.
     AbsenceConflict,
+    /// A recurring occurrence's day passed and it is still open (L11-US05).
+    OccurrenceLate,
 }
 
 impl Event {
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Created,
         Self::Assigned,
         Self::StatusChanged,
         Self::Commented,
         Self::Mentioned,
         Self::AbsenceConflict,
+        Self::OccurrenceLate,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -44,6 +47,7 @@ impl Event {
             Self::Commented => "commented",
             Self::Mentioned => "mentioned",
             Self::AbsenceConflict => "absence_conflict",
+            Self::OccurrenceLate => "occurrence_late",
         }
     }
 
@@ -60,6 +64,7 @@ impl Event {
             Self::Commented => 4,
             Self::Mentioned => 5,
             Self::AbsenceConflict => 6,
+            Self::OccurrenceLate => 7,
         }
     }
 
@@ -215,7 +220,7 @@ pub const PROJECT_MANAGER_ROLE: &str = "Project manager";
 
 /// The default rules (`app_seed_default_notifications`; an integration
 /// test keeps both in step), as Jira's default scheme.
-pub const DEFAULT_RULES: [DefaultRule; 6] = [
+pub const DEFAULT_RULES: [DefaultRule; 7] = [
     DefaultRule {
         event: Event::Created,
         kinds: &[
@@ -258,6 +263,12 @@ pub const DEFAULT_RULES: [DefaultRule; 6] = [
         event: Event::AbsenceConflict,
         kinds: &[RecipientKind::Assignee],
         roles: &[PROJECT_MANAGER_ROLE],
+    },
+    // Who has the duty is reminded of it (L11-US05).
+    DefaultRule {
+        event: Event::OccurrenceLate,
+        kinds: &[RecipientKind::Assignee],
+        roles: &[],
     },
 ];
 
@@ -433,5 +444,8 @@ mod tests {
         let conflict = DEFAULT_RULES.iter().find(|r| r.event == Event::AbsenceConflict);
         assert_eq!(conflict.map(|r| r.roles), Some(&[PROJECT_MANAGER_ROLE][..]));
         assert!(!Event::AbsenceConflict.has_mentions());
+        let late = DEFAULT_RULES.iter().find(|r| r.event == Event::OccurrenceLate);
+        assert_eq!(late.map(|r| r.kinds), Some(&[RecipientKind::Assignee][..]));
+        assert!(!Event::OccurrenceLate.has_mentions());
     }
 }

@@ -26326,7 +26326,8 @@
           "overload_forced",
           "resource_replaced",
           "time_logged",
-          "series_detached"
+          "series_detached",
+          "closed_not_done"
         ]
       },
       "ActivityEntry": {
@@ -32187,7 +32188,9 @@
           "id",
           "summary",
           "occurrenceDate",
-          "detached"
+          "detached",
+          "late",
+          "notDone"
         ],
         "properties": {
           "detached": {
@@ -32197,6 +32200,14 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Still open while its day has passed (L11-US05)."
+          },
+          "notDone": {
+            "type": "boolean",
+            "description": "Closed automatically as not done, missed (L11-US05)."
           },
           "occurrenceDate": {
             "type": "string",
@@ -32248,7 +32259,8 @@
           "status",
           "priority",
           "assignee",
-          "updatedAt"
+          "updatedAt",
+          "late"
         ],
         "properties": {
           "assignee": {
@@ -32267,6 +32279,10 @@
           },
           "key": {
             "type": "string"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "A recurring occurrence still open while its day has passed (L11-US05)."
           },
           "priority": {
             "$ref": "#/components/schemas/IssuePriority"
@@ -33065,6 +33081,7 @@
           "commented",
           "mentioned",
           "absence_conflict",
+          "occurrence_late",
           "export_ready",
           "bulk_done"
         ]
@@ -34915,7 +34932,8 @@
           "status_changed",
           "commented",
           "mentioned",
-          "absence_conflict"
+          "absence_conflict",
+          "occurrence_late"
         ]
       },
       "NotificationExport": {
@@ -36170,6 +36188,7 @@
           "count",
           "exceptions",
           "nonWorkingDay",
+          "missed",
           "timeZone",
           "rule",
           "resources",
@@ -36223,6 +36242,10 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          },
+          "missed": {
+            "$ref": "#/components/schemas/SeriesMissedPolicy",
+            "description": "What happens to a missed occurrence."
           },
           "monthDay": {
             "type": [
@@ -36367,6 +36390,10 @@
             "format": "int32",
             "description": "Every `interval` days, weeks, months or years: 1 (default) to 99.",
             "minimum": 0
+          },
+          "missed": {
+            "$ref": "#/components/schemas/SeriesMissedPolicy",
+            "description": "What happens to a missed occurrence (default `stay_open`)."
           },
           "monthDay": {
             "type": [
@@ -37941,7 +37968,8 @@
           "dueDate",
           "parentId",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "late"
         ],
         "properties": {
           "assignee": {
@@ -37972,6 +38000,10 @@
           "key": {
             "type": "string",
             "example": "PLAT-142"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "A recurring occurrence still open while its day has passed\n(L11-US05; the query language's `late`)."
           },
           "parent": {
             "oneOf": [
@@ -38114,6 +38146,14 @@
           "yearly"
         ]
       },
+      "SeriesMissedPolicy": {
+        "type": "string",
+        "description": "What happens to a missed occurrence (L11-US05).",
+        "enum": [
+          "stay_open",
+          "close"
+        ]
+      },
       "SeriesOccurrence": {
         "type": "object",
         "description": "An occurrence of a series.",
@@ -38160,7 +38200,9 @@
           "date",
           "occurrenceDate",
           "assignee",
-          "detached"
+          "detached",
+          "late",
+          "notDone"
         ],
         "properties": {
           "assignee": {
@@ -38192,6 +38234,14 @@
           "key": {
             "type": "string",
             "example": "RUN-12"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Still open while its day has passed (L11-US05)."
+          },
+          "notDone": {
+            "type": "boolean",
+            "description": "Closed automatically as not done, missed (L11-US05)."
           },
           "occurrenceDate": {
             "type": "string",

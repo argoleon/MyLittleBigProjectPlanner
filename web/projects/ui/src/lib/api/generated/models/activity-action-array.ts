@@ -20,5 +20,6 @@ export const ACTIVITY_ACTION: ActivityAction[] = [
   'overload_forced',
   'resource_replaced',
   'time_logged',
-  'series_detached'
+  'series_detached',
+  'closed_not_done'
 ];

@@ -30,6 +30,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use domain::dates::Weekday;
+use domain::missed::Missed;
 use domain::overload::{self as overload_rules, Outcome, Overload, Policy};
 use domain::permissions::Permission;
 use domain::recurrence::{self as rules, End, Frequency, MonthDay, NonWorkingDay, Occurrence, Rule};
@@ -180,6 +181,36 @@ impl From<NonWorkingDay> for NonWorkingDayView {
     }
 }
 
+/// What happens to a missed occurrence (L11-US05).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = SeriesMissedPolicy)]
+pub enum MissedView {
+    /// It stays open, marked late, and its assignee is alerted.
+    #[default]
+    StayOpen,
+    /// It is closed as not done once the next occurrence's day comes.
+    Close,
+}
+
+impl From<MissedView> for Missed {
+    fn from(view: MissedView) -> Self {
+        match view {
+            MissedView::StayOpen => Self::StayOpen,
+            MissedView::Close => Self::Close,
+        }
+    }
+}
+
+impl From<Missed> for MissedView {
+    fn from(missed: Missed) -> Self {
+        match missed {
+            Missed::StayOpen => Self::StayOpen,
+            Missed::Close => Self::Close,
+        }
+    }
+}
+
 /// A series as the form fills it; previewing takes the recurrence alone.
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -253,6 +284,9 @@ pub struct SeriesBody {
     /// `force_overload` on the project (tenant admins always). Traced.
     #[serde(default)]
     force: bool,
+    /// What happens to a missed occurrence (default `stay_open`).
+    #[serde(default)]
+    missed: MissedView,
 }
 
 /// An occurrence of a series.
@@ -367,6 +401,8 @@ pub struct SeriesView {
     #[schema(value_type = Vec<String>)]
     exceptions: Vec<Date>,
     non_working_day: NonWorkingDayView,
+    /// What happens to a missed occurrence.
+    missed: MissedView,
     time_zone: String,
     /// The RRULE stored (RFC 5545), without its start.
     rule: String,
@@ -888,6 +924,7 @@ fn view_of(
         non_working_day: NonWorkingDay::parse(&series.non_working_day)
             .unwrap_or(NonWorkingDay::Next)
             .into(),
+        missed: Missed::parse(&series.missed).unwrap_or_default().into(),
         time_zone: series.time_zone,
         rule: series.rrule,
         resources: resources
@@ -1164,6 +1201,10 @@ pub async fn create(
         },
     )
     .await?;
+    repo::set_missed(&mut tx, series.id, Missed::from(body.missed).as_str()).await?;
+    let series = repo::find(&mut tx, series.id)
+        .await?
+        .ok_or_else(|| Problem::new(ErrorCode::Internal))?;
     // Its future load counts in the workload from now on.
     series_load::write(&mut tx, series.id, &checked.planned).await?;
     if let Some(days) = &forced {
@@ -1315,6 +1356,10 @@ pub struct OccurrenceTicketView {
     assignee: Option<PersonView>,
     /// Edited on its own: changes of the series no longer touch it.
     detached: bool,
+    /// Still open while its day has passed (L11-US05).
+    late: bool,
+    /// Closed automatically as not done, missed (L11-US05).
+    not_done: bool,
 }
 
 /// Occurrences of a series.
@@ -1326,8 +1371,10 @@ pub struct OccurrenceListView {
 }
 
 impl OccurrenceTicketView {
-    fn of(found: infra::occurrences::Occurrence, status: StatusView) -> Self {
+    fn of(found: infra::occurrences::Occurrence, status: StatusView, done: bool) -> Self {
         Self {
+            late: !done && found.late_since.is_some(),
+            not_done: found.not_done,
             status,
             assignee: person(found.assignee_id, found.assignee_name.as_ref()),
             id: found.id,
@@ -1387,7 +1434,8 @@ pub async fn occurrences_list(
         .into_iter()
         .map(|found| {
             let status = language.status_view(&content, found.status_id);
-            OccurrenceTicketView::of(found, status)
+            let done = crate::issues::is_done(&content, found.status_id);
+            OccurrenceTicketView::of(found, status, done)
         })
         .collect();
     let mut response = ApiJson(OccurrenceListView { items }).into_response();
@@ -1826,7 +1874,7 @@ pub async fn update(
             )
             .await?;
             let forced = decide_capacity(&mut tx, &checked, body.force, forceable).await?;
-            let updated = repo::update(
+            repo::update(
                 &mut tx,
                 id,
                 &NewSeries {
@@ -1846,6 +1894,10 @@ pub async fn update(
                 },
             )
             .await?;
+            repo::set_missed(&mut tx, id, Missed::from(body.missed).as_str()).await?;
+            let updated = repo::find(&mut tx, id)
+                .await?
+                .ok_or_else(|| Problem::new(ErrorCode::Internal))?;
             apply(&mut tx, &content, &found, &actions, &values, None).await?;
             series_load::refresh(&mut tx, id).await?;
             infra::occurrences::queue(&mut tx, Some(id)).await?;
@@ -1916,6 +1968,7 @@ pub async fn update(
             )
             .await?;
             repo::set_split_from(&mut tx, created.id, id).await?;
+            repo::set_missed(&mut tx, created.id, Missed::from(body.missed).as_str()).await?;
             let values = Values {
                 resources: &series_resources(created.id, &resources),
                 ..values
