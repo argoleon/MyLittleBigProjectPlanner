@@ -395,6 +395,10 @@ pub struct SeriesLink {
     pub occurrence_date: Date,
     /// Edited on its own: series changes no longer touch it (L11-US04).
     pub detached: bool,
+    /// Marked late since this day (L11-US05).
+    pub late_since: Option<Date>,
+    /// Closed automatically as not done (L11-US05).
+    pub not_done: bool,
 }
 
 /// The series `issue` is an occurrence of, if any.
@@ -403,7 +407,7 @@ pub async fn series_of(conn: &mut PgConnection, issue: Uuid) -> Result<Option<Se
         SeriesLink,
         r#"
         SELECT s.id AS series_id, s.summary, t.occurrence_date AS "occurrence_date!",
-               t.series_detached AS detached
+               t.series_detached AS detached, t.late_since, t.not_done
         FROM issue t
         JOIN recurring_series s ON s.id = t.series_id
         WHERE t.id = $1
@@ -428,6 +432,10 @@ pub struct Occurrence {
     pub assignee_name: Option<String>,
     /// Edited on its own (L11-US04).
     pub detached: bool,
+    /// Marked late since this day (L11-US05).
+    pub late_since: Option<Date>,
+    /// Closed automatically as not done (L11-US05).
+    pub not_done: bool,
 }
 
 /// The occurrence tickets of `series`: from `today` on, soonest first
@@ -444,7 +452,8 @@ pub async fn of_series(
         r#"
         SELECT t.id, t.key, t.summary, t.status_id, t.start_date AS date,
                t.occurrence_date AS "occurrence_date!", t.assignee_id,
-               app_member_name(t.assignee_id) AS "assignee_name?", t.series_detached AS detached
+               app_member_name(t.assignee_id) AS "assignee_name?", t.series_detached AS detached,
+               t.late_since, t.not_done
         FROM issue t
         WHERE t.series_id = $1
           AND (CASE WHEN $3 THEN coalesce(t.start_date, t.occurrence_date) >= $2

@@ -5,7 +5,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Api, IssueSeries, LocalDatePipe, errorTranslationKey, getRecurringSeries, isApiProblem } from 'ui';
+import { Api, IssueSeries, LocalDatePipe, StatusChip, errorTranslationKey, getRecurringSeries, isApiProblem } from 'ui';
 
 import { changeSeries, deleteSeries } from './series-actions';
 
@@ -14,16 +14,22 @@ import { changeSeries, deleteSeries } from './series-actions';
  * it; for those who may change the series (L11-US04), a menu to change it
  * or delete occurrences from this one: this occurrence, the following ones,
  * or all. Detached (edited on its own), it says so and offers nothing.
+ * Missed (L11-US05), it says it is late, or was closed as not done.
  */
 @Component({
   selector: 'app-occurrence-badge',
-  imports: [LocalDatePipe, MatButtonModule, MatIconModule, MatMenuModule, RouterLink, TranslocoPipe],
+  imports: [LocalDatePipe, MatButtonModule, MatIconModule, MatMenuModule, RouterLink, StatusChip, TranslocoPipe],
   template: `
     @let link = series();
     <a class="series-badge" [routerLink]="['/recurring-series', link.id]">
       <mat-icon aria-hidden="true">event_repeat</mat-icon>
       {{ (link.detached ? 'recurrence.badgeDetached' : 'recurrence.badge') | transloco: { summary: link.summary, date: (link.occurrenceDate | localDate) } }}
     </a>
+    @if (link.late) {
+      <ui-status-chip category="late" class="late" />
+    } @else if (link.notDone) {
+      <ui-status-chip category="not_done" class="not-done" />
+    }
     @if (!link.detached && full.value()?.canChange) {
       <button matIconButton type="button" class="series-menu" [matMenuTriggerFor]="menu" [attr.aria-label]="'recurrence.actions.label' | transloco">
         <mat-icon aria-hidden="true">more_vert</mat-icon>

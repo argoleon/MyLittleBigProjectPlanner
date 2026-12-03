@@ -242,6 +242,19 @@ pub struct IssueSeriesView {
     occurrence_date: Date,
     /// Edited on its own: changes of the series no longer touch it.
     detached: bool,
+    /// Still open while its day has passed (L11-US05).
+    late: bool,
+    /// Closed automatically as not done, missed (L11-US05).
+    not_done: bool,
+}
+
+/// Whether `status` is a done one of `content`.
+pub(crate) fn is_done(content: &Content, status: Uuid) -> bool {
+    content
+        .workflows
+        .statuses
+        .iter()
+        .any(|s| s.item_id == status && s.category == "done")
 }
 
 /// A ticket in a list.
@@ -261,6 +274,8 @@ pub struct SummaryView {
     assignee: Option<PersonView>,
     #[serde(with = "time::serde::rfc3339")]
     updated_at: OffsetDateTime,
+    /// A recurring occurrence still open while its day has passed (L11-US05).
+    late: bool,
 }
 
 /// A page of tickets.
@@ -687,6 +702,7 @@ pub(crate) async fn issue_view(
         .await?
         .remove(&issue.id)
         .unwrap_or_default();
+    let open = !is_done(&content, issue.status_id);
     let series = infra::occurrences::series_of(tx, issue.id)
         .await?
         .map(|link| IssueSeriesView {
@@ -694,6 +710,8 @@ pub(crate) async fn issue_view(
             summary: link.summary,
             occurrence_date: link.occurrence_date,
             detached: link.detached,
+            late: open && link.late_since.is_some(),
+            not_done: link.not_done,
         });
     Ok(IssueView {
         series,
@@ -1222,6 +1240,8 @@ pub async fn mine(
     let page = repo::of_account(&mut tx, account, after, limit).await?;
     let language = Language::of(&tx, &accept);
     let mut projects: BTreeMap<Uuid, Option<(Node, Content)>> = BTreeMap::new();
+    let ids: Vec<Uuid> = page.items.iter().map(|i| i.id).collect();
+    let marked = infra::missed::marked_late(&mut tx, &ids).await?;
     let mut items = Vec::new();
     for issue in page.items {
         if let std::collections::btree_map::Entry::Vacant(entry) = projects.entry(issue.project_id) {
@@ -1241,6 +1261,7 @@ pub async fn mine(
             priority: Priority::parse(&issue.priority).unwrap_or_default().into(),
             assignee: person(issue.assignee_id, issue.assignee_name.as_ref()),
             id: issue.id,
+            late: marked.contains(&issue.id) && !is_done(content, issue.status_id),
             key: issue.key,
             summary: issue.summary,
             updated_at: issue.updated_at,

@@ -143,6 +143,13 @@ describe('sentences of the Activity tab', () => {
     expect(say(detached, context('fr'))).toBe('Lucas Bernard a détaché cette occurrence de « Weekly on-call duty »');
   });
 
+  it('says a missed occurrence closed automatically as not done (L11-US05)', () => {
+    const closed = entry({ action: 'closed_not_done', actor: null, origin: 'system' });
+    expect(say(closed, context('en'))).toBe('The system closed this missed occurrence automatically: not done');
+    TestBed.resetTestingModule();
+    expect(say(closed, context('fr'))).toBe('Le système a fermé automatiquement cette occurrence manquée : non faite');
+  });
+
   it('says an overload forced, in English and in French', () => {
     const forced = entry({ action: 'overload_forced', new: value('text', 'Nathan Roux') });
     expect(say(forced, context('en'))).toBe('Lucas Bernard forced an overload of Nathan Roux');

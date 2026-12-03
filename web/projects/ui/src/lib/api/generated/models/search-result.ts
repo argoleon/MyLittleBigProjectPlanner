@@ -17,6 +17,12 @@ export interface SearchResult {
   dueDate: (string | null);
   id: string;
   key: string;
+
+  /**
+   * A recurring occurrence still open while its day has passed
+   * (L11-US05; the query language's `late`).
+   */
+  late: boolean;
   parent?: (IssueRef | null);
   parentId: (string | null);
   priority: IssuePriority;

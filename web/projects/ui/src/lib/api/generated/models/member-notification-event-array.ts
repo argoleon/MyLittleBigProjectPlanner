@@ -13,6 +13,7 @@ export const MEMBER_NOTIFICATION_EVENT: MemberNotificationEvent[] = [
   'commented',
   'mentioned',
   'absence_conflict',
+  'occurrence_late',
   'export_ready',
   'bulk_done'
 ];

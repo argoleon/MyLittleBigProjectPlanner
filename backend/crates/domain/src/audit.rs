@@ -75,10 +75,12 @@ pub enum Action {
     /// Edited on its own, the occurrence left its recurring series (L11-US04;
     /// new value: the series and its summary).
     SeriesDetached,
+    /// A missed occurrence closed automatically, as not done (L11-US05).
+    ClosedNotDone,
 }
 
 impl Action {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Created,
         Self::Updated,
         Self::Moved,
@@ -93,6 +95,7 @@ impl Action {
         Self::ResourceReplaced,
         Self::TimeLogged,
         Self::SeriesDetached,
+        Self::ClosedNotDone,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -111,6 +114,7 @@ impl Action {
             Self::ResourceReplaced => "resource_replaced",
             Self::TimeLogged => "time_logged",
             Self::SeriesDetached => "series_detached",
+            Self::ClosedNotDone => "closed_not_done",
         }
     }
 

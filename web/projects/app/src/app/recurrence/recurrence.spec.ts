@@ -39,6 +39,7 @@ const FORM: SeriesFormValue = {
   endsOn: null,
   count: 10,
   nonWorkingDay: 'next',
+  missed: 'stay_open',
   resourceIds: ['r1'],
   exceptions: ['2026-11-19'],
 };
@@ -63,6 +64,7 @@ function series(rest: Partial<RecurringSeries> = {}): RecurringSeries {
     count: null,
     exceptions: [],
     nonWorkingDay: 'next',
+    missed: 'stay_open',
     timeZone: 'Europe/Paris',
     rule: 'FREQ=WEEKLY;BYDAY=MO,TH',
     resources: [{ id: 'r1', name: 'Camille Martin', active: true }],
@@ -293,6 +295,8 @@ describe('SeriesDialog', () => {
     expect(rows.map((li) => text(li.querySelector('.date')))).toEqual(['Mon, Dec 21, 2026', 'Mon, Dec 28, 2026']);
     expect(text(rows[1].querySelector('.moved'))).toBe('Moved from Fri, Dec 25');
     expect(text(host.querySelector('mat-select[formcontrolname="typeId"]'))).toBe('Task');
+    // What happens to a missed occurrence (L11-US05): stays open by default.
+    expect(text(host.querySelector('mat-select[formcontrolname="missed"]'))).toBe('Keep it open, marked late, and alert its assignee');
     expect(await axeViolations(host)).toEqual([]);
 
     // One removed: its rule date goes to the exceptions, restorable.
@@ -316,7 +320,7 @@ describe('SeriesDialog', () => {
     await settle();
     const created = await sent(http, '/api/v1/nodes/p1/recurring-series');
     expect(created.request.method).toBe('POST');
-    expect(created.request.body).toMatchObject({ summary: 'Weekly on-call duty', typeId: 't-task', duration: '3h', frequency: 'weekly' });
+    expect(created.request.body).toMatchObject({ summary: 'Weekly on-call duty', typeId: 't-task', duration: '3h', frequency: 'weekly', missed: 'stay_open' });
     created.flush(series());
     await settle();
     expect(closed).toEqual([series()]);
@@ -557,6 +561,7 @@ describe('SeriesPage', () => {
       'From Nov 9, 2026 · 20 occurrences',
       '3 h',
       'Move to the next working day',
+      'Keep it open, marked late, and alert its assignee',
       'Camille Martin',
       'Europe/Paris',
     ]);
@@ -577,13 +582,21 @@ describe('SeriesPage', () => {
     http.expectOne('/api/v1/recurring-series/s1').flush(series({ canChange: true }));
     http
       .expectOne('/api/v1/recurring-series/s1/occurrences?when=upcoming&limit=50')
-      .flush({ items: [ticket('12', '2026-12-09', { detached: true }), ticket('13', '2026-12-10', { detached: false })] });
+      .flush({
+        items: [
+          ticket('12', '2026-12-09', { detached: true, late: true }),
+          ticket('13', '2026-12-10', { detached: false, notDone: true }),
+        ],
+      });
     http.expectOne('/api/v1/recurring-series/s1/occurrences?when=past&limit=50').flush({ items: [] });
     await settle();
     expect(Array.from(host().querySelectorAll('.actions button')).map((b) => text(b))).toEqual(['edit_calendar Change', 'event_busy Delete…']);
     const rows = Array.from(host().querySelectorAll('section.occurrences')[0].querySelectorAll('tbody tr'));
     expect(text(rows[0].querySelector('.detached'))).toBe('Detached');
     expect(rows[1].querySelector('.detached')).toBeNull();
+    // Missed (L11-US05): late, or closed as not done, said in words.
+    expect(text(rows[0].querySelector('ui-status-chip.late'))).toBe('Status: Late');
+    expect(text(rows[1].querySelector('ui-status-chip.not-done'))).toBe('Status: Not done');
     expect(await axeViolations(host())).toEqual([]);
   });
 
@@ -768,6 +781,15 @@ describe('OccurrenceBadge', () => {
       'event_busyDelete occurrences…',
     ]);
     expect(await axeViolations(host)).toEqual([]);
+  });
+
+  it('tells a late occurrence, or one closed as not done (L11-US05)', async () => {
+    const late = await open({ detached: false, late: true, notDone: false } as { detached: boolean }, false);
+    expect(text(late.host.querySelector('ui-status-chip'))).toBe('Status: Late');
+    expect(await axeViolations(late.host)).toEqual([]);
+    TestBed.resetTestingModule();
+    const closed = await open({ detached: false, late: false, notDone: true } as { detached: boolean }, false);
+    expect(text(closed.host.querySelector('ui-status-chip'))).toBe('Status: Not done');
   });
 
   it('offers nothing to the others, and tells a detached occurrence', async () => {

@@ -12,5 +12,6 @@ export const NOTIFICATION_EVENT: NotificationEvent[] = [
   'status_changed',
   'commented',
   'mentioned',
-  'absence_conflict'
+  'absence_conflict',
+  'occurrence_late'
 ];

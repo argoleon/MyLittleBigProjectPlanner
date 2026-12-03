@@ -84,6 +84,8 @@ export function sentenceOf(entry: ActivityEntry, context: SentenceContext): Sent
       return sentence(t('issue.activity.timeLogged', { duration: valueText(entry.new, context) }));
     case 'series_detached':
       return sentence(t('issue.activity.seriesDetached', { name: entry.new?.text ?? '' }));
+    case 'closed_not_done':
+      return sentence(t('issue.activity.closedNotDone'));
     case 'comment_created':
       return sentence(t('issue.activity.commented'));
     case 'comment_updated':
