@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recurring_series SET fixed_time = $2 WHERE id = $1 AND fixed_time IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "62f455c544b6a9aadffe641a54cbda5e1bc0e993e93af1e8dcd5b86bc758f26a"
+}

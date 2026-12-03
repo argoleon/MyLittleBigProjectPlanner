@@ -629,6 +629,9 @@
     "workload": {
       "overload": "The assignment exceeds the resource’s capacity."
     },
+    "time_slot": {
+      "conflict": "The time slot overlaps another booking of the resource."
+    },
     "sprint": {
       "closed": "This sprint is closed.",
       "not_future": "Only a sprint not started yet can be deleted.",
@@ -3266,6 +3269,13 @@
       "missed": "If an occurrence is missed",
       "duration": "Duration of an occurrence",
       "durationHint": "Such as 3h, 1h30 or 90m",
+      "fixedTime": "Fixed time",
+      "fixedTimeHint": "Books a slot; overlapping another slot of the resource is a conflict",
+      "everyOccurrence": "Every occurrence",
+      "slotFrom": "From",
+      "slotTo": "To",
+      "slotEnd": "Ends after it starts",
+      "slotTime": "{{ start }} → {{ end }}",
       "resources": "Resources",
       "resourcesHint": "The first one's calendar decides the working days; the organization's without any.",
       "addResource": "Add…",
@@ -3392,6 +3402,16 @@
       "refused": "The series takes a resource beyond its capacity on these days: change its resources, days or duration.",
       "refusedForceable": "The series takes a resource beyond its capacity on these days: change its resources, days or duration, or force the overload.",
       "force": "Create anyway"
+    },
+    "slots": {
+      "none": "Time slots checked: no overlap.",
+      "one": "Time slots checked: 1 conflict.",
+      "many": "Time slots checked: {{ count }} conflicts.",
+      "conflicts": "Overlapping slots",
+      "line": "On {{ date }}, the slot {{ start }}–{{ end }} overlaps “{{ summary }}” ({{ withStart }}–{{ withEnd }}) of {{ resource }}.",
+      "overlaps": "Overlaps “{{ summary }}”",
+      "blocking": "A slot overlapping another booking cannot be saved: change the time or the resources, or remove the occurrence.",
+      "refused": "The series was not saved: these slots overlap another booking."
     },
     "scope": {
       "change": {

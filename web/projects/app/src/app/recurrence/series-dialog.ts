@@ -12,6 +12,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
+import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Observable, debounceTime, filter, firstValueFrom, map, merge } from 'rxjs';
 import {
@@ -22,6 +23,7 @@ import {
   OverloadDay,
   SeriesMissedPolicy,
   RecurringSeries,
+  SlotConflict,
   Resource,
   SeriesFrequency,
   SeriesWeekday,
@@ -42,7 +44,25 @@ import {
 
 import { overloadDaysText } from '../issues/overload-text';
 import { durationError, durationErrorKey } from '../time/time-entry-dialog';
-import { EndKind, MonthlyMode, SeriesFormValue, WEEKDAYS, bodyOf, formValueOf, monthWeekOf, recurrenceOf, weekdayDate, weekdayOf } from './series-model';
+import { durationText } from '../time/time-entry-dialog';
+import {
+  DEFAULT_SLOT,
+  EndKind,
+  MonthlyMode,
+  SeriesFormValue,
+  SlotDay,
+  SlotTimes,
+  WEEKDAYS,
+  bodyOf,
+  formValueOf,
+  monthWeekOf,
+  recurrenceOf,
+  slotDaysOf,
+  slotMinutes,
+  slotValid,
+  weekdayDate,
+  weekdayOf,
+} from './series-model';
 import { ScopeChoice, chooseScope } from './series-scope-dialog';
 
 /** Creates a recurring series in this project, or changes `series`. */
@@ -76,6 +96,24 @@ function durationValidator(control: AbstractControl<string>): ValidationErrors |
   return error ? { [error]: true } : null;
 }
 
+/** A slot's end comes after its start. */
+function slotEndValidator(control: AbstractControl<string>): ValidationErrors | null {
+  const start = control.parent?.get('start')?.value as string | undefined;
+  return start && control.value && control.value <= start ? { beforeStart: true } : null;
+}
+
+/** The start and end of a slot (L11-US06). */
+type SlotGroup = FormGroup<{ start: FormControl<string>; end: FormControl<string> }>;
+
+function slotGroup(times: SlotTimes): SlotGroup {
+  const group = new FormGroup({
+    start: new FormControl(times.start, { nonNullable: true, validators: [Validators.required] }),
+    end: new FormControl(times.end, { nonNullable: true, validators: [Validators.required, slotEndValidator] }),
+  });
+  group.controls.start.valueChanges.subscribe(() => group.controls.end.updateValueAndValidity({ emitEvent: false }));
+  return group;
+}
+
 /**
  * The "New recurring task" dialog (mockup 22, L11-US01): the occurrences'
  * title, type and duration; the recurrence (daily, weekly on chosen days,
@@ -87,7 +125,10 @@ function durationValidator(control: AbstractControl<string>): ValidationErrors |
  * capacity check over the series' horizon (L11-US03): the conflicting days
  * listed, the occurrences concerned marked with an icon and a word. Saving
  * refused for an overload lists its days, and those allowed may force it.
- * Closes with the series created.
+ * At a fixed time (L11-US06): a start and an end per day of the week (or
+ * one for every occurrence) instead of the duration; each occurrence shows
+ * its slot, and a slot overlapping another booking of a resource is named,
+ * the save then refused until changed. Closes with the series created.
  *
  * Given a series, it changes it (L11-US04): the form filled with it, saving
  * asks which occurrences the change applies to (this one when opened from
@@ -108,6 +149,7 @@ function durationValidator(control: AbstractControl<string>): ValidationErrors |
     MatInputModule,
     MatRadioModule,
     MatSelectModule,
+    MatSlideToggleModule,
     ReactiveFormsModule,
     TranslocoPipe,
   ],
@@ -144,7 +186,20 @@ export class SeriesDialog {
     count: new FormControl<number | null>(10, [Validators.min(1), Validators.max(1000)]),
     nonWorkingDay: new FormControl<NonWorkingDayPolicy>('next', { nonNullable: true }),
     missed: new FormControl<SeriesMissedPolicy>('stay_open', { nonNullable: true }),
+    fixedTime: new FormControl(false, { nonNullable: true }),
   });
+  /** The slots of each day, kept while hidden (L11-US06): those of the days shown are sent. */
+  protected readonly slotControls: Record<SlotDay, SlotGroup> = {
+    mo: slotGroup(DEFAULT_SLOT),
+    tu: slotGroup(DEFAULT_SLOT),
+    we: slotGroup(DEFAULT_SLOT),
+    th: slotGroup(DEFAULT_SLOT),
+    fr: slotGroup(DEFAULT_SLOT),
+    sa: slotGroup(DEFAULT_SLOT),
+    su: slotGroup(DEFAULT_SLOT),
+    all: slotGroup(DEFAULT_SLOT),
+  };
+  private readonly slotsForm = new FormGroup(this.slotControls);
   /** Weekly: the days chosen; the start's day at first. */
   protected readonly chosenDays = signal<readonly SeriesWeekday[]>([weekdayOf(toLocalDate(this.form.controls.startsOn.value ?? new Date()))]);
   protected readonly resources = signal<readonly Resource[]>([]);
@@ -156,6 +211,8 @@ export class SeriesDialog {
   private scope: ScopeChoice | undefined;
   /** Saving refused for an overload: its days, and whether the member may force it. */
   protected readonly refusal = signal<{ days: readonly OverloadDay[]; forceable: boolean } | null>(null);
+  /** Saving refused for slots overlapping another booking (L11-US06): them, and how many. */
+  protected readonly slotRefusal = signal<{ conflicts: readonly SlotConflict[]; count: number } | null>(null);
 
   // The types: those of the project but sub-tasks and epics, Task first chosen.
   private readonly issueForm = resource({
@@ -188,9 +245,10 @@ export class SeriesDialog {
   });
 
   /** The form's values, once quiet. */
-  private readonly values = toSignal(merge(this.form.valueChanges, this.form.statusChanges).pipe(debounceTime(PREVIEW_DEBOUNCE_MS)), {
-    initialValue: null,
-  });
+  private readonly values = toSignal(
+    merge(this.form.valueChanges, this.form.statusChanges, this.slotsForm.valueChanges).pipe(debounceTime(PREVIEW_DEBOUNCE_MS)),
+    { initialValue: null },
+  );
   /** What the form holds once quiet, as the model reads it: for the preview. */
   protected readonly value = computed<SeriesFormValue>(() => {
     this.values();
@@ -214,6 +272,8 @@ export class SeriesDialog {
       count: raw.count,
       nonWorkingDay: raw.nonWorkingDay,
       missed: raw.missed,
+      fixedTime: raw.fixedTime,
+      slots: this.slotsForm.getRawValue(),
       resourceIds: this.resources().map((r) => r.id),
       exceptions: this.exceptions(),
     };
@@ -221,6 +281,9 @@ export class SeriesDialog {
   /** What the form shows at once, not waiting for the preview. */
   protected readonly frequency = toSignal(this.form.controls.frequency.valueChanges, { initialValue: this.form.controls.frequency.value });
   protected readonly end = toSignal(this.form.controls.end.valueChanges, { initialValue: this.form.controls.end.value });
+  protected readonly fixed = toSignal(this.form.controls.fixedTime.valueChanges, { initialValue: this.form.controls.fixedTime.value });
+  /** The days the slots are given for: weekly, the days chosen; otherwise every occurrence. */
+  protected readonly slotDays = computed(() => slotDaysOf(this.frequency(), this.chosenDays()));
   private readonly startDate = toSignal(this.form.controls.startsOn.valueChanges, { initialValue: this.form.controls.startsOn.value });
   /** The start, for the monthly choices. */
   protected readonly start = computed(() => {
@@ -243,11 +306,16 @@ export class SeriesDialog {
       const value = this.value();
       const recurrence = intervalOk && countOk ? recurrenceOf(value) : null;
       if (!recurrence) return undefined;
+      // At a fixed time, valid slots let the capacity and the slots be checked.
+      if (recurrence.fixedTime) {
+        return recurrence.fixedTime.every((slot) => slotValid(slot)) ? recurrence : { ...recurrence, fixedTime: undefined };
+      }
       // A valid duration lets the capacity be checked.
       const duration = value.duration.trim();
       return duration && !durationError(duration) ? { ...recurrence, duration } : recurrence;
     },
-    loader: ({ params }) => this.api.invoke(previewRecurringSeries, { limit: PREVIEW_SIZE, body: params }),
+    // A change leaves the series' own load and slots out of the checks.
+    loader: ({ params }) => this.api.invoke(previewRecurringSeries, { limit: PREVIEW_SIZE, seriesId: this.data.series?.id, body: params }),
   });
 
   /** The capacity check of the preview, as a sentence with its icon; none without one. */
@@ -276,6 +344,24 @@ export class SeriesDialog {
     const refusal = this.refusal();
     return refusal ? this.linesOf(refusal.days, refusal.days.length) : [];
   });
+  /** The slots check of the preview (L11-US06), as a sentence and the overlaps in words; none without a fixed time. */
+  protected readonly slotCheck = computed(() => {
+    const slots = this.preview.hasValue() ? this.preview.value().slots : null;
+    if (!slots) return null;
+    const count = slots.conflictCount;
+    const amount = count === 0 ? 'none' : count === 1 ? 'one' : 'many';
+    return {
+      textKey: `recurrence.slots.${amount}`,
+      params: { count: count.toLocaleString(this.locale.formattingLocale()) },
+      conflicts: count > 0,
+      lines: this.slotLinesOf(slots.conflicts, count),
+    };
+  });
+  /** The slots of a refusal in words. */
+  protected readonly slotRefusalLines = computed(() => {
+    const refusal = this.slotRefusal();
+    return refusal ? this.slotLinesOf(refusal.conflicts, refusal.count) : [];
+  });
 
   constructor() {
     const series = this.data.series;
@@ -294,16 +380,65 @@ export class SeriesDialog {
         count: value.count ?? 10,
         nonWorkingDay: value.nonWorkingDay,
         missed: value.missed,
+        fixedTime: value.fixedTime,
       });
+      for (const [day, times] of Object.entries(value.slots)) {
+        if (times) this.slotControls[day as SlotDay].setValue({ start: times.start, end: times.end });
+      }
       this.chosenDays.set(value.weekdays);
       this.exceptions.set(value.exceptions);
       // The chips show the names; nothing else of the resource is read.
       this.resources.set(series.resources.map((r) => ({ id: r.id, displayName: r.name, active: r.active }) as Resource));
     }
+    // At a fixed time, the slots give the duration.
+    this.syncDuration(this.form.controls.fixedTime.value);
+    this.form.controls.fixedTime.valueChanges.subscribe((fixed) => this.syncDuration(fixed));
     // A change answers the refusal: the preview tells again.
-    merge(this.form.valueChanges, toObservable(this.resources), toObservable(this.exceptions), toObservable(this.chosenDays)).subscribe(() =>
-      this.refusal.set(null),
+    merge(
+      this.form.valueChanges,
+      this.slotsForm.valueChanges,
+      toObservable(this.resources),
+      toObservable(this.exceptions),
+      toObservable(this.chosenDays),
+    ).subscribe(() => {
+      this.refusal.set(null);
+      this.slotRefusal.set(null);
+    });
+  }
+
+  private syncDuration(fixed: boolean): void {
+    const duration = this.form.controls.duration;
+    if (fixed) duration.disable({ emitEvent: false });
+    else duration.enable({ emitEvent: false });
+  }
+
+  /** The length of the slot of `day` (`3h`); empty when it is not a slot. */
+  protected lengthOf(day: SlotDay): string {
+    const minutes = slotMinutes(this.slotControls[day].getRawValue());
+    return minutes > 0 ? durationText(minutes) : '';
+  }
+
+  /** `conflicts` (of `total`) in words: the first ones spelled out, the rest counted. */
+  private slotLinesOf(conflicts: readonly SlotConflict[], total: number): string[] {
+    const locale = this.locale.formattingLocale();
+    // The other booking's times in the series' time zone, as the slot's.
+    const timeZone = this.data.series?.timeZone ?? this.locale.timeZone();
+    const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', timeZone });
+    const translate = (key: string, params?: Record<string, string>) => this.transloco.translate(key, params);
+    const lines = conflicts.slice(0, CONFLICTS_SPELLED_OUT).map((conflict) =>
+      translate('recurrence.slots.line', {
+        date: formatLocalDate(conflict.date, locale, { weekday: 'short', day: 'numeric', month: 'short' }),
+        start: conflict.start,
+        end: conflict.end,
+        summary: conflict.withIssueKey ? `${conflict.withIssueKey} ${conflict.withSummary}` : conflict.withSummary,
+        withStart: time.format(new Date(conflict.withStartsAt)),
+        withEnd: time.format(new Date(conflict.withEndsAt)),
+        resource: conflict.resourceName,
+      }),
     );
+    const rest = total - lines.length;
+    if (rest > 0) lines.push(translate(rest === 1 ? 'assignments.overload.moreOne' : 'assignments.overload.moreMany', { count: String(rest) }));
+    return lines;
   }
 
   /** `days` (of `total`) in words: the first ones spelled out, the rest counted. */
@@ -361,8 +496,10 @@ export class SeriesDialog {
     // A change keeps the series' time zone and priority, which the form does not show.
     const kept = recurrence && existing ? { ...recurrence, timeZone: existing.timeZone, priority: existing.priority } : recurrence;
     const body = kept && force ? { ...kept, force } : kept;
-    if (this.form.invalid || !body) {
+    const slots = this.form.controls.fixedTime.value ? this.slotDays().map((day) => this.slotControls[day]) : [];
+    if (this.form.invalid || !body || slots.some((group) => group.invalid)) {
       this.form.markAllAsTouched();
+      for (const group of slots) group.markAllAsTouched();
       return;
     }
     // A change applies to the occurrences chosen; a forced retry keeps the choice.
@@ -401,9 +538,13 @@ export class SeriesDialog {
       this.errorKey.set(errorTranslationKey('unknown'));
       return;
     }
-    // Only an overload refusal carries its days.
+    // Only an overload refusal carries its days, a slot refusal its slots.
     if (error.overload) {
       this.refusal.set({ days: error.overload.days, forceable: error.overload.forceable });
+      return;
+    }
+    if (error.slots) {
+      this.slotRefusal.set({ conflicts: error.slots.conflicts, count: error.slots.conflictCount });
       return;
     }
     const controls: Record<string, AbstractControl> = {

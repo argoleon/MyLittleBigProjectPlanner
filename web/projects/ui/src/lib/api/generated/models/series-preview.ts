@@ -3,6 +3,7 @@
 
 import { SeriesCapacityCheck } from '../models/series-capacity-check';
 import { SeriesPreviewOccurrence } from '../models/series-preview-occurrence';
+import { SeriesSlotCheck } from '../models/series-slot-check';
 
 /**
  * The occurrences a form gives.
@@ -24,4 +25,5 @@ export interface SeriesPreview {
    * The RRULE generated (RFC 5545), without its start.
    */
   rule: string;
+  slots: (SeriesSlotCheck | null);
 }

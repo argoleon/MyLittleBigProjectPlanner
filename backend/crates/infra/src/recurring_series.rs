@@ -26,6 +26,8 @@ pub struct Series {
     pub non_working_day: String,
     /// `stay_open` or `close`.
     pub missed: String,
+    /// Its fixed time slots, if any (L11-US06, `crate::time_slots::fixed_of`).
+    pub fixed_time: Option<serde_json::Value>,
     pub created_by: Option<Uuid>,
     pub created_at: OffsetDateTime,
     pub version: i64,
@@ -171,6 +173,22 @@ pub async fn set_missed(conn: &mut PgConnection, id: Uuid, missed: &str) -> Resu
     Ok(())
 }
 
+/// Gives the series `id` its fixed time slots (L11-US06), or none.
+pub async fn set_fixed_time(
+    conn: &mut PgConnection,
+    id: Uuid,
+    fixed_time: Option<&serde_json::Value>,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE recurring_series SET fixed_time = $2 WHERE id = $1 AND fixed_time IS DISTINCT FROM $2",
+        id,
+        fixed_time
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Records that the series `id` comes from splitting `from`.
 pub async fn set_split_from(conn: &mut PgConnection, id: Uuid, from: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(
@@ -212,7 +230,8 @@ async fn select(
         Series,
         r#"
         SELECT id, project_id, summary, type_id, priority, fields, rrule, starts_on, time_zone,
-               exception_dates, duration_minutes, non_working_day, missed, created_by, created_at, version
+               exception_dates, duration_minutes, non_working_day, missed, fixed_time, created_by, created_at,
+               version
         FROM recurring_series
         WHERE ($1::uuid[] IS NULL OR id = ANY($1))
           AND ($2::uuid IS NULL OR project_id = $2)

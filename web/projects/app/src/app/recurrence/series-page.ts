@@ -21,6 +21,7 @@ import {
 
 import { chipCategory } from '../issues/issue-fields';
 import { changeSeries, deleteSeries } from './series-actions';
+import { weekdayDate } from './series-model';
 import { SeriesSentence } from './series-sentence';
 
 /** Occurrences listed in each section. */
@@ -75,6 +76,7 @@ export class SeriesPage {
   });
   protected readonly columns = ['date', 'ticket', 'status', 'assignee'];
   protected readonly chipCategory = chipCategory;
+  protected readonly weekdayDate = weekdayDate;
 
   /** Changes the series; a split leads to the new one. */
   protected async change(series: RecurringSeries): Promise<void> {

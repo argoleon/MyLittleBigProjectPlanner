@@ -110,3 +110,9 @@
 .not-done {
   margin-left: var(--app-space-2);
 }
+
+// A fixed time (L11-US06): one slot per line.
+.fixed-time {
+  display: flex;
+  flex-direction: column;
+}

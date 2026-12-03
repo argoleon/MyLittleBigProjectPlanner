@@ -85,6 +85,7 @@ pub mod telemetry;
 pub mod tenant_switch;
 pub mod tickets;
 pub mod time_entries;
+pub mod time_slots;
 pub mod transition_rules;
 pub mod valkey;
 pub mod versions;
