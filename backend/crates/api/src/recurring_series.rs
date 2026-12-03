@@ -728,7 +728,8 @@ pub(crate) struct Checked {
 
 /// Checks the capacity of `resources` against the occurrences of `rule`
 /// from today in `time_zone` to the series' horizon, `minutes` each; the
-/// load of the series `except` left out (it is being changed).
+/// load of the series `except` left out (it is being changed), and that of
+/// the tickets `except_issues` (a change previewed: those it rewrites).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn check_capacity(
     tx: &mut TenantTx,
@@ -739,6 +740,7 @@ pub(crate) async fn check_capacity(
     minutes: i32,
     time_zone: &str,
     except: Option<Uuid>,
+    except_issues: &[Uuid],
     materialized: &[domain::dates::Date],
     fixed: Option<&[DaySlot]>,
 ) -> Result<Checked, Problem> {
@@ -758,7 +760,7 @@ pub(crate) async fn check_capacity(
     )
     .await?;
     let policy = infra::overload::policy(tx).await?;
-    let conflicts = series_load::conflicts(tx, &planned, &policy, except).await?;
+    let conflicts = series_load::conflicts(tx, &planned, &policy, except, except_issues).await?;
     Ok(Checked {
         planned,
         policy,
@@ -904,16 +906,24 @@ async fn preview_capacity(
             repo::time_zone_of(tx, account).await?
         }
     };
+    let policy = body.non_working_day.into();
+    // A change rewrites the series' open tickets: their load is replaced,
+    // those it leaves keep theirs, as the change itself counts them.
+    let (rewritten, kept_dates) = match except {
+        Some(id) => change_of(tx, id, rule, exceptions, policy, resources).await?,
+        None => (Vec::new(), Vec::new()),
+    };
     let checked = check_capacity(
         tx,
         rule,
         exceptions,
-        body.non_working_day.into(),
+        policy,
         resources,
         minutes,
         &time_zone,
         except,
-        &[],
+        &rewritten,
+        &kept_dates,
         fixed,
     )
     .await?;
@@ -938,6 +948,40 @@ async fn preview_capacity(
         dates,
         slots,
     )))
+}
+
+/// What changing the series `id` to `rule` for all its occurrences would
+/// do to its tickets, without doing it (the preview of a change): the
+/// tickets it rewrites, and the rule's dates of those it leaves as they
+/// are. Nothing for a series not found.
+async fn change_of(
+    tx: &mut TenantTx,
+    id: Uuid,
+    rule: &Rule,
+    exceptions: &[domain::dates::Date],
+    policy: NonWorkingDay,
+    resources: &[(Uuid, Option<Uuid>)],
+) -> Result<(Vec<Uuid>, Vec<domain::dates::Date>), Problem> {
+    let Some(series) = repo::find(tx, id).await? else {
+        return Ok((Vec::new(), Vec::new()));
+    };
+    let today = local(repo::today_in(tx, &series.time_zone).await?)?;
+    let content = infra::tickets::Content::of(tx, series.project_id).await?;
+    let found = tickets::tickets_of(tx, id, &content).await?;
+    let schedule = schedule_for(tx, rule, exceptions, policy, resources, &found, today).await?;
+    let actions = edits::plan(
+        &found.iter().map(|t| t.ticket).collect::<Vec<_>>(),
+        today,
+        today,
+        Some(&schedule),
+    );
+    let kept_dates = kept(&found, &actions);
+    let rewritten = found
+        .iter()
+        .filter(|t| !kept_dates.contains(&t.ticket.planned))
+        .map(|t| t.issue.id)
+        .collect();
+    Ok((rewritten, kept_dates))
 }
 
 /// `workload.overload` for a series, listing the first of `days`.
@@ -1414,6 +1458,7 @@ pub async fn create(
         duration,
         &time_zone,
         None,
+        &[],
         &[],
         fixed.as_deref(),
     )
@@ -2159,6 +2204,7 @@ pub async fn update(
                 duration,
                 &time_zone,
                 Some(id),
+                &[],
                 &kept(&found, &actions),
                 fixed.as_deref(),
             )
@@ -2243,6 +2289,7 @@ pub async fn update(
                 duration,
                 &time_zone,
                 Some(id),
+                &[],
                 &materialized,
                 fixed.as_deref(),
             )

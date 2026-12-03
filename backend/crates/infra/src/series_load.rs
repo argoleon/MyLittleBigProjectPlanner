@@ -166,14 +166,16 @@ pub struct ResourceConflicts {
 
 /// The days `planned` takes its resources over the limit of `policy`,
 /// given the load they already have (counted by `policy`), that of the
-/// series `except` left out (the series changed): resources without any
-/// are left out. The caller holds the resources' locks
-/// (`crate::overload::lock_resource`) when it goes on to write.
+/// series `except` left out (the series changed), and that of the tickets
+/// `except_issues` (those the change rewrites, when it is only previewed):
+/// resources without any are left out. The caller holds the resources'
+/// locks (`crate::overload::lock_resource`) when it goes on to write.
 pub async fn conflicts(
     conn: &mut PgConnection,
     planned: &Planned,
     policy: &Policy,
     except: Option<Uuid>,
+    except_issues: &[Uuid],
 ) -> Result<Vec<ResourceConflicts>, sqlx::Error> {
     let (Some(from), Some(through)) = (sql_date(planned.from), sql_date(planned.through)) else {
         return Ok(Vec::new());
@@ -189,13 +191,15 @@ pub async fn conflicts(
             FROM resource_day_load
             WHERE resource_id = $1 AND day BETWEEN $2 AND $3 AND ($4 OR NOT provisional)
               AND ($5::uuid IS NULL OR series_id IS DISTINCT FROM $5)
+              AND (issue_id IS NULL OR NOT issue_id = ANY($6))
             GROUP BY day
             "#,
             resource_id,
             from,
             through,
             policy.count_provisional,
-            except
+            except,
+            except_issues
         )
         .fetch_all(&mut *conn)
         .await?;

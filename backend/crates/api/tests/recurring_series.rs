@@ -1468,6 +1468,74 @@ async fn a_change_that_overloads_a_resource_is_refused() {
 }
 
 #[tokio::test]
+async fn a_change_is_previewed_without_counting_the_series_twice() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (id, camille, types, tickets) = edited_setup(&api, &db, t).await;
+    let start = tickets[0].1.clone();
+    let longer = series_form(&types, &camille, "Long duty", "5h", "mo", &start);
+    // As a new series, 5 h on top of the 3 h of each Monday ticket: over
+    // a seven-hour day within the window.
+    let as_new = ok(admin(&api, t, Method::POST, PREVIEW).json(&longer), 200).await;
+    assert!(
+        as_new["capacity"]["conflictCount"].as_u64().unwrap() >= 1,
+        "{as_new}"
+    );
+    assert_eq!(as_new["capacity"]["conflicts"][0]["date"], json!(start));
+    // As a change of the series, its tickets take the 5 h instead of their
+    // 3 h, and its load beyond the window is replaced: no conflict, as the
+    // save then finds.
+    let as_change = ok(
+        admin(&api, t, Method::POST, &format!("{PREVIEW}?seriesId={id}")).json(&longer),
+        200,
+    )
+    .await;
+    assert_eq!(as_change["capacity"]["conflictCount"], 0, "{as_change}");
+    ok(
+        admin(
+            &api,
+            t,
+            Method::PATCH,
+            &format!("/api/v1/recurring-series/{id}?scope=all"),
+        )
+        .header("if-match", "*")
+        .json(&longer),
+        200,
+    )
+    .await;
+    assert_eq!(assigned(&api, t, &tickets[0].0).await, [300]);
+    // Previewed again unchanged: still none.
+    let again = ok(
+        admin(&api, t, Method::POST, &format!("{PREVIEW}?seriesId={id}")).json(&longer),
+        200,
+    )
+    .await;
+    assert_eq!(again["capacity"]["conflictCount"], 0, "{again}");
+    // A ticket detached keeps its own load, counted once: the series no
+    // longer plans that day.
+    let shorter = series_form(&types, &camille, "Long duty", "4h", "mo", &start);
+    let (status, _) = send(
+        admin(
+            &api,
+            t,
+            Method::PATCH,
+            &format!("/api/v1/issues/{}", tickets[0].0),
+        )
+        .header("if-match", "*")
+        .json(&json!({"summary": "Kept apart"})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let detached = ok(
+        admin(&api, t, Method::POST, &format!("{PREVIEW}?seriesId={id}")).json(&shorter),
+        200,
+    )
+    .await;
+    assert_eq!(detached["capacity"]["conflictCount"], 0, "{detached}");
+}
+
+#[tokio::test]
 async fn a_series_is_deleted_for_this_the_following_or_all_occurrences() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;
