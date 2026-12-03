@@ -240,6 +240,8 @@ pub struct IssueSeriesView {
     /// The rule's date the ticket is the occurrence of.
     #[schema(value_type = String, format = Date)]
     occurrence_date: Date,
+    /// Edited on its own: changes of the series no longer touch it.
+    detached: bool,
 }
 
 /// A ticket in a list.
@@ -691,6 +693,7 @@ pub(crate) async fn issue_view(
             id: link.series_id,
             summary: link.summary,
             occurrence_date: link.occurrence_date,
+            detached: link.detached,
         });
     Ok(IssueView {
         series,

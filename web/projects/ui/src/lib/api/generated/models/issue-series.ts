@@ -6,6 +6,11 @@
  * The recurring series a ticket is an occurrence of.
  */
 export interface IssueSeries {
+
+  /**
+   * Edited on its own: changes of the series no longer touch it.
+   */
+  detached: boolean;
   id: string;
 
   /**

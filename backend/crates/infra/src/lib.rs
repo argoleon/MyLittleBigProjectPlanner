@@ -73,6 +73,7 @@ pub mod rule_references;
 pub mod saved_filters;
 pub mod screens;
 pub mod search;
+pub mod series_edits;
 pub mod series_load;
 pub mod sessions;
 pub mod shutdown;

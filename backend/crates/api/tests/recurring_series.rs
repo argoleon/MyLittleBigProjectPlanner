@@ -9,7 +9,10 @@
 //! load (L11-US03): in the heatmap and its cells months ahead, in the
 //! overload check of later assignments, and the capacity checked over a
 //! series' horizon in its preview and on save (refused, forced, or saved
-//! in warning mode).
+//! in warning mode). Edits and deletions (L11-US04): this occurrence, this
+//! and the following ones, or all; past, completed and detached tickets
+//! untouched; dropped tickets deleted unless worked on; a ticket edited on
+//! its own detached; overloads refused; history.
 
 #![allow(clippy::unwrap_used)]
 
@@ -1063,4 +1066,481 @@ async fn future_load_counts_in_the_workload_and_the_capacity_is_checked_over_the
         day(until + time::Duration::days(31))
     );
     assert_eq!(preview["capacity"]["occurrences"], 81);
+}
+
+/// A weekly series on Mondays of 3 h from the next Monday, of Camille, in
+/// a project without public holidays; its tickets made over the window:
+/// the series' id, the resource's, and the occurrence tickets by key.
+async fn edited_setup(
+    api: &TestApi,
+    db: &TestDb,
+    t: &SeedTenant,
+) -> (String, String, Value, Vec<(String, String)>) {
+    infra::sqlx::query("UPDATE calendar SET holiday_set = 'none' WHERE tenant_id = $1 AND kind = 'tenant'")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    let (run, types) = project(api, t, "RUN").await;
+    let camille = resource(api, t, "Camille Martin").await;
+    let start = next_monday(today(db, t).await);
+    let created = ok(
+        admin(api, t, Method::POST, &format!("/api/v1/nodes/{run}/recurring-series")).json(&json!({
+            "summary": "Weekly on-call duty", "typeId": types["task"], "duration": "3h", "frequency": "weekly",
+            "weekdays": ["mo"], "startsOn": day(start), "resourceIds": [camille]
+        })),
+        201,
+    )
+    .await;
+    materialize(db, t).await;
+    let id = created["id"].as_str().unwrap().to_owned();
+    let tickets = upcoming(api, t, &id).await;
+    (id, camille, types, tickets)
+}
+
+/// The local date `text` (`YYYY-MM-DD`).
+fn date_of(text: &str) -> Date {
+    let parts: Vec<u32> = text.split('-').map(|p| p.parse().unwrap()).collect();
+    Date::from_calendar_date(
+        i32::try_from(parts[0]).unwrap(),
+        time::Month::try_from(u8::try_from(parts[1]).unwrap()).unwrap(),
+        u8::try_from(parts[2]).unwrap(),
+    )
+    .unwrap()
+}
+
+/// The upcoming occurrence tickets of the series `id`: (key, rule date).
+async fn upcoming(api: &TestApi, t: &SeedTenant, id: &str) -> Vec<(String, String)> {
+    let list = ok(
+        admin(
+            api,
+            t,
+            Method::GET,
+            &format!("/api/v1/recurring-series/{id}/occurrences?when=upcoming&limit=200"),
+        ),
+        200,
+    )
+    .await;
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|o| {
+            (
+                o["key"].as_str().unwrap().to_owned(),
+                o["occurrenceDate"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+async fn ticket(api: &TestApi, t: &SeedTenant, key: &str) -> (u16, Value) {
+    send(admin(api, t, Method::GET, &format!("/api/v1/issues/{key}"))).await
+}
+
+/// The minutes of the assignments of the ticket `key`.
+async fn assigned(api: &TestApi, t: &SeedTenant, key: &str) -> Vec<u64> {
+    let list = ok(
+        admin(api, t, Method::GET, &format!("/api/v1/issues/{key}/assignments")),
+        200,
+    )
+    .await;
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|a| a["segments"][0]["value"].as_u64().unwrap())
+        .collect()
+}
+
+/// Moves the ticket `key` to a done status, through its workflow.
+async fn complete(api: &TestApi, t: &SeedTenant, key: &str) {
+    let path = format!("/api/v1/issues/{key}/transitions");
+    for _ in 0..5 {
+        let (_, transitions) = send(admin(api, t, Method::GET, &path)).await;
+        let list = transitions.as_array().unwrap();
+        let Some(next) = list
+            .iter()
+            .find(|t| t["toStatus"]["category"] == "done")
+            .or_else(|| list.iter().find(|t| t["toStatus"]["category"] == "in_progress"))
+        else {
+            return;
+        };
+        let done = next["toStatus"]["category"] == "done";
+        ok(
+            admin(api, t, Method::POST, &path)
+                .header("if-match", "*")
+                .json(&json!({"transitionId": next["id"]})),
+            200,
+        )
+        .await;
+        if done {
+            return;
+        }
+    }
+    panic!("{key}: no way to done");
+}
+
+async fn comment(api: &TestApi, t: &SeedTenant, key: &str) {
+    let doc = json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Covered"}]}]});
+    ok(
+        admin(api, t, Method::POST, &format!("/api/v1/issues/{key}/comments")).json(&json!({"content": doc})),
+        201,
+    )
+    .await;
+}
+
+fn series_form(
+    types: &Value,
+    camille: &str,
+    summary: &str,
+    duration: &str,
+    weekday: &str,
+    start: &str,
+) -> Value {
+    json!({
+        "summary": summary, "typeId": types["task"], "duration": duration, "frequency": "weekly",
+        "weekdays": [weekday], "startsOn": start, "resourceIds": [camille]
+    })
+}
+
+#[tokio::test]
+async fn a_series_changes_for_all_this_or_the_following_occurrences() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (id, camille, types, tickets) = edited_setup(&api, &db, t).await;
+    assert!(tickets.len() >= 10, "{tickets:?}");
+    let start = tickets[0].1.clone();
+    let path = |query: &str| format!("/api/v1/recurring-series/{id}?{query}");
+
+    // The second one completed, the third commented, the fourth edited on
+    // its own: detached, with its history saying so.
+    complete(&api, t, &tickets[1].0).await;
+    comment(&api, t, &tickets[2].0).await;
+    let (status, _) = send(
+        admin(
+            &api,
+            t,
+            Method::PATCH,
+            &format!("/api/v1/issues/{}", tickets[3].0),
+        )
+        .header("if-match", "*")
+        .json(&json!({"summary": "Handed over to Dominique"})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let (_, fourth) = ticket(&api, t, &tickets[3].0).await;
+    assert_eq!(fourth["series"]["detached"], true);
+    let activity = ok(
+        admin(
+            &api,
+            t,
+            Method::GET,
+            &format!("/api/v1/issues/{}/activity", tickets[3].0),
+        ),
+        200,
+    )
+    .await;
+    let detached = activity["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e["action"] == "series_detached")
+        .unwrap();
+    assert_eq!(detached["new"]["text"], "Weekly on-call duty");
+    // Its description is its own: editing it detaches nothing.
+    let (status, _) = send(
+        admin(&api, t, Method::PATCH, &format!("/api/v1/issues/{}", tickets[4].0))
+            .header("if-match", "*")
+            .json(&json!({"description": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "Phone in drawer"}]}]}})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        ticket(&api, t, &tickets[4].0).await.1["series"]["detached"],
+        false
+    );
+
+    // If-Match is required and checked.
+    let all = series_form(&types, &camille, "On-call duty", "2h", "mo", &start);
+    let (status, _) = send(admin(&api, t, Method::PATCH, &path("scope=all")).json(&all)).await;
+    assert_eq!(status, 428);
+    let (status, _) = send(
+        admin(&api, t, Method::PATCH, &path("scope=all"))
+            .header("if-match", "\"9\"")
+            .json(&all),
+    )
+    .await;
+    assert_eq!(status, 412);
+    // The scope's date: required, not in the past, an occurrence's for `this`.
+    assert_eq!(
+        refused(
+            admin(&api, t, Method::PATCH, &path("scope=following"))
+                .header("if-match", "*")
+                .json(&all)
+        )
+        .await,
+        errors(&[("occurrenceDate", "required")])
+    );
+    assert_eq!(
+        refused(
+            admin(
+                &api,
+                t,
+                Method::PATCH,
+                &path("scope=following&occurrenceDate=2020-01-06")
+            )
+            .header("if-match", "*")
+            .json(&all)
+        )
+        .await,
+        errors(&[("occurrenceDate", "in_the_past")])
+    );
+    assert_eq!(
+        refused(
+            admin(
+                &api,
+                t,
+                Method::PATCH,
+                &path(&format!("scope=this&occurrenceDate={}", tickets[1].1))
+            )
+            .header("if-match", "*")
+            .json(&all)
+        )
+        .await,
+        errors(&[("occurrenceDate", "not_changeable")])
+    );
+
+    // All: the open attached ones take the new title and duration; the
+    // completed and the detached ones keep theirs.
+    let changed = ok(
+        admin(&api, t, Method::PATCH, &path("scope=all"))
+            .header("if-match", "*")
+            .json(&all),
+        200,
+    )
+    .await;
+    assert_eq!(
+        (&changed["id"], &changed["summary"], &changed["durationMinutes"]),
+        (&json!(id), &json!("On-call duty"), &json!(120))
+    );
+    for (index, (key, _)) in tickets.iter().enumerate() {
+        let (_, found) = ticket(&api, t, key).await;
+        let expected = match index {
+            1 => "Weekly on-call duty",
+            3 => "Handed over to Dominique",
+            _ => "On-call duty",
+        };
+        assert_eq!(found["summary"], expected, "{key}");
+    }
+    assert_eq!(assigned(&api, t, &tickets[0].0).await, [120]);
+    assert_eq!(
+        assigned(&api, t, &tickets[1].0).await,
+        [180],
+        "completed: unchanged"
+    );
+    // Its history tells who changed it.
+    let activity = ok(
+        admin(
+            &api,
+            t,
+            Method::GET,
+            &format!("/api/v1/issues/{}/activity", tickets[0].0),
+        ),
+        200,
+    )
+    .await;
+    assert!(
+        activity["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["action"] == "updated" && e["field"] == "summary"),
+        "{activity}"
+    );
+
+    // This occurrence: its ticket only, then detached.
+    let this = series_form(&types, &camille, "Special on-call", "1h", "mo", &start);
+    ok(
+        admin(
+            &api,
+            t,
+            Method::PATCH,
+            &path(&format!("scope=this&occurrenceDate={}", tickets[0].1)),
+        )
+        .header("if-match", "*")
+        .json(&this),
+        200,
+    )
+    .await;
+    let (_, first) = ticket(&api, t, &tickets[0].0).await;
+    assert_eq!(
+        (&first["summary"], &first["series"]["detached"]),
+        (&json!("Special on-call"), &json!(true))
+    );
+    assert_eq!(assigned(&api, t, &tickets[0].0).await, [60]);
+    assert_eq!(ticket(&api, t, &tickets[5].0).await.1["summary"], "On-call duty");
+
+    // This and following from the seventh: on Tuesdays from there. The
+    // series ends the day before; a new one, split from it, takes over.
+    let at = tickets[6].1.clone();
+    let following = series_form(&types, &camille, "On-call duty (Tuesdays)", "2h", "tu", &start);
+    let split = ok(
+        admin(
+            &api,
+            t,
+            Method::PATCH,
+            &path(&format!("scope=following&occurrenceDate={at}")),
+        )
+        .header("if-match", "*")
+        .json(&following),
+        200,
+    )
+    .await;
+    assert_ne!(split["id"], json!(id));
+    assert_eq!(split["rule"], "FREQ=WEEKLY;BYDAY=TU");
+    let at_date = date_of(&at);
+    assert_eq!(split["startsOn"], day(at_date + time::Duration::days(1)));
+    let old = ok(
+        admin(&api, t, Method::GET, &format!("/api/v1/recurring-series/{id}")),
+        200,
+    )
+    .await;
+    assert_eq!(old["endsOn"], day(at_date - time::Duration::days(1)));
+    // Mondays from the split, untouched, are gone; earlier ones stay.
+    for (key, planned) in &tickets {
+        let (status, _) = ticket(&api, t, key).await;
+        assert_eq!(status, if *planned >= at { 404 } else { 200 }, "{key} {planned}");
+    }
+    materialize(&db, t).await;
+    let new_tickets = upcoming(&api, t, split["id"].as_str().unwrap()).await;
+    assert!(!new_tickets.is_empty());
+    let (_, tuesday) = ticket(&api, t, &new_tickets[0].0).await;
+    assert_eq!(tuesday["summary"], "On-call duty (Tuesdays)");
+    assert_eq!(tuesday["series"]["id"], split["id"]);
+    let events = outbox(&db, t, "series.updated").await;
+    assert_eq!(events.len(), 3);
+    assert_eq!(events[2]["scope"], "following");
+    assert_eq!(events[2]["newSeriesId"], split["id"]);
+}
+
+#[tokio::test]
+async fn a_change_that_overloads_a_resource_is_refused() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (id, camille, types, tickets) = edited_setup(&api, &db, t).await;
+    let start = tickets[0].1.clone();
+    // Eight hours on a seven-hour day: refused, nothing changed.
+    let (status, problem) = send(
+        admin(
+            &api,
+            t,
+            Method::PATCH,
+            &format!("/api/v1/recurring-series/{id}?scope=all"),
+        )
+        .header("if-match", "*")
+        .json(&series_form(&types, &camille, "Long duty", "8h", "mo", &start)),
+    )
+    .await;
+    assert_eq!(
+        (status, &problem["code"]),
+        (409, &json!("workload.overload")),
+        "{problem}"
+    );
+    assert_eq!(problem["overload"]["days"][0]["date"], json!(start));
+    assert_eq!(
+        ticket(&api, t, &tickets[0].0).await.1["summary"],
+        "Weekly on-call duty"
+    );
+    assert_eq!(assigned(&api, t, &tickets[0].0).await, [180]);
+}
+
+#[tokio::test]
+async fn a_series_is_deleted_for_this_the_following_or_all_occurrences() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (id, _, _, tickets) = edited_setup(&api, &db, t).await;
+    let path = |query: &str| format!("/api/v1/recurring-series/{id}?{query}");
+    let remove = |query: String| admin(&api, t, Method::DELETE, &path(&query)).header("if-match", "*");
+
+    // This one: its ticket goes, its date leaves the series, never made again.
+    let (status, _) = send(remove(format!("scope=this&occurrenceDate={}", tickets[0].1))).await;
+    assert_eq!(status, 204);
+    assert_eq!(ticket(&api, t, &tickets[0].0).await.0, 404);
+    let series = ok(
+        admin(&api, t, Method::GET, &format!("/api/v1/recurring-series/{id}")),
+        200,
+    )
+    .await;
+    assert_eq!(series["exceptions"], json!([tickets[0].1]));
+    materialize(&db, t).await;
+    assert_eq!(upcoming(&api, t, &id).await.len(), tickets.len() - 1);
+
+    // This and following from the fifth: the commented one is kept,
+    // detached; the others go; the series ends the day before.
+    comment(&api, t, &tickets[6].0).await;
+    complete(&api, t, &tickets[7].0).await;
+    let (status, _) = send(remove(format!("scope=following&occurrenceDate={}", tickets[4].1))).await;
+    assert_eq!(status, 204);
+    for (index, (key, _)) in tickets.iter().enumerate().skip(1) {
+        let (status, found) = ticket(&api, t, key).await;
+        match index {
+            1..=3 => assert_eq!(
+                (status, &found["series"]["detached"]),
+                (200, &json!(false)),
+                "{key}"
+            ),
+            6 => assert_eq!(
+                (status, &found["series"]["detached"]),
+                (200, &json!(true)),
+                "{key}"
+            ),
+            7 => assert_eq!(
+                (status, &found["series"]["detached"]),
+                (200, &json!(false)),
+                "{key}: completed"
+            ),
+            _ => assert_eq!(status, 404, "{key}"),
+        }
+    }
+    let series = ok(
+        admin(&api, t, Method::GET, &format!("/api/v1/recurring-series/{id}")),
+        200,
+    )
+    .await;
+    let at = date_of(&tickets[4].1);
+    assert_eq!(series["endsOn"], day(at - time::Duration::days(1)));
+
+    // All: the series goes; the open untouched tickets too; the others stay.
+    let (status, _) = send(remove("scope=all".to_owned())).await;
+    assert_eq!(status, 204);
+    assert_eq!(
+        send(admin(
+            &api,
+            t,
+            Method::GET,
+            &format!("/api/v1/recurring-series/{id}")
+        ))
+        .await
+        .0,
+        404
+    );
+    for (index, (key, _)) in tickets.iter().enumerate().skip(1) {
+        let (status, found) = ticket(&api, t, key).await;
+        match index {
+            6 | 7 => assert_eq!((status, &found["series"]), (200, &Value::Null), "{key}"),
+            _ => assert_eq!(status, 404, "{key}"),
+        }
+    }
+    let events = outbox(&db, t, "series.deleted").await;
+    assert_eq!(
+        events
+            .iter()
+            .map(|e| e["scope"].as_str().unwrap())
+            .collect::<Vec<_>>(),
+        ["this", "following", "all"]
+    );
 }

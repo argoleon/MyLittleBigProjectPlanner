@@ -14,6 +14,11 @@ export interface SeriesOccurrenceTicket {
    * The day it takes place (its start date).
    */
   date: (string | null);
+
+  /**
+   * Edited on its own: changes of the series no longer touch it.
+   */
+  detached: boolean;
   id: string;
   key: string;
 

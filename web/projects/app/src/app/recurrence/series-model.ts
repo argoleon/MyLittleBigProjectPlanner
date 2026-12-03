@@ -1,5 +1,7 @@
 import { NonWorkingDayPolicy, RecurringSeries, RecurringSeriesBody, SeriesFrequency, SeriesWeekday, addDays, parseLocalDate } from 'ui';
 
+import { durationText } from '../time/time-entry-dialog';
+
 /** The days of the week, Monday first. */
 export const WEEKDAYS: readonly SeriesWeekday[] = ['mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'];
 
@@ -111,4 +113,24 @@ export function summaryOf(series: RecurringSeries): Summary {
     return { textKey: `${textKey}Day`, n, day: series.monthDay ?? parseLocalDate(series.startsOn)?.day ?? 1, weekdays: [] };
   }
   return { textKey, n, weekdays: [] };
+}
+
+/** The form filled with `series`, to change it (L11-US04). */
+export function formValueOf(series: RecurringSeries): SeriesFormValue {
+  return {
+    summary: series.summary,
+    typeId: series.typeId,
+    duration: durationText(series.durationMinutes),
+    frequency: series.frequency,
+    interval: series.interval,
+    startsOn: series.startsOn,
+    weekdays: series.weekdays.length > 0 ? series.weekdays : [weekdayOf(series.startsOn)],
+    monthlyMode: series.monthWeek !== null ? 'weekday' : 'day',
+    end: series.endsOn ? 'on' : series.count !== null ? 'after' : 'never',
+    endsOn: series.endsOn,
+    count: series.count,
+    nonWorkingDay: series.nonWorkingDay,
+    resourceIds: series.resources.map((r) => r.id),
+    exceptions: series.exceptions,
+  };
 }
