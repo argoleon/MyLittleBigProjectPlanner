@@ -21,10 +21,7 @@
     <ui-type-chip [kind]="chipKind(current.type.color)" [label]="current.type.label ?? current.type.key" [iconName]="current.type.icon" />
     <span class="key">{{ current.key }}</span>
     @if (current.series; as series) {
-      <a class="series-badge" [routerLink]="['/recurring-series', series.id]">
-        <mat-icon aria-hidden="true">event_repeat</mat-icon>
-        {{ 'recurrence.badge' | transloco: { summary: series.summary, date: (series.occurrenceDate | localDate) } }}
-      </a>
+      <app-occurrence-badge [series]="series" (changed)="issue.reload()" (removed)="leave(current.project.id)" />
     }
   </p>
   <h1 class="title">{{ current.summary }}</h1>

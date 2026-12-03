@@ -98,6 +98,97 @@ pub async fn insert(conn: &mut PgConnection, new: &NewSeries<'_>) -> Result<Seri
     find(conn, new.id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
+/// Gives the series `id` the values of `new` (its id, project and creator
+/// left as they are) and its resources, in order; it as stored.
+pub async fn update(conn: &mut PgConnection, id: Uuid, new: &NewSeries<'_>) -> Result<Series, sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE recurring_series
+        SET summary = $2, type_id = $3, priority = $4, rrule = $5, starts_on = $6, time_zone = $7,
+            exception_dates = $8, duration_minutes = $9, non_working_day = $10, version = version + 1
+        WHERE id = $1
+        "#,
+        id,
+        new.summary,
+        new.type_id,
+        new.priority,
+        new.rrule,
+        new.starts_on,
+        new.time_zone,
+        new.exception_dates,
+        new.duration_minutes,
+        new.non_working_day
+    )
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query!("DELETE FROM series_assignment WHERE series_id = $1", id)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO series_assignment (tenant_id, series_id, resource_id, position)
+        SELECT app_current_tenant(), $1, resource_id, (position - 1)::integer
+        FROM unnest($2::uuid[]) WITH ORDINALITY AS given (resource_id, position)
+        "#,
+        id,
+        new.resources
+    )
+    .execute(&mut *conn)
+    .await?;
+    find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
+}
+
+/// Gives the series `id` the rule `rrule` and the removed dates
+/// `exceptions`, nothing else changing (an end, a date removed); it as
+/// stored.
+pub async fn set_rule(
+    conn: &mut PgConnection,
+    id: Uuid,
+    rrule: &str,
+    exceptions: &[Date],
+) -> Result<Series, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE recurring_series SET rrule = $2, exception_dates = $3, version = version + 1 WHERE id = $1",
+        id,
+        rrule,
+        exceptions
+    )
+    .execute(&mut *conn)
+    .await?;
+    find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
+}
+
+/// Records that the series `id` comes from splitting `from`.
+pub async fn set_split_from(conn: &mut PgConnection, id: Uuid, from: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE recurring_series SET split_from = $2 WHERE id = $1",
+        id,
+        from
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Deletes the series `id`: its tickets stay, no longer linked to it.
+pub async fn delete(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!("DELETE FROM recurring_series WHERE id = $1", id)
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// Locks the series `id` until the transaction ends; its version, if it
+/// exists.
+pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<i64>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT version FROM recurring_series WHERE id = $1 FOR UPDATE",
+        id
+    )
+    .fetch_optional(conn)
+    .await
+}
+
 /// The series `ids`, or those of `project`, oldest first.
 async fn select(
     conn: &mut PgConnection,

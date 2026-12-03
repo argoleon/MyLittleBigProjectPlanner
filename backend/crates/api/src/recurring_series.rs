@@ -18,19 +18,28 @@
 //! overload policy as an assignment's write does — refused in blocking
 //! mode unless forced, saved in warning mode. The future load of a saved
 //! series counts in the workload from then on.
+//!
+//! The same members change or delete a series (L11-US04,
+//! `domain::series_edit`): this occurrence (its ticket takes the values and
+//! is detached; deleted, its date leaves the series), this and the
+//! following ones (the series is split, or ends the day before), or all.
+//! Past, completed and detached occurrences never change; an open one the
+//! new rule drops is deleted when nobody worked on it, else detached.
 
 use axum::extract::State;
-use axum::http::{StatusCode, header};
+use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use domain::dates::Weekday;
 use domain::overload::{self as overload_rules, Outcome, Overload, Policy};
 use domain::permissions::Permission;
 use domain::recurrence::{self as rules, End, Frequency, MonthDay, NonWorkingDay, Occurrence, Rule};
+use domain::series_edit::{self as edits, Action, Scope};
 use domain::time_tracking::{DAY_MINUTES, parse_duration};
 use domain::validation::FieldError;
 use infra::day_capacity::CapacityInputs;
 use infra::nodes::Node;
 use infra::recurring_series::{self as repo, NewSeries, Series, SeriesResource};
+use infra::series_edits::{self as tickets, OccurrenceTicket, Values};
 use infra::series_load::{self, Plan, Planned, ResourceConflicts};
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
@@ -39,7 +48,7 @@ use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 
 use crate::assignments::{OverloadModeView, forces};
-use crate::etag::etag;
+use crate::etag::{etag, require_if_match};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::issues::{Content, PersonView, PriorityView, ProjectView, StatusView, person, project_view};
 use crate::nodes::{ensure_changeable, is_tenant_admin, visible_node};
@@ -369,6 +378,9 @@ pub struct SeriesView {
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     version: i64,
+    /// The member may change or delete it (with the series read alone or
+    /// in its project's list).
+    can_change: bool,
 }
 
 /// The series of a project.
@@ -555,15 +567,17 @@ fn occurrence_views(occurrences: &[Occurrence]) -> Result<Vec<OccurrenceView>, P
 }
 
 /// A series' load over its horizon and the conflicts it would cause.
-struct Checked {
+pub(crate) struct Checked {
     planned: Planned,
     policy: Policy,
     conflicts: Vec<ResourceConflicts>,
 }
 
 /// Checks the capacity of `resources` against the occurrences of `rule`
-/// from today in `time_zone` to the series' horizon, `minutes` each.
-async fn check_capacity(
+/// from today in `time_zone` to the series' horizon, `minutes` each; the
+/// load of the series `except` left out (it is being changed).
+#[allow(clippy::too_many_arguments)]
+pub(crate) async fn check_capacity(
     tx: &mut TenantTx,
     rule: &Rule,
     exceptions: &[domain::dates::Date],
@@ -571,6 +585,8 @@ async fn check_capacity(
     resources: &[(Uuid, Option<Uuid>)],
     minutes: i32,
     time_zone: &str,
+    except: Option<Uuid>,
+    materialized: &[domain::dates::Date],
 ) -> Result<Checked, Problem> {
     let today = local(repo::today_in(tx, time_zone).await?)?;
     let planned = series_load::plan(
@@ -582,12 +598,12 @@ async fn check_capacity(
             resources,
             minutes: u32::try_from(minutes).unwrap_or(0),
             today,
-            materialized: &[],
+            materialized,
         },
     )
     .await?;
     let policy = infra::overload::policy(tx).await?;
-    let conflicts = series_load::conflicts(tx, &planned, &policy, None).await?;
+    let conflicts = series_load::conflicts(tx, &planned, &policy, except).await?;
     Ok(Checked {
         planned,
         policy,
@@ -650,6 +666,8 @@ async fn preview_capacity(
         resources,
         minutes,
         &time_zone,
+        None,
+        &[],
     )
     .await?;
     let mut days = conflict_days(tx, &checked.conflicts).await?;
@@ -681,6 +699,132 @@ fn series_overload_problem(mut days: Vec<OverloadDay>, forceable: bool) -> Probl
             "{count} day(s) over a resource's capacity plus tolerance within the series' horizon, the first on {first}"
         ),
     )
+}
+
+/// A form checked: what a series is made of (its priority and type read
+/// from the form).
+pub(crate) struct Valid {
+    pub(crate) summary: String,
+    pub(crate) duration: i32,
+    pub(crate) time_zone: String,
+    pub(crate) rule: Rule,
+    pub(crate) exceptions: Vec<domain::dates::Date>,
+    pub(crate) resources: Vec<(Uuid, Option<Uuid>)>,
+}
+
+/// Checks `body` as a whole series of the project `node`; the field errors
+/// otherwise.
+pub(crate) async fn validated(tx: &mut TenantTx, node: &Node, body: &SeriesBody) -> Result<Valid, Problem> {
+    let mut errors = Vec::new();
+    let summary = body.summary.as_deref().map(str::trim).unwrap_or_default();
+    if summary.is_empty() {
+        errors.push(FieldError::new("summary", "required"));
+    } else if summary.chars().count() > 255 {
+        errors.push(FieldError::new("summary", "too_long"));
+    }
+    let duration = duration_of(body, &mut errors);
+    let content = Content::of(tx, node.id).await?;
+    match body.type_id {
+        None => errors.push(FieldError::new("typeId", "required")),
+        Some(type_id) => match content.types.iter().find(|t| t.item_id == type_id) {
+            None => errors.push(FieldError::new("typeId", "not_found")),
+            Some(t) if t.is_subtask || t.color == "epic" => {
+                errors.push(FieldError::new("typeId", "not_allowed"));
+            }
+            Some(_) => {}
+        },
+    }
+    let time_zone = match &body.time_zone {
+        Some(zone) => {
+            if !repo::is_time_zone(tx, zone).await? {
+                errors.push(FieldError::new("timeZone", "invalid"));
+            }
+            zone.clone()
+        }
+        None => {
+            let account = tx.account_id();
+            repo::time_zone_of(tx, account).await?
+        }
+    };
+    let rule = rule_of(body);
+    if let Err(problem) = &rule {
+        errors.extend(problem.errors.iter().cloned());
+    }
+    let resources = match resources_of(tx, &body.resource_ids).await {
+        Ok(resources) => resources,
+        Err(problem) => {
+            errors.extend(problem.errors);
+            Vec::new()
+        }
+    };
+    if !errors.is_empty() {
+        return Err(Problem::validation(errors));
+    }
+    let (rule, exceptions) = rule?;
+    Ok(Valid {
+        summary: summary.to_owned(),
+        duration,
+        time_zone,
+        rule,
+        exceptions,
+        resources,
+    })
+}
+
+/// Takes the locks of `resources`' load, in the order of their ids, until
+/// the end of the transaction.
+pub(crate) async fn lock_resources(
+    tx: &mut TenantTx,
+    resources: &[(Uuid, Option<Uuid>)],
+) -> Result<(), Problem> {
+    let mut locked: Vec<Uuid> = resources.iter().map(|(id, _)| *id).collect();
+    locked.sort_unstable();
+    locked.dedup();
+    for id in &locked {
+        infra::overload::lock_resource(tx, *id).await?;
+    }
+    Ok(())
+}
+
+/// What the overload policy does with `checked`, `force` asked by a member
+/// who may or may not (`forceable`): refused, or the days forced (none when
+/// nothing was).
+pub(crate) async fn decide_capacity(
+    tx: &mut TenantTx,
+    checked: &Checked,
+    force: bool,
+    forceable: bool,
+) -> Result<Option<Vec<OverloadDay>>, Problem> {
+    let overloads: Vec<Overload> = checked
+        .conflicts
+        .iter()
+        .flat_map(|c| c.overloads.iter().copied())
+        .collect();
+    match overload_rules::decide(&checked.policy, overloads, force) {
+        Outcome::Refused(_) => {
+            let days = conflict_days(tx, &checked.conflicts).await?;
+            Err(series_overload_problem(days, forceable))
+        }
+        Outcome::Forced(_) => Ok(Some(conflict_days(tx, &checked.conflicts).await?)),
+        Outcome::Accepted | Outcome::Flagged(_) => Ok(None),
+    }
+}
+
+/// The days forced, as events carry them.
+pub(crate) fn forced_json(forced: Option<&Vec<OverloadDay>>) -> serde_json::Value {
+    forced.map_or(serde_json::Value::Null, |days| {
+        days.iter()
+            .map(|d| {
+                json!({
+                    "date": d.date,
+                    "resourceId": d.resource_id,
+                    "plannedMinutes": d.planned_minutes,
+                    "availableMinutes": d.available_minutes,
+                    "limitMinutes": d.limit_minutes,
+                })
+            })
+            .collect()
+    })
 }
 
 /// The project `id` if the member sees it; 404 for another node.
@@ -758,6 +902,7 @@ fn view_of(
         next_occurrences: next,
         created_at: series.created_at,
         version: series.version,
+        can_change: false,
     })
 }
 
@@ -889,7 +1034,12 @@ pub async fn list(
     Ok(ApiJson(ListView {
         items: series
             .into_iter()
-            .map(|s| view_of(s, &node, &resources, Vec::new()))
+            .map(|s| {
+                view_of(s, &node, &resources, Vec::new()).map(|view| SeriesView {
+                    can_change: can_create,
+                    ..view
+                })
+            })
             .collect::<Result<_, _>>()?,
         can_create,
     }))
@@ -936,53 +1086,14 @@ pub async fn create(
             .with_detail("missing permission: create_ticket and assign_resources"));
     }
     ensure_changeable(&node)?;
-
-    let mut errors = Vec::new();
-    let summary = body.summary.as_deref().map(str::trim).unwrap_or_default();
-    if summary.is_empty() {
-        errors.push(FieldError::new("summary", "required"));
-    } else if summary.chars().count() > 255 {
-        errors.push(FieldError::new("summary", "too_long"));
-    }
-    let duration = duration_of(&body, &mut errors);
-    let content = Content::of(&mut tx, node.id).await?;
-    match body.type_id {
-        None => errors.push(FieldError::new("typeId", "required")),
-        Some(type_id) => match content.types.iter().find(|t| t.item_id == type_id) {
-            None => errors.push(FieldError::new("typeId", "not_found")),
-            Some(t) if t.is_subtask || t.color == "epic" => {
-                errors.push(FieldError::new("typeId", "not_allowed"));
-            }
-            Some(_) => {}
-        },
-    }
-    let time_zone = match &body.time_zone {
-        Some(zone) => {
-            if !repo::is_time_zone(&mut tx, zone).await? {
-                errors.push(FieldError::new("timeZone", "invalid"));
-            }
-            zone.clone()
-        }
-        None => {
-            let account = tx.account_id();
-            repo::time_zone_of(&mut tx, account).await?
-        }
-    };
-    let rule = rule_of(&body);
-    if let Err(problem) = &rule {
-        errors.extend(problem.errors.iter().cloned());
-    }
-    let resources = match resources_of(&mut tx, &body.resource_ids).await {
-        Ok(resources) => resources,
-        Err(problem) => {
-            errors.extend(problem.errors);
-            Vec::new()
-        }
-    };
-    if !errors.is_empty() {
-        return Err(Problem::validation(errors));
-    }
-    let (rule, exceptions) = rule?;
+    let Valid {
+        summary,
+        duration,
+        time_zone,
+        rule,
+        exceptions,
+        resources,
+    } = validated(&mut tx, &node, &body).await?;
 
     // The resources' capacity over the series' horizon, under their locks
     // until the end of the transaction (L11-US03).
@@ -992,11 +1103,7 @@ pub async fn create(
             Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: force_overload")
         );
     }
-    let mut locked: Vec<Uuid> = resources.iter().map(|(id, _)| *id).collect();
-    locked.sort_unstable();
-    for id in &locked {
-        infra::overload::lock_resource(&mut tx, *id).await?;
-    }
+    lock_resources(&mut tx, &resources).await?;
     let checked = check_capacity(
         &mut tx,
         &rule,
@@ -1005,22 +1112,11 @@ pub async fn create(
         &resources,
         duration,
         &time_zone,
+        None,
+        &[],
     )
     .await?;
-    let overloads: Vec<Overload> = checked
-        .conflicts
-        .iter()
-        .flat_map(|c| c.overloads.iter().copied())
-        .collect();
-    let outcome = overload_rules::decide(&checked.policy, overloads, body.force);
-    if matches!(outcome, Outcome::Refused(_)) {
-        let days = conflict_days(&mut tx, &checked.conflicts).await?;
-        return Err(series_overload_problem(days, forceable));
-    }
-    let forced = match &outcome {
-        Outcome::Forced(_) => Some(conflict_days(&mut tx, &checked.conflicts).await?),
-        _ => None,
-    };
+    let forced = decide_capacity(&mut tx, &checked, body.force, forceable).await?;
 
     let priority = body
         .priority
@@ -1036,7 +1132,7 @@ pub async fn create(
         &NewSeries {
             id: infra::id::new_id(),
             project_id: node.id,
-            summary,
+            summary: &summary,
             type_id: body.type_id.unwrap_or_default(),
             priority: priority.as_str(),
             rrule: &rule.to_rrule(),
@@ -1062,13 +1158,7 @@ pub async fn create(
                 "rule": series.rrule,
                 "startsOn": series.starts_on,
                 "resourceIds": resource_ids,
-                "forcedOverloads": forced.as_ref().map(|days| days.iter().map(|d| json!({
-                    "date": d.date,
-                    "resourceId": d.resource_id,
-                    "plannedMinutes": d.planned_minutes,
-                    "availableMinutes": d.available_minutes,
-                    "limitMinutes": d.limit_minutes,
-                })).collect::<Vec<_>>()),
+                "forcedOverloads": forced_json(forced.as_ref()),
             }),
             actor_id: Some(author),
         },
@@ -1091,7 +1181,10 @@ pub async fn create(
     let (series_id, version) = (series.id, series.version);
     let mut response = (
         StatusCode::CREATED,
-        ApiJson(view_of(series, &node, &stored, next)?),
+        ApiJson(SeriesView {
+            can_change: true,
+            ..view_of(series, &node, &stored, next)?
+        }),
     )
         .into_response();
     if let Ok(location) = format!("/api/v1/recurring-series/{series_id}").parse() {
@@ -1167,9 +1260,14 @@ pub async fn read(
     let resources: Vec<(Uuid, Option<Uuid>)> =
         stored.iter().map(|r| (r.resource_id, r.calendar_id)).collect();
     let next = next_occurrences(&mut tx, &series, &rule, &exceptions, &resources).await?;
+    let can_change = creates(&state, &mut tx, node.id).await? && !node.archived;
     tx.commit().await?;
     let version = series.version;
-    let mut response = ApiJson(view_of(series, &node, &stored, next)?).into_response();
+    let mut response = ApiJson(SeriesView {
+        can_change,
+        ..view_of(series, &node, &stored, next)?
+    })
+    .into_response();
     response.headers_mut().insert(header::ETAG, etag(version));
     Ok(response)
 }
@@ -1215,6 +1313,8 @@ pub struct OccurrenceTicketView {
     occurrence_date: Date,
     #[schema(required = true)]
     assignee: Option<PersonView>,
+    /// Edited on its own: changes of the series no longer touch it.
+    detached: bool,
 }
 
 /// Occurrences of a series.
@@ -1235,6 +1335,7 @@ impl OccurrenceTicketView {
             summary: found.summary,
             date: found.date,
             occurrence_date: found.occurrence_date,
+            detached: found.detached,
         }
     }
 }
@@ -1342,4 +1443,742 @@ pub async fn of_resource(
     }
     tx.commit().await?;
     Ok(ApiJson(ResourceListView { items }))
+}
+
+/// Which occurrences a change or a deletion applies to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, ToSchema)]
+#[serde(rename_all = "lowercase")]
+#[schema(as = SeriesEditScope)]
+pub enum ScopeView {
+    /// The occurrence of `occurrenceDate` only.
+    This,
+    /// From `occurrenceDate` on: the series is split, or ends the day before.
+    Following,
+    /// The whole series, from today on.
+    All,
+}
+
+impl From<ScopeView> for Scope {
+    fn from(view: ScopeView) -> Self {
+        match view {
+            ScopeView::This => Self::This,
+            ScopeView::Following => Self::Following,
+            ScopeView::All => Self::All,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ScopeParams {
+    #[param(inline)]
+    scope: ScopeView,
+    /// `this`: the rule's date of the occurrence; `following`: the first
+    /// day concerned, today or later.
+    #[param(value_type = Option<String>, format = Date)]
+    occurrence_date: Option<Date>,
+}
+
+/// The series `id`, its project and its rule, if the member sees it and
+/// may change it; it locked, its version as `If-Match` expects.
+async fn changeable(
+    state: &AppState,
+    tx: &mut TenantTx,
+    headers: &HeaderMap,
+    id: Uuid,
+) -> Result<(Series, Node, Rule), Problem> {
+    let not_found = || Problem::new(ErrorCode::NotFound).with_detail("no such recurring series");
+    let series = repo::find(tx, id).await?.ok_or_else(not_found)?;
+    let node = project(state, tx, series.project_id)
+        .await
+        .map_err(|_| not_found())?;
+    if !creates(state, tx, node.id).await? {
+        return Err(Problem::new(ErrorCode::PermissionDenied)
+            .with_detail("missing permission: create_ticket and assign_resources"));
+    }
+    ensure_changeable(&node)?;
+    let if_match = require_if_match(headers)?;
+    let version = repo::lock(tx, id).await?.ok_or_else(not_found)?;
+    if if_match.versions().is_some_and(|v| !v.contains(&version)) {
+        return Err(
+            Problem::new(ErrorCode::PreconditionFailed).with_detail("the series changed since this version")
+        );
+    }
+    let series = repo::find(tx, id).await?.ok_or_else(not_found)?;
+    let rule = Rule::parse(&series.rrule, local(series.starts_on)?)
+        .ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+    Ok((series, node, rule))
+}
+
+/// The day a scope starts from: `occurrenceDate`, required for `this` and
+/// `following`, today or later for `following`.
+fn scope_date(
+    params: &ScopeParams,
+    today: domain::dates::Date,
+) -> Result<Option<domain::dates::Date>, Problem> {
+    let field = |code: &'static str| Problem::validation(vec![FieldError::new("occurrenceDate", code)]);
+    match (params.scope, params.occurrence_date) {
+        (ScopeView::All, _) => Ok(None),
+        (_, None) => Err(field("required")),
+        (ScopeView::Following, Some(date)) if local(date)? < today => Err(field("in_the_past")),
+        (_, Some(date)) => Ok(Some(local(date)?)),
+    }
+}
+
+/// The resources as the occurrences take them (all active, checked).
+fn series_resources(series: Uuid, resources: &[(Uuid, Option<Uuid>)]) -> Vec<SeriesResource> {
+    resources
+        .iter()
+        .map(|(id, calendar)| SeriesResource {
+            series_id: series,
+            resource_id: *id,
+            display_name: String::new(),
+            calendar_id: *calendar,
+            active: true,
+        })
+        .collect()
+}
+
+/// The member of the first of `resources`, if any.
+async fn assignee_of(tx: &mut TenantTx, resources: &[(Uuid, Option<Uuid>)]) -> Result<Option<Uuid>, Problem> {
+    let Some((first, _)) = resources.first() else {
+        return Ok(None);
+    };
+    Ok(infra::resources::find(tx, *first)
+        .await?
+        .filter(|r| r.active)
+        .and_then(|r| r.account_id))
+}
+
+/// Applies `actions` to `found` (the series' tickets): removed ones are
+/// gone already; updated ones take `values`, moved to `series` when given;
+/// detached ones stay as they are.
+#[allow(clippy::too_many_arguments)]
+async fn apply(
+    tx: &mut TenantTx,
+    content: &infra::tickets::Content,
+    found: &[OccurrenceTicket],
+    actions: &[Action],
+    values: &Values<'_>,
+    series: Option<Uuid>,
+) -> Result<(), Problem> {
+    let author = tx.author();
+    let account = tx.account_id();
+    for action in actions {
+        let planned = match action {
+            Action::Update { planned, .. } | Action::Detach { planned } | Action::Remove { planned } => {
+                *planned
+            }
+        };
+        let Some(ticket) = found.iter().find(|t| t.ticket.planned == planned) else {
+            continue;
+        };
+        match action {
+            Action::Update { date, .. } => {
+                infra::issues::lock(tx, ticket.issue.id).await?;
+                tickets::update(
+                    tx,
+                    author,
+                    account,
+                    content,
+                    ticket.issue.clone(),
+                    values,
+                    sql(*date)?,
+                    series,
+                )
+                .await?;
+            }
+            Action::Detach { .. } => {
+                tickets::detach(tx, ticket.issue.id, author).await?;
+            }
+            Action::Remove { .. } => {}
+        }
+    }
+    Ok(())
+}
+
+/// Clears what `actions` replace before the capacity check: the tickets to
+/// remove, and the assignments of those to update (their load comes back
+/// with the new values). The series' own future load goes too.
+async fn clear_for(
+    tx: &mut TenantTx,
+    series: Uuid,
+    found: &[OccurrenceTicket],
+    actions: &[Action],
+) -> Result<(), Problem> {
+    let account = Some(tx.account_id());
+    series_load::clear(tx, series).await?;
+    for action in actions {
+        let (planned, remove) = match action {
+            Action::Update { planned, .. } => (*planned, false),
+            Action::Remove { planned } => (*planned, true),
+            Action::Detach { .. } => continue,
+        };
+        let Some(ticket) = found.iter().find(|t| t.ticket.planned == planned) else {
+            continue;
+        };
+        if remove {
+            tickets::remove(tx, &ticket.issue, account).await?;
+        } else {
+            for assignment in infra::assignments::of_issue(tx, ticket.issue.id).await? {
+                let _ = infra::assignments::delete(tx, assignment.id, None, account).await?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The new schedule of `rule` up to the last day `found` or the window
+/// reaches, on the working days of the first of `resources`.
+async fn schedule_for(
+    tx: &mut TenantTx,
+    rule: &Rule,
+    exceptions: &[domain::dates::Date],
+    policy: NonWorkingDay,
+    resources: &[(Uuid, Option<Uuid>)],
+    found: &[OccurrenceTicket],
+    today: domain::dates::Date,
+) -> Result<Vec<Occurrence>, Problem> {
+    let window = infra::occurrences::window_days(tx).await?;
+    let last = found
+        .iter()
+        .map(|t| t.ticket.planned.max(t.ticket.date))
+        .max()
+        .unwrap_or(today)
+        .max(today.add_days(window));
+    occurrences(
+        tx,
+        rule,
+        exceptions,
+        policy,
+        resources,
+        last.add_days(rules::MAX_MOVE_DAYS),
+        usize::MAX,
+    )
+    .await
+}
+
+/// The rule's dates of the tickets that keep their own load: those no
+/// change touches.
+fn kept(found: &[OccurrenceTicket], actions: &[Action]) -> Vec<domain::dates::Date> {
+    found
+        .iter()
+        .map(|t| t.ticket.planned)
+        .filter(|planned| {
+            !actions.iter().any(|a| match a {
+                Action::Update { planned: p, .. } | Action::Remove { planned: p } => p == planned,
+                Action::Detach { .. } => false,
+            })
+        })
+        .collect()
+}
+
+/// `PATCH /api/v1/recurring-series/{id}`: requires `If-Match`.
+#[utoipa::path(
+    patch,
+    path = "/recurring-series/{id}",
+    tag = TAG,
+    operation_id = "updateRecurringSeries",
+    summary = "Change a recurring series: this occurrence, this and the following ones, or all",
+    description = "Members with `create_ticket` and `assign_resources` on its project. The body is \
+                   the whole series, as on creation. `this`: the ticket of `occurrenceDate` takes its \
+                   title, type, priority, assignee and assignments, and is detached from the series. \
+                   `following`: the series ends the day before `occurrenceDate` and a new series \
+                   takes the values from there (its first date from then on). `all`: the series \
+                   takes the values. Then each open occurrence from then on, neither past nor \
+                   detached, takes them (moved to its new day), or, when the rule no longer holds \
+                   it, is deleted if nobody worked on it (comment, time, attachment, link, sub-task, \
+                   sprint, status) and detached otherwise. The capacity is checked over the new \
+                   horizon as on creation. Writes `series.updated`; the missing occurrences are \
+                   created by the worker.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the series"),
+        ScopeParams,
+        ("If-Match" = String, Header, description = "ETag of the version being replaced, or `*`"),
+    ),
+    request_body = SeriesBody,
+    responses(
+        (status = 200, description = "The series as it now is: the new one for `following`, the same otherwise", body = SeriesView, headers(
+            ("ETag" = String, description = "Version of the series"),
+        )),
+        (status = 400, description = "`validation_failed`: those of a creation, and `occurrenceDate` (`required`, `in_the_past`, `not_found`, `not_changeable`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such series visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`; `workload.overload` as on creation", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "The series changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn update(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiQuery(params): ApiQuery<ScopeParams>,
+    ApiJson(body): ApiJson<SeriesBody>,
+) -> Result<Response, Problem> {
+    let (series, node, old_rule) = changeable(&state, &mut tx, &headers, id).await?;
+    let Valid {
+        summary,
+        duration,
+        time_zone,
+        rule,
+        exceptions,
+        resources,
+    } = validated(&mut tx, &node, &body).await?;
+    let today = local(repo::today_in(&mut tx, &series.time_zone).await?)?;
+    let at = scope_date(&params, today)?;
+    let forceable = forces(&state, &mut tx, &node).await?;
+    if body.force && !forceable {
+        return Err(
+            Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: force_overload")
+        );
+    }
+    let content = infra::tickets::Content::of(&mut tx, node.id).await?;
+    let found = tickets::tickets_of(&mut tx, id, &content).await?;
+    let old_resources: Vec<(Uuid, Option<Uuid>)> = repo::resources_of(&mut tx, &[id])
+        .await?
+        .into_iter()
+        .map(|r| (r.resource_id, r.calendar_id))
+        .collect();
+    lock_resources(
+        &mut tx,
+        &[old_resources.as_slice(), resources.as_slice()].concat(),
+    )
+    .await?;
+    let policy: NonWorkingDay = body.non_working_day.into();
+    let priority = body
+        .priority
+        .map_or(domain::issues::Priority::default(), Into::into);
+    let type_id = body.type_id.unwrap_or_default();
+    let assignee = assignee_of(&mut tx, &resources).await?;
+    let stored_resources = series_resources(id, &resources);
+    let values = Values {
+        summary: &summary,
+        type_id,
+        priority,
+        assignee,
+        resources: &stored_resources,
+        minutes: duration,
+    };
+    let author = tx.account_id();
+    let exception_dates = exceptions
+        .iter()
+        .map(|d| sql(*d))
+        .collect::<Result<Vec<_>, _>>()?;
+    let resource_ids: Vec<Uuid> = resources.iter().map(|(r, _)| *r).collect();
+    let mut scope: Scope = params.scope.into();
+    // A split from the series' start is the whole series.
+    if scope == Scope::Following && at.is_some_and(|at| edits::split_end(&old_rule, at).is_none()) {
+        scope = Scope::All;
+    }
+
+    let (result, new_series) = match scope {
+        Scope::This => {
+            let at = at.ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+            let field =
+                |code: &'static str| Problem::validation(vec![FieldError::new("occurrenceDate", code)]);
+            let ticket = found
+                .iter()
+                .find(|t| t.ticket.planned == at)
+                .ok_or_else(|| field("not_found"))?;
+            if !ticket.ticket.changeable(today) {
+                return Err(field("not_changeable"));
+            }
+            infra::issues::lock(&mut tx, ticket.issue.id).await?;
+            let actor = tx.author();
+            tickets::update(
+                &mut tx,
+                actor,
+                author,
+                &content,
+                ticket.issue.clone(),
+                &values,
+                sql(ticket.ticket.date)?,
+                None,
+            )
+            .await?;
+            tickets::detach(&mut tx, ticket.issue.id, actor).await?;
+            (series.clone(), None)
+        }
+        Scope::All => {
+            let schedule =
+                schedule_for(&mut tx, &rule, &exceptions, policy, &resources, &found, today).await?;
+            let actions = edits::plan(
+                &found.iter().map(|t| t.ticket).collect::<Vec<_>>(),
+                today,
+                today,
+                Some(&schedule),
+            );
+            clear_for(&mut tx, id, &found, &actions).await?;
+            let checked = check_capacity(
+                &mut tx,
+                &rule,
+                &exceptions,
+                policy,
+                &resources,
+                duration,
+                &time_zone,
+                Some(id),
+                &kept(&found, &actions),
+            )
+            .await?;
+            let forced = decide_capacity(&mut tx, &checked, body.force, forceable).await?;
+            let updated = repo::update(
+                &mut tx,
+                id,
+                &NewSeries {
+                    id,
+                    project_id: node.id,
+                    summary: &summary,
+                    type_id,
+                    priority: priority.as_str(),
+                    rrule: &rule.to_rrule(),
+                    starts_on: sql(rule.start)?,
+                    time_zone: &time_zone,
+                    exception_dates: &exception_dates,
+                    duration_minutes: duration,
+                    non_working_day: policy.as_str(),
+                    created_by: author,
+                    resources: &resource_ids,
+                },
+            )
+            .await?;
+            apply(&mut tx, &content, &found, &actions, &values, None).await?;
+            series_load::refresh(&mut tx, id).await?;
+            infra::occurrences::queue(&mut tx, Some(id)).await?;
+            trace_forced(&mut tx, id, forced.as_ref());
+            (updated, None)
+        }
+        Scope::Following => {
+            let at = at.ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+            let old_end = edits::split_end(&old_rule, at).ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+            let Some(new_rule) = edits::split_rule(&rule, at) else {
+                return Err(Problem::validation(vec![FieldError::new(
+                    "occurrenceDate",
+                    "not_found",
+                )]));
+            };
+            let schedule =
+                schedule_for(&mut tx, &new_rule, &exceptions, policy, &resources, &found, today).await?;
+            let actions = edits::plan(
+                &found.iter().map(|t| t.ticket).collect::<Vec<_>>(),
+                at,
+                today,
+                Some(&schedule),
+            );
+            clear_for(&mut tx, id, &found, &actions).await?;
+            let materialized: Vec<domain::dates::Date> =
+                kept(&found, &actions).into_iter().filter(|d| *d >= at).collect();
+            let checked = check_capacity(
+                &mut tx,
+                &new_rule,
+                &exceptions,
+                policy,
+                &resources,
+                duration,
+                &time_zone,
+                Some(id),
+                &materialized,
+            )
+            .await?;
+            let forced = decide_capacity(&mut tx, &checked, body.force, forceable).await?;
+            // The series ends the day before; its removed dates stay with it.
+            let ended = Rule {
+                end: old_end,
+                ..old_rule.clone()
+            };
+            repo::set_rule(&mut tx, id, &ended.to_rrule(), &series.exception_dates).await?;
+            let new_exceptions: Vec<Date> = exception_dates
+                .iter()
+                .copied()
+                .filter(|d| local(*d).is_ok_and(|d| d >= new_rule.start))
+                .collect();
+            let created = repo::insert(
+                &mut tx,
+                &NewSeries {
+                    id: infra::id::new_id(),
+                    project_id: node.id,
+                    summary: &summary,
+                    type_id,
+                    priority: priority.as_str(),
+                    rrule: &new_rule.to_rrule(),
+                    starts_on: sql(new_rule.start)?,
+                    time_zone: &time_zone,
+                    exception_dates: &new_exceptions,
+                    duration_minutes: duration,
+                    non_working_day: policy.as_str(),
+                    created_by: author,
+                    resources: &resource_ids,
+                },
+            )
+            .await?;
+            repo::set_split_from(&mut tx, created.id, id).await?;
+            let values = Values {
+                resources: &series_resources(created.id, &resources),
+                ..values
+            };
+            apply(&mut tx, &content, &found, &actions, &values, Some(created.id)).await?;
+            series_load::refresh(&mut tx, id).await?;
+            series_load::refresh(&mut tx, created.id).await?;
+            infra::occurrences::queue(&mut tx, Some(created.id)).await?;
+            trace_forced(&mut tx, created.id, forced.as_ref());
+            let created = repo::find(&mut tx, created.id)
+                .await?
+                .ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+            (created, Some(id))
+        }
+    };
+    infra::outbox::record(
+        &mut tx,
+        &infra::outbox::Event {
+            kind: "series.updated",
+            aggregate_type: "recurring_series",
+            aggregate_id: id,
+            payload: json!({
+                "seriesId": id,
+                "projectId": node.id,
+                "scope": scope.as_str(),
+                "occurrenceDate": params.occurrence_date,
+                "newSeriesId": new_series.map(|_| result.id),
+            }),
+            actor_id: Some(author),
+        },
+    )
+    .await?;
+    let origin = tx.author().origin;
+    tracing::info!(target: "audit", actor = %author, origin = origin.as_str(), series = %id, scope = scope.as_str(), "recurring series changed");
+    let result_rule = Rule::parse(&result.rrule, local(result.starts_on)?)
+        .ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+    let result_exceptions = result
+        .exception_dates
+        .iter()
+        .map(|d| local(*d))
+        .collect::<Result<Vec<_>, _>>()?;
+    let next = next_occurrences(&mut tx, &result, &result_rule, &result_exceptions, &resources).await?;
+    let stored = repo::resources_of(&mut tx, &[result.id]).await?;
+    tx.commit().await?;
+    let version = result.version;
+    let mut response = ApiJson(SeriesView {
+        can_change: true,
+        ..view_of(result, &node, &stored, next)?
+    })
+    .into_response();
+    response.headers_mut().insert(header::ETAG, etag(version));
+    Ok(response)
+}
+
+/// Traces an overload forced by the series `id`.
+fn trace_forced(tx: &mut TenantTx, id: Uuid, forced: Option<&Vec<OverloadDay>>) {
+    if let Some(days) = forced {
+        let author = tx.account_id();
+        let origin = tx.author().origin;
+        tracing::info!(target: "audit", actor = %author, origin = origin.as_str(), series = %id,
+                       days = days.len(), "overload forced by a recurring series");
+    }
+}
+
+/// `DELETE /api/v1/recurring-series/{id}`: requires `If-Match`.
+#[utoipa::path(
+    delete,
+    path = "/recurring-series/{id}",
+    tag = TAG,
+    operation_id = "deleteRecurringSeries",
+    summary = "Delete a recurring series: this occurrence, this and the following ones, or all",
+    description = "Members with `create_ticket` and `assign_resources` on its project. `this`: the \
+                   date of `occurrenceDate` leaves the series. `following`: the series ends the day \
+                   before `occurrenceDate`. `all`: the series is deleted, its past tickets kept \
+                   without it. Each open occurrence concerned, neither past nor detached, is deleted \
+                   if nobody worked on it, detached otherwise. Writes `series.deleted`.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the series"),
+        ScopeParams,
+        ("If-Match" = String, Header, description = "ETag of the version being deleted, or `*`"),
+    ),
+    responses(
+        (status = 204, description = "Deleted"),
+        (status = 400, description = "`validation_failed`: `occurrenceDate` (`required`, `in_the_past`, `not_changeable`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such series visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "The series changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn delete(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiQuery(params): ApiQuery<ScopeParams>,
+) -> Result<StatusCode, Problem> {
+    let (series, node, rule) = changeable(&state, &mut tx, &headers, id).await?;
+    let today = local(repo::today_in(&mut tx, &series.time_zone).await?)?;
+    let at = scope_date(&params, today)?;
+    let content = infra::tickets::Content::of(&mut tx, node.id).await?;
+    let found = tickets::tickets_of(&mut tx, id, &content).await?;
+    let all: Vec<_> = found.iter().map(|t| t.ticket).collect();
+    let mut scope: Scope = params.scope.into();
+    if scope == Scope::Following && at.is_some_and(|at| edits::split_end(&rule, at).is_none()) {
+        scope = Scope::All;
+    }
+    let author = tx.author();
+    let account = tx.account_id();
+    let actions = match scope {
+        Scope::This => {
+            let at = at.ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+            let ticket = found.iter().find(|t| t.ticket.planned == at);
+            if ticket.is_some_and(|t| !t.ticket.changeable(today)) {
+                return Err(Problem::validation(vec![FieldError::new(
+                    "occurrenceDate",
+                    "not_changeable",
+                )]));
+            }
+            let mut removed = series.exception_dates.clone();
+            removed.push(sql(at)?);
+            removed.sort();
+            removed.dedup();
+            repo::set_rule(&mut tx, id, &series.rrule, &removed).await?;
+            ticket
+                .map(|t| edits::plan(&[t.ticket], at, today, None))
+                .unwrap_or_default()
+        }
+        Scope::Following => {
+            let at = at.ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+            let end = edits::split_end(&rule, at).ok_or_else(|| Problem::new(ErrorCode::Internal))?;
+            repo::set_rule(
+                &mut tx,
+                id,
+                &Rule { end, ..rule.clone() }.to_rrule(),
+                &series.exception_dates,
+            )
+            .await?;
+            edits::plan(&all, at, today, None)
+        }
+        Scope::All => edits::plan(&all, today, today, None),
+    };
+    for action in &actions {
+        let (Action::Remove { planned } | Action::Detach { planned } | Action::Update { planned, .. }) =
+            action;
+        let Some(ticket) = found.iter().find(|t| t.ticket.planned == *planned) else {
+            continue;
+        };
+        match action {
+            Action::Remove { .. } => tickets::remove(&mut tx, &ticket.issue, Some(account)).await?,
+            Action::Detach { .. } => {
+                tickets::detach(&mut tx, ticket.issue.id, author).await?;
+            }
+            Action::Update { .. } => {}
+        }
+    }
+    if scope == Scope::All {
+        // Its future load goes, the weeks and months it touched marked.
+        series_load::clear(&mut tx, id).await?;
+        repo::delete(&mut tx, id).await?;
+    } else {
+        series_load::refresh(&mut tx, id).await?;
+    }
+    infra::outbox::record(
+        &mut tx,
+        &infra::outbox::Event {
+            kind: "series.deleted",
+            aggregate_type: "recurring_series",
+            aggregate_id: id,
+            payload: json!({
+                "seriesId": id,
+                "projectId": node.id,
+                "scope": scope.as_str(),
+                "occurrenceDate": params.occurrence_date,
+            }),
+            actor_id: Some(account),
+        },
+    )
+    .await?;
+    tracing::info!(target: "audit", actor = %account, origin = author.origin.as_str(), series = %id, scope = scope.as_str(), "recurring series deleted");
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+#[cfg(test)]
+mod tests {
+    use time::macros::date;
+
+    use super::*;
+
+    fn params(scope: ScopeView, occurrence_date: Option<Date>) -> ScopeParams {
+        ScopeParams {
+            scope,
+            occurrence_date,
+        }
+    }
+
+    fn fields(problem: &Problem) -> Vec<(String, String)> {
+        problem
+            .errors
+            .iter()
+            .map(|e| (e.field.clone(), e.code.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn a_scope_takes_the_date_it_needs() {
+        let today = domain::dates::Date::from_ymd(2027, 2, 3).unwrap_or_else(|| panic!("date"));
+        // All: no date needed, one given is ignored.
+        assert_eq!(scope_date(&params(ScopeView::All, None), today).ok(), Some(None));
+        assert_eq!(
+            scope_date(&params(ScopeView::All, Some(date!(2020 - 01 - 01))), today).ok(),
+            Some(None)
+        );
+        // This and following: required.
+        for scope in [ScopeView::This, ScopeView::Following] {
+            let refused = scope_date(&params(scope, None), today)
+                .err()
+                .unwrap_or_else(|| panic!("refused"));
+            assert_eq!(
+                fields(&refused),
+                [("occurrenceDate".to_owned(), "required".to_owned())]
+            );
+        }
+        // Following: not before today; this: any occurrence's date.
+        let past = Some(date!(2027 - 02 - 01));
+        let refused = scope_date(&params(ScopeView::Following, past), today)
+            .err()
+            .unwrap_or_else(|| panic!("past"));
+        assert_eq!(
+            fields(&refused),
+            [("occurrenceDate".to_owned(), "in_the_past".to_owned())]
+        );
+        assert_eq!(
+            scope_date(&params(ScopeView::This, past), today)
+                .ok()
+                .flatten()
+                .map(|d| d.to_string()),
+            Some("2027-02-01".to_owned())
+        );
+        assert_eq!(
+            scope_date(&params(ScopeView::Following, Some(date!(2027 - 02 - 03))), today)
+                .ok()
+                .flatten()
+                .map(|d| d.to_string()),
+            Some("2027-02-03".to_owned())
+        );
+    }
+
+    #[test]
+    fn scopes_reach_the_domain() {
+        assert_eq!(Scope::from(ScopeView::This), Scope::This);
+        assert_eq!(Scope::from(ScopeView::Following), Scope::Following);
+        assert_eq!(Scope::from(ScopeView::All), Scope::All);
+        let parsed: ScopeParams =
+            serde_json::from_value(json!({"scope": "following", "occurrenceDate": "2027-02-08"}))
+                .unwrap_or_else(|e| panic!("{e}"));
+        assert_eq!(
+            (parsed.scope, parsed.occurrence_date),
+            (ScopeView::Following, Some(date!(2027 - 02 - 08)))
+        );
+        assert!(serde_json::from_value::<ScopeParams>(json!({"scope": "every"})).is_err());
+    }
 }

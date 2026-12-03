@@ -902,6 +902,10 @@ export type { PreviewRecurringSeries$Params as PreviewRecurringSeries$Params } f
 export { previewRecurringSeries as previewRecurringSeries } from './fn/recurring-series/preview-recurring-series';
 export type { GetRecurringSeries$Params as GetRecurringSeries$Params } from './fn/recurring-series/get-recurring-series';
 export { getRecurringSeries as getRecurringSeries } from './fn/recurring-series/get-recurring-series';
+export type { DeleteRecurringSeries$Params as DeleteRecurringSeries$Params } from './fn/recurring-series/delete-recurring-series';
+export { deleteRecurringSeries as deleteRecurringSeries } from './fn/recurring-series/delete-recurring-series';
+export type { UpdateRecurringSeries$Params as UpdateRecurringSeries$Params } from './fn/recurring-series/update-recurring-series';
+export { updateRecurringSeries as updateRecurringSeries } from './fn/recurring-series/update-recurring-series';
 export type { ListSeriesOccurrences$Params as ListSeriesOccurrences$Params } from './fn/recurring-series/list-series-occurrences';
 export { listSeriesOccurrences as listSeriesOccurrences } from './fn/recurring-series/list-series-occurrences';
 export type { ListResourceRecurringSeries$Params as ListResourceRecurringSeries$Params } from './fn/recurring-series/list-resource-recurring-series';

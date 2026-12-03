@@ -64,7 +64,8 @@ pub fn window(today: domain::dates::Date, days: i32) -> (domain::dates::Date, do
     (today, today.add_days(days.max(0)))
 }
 
-async fn window_days(conn: &mut PgConnection) -> Result<i32, sqlx::Error> {
+/// The tenant's window, in days.
+pub async fn window_days(conn: &mut PgConnection) -> Result<i32, sqlx::Error> {
     sqlx::query_scalar!("SELECT occurrence_window_days FROM tenant WHERE id = app_current_tenant()")
         .fetch_one(conn)
         .await
@@ -310,7 +311,7 @@ async fn assignee_of(
     Ok(account.flatten())
 }
 
-enum Assigned {
+pub(crate) enum Assigned {
     No,
     Yes { provisional: bool },
 }
@@ -318,7 +319,7 @@ enum Assigned {
 /// Assigns `resource` to the occurrence `issue` for `minutes` on `date`:
 /// provisional when it would overload it; not when the day is not one of
 /// its working days, or the resource is inactive.
-async fn assign(
+pub(crate) async fn assign(
     conn: &mut PgConnection,
     inputs: &crate::day_capacity::CapacityInputs,
     issue: Uuid,
@@ -392,6 +393,8 @@ pub struct SeriesLink {
     pub summary: String,
     /// The rule's date the ticket is the occurrence of.
     pub occurrence_date: Date,
+    /// Edited on its own: series changes no longer touch it (L11-US04).
+    pub detached: bool,
 }
 
 /// The series `issue` is an occurrence of, if any.
@@ -399,7 +402,8 @@ pub async fn series_of(conn: &mut PgConnection, issue: Uuid) -> Result<Option<Se
     sqlx::query_as!(
         SeriesLink,
         r#"
-        SELECT s.id AS series_id, s.summary, t.occurrence_date AS "occurrence_date!"
+        SELECT s.id AS series_id, s.summary, t.occurrence_date AS "occurrence_date!",
+               t.series_detached AS detached
         FROM issue t
         JOIN recurring_series s ON s.id = t.series_id
         WHERE t.id = $1
@@ -422,6 +426,8 @@ pub struct Occurrence {
     pub occurrence_date: Date,
     pub assignee_id: Option<Uuid>,
     pub assignee_name: Option<String>,
+    /// Edited on its own (L11-US04).
+    pub detached: bool,
 }
 
 /// The occurrence tickets of `series`: from `today` on, soonest first
@@ -438,7 +444,7 @@ pub async fn of_series(
         r#"
         SELECT t.id, t.key, t.summary, t.status_id, t.start_date AS date,
                t.occurrence_date AS "occurrence_date!", t.assignee_id,
-               app_member_name(t.assignee_id) AS "assignee_name?"
+               app_member_name(t.assignee_id) AS "assignee_name?", t.series_detached AS detached
         FROM issue t
         WHERE t.series_id = $1
           AND (CASE WHEN $3 THEN coalesce(t.start_date, t.occurrence_date) >= $2

@@ -5,22 +5,26 @@
  * level and the real translations: the types offered, the preview with its
  * rule following the form, an occurrence removed, the series created, the
  * API's refusals on their fields; the page of a series with its upcoming
- * and past occurrence tickets, and a resource's series (L11-US02);
- * accessibility.
+ * and past occurrence tickets, and a resource's series (L11-US02); a
+ * series changed or deleted with a scope, from its page or a ticket's
+ * badge (L11-US04); accessibility.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MAT_DIALOG_DATA, MatDialog, MatDialogRef } from '@angular/material/dialog';
+import { of } from 'rxjs';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { IssueForm, LocaleService, RecurringSeries, RecurringSeriesList, provideApi, provideMaterialDefaults, todayIn } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
+import { OccurrenceBadge } from './occurrence-badge';
 import { ResourceSeries } from './resource-series';
 import { SeriesCard } from './series-card';
 import { SeriesDialog, SeriesDialogData } from './series-dialog';
 import { SeriesPage } from './series-page';
-import { SeriesFormValue, bodyOf, monthWeekOf, recurrenceOf, summaryOf, weekdayDate, weekdayOf } from './series-model';
+import { SeriesFormValue, bodyOf, formValueOf, monthWeekOf, recurrenceOf, summaryOf, weekdayDate, weekdayOf } from './series-model';
+import { ScopeDialogData, SeriesScopeDialog } from './series-scope-dialog';
 
 const FORM: SeriesFormValue = {
   summary: '  Weekly on-call duty ',
@@ -65,6 +69,7 @@ function series(rest: Partial<RecurringSeries> = {}): RecurringSeries {
     nextOccurrences: [],
     createdAt: '2026-11-02T09:00:00Z',
     version: 1,
+    canChange: false,
     ...rest,
   };
 }
@@ -117,6 +122,29 @@ describe('the recurrence of the form', () => {
     expect(bodyOf({ ...FORM, startsOn: 'soon' })).toBeNull();
     expect(bodyOf(FORM)).toMatchObject({ summary: 'Weekly on-call duty', typeId: 't-task', duration: '3h' });
     expect(bodyOf({ ...FORM, typeId: '' })?.typeId).toBeNull();
+  });
+
+  it('fills the form with a series to change it (L11-US04)', () => {
+    const value = formValueOf(series({ durationMinutes: 90, count: 12, exceptions: ['2026-11-19'] }));
+    expect(value).toMatchObject({
+      summary: 'Weekly on-call duty',
+      typeId: 't-task',
+      duration: '1h30',
+      frequency: 'weekly',
+      weekdays: ['mo', 'th'],
+      monthlyMode: 'day',
+      end: 'after',
+      count: 12,
+      resourceIds: ['r1'],
+      exceptions: ['2026-11-19'],
+    });
+    expect(formValueOf(series({ endsOn: '2027-06-30' })).end).toBe('on');
+    expect(formValueOf(series()).end).toBe('never');
+    // Weekly without days: the start's; monthly on a weekday.
+    expect(formValueOf(series({ weekdays: [] })).weekdays).toEqual(['mo']);
+    expect(formValueOf(series({ frequency: 'monthly', monthWeek: 2, monthWeekday: 'tu' })).monthlyMode).toBe('weekday');
+    // The form gives the series back.
+    expect(bodyOf(value)).toMatchObject({ duration: '1h30', count: 12, weekdays: ['mo', 'th'], startsOn: '2026-11-09' });
   });
 
   it('names days and weeks of the month from local dates', () => {
@@ -544,6 +572,21 @@ describe('SeriesPage', () => {
     expect(await axeViolations(host())).toEqual([]);
   });
 
+  it('offers to change or delete it to those who may, and tells detached occurrences (L11-US04)', async () => {
+    const { http, host } = await open();
+    http.expectOne('/api/v1/recurring-series/s1').flush(series({ canChange: true }));
+    http
+      .expectOne('/api/v1/recurring-series/s1/occurrences?when=upcoming&limit=50')
+      .flush({ items: [ticket('12', '2026-12-09', { detached: true }), ticket('13', '2026-12-10', { detached: false })] });
+    http.expectOne('/api/v1/recurring-series/s1/occurrences?when=past&limit=50').flush({ items: [] });
+    await settle();
+    expect(Array.from(host().querySelectorAll('.actions button')).map((b) => text(b))).toEqual(['edit_calendar Change', 'event_busy Delete…']);
+    const rows = Array.from(host().querySelectorAll('section.occurrences')[0].querySelectorAll('tbody tr'));
+    expect(text(rows[0].querySelector('.detached'))).toBe('Detached');
+    expect(rows[1].querySelector('.detached')).toBeNull();
+    expect(await axeViolations(host())).toEqual([]);
+  });
+
   it('tells when the series cannot be read', async () => {
     const { http, host } = await open();
     http
@@ -583,5 +626,156 @@ describe('ResourceSeries', () => {
   it('says when it takes part in none', async () => {
     const host = await open([]);
     expect(text(host.querySelector('ui-empty-state'))).toContain('No recurring task');
+  });
+});
+
+describe('SeriesScopeDialog', () => {
+  function open(data: ScopeDialogData) {
+    const closed: unknown[] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        provideI18nTesting(),
+        provideMaterialDefaults(),
+        { provide: MatDialogRef, useValue: { close: (value: unknown) => closed.push(value) } },
+        { provide: MAT_DIALOG_DATA, useValue: data },
+      ],
+    });
+    const fixture = TestBed.createComponent(SeriesScopeDialog);
+    fixture.detectChanges();
+    return { host: fixture.nativeElement as HTMLElement, closed, fixture };
+  }
+
+  it('offers this occurrence, the following ones or all from a ticket', async () => {
+    const { host, closed, fixture } = open({ action: 'change', occurrenceDate: '2027-02-08', today: '2027-02-03' });
+    await settle();
+    const options = Array.from(host.querySelectorAll('mat-radio-button')).map((r) => text(r));
+    expect(options).toEqual(['This occurrence only (Monday, February 8)', 'This one and the following ones, from February 8', 'All occurrences']);
+    expect(text(host.querySelector('.note'))).toBe('Past and completed occurrences are kept, as are those edited on their own.');
+    expect(await axeViolations(host)).toEqual([]);
+    (host.querySelector('button.confirm') as HTMLElement).click();
+    expect(closed).toEqual([{ scope: 'this', occurrenceDate: '2027-02-08' }]);
+    (host.querySelectorAll('mat-radio-button input')[1] as HTMLElement).click();
+    fixture.detectChanges();
+    (host.querySelector('button.confirm') as HTMLElement).click();
+    expect(closed[1]).toEqual({ scope: 'following', occurrenceDate: '2027-02-08' });
+  });
+
+  it('asks the first day of the following ones from the series page, and deletes all', async () => {
+    const { host, closed, fixture } = open({ action: 'delete', today: '2027-02-03' });
+    await settle();
+    expect(text(host.querySelector('h2'))).toBe('Which occurrences do you delete?');
+    expect(Array.from(host.querySelectorAll('mat-radio-button')).map((r) => text(r))).toEqual(['The occurrences from a day on', 'All occurrences']);
+    expect(Array.from(host.querySelectorAll('.note')).map((n) => text(n))[1]).toContain('nobody worked on are deleted');
+    (host.querySelector('button.confirm') as HTMLElement).click();
+    expect(closed).toEqual([{ scope: 'all' }]);
+    (host.querySelectorAll('mat-radio-button input')[0] as HTMLElement).click();
+    fixture.detectChanges();
+    await settle();
+    expect(host.querySelector('input[formcontrolname="from"]')).not.toBeNull();
+    expect(await axeViolations(host)).toEqual([]);
+    (host.querySelector('button.confirm') as HTMLElement).click();
+    expect(closed[1]).toEqual({ scope: 'following', occurrenceDate: '2027-02-03' });
+  });
+});
+
+describe('SeriesDialog changing a series', () => {
+  it('fills the form, asks the scope, and changes the series', async () => {
+    const closed: unknown[] = [];
+    const asked: unknown[] = [];
+    TestBed.configureTestingModule({
+      providers: [
+        provideApi(),
+        provideHttpClientTesting(),
+        provideI18nTesting(),
+        provideMaterialDefaults(),
+        { provide: MatDialogRef, useValue: { close: (value: unknown) => closed.push(value) } },
+        {
+          provide: MAT_DIALOG_DATA,
+          useValue: {
+            projectId: 'p1',
+            projectKey: 'RUN',
+            projectName: 'Operations',
+            series: series({ priority: 'high', version: 4 }),
+            occurrenceDate: '2026-12-14',
+          } satisfies SeriesDialogData,
+        },
+      ],
+    });
+
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(SeriesDialog);
+    const host = fixture.nativeElement as HTMLElement;
+    await settle();
+    http.expectOne('/api/v1/projects/RUN/issue-form').flush(ISSUE_FORM);
+    for (const search of http.match((r) => r.url === '/api/v1/resources')) search.flush({ items: [], nextCursor: null });
+    await settle();
+    const preview = await sent(http, PREVIEW);
+    expect(preview.request.body).toMatchObject({ weekdays: ['mo', 'th'], startsOn: '2026-11-09', duration: '3h', resourceIds: ['r1'] });
+    preview.flush({ rule: 'FREQ=WEEKLY;BYDAY=MO,TH', occurrences: [], more: false, capacity: null });
+    await settle();
+    expect(text(host.querySelector('h2'))).toBe('Change the recurring task');
+    expect((host.querySelector('input[formcontrolname="summary"]') as HTMLInputElement).value).toBe('Weekly on-call duty');
+    expect(text(host.querySelector('mat-chip-row'))).toContain('Camille Martin');
+    expect(text(host.querySelector('button.save'))).toBe('Save the changes…');
+    expect(await axeViolations(host)).toEqual([]);
+
+    // The dialog's own module provides the MatDialog it opens the scope with.
+    const dialog = fixture.debugElement.injector.get(MatDialog);
+    vi.spyOn(dialog, 'open').mockImplementation((_: unknown, config?: { data?: unknown }) => {
+      asked.push(config?.data);
+      return { afterClosed: () => of({ scope: 'following', occurrenceDate: '2026-12-14' }) } as unknown as ReturnType<MatDialog['open']>;
+    });
+    (host.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    expect(asked).toEqual([{ action: 'change', occurrenceDate: '2026-12-14', today: todayIn('Europe/Paris') }]);
+    const changed = await sent(http, '/api/v1/recurring-series/s1?scope=following&occurrenceDate=2026-12-14');
+    expect(changed.request.method).toBe('PATCH');
+    expect(changed.request.headers.get('If-Match')).toBe('"4"');
+    // The time zone and priority the form does not show are kept.
+    expect(changed.request.body).toMatchObject({ summary: 'Weekly on-call duty', timeZone: 'Europe/Paris', priority: 'high', duration: '3h' });
+    changed.flush(series({ id: 's2' }));
+    await settle();
+    expect(closed).toEqual([series({ id: 's2' })]);
+    for (const request of http.match(PREVIEW)) request.flush({ rule: '', occurrences: [], more: false, capacity: null });
+  });
+});
+
+describe('OccurrenceBadge', () => {
+  async function open(link: { detached: boolean }, canChange: boolean) {
+    TestBed.configureTestingModule({
+      providers: [provideRouter([]), provideApi(), provideHttpClientTesting(), provideI18nTesting(), provideMaterialDefaults()],
+    });
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(OccurrenceBadge);
+    fixture.componentRef.setInput('series', { id: 's1', summary: 'Weekly on-call duty', occurrenceDate: '2026-12-14', ...link });
+    await settle();
+    if (!link.detached) http.expectOne('/api/v1/recurring-series/s1').flush(series({ canChange }));
+    await settle();
+    return { http, host: fixture.nativeElement as HTMLElement };
+  }
+
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('offers to change the series or delete occurrences to those who may', async () => {
+    const { host } = await open({ detached: false }, true);
+    expect(text(host.querySelector('a.series-badge'))).toBe('event_repeat Occurrence of “Weekly on-call duty” · Dec 14, 2026');
+    const menu = host.querySelector('button.series-menu');
+    expect(menu?.getAttribute('aria-label')).toBe('Actions on the recurring series');
+    (menu as HTMLElement).click();
+    await settle();
+    expect(Array.from(document.querySelectorAll('.mat-mdc-menu-panel button')).map((b) => text(b))).toEqual([
+      'edit_calendarChange the series…',
+      'event_busyDelete occurrences…',
+    ]);
+    expect(await axeViolations(host)).toEqual([]);
+  });
+
+  it('offers nothing to the others, and tells a detached occurrence', async () => {
+    const { host } = await open({ detached: false }, false);
+    expect(host.querySelector('button.series-menu')).toBeNull();
+    TestBed.resetTestingModule();
+    const detached = await open({ detached: true }, true);
+    expect(text(detached.host.querySelector('a.series-badge'))).toBe('event_repeat Detached from “Weekly on-call duty” · Dec 14, 2026');
+    expect(detached.host.querySelector('button.series-menu')).toBeNull();
   });
 });

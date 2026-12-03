@@ -1753,7 +1753,8 @@
       "fileRemoved": "removed the file {{ name }}",
       "overloadForced": "forced an overload of {{ name }}",
       "resourceReplaced": "replaced {{ old }} with {{ new }}",
-      "timeLogged": "logged {{ duration }}"
+      "timeLogged": "logged {{ duration }}",
+      "seriesDetached": "detached this occurrence from “{{ name }}”"
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -3237,6 +3238,7 @@
   "recurrence": {
     "dialog": {
       "title": "New recurring task",
+      "editTitle": "Change the recurring task",
       "project": "Project: {{ name }}",
       "summary": "Title",
       "type": "Type",
@@ -3269,7 +3271,8 @@
       "removeOccurrence": "Remove the occurrence of {{ date }}",
       "removed": "Removed:",
       "restore": "Restore {{ date }}",
-      "save": "Create the series"
+      "save": "Create the series",
+      "saveChanges": "Save the changes…"
     },
     "frequency": {
       "daily": "Every day",
@@ -3330,6 +3333,12 @@
       "times": "{{ count }} occurrences"
     },
     "badge": "Occurrence of “{{ summary }}” · {{ date }}",
+    "badgeDetached": "Detached from “{{ summary }}” · {{ date }}",
+    "actions": {
+      "label": "Actions on the recurring series",
+      "change": "Change the series…",
+      "delete": "Delete occurrences…"
+    },
     "resourceTab": "Recurring tasks",
     "resource": {
       "empty": "No recurring task",
@@ -3348,7 +3357,10 @@
       "date": "Date",
       "ticket": "Ticket",
       "status": "Status",
-      "assignee": "Assignee"
+      "assignee": "Assignee",
+      "change": "Change",
+      "delete": "Delete…",
+      "detached": "Detached"
     },
     "capacity": {
       "year": {
@@ -3368,6 +3380,24 @@
       "refused": "The series takes a resource beyond its capacity on these days: change its resources, days or duration.",
       "refusedForceable": "The series takes a resource beyond its capacity on these days: change its resources, days or duration, or force the overload.",
       "force": "Create anyway"
+    },
+    "scope": {
+      "change": {
+        "title": "Which occurrences does the change apply to?",
+        "confirm": "Apply"
+      },
+      "delete": {
+        "title": "Which occurrences do you delete?",
+        "confirm": "Delete"
+      },
+      "this": "This occurrence only ({{ date }})",
+      "followingFrom": "This one and the following ones, from {{ date }}",
+      "following": "The occurrences from a day on",
+      "all": "All occurrences",
+      "from": "From",
+      "kept": "Past and completed occurrences are kept, as are those edited on their own.",
+      "changeNote": "An occurrence changed on its own is detached from the series; one the new rule no longer holds is deleted, unless someone worked on it.",
+      "deleteNote": "Open occurrences nobody worked on are deleted; the others are kept, detached from the series."
     }
   }
 }

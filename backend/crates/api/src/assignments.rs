@@ -434,6 +434,14 @@ async fn require_assign(state: &AppState, tx: &mut TenantTx, project: &Node) -> 
     ensure_changeable(project)
 }
 
+/// A recurring occurrence whose assignments are changed by hand leaves its
+/// series (L11-US04): series changes no longer touch it.
+async fn leave_series(tx: &mut TenantTx, issue: Uuid) -> Result<(), Problem> {
+    let author = tx.author();
+    infra::series_edits::detach(tx, issue, author).await?;
+    Ok(())
+}
+
 /// Whether the member acting forces overloads on `project`.
 pub(crate) async fn forces(state: &AppState, tx: &mut TenantTx, project: &Node) -> Result<bool, Problem> {
     if is_tenant_admin(tx) {
@@ -718,6 +726,7 @@ pub async fn create(
     .map_err(conflict_problem)?;
     tracing::info!(target: "audit", actor = %actor, issue = %issue.id, resource = %resource.id, assignment = %assignment.id, "resource assigned");
     trace_forced(&mut tx, &outcome, &assignment).await?;
+    leave_series(&mut tx, issue.id).await?;
     let (id, version) = (assignment.id, assignment.version);
     let view = one_view(&mut tx, assignment, &issue).await?;
     let response = idempotency::created(
@@ -828,6 +837,7 @@ pub async fn update(
         .map_err(conflict_problem)?;
     tracing::info!(target: "audit", actor = %actor, issue = %issue.id, assignment = %id, "assignment changed");
     trace_forced(&mut tx, &outcome, &updated).await?;
+    leave_series(&mut tx, issue.id).await?;
     let version = updated.version;
     let view = one_view(&mut tx, updated, &issue).await?;
     tx.commit().await?;
@@ -960,6 +970,7 @@ pub async fn delete(
         .await?
         .map_err(conflict_problem)?;
     tracing::info!(target: "audit", actor = %actor, issue = %issue.id, assignment = %id, "assignment removed");
+    leave_series(&mut tx, issue.id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

@@ -19,5 +19,6 @@ export const ACTIVITY_ACTION: ActivityAction[] = [
   'attachment_removed',
   'overload_forced',
   'resource_replaced',
-  'time_logged'
+  'time_logged',
+  'series_detached'
 ];

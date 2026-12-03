@@ -493,14 +493,17 @@ describe('tickets in the application', () => {
     await harness.navigateByUrl('/issues/PLAT-142');
     await reply((url) => url.startsWith('/api/v1/issues/PLAT-142'), {
       ...ISSUE,
-      series: { id: 's1', summary: 'Weekly on-call duty', occurrenceDate: '2026-12-09' },
+      series: { id: 's1', summary: 'Weekly on-call duty', occurrenceDate: '2026-12-09', detached: false },
     });
     await reply((url) => url === '/api/v1/nodes/p1/my-permissions', ['view']);
+    // The series itself: a member who may not change it gets no menu (L11-US04).
+    await reply((url) => url === '/api/v1/recurring-series/s1', { id: 's1', canChange: false });
     const page = root().querySelector('app-issue-page')!;
     const badge = page.querySelector('a.series-badge')!;
     // The icon is hidden from assistive technologies.
     expect(text(badge)).toBe('event_repeat Occurrence of “Weekly on-call duty” · Dec 9, 2026');
     expect(badge.getAttribute('href')).toBe('/recurring-series/s1');
+    expect(page.querySelector('button.series-menu')).toBeNull();
     expect(await axeViolations(page as HTMLElement)).toEqual([]);
   });
 

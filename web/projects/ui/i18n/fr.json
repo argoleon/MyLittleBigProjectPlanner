@@ -1753,7 +1753,8 @@
       "fileRemoved": "a retiré le fichier {{ name }}",
       "overloadForced": "a forcé une surcharge de {{ name }}",
       "resourceReplaced": "a remplacé {{ old }} par {{ new }}",
-      "timeLogged": "a saisi {{ duration }}"
+      "timeLogged": "a saisi {{ duration }}",
+      "seriesDetached": "a détaché cette occurrence de « {{ name }} »"
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -3237,6 +3238,7 @@
   "recurrence": {
     "dialog": {
       "title": "Nouvelle tâche récurrente",
+      "editTitle": "Modifier la tâche récurrente",
       "project": "Projet : {{ name }}",
       "summary": "Titre",
       "type": "Type",
@@ -3269,7 +3271,8 @@
       "removeOccurrence": "Retirer l’occurrence du {{ date }}",
       "removed": "Retirées :",
       "restore": "Rétablir le {{ date }}",
-      "save": "Créer la série"
+      "save": "Créer la série",
+      "saveChanges": "Enregistrer les modifications…"
     },
     "frequency": {
       "daily": "Chaque jour",
@@ -3330,6 +3333,12 @@
       "times": "{{ count }} occurrences"
     },
     "badge": "Occurrence de « {{ summary }} » · {{ date }}",
+    "badgeDetached": "Détachée de « {{ summary }} » · {{ date }}",
+    "actions": {
+      "label": "Actions sur la série récurrente",
+      "change": "Modifier la série…",
+      "delete": "Supprimer des occurrences…"
+    },
     "resourceTab": "Tâches récurrentes",
     "resource": {
       "empty": "Aucune tâche récurrente",
@@ -3348,7 +3357,10 @@
       "date": "Date",
       "ticket": "Ticket",
       "status": "Statut",
-      "assignee": "Assigné"
+      "assignee": "Assigné",
+      "change": "Modifier",
+      "delete": "Supprimer…",
+      "detached": "Détachée"
     },
     "capacity": {
       "year": {
@@ -3368,6 +3380,24 @@
       "refused": "La série dépasse la capacité d’une ressource ces jours-là : changez ses ressources, ses jours ou sa durée.",
       "refusedForceable": "La série dépasse la capacité d’une ressource ces jours-là : changez ses ressources, ses jours ou sa durée, ou forcez la surcharge.",
       "force": "Créer quand même"
+    },
+    "scope": {
+      "change": {
+        "title": "À quelles occurrences s’applique la modification ?",
+        "confirm": "Appliquer"
+      },
+      "delete": {
+        "title": "Quelles occurrences supprimer ?",
+        "confirm": "Supprimer"
+      },
+      "this": "Cette occurrence seulement ({{ date }})",
+      "followingFrom": "Celle-ci et les suivantes, à partir du {{ date }}",
+      "following": "Les occurrences à partir d’un jour",
+      "all": "Toutes les occurrences",
+      "from": "À partir du",
+      "kept": "Les occurrences passées et terminées sont conservées, comme celles modifiées individuellement.",
+      "changeNote": "Une occurrence modifiée seule est détachée de la série ; une occurrence que la nouvelle règle ne contient plus est supprimée, sauf si quelqu’un a travaillé dessus.",
+      "deleteNote": "Les occurrences ouvertes sur lesquelles personne n’a travaillé sont supprimées ; les autres sont conservées, détachées de la série."
     }
   }
 }
