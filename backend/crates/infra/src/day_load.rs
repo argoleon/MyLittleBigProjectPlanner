@@ -12,6 +12,10 @@
 //!   a whole, under its row lock: a retry, or two jobs on the same
 //!   assignment, end with the rows a single run gives.
 //!
+//! The table also holds the future load of recurring series
+//! (`crate::series_load`): rows without assignment, refreshed with the
+//! series when a change touches one of its resources.
+//!
 //! The table is partitioned by month of the day; the partitions a write
 //! needs are created first (`app_ensure_load_partitions`). Every change
 //! marks the weeks and months it touches (`crate::load_aggregates`).
@@ -173,6 +177,11 @@ pub async fn run(conn: &mut PgConnection, job: &Recompute) -> Result<usize, sqlx
     .await?;
     let last = until.and_then(Date::previous_day);
     crate::load_aggregates::mark_stale(conn, &touched, from, last).await?;
+    // The future load of their recurring series follows (L11-US03): their
+    // working days and capacity may have changed.
+    for series in crate::series_load::series_of_resources(conn, Some(&touched)).await? {
+        crate::series_load::refresh(conn, series).await?;
+    }
     Ok(ids.len())
 }
 
@@ -324,7 +333,8 @@ pub async fn recompute(
     Ok(rows.len())
 }
 
-/// The load rows of `resource_id` from `from` to `to` included, by day.
+/// The load rows of `resource_id`'s assignments from `from` to `to`
+/// included, by day (a series' future load left out).
 pub async fn of_resource(
     conn: &mut PgConnection,
     resource_id: Uuid,
@@ -333,9 +343,9 @@ pub async fn of_resource(
 ) -> Result<Vec<LoadRow>, sqlx::Error> {
     sqlx::query!(
         r#"
-        SELECT resource_id, day, assignment_id, issue_id, minutes, provisional
+        SELECT resource_id, day, assignment_id AS "assignment_id!", issue_id AS "issue_id!", minutes, provisional
         FROM resource_day_load
-        WHERE resource_id = $1 AND day BETWEEN $2 AND $3
+        WHERE resource_id = $1 AND day BETWEEN $2 AND $3 AND assignment_id IS NOT NULL
         ORDER BY day, assignment_id
         "#,
         resource_id,

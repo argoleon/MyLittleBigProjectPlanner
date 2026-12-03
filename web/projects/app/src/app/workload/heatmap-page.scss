@@ -244,6 +244,20 @@
   color: var(--mat-sys-primary);
 }
 
+.series-link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  font: var(--mat-sys-label-large);
+  color: var(--mat-sys-primary);
+
+  mat-icon {
+    width: 18px;
+    height: 18px;
+    font-size: 18px;
+  }
+}
+
 .busy {
   font: var(--mat-sys-label-large);
   color: var(--mat-sys-on-surface-variant);

@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT l.assignment_id, l.issue_id, i.key, i.summary, i.project_id, n.key AS \"project_key!\",\n               n.name AS project_name, sum(l.minutes)::integer AS \"minutes!\", bool_or(l.provisional) AS \"provisional!\",\n               coalesce((\n                   SELECT array_agg(s.mode ORDER BY s.position) FROM assignment_segment s\n                   WHERE s.assignment_id = l.assignment_id AND s.end_date >= $2 AND s.start_date <= $3\n               ), '{}') AS \"modes!\",\n               coalesce((\n                   SELECT array_agg(s.value ORDER BY s.position) FROM assignment_segment s\n                   WHERE s.assignment_id = l.assignment_id AND s.end_date >= $2 AND s.start_date <= $3\n               ), '{}') AS \"values!\"\n        FROM resource_day_load l\n        JOIN issue i ON i.id = l.issue_id\n        JOIN node n ON n.id = i.project_id\n        WHERE l.resource_id = $1 AND l.day BETWEEN $2 AND $3\n        GROUP BY l.assignment_id, l.issue_id, i.key, i.summary, i.project_id, n.key, n.name\n        ORDER BY sum(l.minutes) DESC, i.key\n        ",
+  "query": "\n        SELECT l.assignment_id AS \"assignment_id!\", l.issue_id AS \"issue_id!\", i.key, i.summary, i.project_id, n.key AS \"project_key!\",\n               n.name AS project_name, sum(l.minutes)::integer AS \"minutes!\", bool_or(l.provisional) AS \"provisional!\",\n               coalesce((\n                   SELECT array_agg(s.mode ORDER BY s.position) FROM assignment_segment s\n                   WHERE s.assignment_id = l.assignment_id AND s.end_date >= $2 AND s.start_date <= $3\n               ), '{}') AS \"modes!\",\n               coalesce((\n                   SELECT array_agg(s.value ORDER BY s.position) FROM assignment_segment s\n                   WHERE s.assignment_id = l.assignment_id AND s.end_date >= $2 AND s.start_date <= $3\n               ), '{}') AS \"values!\"\n        FROM resource_day_load l\n        JOIN issue i ON i.id = l.issue_id\n        JOIN node n ON n.id = i.project_id\n        WHERE l.resource_id = $1 AND l.day BETWEEN $2 AND $3 AND l.assignment_id IS NOT NULL\n        GROUP BY l.assignment_id, l.issue_id, i.key, i.summary, i.project_id, n.key, n.name\n        ORDER BY sum(l.minutes) DESC, i.key\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "assignment_id",
+        "name": "assignment_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -16,7 +16,7 @@
       },
       {
         "ordinal": 1,
-        "name": "issue_id",
+        "name": "issue_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -113,8 +113,8 @@
       ]
     },
     "nullable": [
-      false,
-      false,
+      true,
+      true,
       false,
       false,
       false,
@@ -126,5 +126,5 @@
       null
     ]
   },
-  "hash": "576f72b2131bb25fc24aa73dab98565f68381f4d6b2261633411d6312ccf964b"
+  "hash": "482d898d7ec4375dd8560604415fead3a6750048542d59e92cd8933260f22f5c"
 }

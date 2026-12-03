@@ -91,7 +91,7 @@ impl Candidate<'_> {
 }
 
 /// The days of `candidate`'s segments, each with its capacity, the load of
-/// the resource's other assignments, and the assignment's load before and
+/// the resource's other assignments and recurring series (L11-US03), and the assignment's load before and
 /// after the write, counted by `policy`: what [`overload::overloads`]
 /// checks. The same rows as the write computes (`crate::day_load`).
 pub async fn day_loads(
@@ -130,7 +130,8 @@ pub async fn day_loads(
     let (mut existing, mut before) = (HashMap::new(), HashMap::new());
     for row in rows {
         let Some(day) = local_date(row.day) else { continue };
-        let side = if Some(row.assignment_id) == candidate.assignment_id {
+        // A series' future load (no assignment) is always another's.
+        let side = if row.assignment_id.is_some() && row.assignment_id == candidate.assignment_id {
             &mut before
         } else {
             &mut existing
@@ -183,11 +184,11 @@ pub async fn flagged(
     // Each day an assignment loads, with the load of the resource's others.
     let rows = sqlx::query!(
         r#"
-        SELECT l.assignment_id, l.day, l.minutes,
+        SELECT l.assignment_id AS "assignment_id!", l.day, l.minutes,
                coalesce((
                    SELECT sum(o.minutes) FROM resource_day_load o
                    WHERE o.resource_id = l.resource_id AND o.day = l.day
-                     AND o.assignment_id <> l.assignment_id AND ($2 OR NOT o.provisional)
+                     AND o.assignment_id IS DISTINCT FROM l.assignment_id AND ($2 OR NOT o.provisional)
                ), 0)::integer AS "others!"
         FROM resource_day_load l
         WHERE l.assignment_id = ANY($1)

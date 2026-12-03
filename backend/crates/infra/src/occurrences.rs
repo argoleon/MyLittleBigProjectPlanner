@@ -19,7 +19,8 @@
 //!   the day is not a working day of that resource.
 //!
 //! [`MATERIALIZE_JOB`] runs it: queued when a series is saved or the window
-//! changes, and every day by the worker (`queue_daily`).
+//! changes, and every day by the worker (`queue_daily`). Each run also
+//! refreshes the series' future load (`crate::series_load`).
 
 use domain::assignments::{Mode, Segment};
 use domain::audit::{Action, Origin};
@@ -108,7 +109,12 @@ pub async fn materialize(conn: &mut PgConnection, series: Option<Uuid>) -> Resul
         let Some(found) = series_repo::find(conn, id).await? else {
             continue;
         };
+        // Its future load goes while tickets are created (never counted
+        // twice, nor against its own occurrences), and comes back for the
+        // occurrences left, the horizon rolled on (L11-US03).
+        crate::series_load::clear(conn, id).await?;
         let one = materialize_one(conn, &found, days).await?;
+        crate::series_load::refresh(conn, id).await?;
         done.series += 1;
         done.tickets += one.tickets;
         done.assignments += one.assignments;

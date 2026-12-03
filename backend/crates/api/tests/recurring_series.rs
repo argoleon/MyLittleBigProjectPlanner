@@ -5,7 +5,11 @@
 //! with its resources and next occurrences, reading and listing it; who
 //! creates; archived projects; tenant isolation. Its occurrences as tickets
 //! (L11-US02): queued on save, listed upcoming and past, linked from their
-//! ticket, listed on their resources; the tenant's window.
+//! ticket, listed on their resources; the tenant's window. Their future
+//! load (L11-US03): in the heatmap and its cells months ahead, in the
+//! overload check of later assignments, and the capacity checked over a
+//! series' horizon in its preview and on save (refused, forced, or saved
+//! in warning mode).
 
 #![allow(clippy::unwrap_used)]
 
@@ -835,4 +839,228 @@ async fn the_window_is_a_workload_setting_and_a_new_one_queues_the_occurrences()
     .await;
     assert_eq!(kept["occurrenceWindowDays"], 30);
     assert_eq!(queued(&db, t).await.len(), 1);
+}
+
+/// `date` as the API writes it.
+fn day(date: Date) -> String {
+    date.to_string()
+}
+
+/// The first Monday after `date`.
+fn next_monday(date: Date) -> Date {
+    date + time::Duration::days(7 - i64::from(date.weekday().number_days_from_monday()))
+}
+
+#[tokio::test]
+async fn future_load_counts_in_the_workload_and_the_capacity_is_checked_over_the_horizon() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    // No public holiday: every Monday is a working day of 7 h.
+    infra::sqlx::query("UPDATE calendar SET holiday_set = 'none' WHERE tenant_id = $1 AND kind = 'tenant'")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    let (run, types) = project(&api, t, "RUN").await;
+    let camille = resource(&api, t, "Camille Martin").await;
+    let today = today(&db, t).await;
+    let start = next_monday(today);
+    let series_path = format!("/api/v1/nodes/{run}/recurring-series");
+    let weekly = |summary: &str| {
+        json!({
+            "summary": summary, "typeId": types["task"], "duration": "3h", "frequency": "weekly",
+            "weekdays": ["mo"], "startsOn": day(start), "resourceIds": [camille]
+        })
+    };
+
+    // An endless weekly series of 3 h: checked over 12 months from its
+    // start, no conflict.
+    let preview = ok(
+        admin(&api, t, Method::POST, PREVIEW).json(&weekly("Weekly on-call duty")),
+        200,
+    )
+    .await;
+    let capacity = &preview["capacity"];
+    assert_eq!(capacity["from"], day(start));
+    let year_on = Date::from_calendar_date(start.year() + 1, start.month(), start.day()).unwrap();
+    assert_eq!(capacity["through"], day(year_on - time::Duration::days(1)));
+    assert_eq!(
+        (&capacity["endless"], &capacity["occurrences"], &capacity["mode"]),
+        (&json!(true), &json!(53), &json!("blocking"))
+    );
+    assert_eq!(
+        (&capacity["conflictCount"], &capacity["conflicts"]),
+        (&json!(0), &json!([]))
+    );
+    assert!(
+        preview["occurrences"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|o| o["conflict"] == false)
+    );
+    // Without a duration or a resource: not checked.
+    let mut bare = weekly("Weekly on-call duty");
+    bare.as_object_mut().unwrap().remove("duration");
+    assert_eq!(
+        ok(admin(&api, t, Method::POST, PREVIEW).json(&bare), 200).await["capacity"],
+        Value::Null
+    );
+    ok(
+        admin(&api, t, Method::POST, &series_path).json(&weekly("Weekly on-call duty")),
+        201,
+    )
+    .await;
+
+    // Five months ahead, far beyond the 90-day window: 3 h on each Monday.
+    let later = start + time::Duration::weeks(21);
+    let heatmap = ok(
+        admin(
+            &api,
+            t,
+            Method::GET,
+            &format!(
+                "/api/v1/workload/heatmap?scale=week&from={}&to={}",
+                day(later),
+                day(later + time::Duration::days(13))
+            ),
+        ),
+        200,
+    )
+    .await;
+    let row = heatmap["rows"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["resource"]["displayName"] == "Camille Martin")
+        .unwrap();
+    assert_eq!(row["load"], json!([180, 180]));
+    // Its cell tells the series apart from tickets.
+    let cell = ok(
+        admin(
+            &api,
+            t,
+            Method::GET,
+            &format!(
+                "/api/v1/workload/cell?resourceId={camille}&from={}&to={}",
+                day(later),
+                day(later + time::Duration::days(13))
+            ),
+        ),
+        200,
+    )
+    .await;
+    let items = cell["items"].as_array().unwrap();
+    assert_eq!(items.len(), 1, "{cell}");
+    assert_eq!(items[0]["issue"], Value::Null);
+    assert_eq!(items[0]["series"]["summary"], "Weekly on-call duty");
+    assert_eq!(items[0]["series"]["project"]["key"], "RUN");
+    assert_eq!(items[0]["minutes"], 360);
+
+    // An assignment in month 6 on a Monday the series loads: its 3 h count.
+    let monday = start + time::Duration::weeks(26);
+    ok(
+        admin(&api, t, Method::POST, "/api/v1/projects/RUN/issues")
+            .json(&json!({"typeId": types["story"], "summary": "Migration"})),
+        201,
+    )
+    .await;
+    let five_hours = json!({"resourceId": camille, "segments": [
+        {"start": day(monday), "end": day(monday), "mode": "hours_per_day", "value": 300}
+    ]});
+    let (status, problem) =
+        send(admin(&api, t, Method::POST, "/api/v1/issues/RUN-1/assignments").json(&five_hours)).await;
+    assert_eq!(status, 409, "{problem}");
+    assert_eq!(problem["code"], "workload.overload");
+    assert_eq!(problem["overload"]["days"][0]["date"], day(monday));
+    assert_eq!(problem["overload"]["days"][0]["plannedMinutes"], 480);
+    let mut forced = five_hours;
+    forced["force"] = json!(true);
+    ok(
+        admin(&api, t, Method::POST, "/api/v1/issues/RUN-1/assignments").json(&forced),
+        201,
+    )
+    .await;
+
+    // A second series over the same Mondays: 3 + 3 h fit, except on that
+    // Monday (3 + 5 + 3 h). The preview tells it, the occurrence marked…
+    let second = weekly("Weekly backup check");
+    let preview = ok(
+        admin(&api, t, Method::POST, &format!("{PREVIEW}?limit=50")).json(&second),
+        200,
+    )
+    .await;
+    let capacity = &preview["capacity"];
+    assert_eq!(capacity["conflictCount"], 1);
+    let conflict = &capacity["conflicts"][0];
+    assert_eq!(conflict["date"], day(monday));
+    assert_eq!(conflict["resourceId"], json!(camille));
+    assert_eq!(conflict["resourceName"], "Camille Martin");
+    assert_eq!(
+        (
+            &conflict["plannedMinutes"],
+            &conflict["availableMinutes"],
+            &conflict["limitMinutes"]
+        ),
+        (&json!(660), &json!(420), &json!(420))
+    );
+    let marked: Vec<&str> = preview["occurrences"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|o| o["conflict"] == true)
+        .map(|o| o["date"].as_str().unwrap())
+        .collect();
+    assert_eq!(marked, [day(monday)]);
+    // …saving it is refused in blocking mode, the day listed…
+    let (status, problem) = send(admin(&api, t, Method::POST, &series_path).json(&second)).await;
+    assert_eq!(status, 409, "{problem}");
+    assert_eq!(problem["code"], "workload.overload");
+    assert_eq!(problem["overload"]["forceable"], true);
+    let days = problem["overload"]["days"].as_array().unwrap();
+    assert_eq!(days.len(), 1);
+    assert_eq!(
+        (&days[0]["date"], &days[0]["resourceName"]),
+        (&json!(day(monday)), &json!("Camille Martin"))
+    );
+    // …unless forced, traced in its event.
+    let mut forced = second;
+    forced["force"] = json!(true);
+    ok(admin(&api, t, Method::POST, &series_path).json(&forced), 201).await;
+    let events = outbox(&db, t, "series.created").await;
+    assert_eq!(events[0]["forcedOverloads"], Value::Null);
+    assert_eq!(events[1]["forcedOverloads"][0]["date"], day(monday));
+    assert_eq!(events[1]["forcedOverloads"][0]["plannedMinutes"], 660);
+
+    // In warning mode, a series overloading a day is saved.
+    infra::sqlx::query("UPDATE tenant SET overload_mode = 'warning' WHERE id = $1")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    let preview = ok(
+        admin(&api, t, Method::POST, PREVIEW).json(&weekly("Weekly audit")),
+        200,
+    )
+    .await;
+    assert_eq!(preview["capacity"]["mode"], "warning");
+    assert!(preview["capacity"]["conflictCount"].as_u64().unwrap() >= 1);
+    ok(
+        admin(&api, t, Method::POST, &series_path).json(&weekly("Weekly audit")),
+        201,
+    )
+    .await;
+
+    // A bounded series is checked up to its end, even beyond 12 months.
+    let mut bounded = weekly("Quarterly review");
+    let until = start + time::Duration::weeks(80);
+    bounded["endsOn"] = json!(day(until));
+    let preview = ok(admin(&api, t, Method::POST, PREVIEW).json(&bounded), 200).await;
+    assert_eq!(preview["capacity"]["endless"], false);
+    assert_eq!(
+        preview["capacity"]["through"],
+        day(until + time::Duration::days(31))
+    );
+    assert_eq!(preview["capacity"]["occurrences"], 81);
 }

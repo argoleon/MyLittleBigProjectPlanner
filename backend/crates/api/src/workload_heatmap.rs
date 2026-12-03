@@ -356,15 +356,30 @@ pub struct CellIssueView {
     project: ProjectRefView,
 }
 
-/// What a cell's load is made of: a ticket, or busy time on tickets the
-/// member does not see.
+/// The recurring series of a cell item: the load of its occurrences not
+/// yet tickets (L11-US03).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = HeatmapCellSeries)]
+pub struct CellSeriesView {
+    id: Uuid,
+    summary: String,
+    project: ProjectRefView,
+}
+
+/// What a cell's load is made of: a ticket, the upcoming occurrences of a
+/// recurring series, or busy time on what the member does not see.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = HeatmapCellItem)]
 pub struct CellItemView {
-    /// `null` for busy time.
+    /// `null` for a series or busy time.
     #[schema(required = true)]
     issue: Option<CellIssueView>,
+    /// A recurring series whose occurrences are not tickets yet; `null`
+    /// for a ticket or busy time.
+    #[schema(required = true)]
+    series: Option<CellSeriesView>,
     #[schema(example = 1050)]
     minutes: u32,
     provisional: bool,
@@ -404,7 +419,8 @@ pub struct CellView {
     /// All of it, provisional included.
     load_minutes: u32,
     provisional_minutes: u32,
-    /// The most loaded first; busy time last.
+    /// The tickets, the most loaded first; then the recurring series; busy
+    /// time last.
     items: Vec<CellItemView>,
     /// On tickets the member sees, newest first.
     forced: Vec<ForcedView>,
@@ -418,8 +434,9 @@ pub struct CellView {
     operation_id = "getWorkloadCell",
     summary = "What is behind a cell of the heatmap",
     description = "Internal members: a resource's capacity and load over a period, the tickets \
-                   behind it with their hours (those the member does not see as one busy entry, \
-                   without name), and the overloads forced there.",
+                   behind it with their hours, then the recurring series whose occurrences are not \
+                   tickets yet (those the member does not see as one busy entry, without name), and \
+                   the overloads forced there.",
     params(CellParams),
     responses(
         (status = 200, description = "The cell", body = CellView),
@@ -464,6 +481,7 @@ pub async fn cell(
         .unwrap_or_default();
     let sight = Sight::of(&mut tx).await?;
     let found = repo::cell_items(&mut tx, resource.id, params.from, params.to).await?;
+    let series = repo::cell_series(&mut tx, resource.id, params.from, params.to).await?;
     let notes = repo::forced_in(&mut tx, resource.id, params.from, params.to).await?;
     tx.commit().await?;
 
@@ -474,6 +492,7 @@ pub async fn cell(
         if !sight.sees(item.project_id) {
             let entry = busy.get_or_insert(CellItemView {
                 issue: None,
+                series: None,
                 minutes: 0,
                 provisional: false,
                 segments: Vec::new(),
@@ -495,6 +514,7 @@ pub async fn cell(
                     name: item.project_name,
                 },
             }),
+            series: None,
             minutes: item.minutes,
             provisional: item.provisional,
             segments: item
@@ -505,6 +525,36 @@ pub async fn cell(
                     value,
                 })
                 .collect(),
+        });
+    }
+    for found in series {
+        if !sight.sees(found.project_id) {
+            let entry = busy.get_or_insert(CellItemView {
+                issue: None,
+                series: None,
+                minutes: 0,
+                provisional: false,
+                segments: Vec::new(),
+                in_node: false,
+            });
+            entry.minutes += found.minutes;
+            continue;
+        }
+        items.push(CellItemView {
+            in_node: in_node.contains(&found.project_id),
+            issue: None,
+            series: Some(CellSeriesView {
+                id: found.series_id,
+                summary: found.summary,
+                project: ProjectRefView {
+                    id: found.project_id,
+                    key: found.project_key,
+                    name: found.project_name,
+                },
+            }),
+            minutes: found.minutes,
+            provisional: false,
+            segments: Vec::new(),
         });
     }
     items.extend(busy);

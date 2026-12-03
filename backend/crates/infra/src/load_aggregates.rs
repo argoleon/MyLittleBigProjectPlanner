@@ -345,12 +345,14 @@ async fn store_shares(
     let mut touched: HashSet<Uuid> = removed.into_iter().collect();
     let rows = sqlx::query!(
         r#"
-        SELECT l.resource_id, i.project_id, l.day, sum(l.minutes)::integer AS "load!",
+        SELECT l.resource_id, coalesce(i.project_id, s.project_id) AS "project_id!", l.day,
+               sum(l.minutes)::integer AS "load!",
                coalesce(sum(l.minutes) FILTER (WHERE l.provisional), 0)::integer AS "provisional!"
         FROM resource_day_load l
-        JOIN issue i ON i.id = l.issue_id
+        LEFT JOIN issue i ON i.id = l.issue_id
+        LEFT JOIN recurring_series s ON s.id = l.series_id
         WHERE l.resource_id = ANY($1) AND l.day BETWEEN $2 AND $3
-        GROUP BY l.resource_id, i.project_id, l.day
+        GROUP BY l.resource_id, coalesce(i.project_id, s.project_id), l.day
         "#,
         &ids,
         from,
