@@ -2529,6 +2529,8 @@
       "forced": "Overload forced on {{ key }} by {{ name }} on {{ date }}.",
       "busy": "Busy (confidential)",
       "busyHint": "Time on tickets you do not see.",
+      "series": "Recurring task",
+      "seriesHint": "Upcoming occurrences, not created yet · {{ project }}",
       "percentage": "{{ percent }} of the capacity",
       "inNode": "In the filter",
       "empty": "Nothing planned in this period."
@@ -3347,6 +3349,25 @@
       "ticket": "Ticket",
       "status": "Status",
       "assignee": "Assignee"
+    },
+    "capacity": {
+      "year": {
+        "none": "Capacity checked over 12 months: no conflict.",
+        "one": "Capacity checked over 12 months: 1 conflict.",
+        "many": "Capacity checked over 12 months: {{ count }} conflicts."
+      },
+      "until": {
+        "none": "Capacity checked until {{ date }}: no conflict.",
+        "one": "Capacity checked until {{ date }}: 1 conflict.",
+        "many": "Capacity checked until {{ date }}: {{ count }} conflicts."
+      },
+      "conflicts": "Conflicting days",
+      "over": "Over capacity",
+      "blocking": "Creating the series will be refused unless the overload is forced.",
+      "warning": "The series will be created anyway, the overloaded days counted in the workload.",
+      "refused": "The series takes a resource beyond its capacity on these days: change its resources, days or duration.",
+      "refusedForceable": "The series takes a resource beyond its capacity on these days: change its resources, days or duration, or force the overload.",
+      "force": "Create anyway"
     }
   }
 }

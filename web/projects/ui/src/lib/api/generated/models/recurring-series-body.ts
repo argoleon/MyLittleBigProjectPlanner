@@ -33,6 +33,13 @@ export interface RecurringSeriesBody {
    * The rule's dates removed one by one (500 at most).
    */
   exceptions?: Array<string>;
+
+  /**
+   * Creates it even when it takes a resource beyond its capacity plus
+   * tolerance within its horizon, in blocking mode: members with
+   * `force_overload` on the project (tenant admins always). Traced.
+   */
+  force?: boolean;
   frequency: SeriesFrequency;
 
   /**

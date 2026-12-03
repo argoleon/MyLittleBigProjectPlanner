@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT l.assignment_id, l.day, l.minutes,\n               coalesce((\n                   SELECT sum(o.minutes) FROM resource_day_load o\n                   WHERE o.resource_id = l.resource_id AND o.day = l.day\n                     AND o.assignment_id <> l.assignment_id AND ($2 OR NOT o.provisional)\n               ), 0)::integer AS \"others!\"\n        FROM resource_day_load l\n        WHERE l.assignment_id = ANY($1)\n        ORDER BY l.day\n        ",
+  "query": "\n        SELECT l.assignment_id AS \"assignment_id!\", l.day, l.minutes,\n               coalesce((\n                   SELECT sum(o.minutes) FROM resource_day_load o\n                   WHERE o.resource_id = l.resource_id AND o.day = l.day\n                     AND o.assignment_id IS DISTINCT FROM l.assignment_id AND ($2 OR NOT o.provisional)\n               ), 0)::integer AS \"others!\"\n        FROM resource_day_load l\n        WHERE l.assignment_id = ANY($1)\n        ORDER BY l.day\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "assignment_id",
+        "name": "assignment_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -50,11 +50,11 @@
       ]
     },
     "nullable": [
-      false,
+      true,
       false,
       false,
       null
     ]
   },
-  "hash": "78494aa70108ad040df7116756951b0a01e0d74304548dd1acd0362436d552ee"
+  "hash": "ac8ecf95f03484b8c521ffb0f271fa5b6b4e2a9051e31dc4396ef1fbf09d6b52"
 }

@@ -3,10 +3,11 @@
 
 import { HeatmapCellIssue } from '../models/heatmap-cell-issue';
 import { HeatmapCellSegment } from '../models/heatmap-cell-segment';
+import { HeatmapCellSeries } from '../models/heatmap-cell-series';
 
 /**
- * What a cell's load is made of: a ticket, or busy time on tickets the
- * member does not see.
+ * What a cell's load is made of: a ticket, the upcoming occurrences of a
+ * recurring series, or busy time on what the member does not see.
  */
 export interface HeatmapCellItem {
 
@@ -22,4 +23,5 @@ export interface HeatmapCellItem {
    * The segments meeting the period: how the ticket loads it.
    */
   segments: Array<HeatmapCellSegment>;
+  series: (HeatmapCellSeries | null);
 }
