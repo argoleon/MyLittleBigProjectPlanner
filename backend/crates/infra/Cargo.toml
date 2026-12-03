@@ -56,4 +56,4 @@ opentelemetry = { version = "0.33.1", default-features = false, features = ["met
 tempfile = "3.27.0"
 testkit.workspace = true
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
-calamine = { version = "0.38.0", default-features = false }
+calamine = { version = "0.39.0", default-features = false }
