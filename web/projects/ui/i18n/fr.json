@@ -2529,6 +2529,8 @@
       "forced": "Surcharge forcée sur {{ key }} par {{ name }} le {{ date }}.",
       "busy": "Occupé (confidentiel)",
       "busyHint": "Temps sur des tickets que vous ne voyez pas.",
+      "series": "Tâche récurrente",
+      "seriesHint": "Occurrences à venir, pas encore créées · {{ project }}",
       "percentage": "{{ percent }} de la capacité",
       "inNode": "Du filtre",
       "empty": "Rien de planifié sur cette période."
@@ -3347,6 +3349,25 @@
       "ticket": "Ticket",
       "status": "Statut",
       "assignee": "Assigné"
+    },
+    "capacity": {
+      "year": {
+        "none": "Capacité vérifiée sur 12 mois : aucun conflit.",
+        "one": "Capacité vérifiée sur 12 mois : 1 conflit.",
+        "many": "Capacité vérifiée sur 12 mois : {{ count }} conflits."
+      },
+      "until": {
+        "none": "Capacité vérifiée jusqu’au {{ date }} : aucun conflit.",
+        "one": "Capacité vérifiée jusqu’au {{ date }} : 1 conflit.",
+        "many": "Capacité vérifiée jusqu’au {{ date }} : {{ count }} conflits."
+      },
+      "conflicts": "Jours en conflit",
+      "over": "Surcharge",
+      "blocking": "La création de la série sera refusée, sauf à forcer la surcharge.",
+      "warning": "La série sera créée malgré tout, les jours surchargés comptés dans la charge.",
+      "refused": "La série dépasse la capacité d’une ressource ces jours-là : changez ses ressources, ses jours ou sa durée.",
+      "refusedForceable": "La série dépasse la capacité d’une ressource ces jours-là : changez ses ressources, ses jours ou sa durée, ou forcez la surcharge.",
+      "force": "Créer quand même"
     }
   }
 }

@@ -45,6 +45,7 @@ pub mod permissions;
 pub mod query;
 pub mod rank;
 pub mod recurrence;
+pub mod recurring_load;
 pub mod reference_item;
 pub mod resources;
 pub mod rich_text;

@@ -1,5 +1,5 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, FormGroup, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
@@ -12,13 +12,14 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Observable, debounceTime, filter, map, merge } from 'rxjs';
 import {
   Api,
   LocalDatePipe,
   LocaleService,
   NonWorkingDayPolicy,
+  OverloadDay,
   RecurringSeries,
   Resource,
   SeriesFrequency,
@@ -26,6 +27,7 @@ import {
   createRecurringSeries,
   errorTranslationKey,
   fieldErrorTranslationKey,
+  formatLocalDate,
   fromLocalDate,
   getIssueForm,
   isApiProblem,
@@ -36,6 +38,7 @@ import {
   todayIn,
 } from 'ui';
 
+import { overloadDaysText } from '../issues/overload-text';
 import { durationError, durationErrorKey } from '../time/time-entry-dialog';
 import { EndKind, MonthlyMode, SeriesFormValue, WEEKDAYS, bodyOf, monthWeekOf, recurrenceOf, weekdayDate, weekdayOf } from './series-model';
 
@@ -53,6 +56,8 @@ const CHOICES = 20;
 /** The most resources a series takes. */
 export const MAX_RESOURCES = 20;
 const PREVIEW_DEBOUNCE_MS = 300;
+/** Conflicting days spelled out before the rest are counted. */
+export const CONFLICTS_SPELLED_OUT = 5;
 
 export const FREQUENCIES: readonly SeriesFrequency[] = ['daily', 'weekly', 'monthly', 'yearly'];
 export const POLICIES: readonly NonWorkingDayPolicy[] = ['next', 'previous', 'skip'];
@@ -70,7 +75,11 @@ function durationValidator(control: AbstractControl<string>): ValidationErrors |
  * end on a date, after N or never); what a non-working day does; the
  * resources, the first one's calendar deciding the working days. The next
  * occurrences and the generated rule show as the form changes; one is
- * removed from the series from there. Closes with the series created.
+ * removed from the series from there. With a duration and resources, the
+ * capacity check over the series' horizon (L11-US03): the conflicting days
+ * listed, the occurrences concerned marked with an icon and a word. Saving
+ * refused for an overload lists its days, and those allowed may force it.
+ * Closes with the series created.
  */
 @Component({
   selector: 'app-series-dialog',
@@ -97,6 +106,7 @@ export class SeriesDialog {
   protected readonly data = inject<SeriesDialogData>(MAT_DIALOG_DATA);
   private readonly api = inject(Api);
   private readonly locale = inject(LocaleService);
+  private readonly transloco = inject(TranslocoService);
   private readonly dialogRef = inject<MatDialogRef<SeriesDialog, RecurringSeries>>(MatDialogRef);
 
   protected readonly weekdays = WEEKDAYS;
@@ -126,6 +136,8 @@ export class SeriesDialog {
   protected readonly exceptions = signal<readonly string[]>([]);
   protected readonly saving = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  /** Saving refused for an overload: its days, and whether the member may force it. */
+  protected readonly refusal = signal<{ days: readonly OverloadDay[]; forceable: boolean } | null>(null);
 
   // The types: those of the project but sub-tasks and epics, Task first chosen.
   private readonly issueForm = resource({
@@ -209,10 +221,62 @@ export class SeriesDialog {
     params: () => {
       const intervalOk = this.form.controls.interval.valid;
       const countOk = this.value().end !== 'after' || this.form.controls.count.valid;
-      return intervalOk && countOk ? (recurrenceOf(this.value()) ?? undefined) : undefined;
+      const value = this.value();
+      const recurrence = intervalOk && countOk ? recurrenceOf(value) : null;
+      if (!recurrence) return undefined;
+      // A valid duration lets the capacity be checked.
+      const duration = value.duration.trim();
+      return duration && !durationError(duration) ? { ...recurrence, duration } : recurrence;
     },
     loader: ({ params }) => this.api.invoke(previewRecurringSeries, { limit: PREVIEW_SIZE, body: params }),
   });
+
+  /** The capacity check of the preview, as a sentence with its icon; none without one. */
+  protected readonly capacityLine = computed(() => {
+    const capacity = this.preview.hasValue() ? this.preview.value().capacity : null;
+    if (!capacity) return null;
+    const count = capacity.conflictCount;
+    const amount = count === 0 ? 'none' : count === 1 ? 'one' : 'many';
+    return {
+      textKey: `recurrence.capacity.${capacity.endless ? 'year' : 'until'}.${amount}`,
+      params: {
+        count: count.toLocaleString(this.locale.formattingLocale()),
+        date: formatLocalDate(capacity.through, this.locale.formattingLocale(), { day: 'numeric', month: 'long', year: 'numeric' }),
+      },
+      conflicts: count > 0,
+      blocking: capacity.mode === 'blocking',
+    };
+  });
+  /** The conflicting days of the preview in words, each with its resource. */
+  protected readonly conflictLines = computed(() => {
+    const capacity = this.preview.hasValue() ? this.preview.value().capacity : null;
+    return capacity ? this.linesOf(capacity.conflicts, capacity.conflictCount) : [];
+  });
+  /** The days of a refusal in words. */
+  protected readonly refusalLines = computed(() => {
+    const refusal = this.refusal();
+    return refusal ? this.linesOf(refusal.days, refusal.days.length) : [];
+  });
+
+  constructor() {
+    // A change answers the refusal: the preview tells again.
+    merge(this.form.valueChanges, toObservable(this.resources), toObservable(this.exceptions), toObservable(this.chosenDays)).subscribe(() =>
+      this.refusal.set(null),
+    );
+  }
+
+  /** `days` (of `total`) in words: the first ones spelled out, the rest counted. */
+  private linesOf(days: readonly OverloadDay[], total: number): string[] {
+    const locale = this.locale.formattingLocale();
+    const translate = (key: string, params?: Record<string, string>) => this.transloco.translate(key, params);
+    const lines = days.slice(0, CONFLICTS_SPELLED_OUT).map((day) => {
+      const text = overloadDaysText([day], locale, translate);
+      return day.resourceName ? `${day.resourceName} · ${text}` : text;
+    });
+    const rest = total - lines.length;
+    if (rest > 0) lines.push(translate(rest === 1 ? 'assignments.overload.moreOne' : 'assignments.overload.moreMany', { count: String(rest) }));
+    return lines;
+  }
 
   protected toggleDay(day: SeriesWeekday): void {
     const days = this.chosenDays();
@@ -242,11 +306,17 @@ export class SeriesDialog {
     this.exceptions.update((dates) => dates.filter((d) => d !== planned));
   }
 
-  protected async save(): Promise<void> {
+  /** Creates the series beyond its resources' capacity: for members allowed to. */
+  protected force(): Promise<void> {
+    return this.save(true);
+  }
+
+  protected async save(force = false): Promise<void> {
     for (const control of Object.values(this.form.controls)) {
       if (control.hasError('api')) control.updateValueAndValidity();
     }
-    const body = bodyOf(this.current());
+    const recurrence = bodyOf(this.current());
+    const body = recurrence && force ? { ...recurrence, force } : recurrence;
     if (this.form.invalid || !body) {
       this.form.markAllAsTouched();
       return;
@@ -267,6 +337,11 @@ export class SeriesDialog {
   private showError(error: unknown): void {
     if (!isApiProblem(error)) {
       this.errorKey.set(errorTranslationKey('unknown'));
+      return;
+    }
+    // Only an overload refusal carries its days.
+    if (error.overload) {
+      this.refusal.set({ days: error.overload.days, forceable: error.overload.forceable });
       return;
     }
     const controls: Record<string, AbstractControl> = {

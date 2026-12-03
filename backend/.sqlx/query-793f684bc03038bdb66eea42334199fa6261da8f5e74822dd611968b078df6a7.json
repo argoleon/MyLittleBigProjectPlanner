@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT resource_id, day, assignment_id, issue_id, minutes, provisional\n        FROM resource_day_load\n        WHERE resource_id = $1 AND day BETWEEN $2 AND $3\n        ORDER BY day, assignment_id\n        ",
+  "query": "\n        SELECT resource_id, day, assignment_id AS \"assignment_id!\", issue_id AS \"issue_id!\", minutes, provisional\n        FROM resource_day_load\n        WHERE resource_id = $1 AND day BETWEEN $2 AND $3 AND assignment_id IS NOT NULL\n        ORDER BY day, assignment_id\n        ",
   "describe": {
     "columns": [
       {
@@ -27,7 +27,7 @@
       },
       {
         "ordinal": 2,
-        "name": "assignment_id",
+        "name": "assignment_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -38,7 +38,7 @@
       },
       {
         "ordinal": 3,
-        "name": "issue_id",
+        "name": "issue_id!",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -80,11 +80,11 @@
     "nullable": [
       false,
       false,
-      false,
-      false,
+      true,
+      true,
       false,
       false
     ]
   },
-  "hash": "afd0efb24a66ffb3b99b230afa37f45c186b4abb36aa4c46271a17401fd60041"
+  "hash": "793f684bc03038bdb66eea42334199fa6261da8f5e74822dd611968b078df6a7"
 }

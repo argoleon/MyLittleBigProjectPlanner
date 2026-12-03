@@ -715,6 +715,12 @@ pub struct OverloadDay {
     /// Minutes allowed: the capacity plus the tenant's tolerance.
     #[schema(example = 420)]
     pub limit_minutes: u32,
+    /// The resource, when the write loads several (a recurring series,
+    /// L11-US03); absent for an assignment.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource_id: Option<infra::uuid::Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub resource_name: Option<String>,
 }
 
 /// Why an assignment was refused (`workload.overload`).

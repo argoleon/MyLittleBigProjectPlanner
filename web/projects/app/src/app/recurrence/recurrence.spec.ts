@@ -295,6 +295,99 @@ describe('SeriesDialog', () => {
     for (const preview of http.match(PREVIEW)) preview.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
   });
 
+  it('checks the capacity over the horizon, marks the conflicting occurrences, and forces a refused overload', async () => {
+    const { http, host, closed } = await open();
+    const empty = { rule: 'FREQ=WEEKLY', occurrences: [], more: false, capacity: null };
+    (await sent(http, PREVIEW)).flush(empty);
+    // A resource chosen: its chip in the grid, the search field beside it.
+    const search = host.querySelector('.resources-field input') as HTMLInputElement;
+    search.focus();
+    search.value = 'Cam';
+    search.dispatchEvent(new Event('input'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle();
+    for (const found of http.match((r) => r.url === '/api/v1/resources')) {
+      found.flush({ items: [{ id: 'r1', kind: 'person', displayName: 'Camille Martin', active: true }], nextCursor: null });
+    }
+    await settle();
+    (document.querySelector('mat-option') as HTMLElement).click();
+    await settle();
+    expect(text(host.querySelector('mat-chip-row'))).toContain('Camille Martin');
+    // The search cleared asks again.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle();
+    for (const found of http.match((r) => r.url === '/api/v1/resources')) found.flush({ items: [], nextCursor: null });
+    await type(host, 'input[formcontrolname="summary"]', 'Weekly on-call duty');
+    await type(host, 'input[formcontrolname="duration"]', '3h');
+    // With a valid duration, the preview checks the capacity.
+    const request = await latest(http, PREVIEW, empty);
+    expect(request.request.body.duration).toBe('3h');
+    const over = (date: string) => ({
+      date,
+      plannedMinutes: 660,
+      availableMinutes: 420,
+      limitMinutes: 420,
+      resourceId: 'r1',
+      resourceName: 'Camille Martin',
+    });
+    request.flush({
+      rule: 'FREQ=WEEKLY',
+      occurrences: [
+        { date: '2026-12-21', plannedDate: '2026-12-21', conflict: false },
+        { date: '2026-12-28', plannedDate: '2026-12-28', conflict: true },
+      ],
+      more: true,
+      capacity: {
+        from: '2026-12-21',
+        through: '2027-12-20',
+        endless: true,
+        occurrences: 53,
+        mode: 'blocking',
+        conflicts: [over('2026-12-28'), over('2027-06-21')],
+        conflictCount: 2,
+      },
+    });
+    await settle();
+    expect(text(host.querySelector('.capacity-line mat-icon'))).toBe('warning');
+    expect(text(host.querySelector('.capacity-line span'))).toBe('Capacity checked over 12 months: 2 conflicts.');
+    const lines = Array.from(host.querySelectorAll('.capacity .conflicts li')).map((li) => text(li));
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatch(/^Camille Martin · Mon, Dec 28: /);
+    expect(text(host.querySelector('.capacity-note'))).toBe('Creating the series will be refused unless the overload is forced.');
+    // The occurrence concerned says it in words and with an icon, not only in color.
+    const rows = Array.from(host.querySelectorAll('li.occurrence'));
+    expect(rows.map((li) => li.classList.contains('conflict'))).toEqual([false, true]);
+    expect(text(rows[1].querySelector('.over'))).toBe('Over capacity');
+    expect(text(rows[1].querySelector('mat-icon'))).toBe('warning');
+    expect(await axeViolations(host)).toEqual([]);
+
+    // Refused on save: the days listed, forced by a member allowed to.
+    (host.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    (await sent(http, '/api/v1/nodes/p1/recurring-series')).flush(
+      {
+        code: 'workload.overload',
+        status: 409,
+        title: 'Overload',
+        overload: { days: [over('2026-12-28')], forceable: true },
+      },
+      { status: 409, statusText: 'Conflict', headers: { 'content-type': 'application/problem+json' } },
+    );
+    await settle();
+    const refusal = host.querySelector('.refusal');
+    expect(text(refusal?.querySelector('.refusal-line'))).toContain('or force the overload');
+    expect(text(refusal?.querySelector('li'))).toMatch(/^Camille Martin · /);
+    expect((host.querySelector('button.save') as HTMLButtonElement).disabled).toBe(true);
+    (host.querySelector('button.force') as HTMLElement).click();
+    await settle();
+    const forced = await sent(http, '/api/v1/nodes/p1/recurring-series');
+    expect(forced.request.body).toMatchObject({ summary: 'Weekly on-call duty', force: true });
+    forced.flush(series());
+    await settle();
+    expect(closed).toEqual([series()]);
+    for (const preview of http.match(PREVIEW)) preview.flush(empty);
+  });
+
   it('refuses an incomplete form before asking, and shows the API’s refusals on their fields', async () => {
     const { http, host, closed } = await open();
     (await sent(http, PREVIEW)).flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });

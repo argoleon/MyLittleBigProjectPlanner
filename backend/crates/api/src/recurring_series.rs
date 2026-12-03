@@ -11,11 +11,19 @@
 //! Members with `create_ticket` and `assign_resources` on a project (tenant
 //! admins always) create its series; whoever sees the project reads them.
 //! Any member previews the occurrences of a form before saving it.
+//!
+//! The capacity of its resources is checked over the series' horizon (its
+//! end, 12 months for an endless series; L11-US03, `infra::series_load`):
+//! the preview tells the conflicts, and saving follows the tenant's
+//! overload policy as an assignment's write does — refused in blocking
+//! mode unless forced, saved in warning mode. The future load of a saved
+//! series counts in the workload from then on.
 
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use domain::dates::Weekday;
+use domain::overload::{self as overload_rules, Outcome, Overload, Policy};
 use domain::permissions::Permission;
 use domain::recurrence::{self as rules, End, Frequency, MonthDay, NonWorkingDay, Occurrence, Rule};
 use domain::time_tracking::{DAY_MINUTES, parse_duration};
@@ -23,18 +31,20 @@ use domain::validation::FieldError;
 use infra::day_capacity::CapacityInputs;
 use infra::nodes::Node;
 use infra::recurring_series::{self as repo, NewSeries, Series, SeriesResource};
+use infra::series_load::{self, Plan, Planned, ResourceConflicts};
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use time::{Date, OffsetDateTime};
 use utoipa::{IntoParams, ToSchema};
 
+use crate::assignments::{OverloadModeView, forces};
 use crate::etag::etag;
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::issues::{Content, PersonView, PriorityView, ProjectView, StatusView, person, project_view};
 use crate::nodes::{ensure_changeable, is_tenant_admin, visible_node};
 use crate::permissions;
-use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
+use crate::problem::{ErrorCode, OverloadDay, OverloadProblem, PROBLEM_JSON, Problem, ProblemBody};
 use crate::roles::Language;
 use crate::tenant::{AppState, TenantTx};
 
@@ -49,6 +59,8 @@ const PREVIEW_MAX: usize = 50;
 const NEXT_OCCURRENCES: usize = 10;
 /// How far ahead occurrences are looked for: ten years.
 const HORIZON_DAYS: i64 = 3653;
+/// Conflicts sent at most, the first by date.
+const CONFLICTS_MAX: usize = 100;
 
 /// How often a series repeats.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
@@ -227,6 +239,11 @@ pub struct SeriesBody {
     /// decides the working days, the tenant's without any.
     #[serde(default)]
     resource_ids: Vec<Uuid>,
+    /// Creates it even when it takes a resource beyond its capacity plus
+    /// tolerance within its horizon, in blocking mode: members with
+    /// `force_overload` on the project (tenant admins always). Traced.
+    #[serde(default)]
+    force: bool,
 }
 
 /// An occurrence of a series.
@@ -243,6 +260,47 @@ pub struct OccurrenceView {
     planned_date: Date,
 }
 
+/// An occurrence of a previewed series.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = SeriesPreviewOccurrence)]
+pub struct PreviewOccurrenceView {
+    /// The day it takes place.
+    #[schema(value_type = String, format = Date)]
+    date: Date,
+    /// The rule's date it comes from.
+    #[schema(value_type = String, format = Date)]
+    planned_date: Date,
+    /// It would take a resource beyond its capacity plus the tolerance.
+    conflict: bool,
+}
+
+/// The capacity of a series' resources checked over its horizon.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = SeriesCapacityCheck)]
+pub struct CapacityView {
+    /// The first day checked: today in the series' time zone, or its start.
+    #[schema(value_type = String, format = Date)]
+    from: Date,
+    /// The last day checked: the series' end (an occurrence moved past it
+    /// included), 12 months on for an endless series; ten years at most.
+    #[schema(value_type = String, format = Date)]
+    through: Date,
+    /// The series never ends: checked over 12 months.
+    endless: bool,
+    /// The occurrences checked.
+    occurrences: usize,
+    /// What saving does with a conflict: refused unless forced
+    /// (`blocking`), or saved (`warning`).
+    mode: OverloadModeView,
+    /// The days a resource would be beyond its capacity plus the tolerance,
+    /// by date, each with its resource; 100 at most.
+    conflicts: Vec<OverloadDay>,
+    /// All of them.
+    conflict_count: usize,
+}
+
 /// The occurrences a form gives.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -251,9 +309,13 @@ pub struct PreviewView {
     /// The RRULE generated (RFC 5545), without its start.
     rule: String,
     /// The first occurrences, from the start.
-    occurrences: Vec<OccurrenceView>,
+    occurrences: Vec<PreviewOccurrenceView>,
     /// There are more of them.
     more: bool,
+    /// The capacity check over the series' horizon; `null` without a valid
+    /// duration or any resource.
+    #[schema(required = true)]
+    capacity: Option<CapacityView>,
 }
 
 /// A resource of a series.
@@ -492,6 +554,135 @@ fn occurrence_views(occurrences: &[Occurrence]) -> Result<Vec<OccurrenceView>, P
         .collect()
 }
 
+/// A series' load over its horizon and the conflicts it would cause.
+struct Checked {
+    planned: Planned,
+    policy: Policy,
+    conflicts: Vec<ResourceConflicts>,
+}
+
+/// Checks the capacity of `resources` against the occurrences of `rule`
+/// from today in `time_zone` to the series' horizon, `minutes` each.
+async fn check_capacity(
+    tx: &mut TenantTx,
+    rule: &Rule,
+    exceptions: &[domain::dates::Date],
+    policy: NonWorkingDay,
+    resources: &[(Uuid, Option<Uuid>)],
+    minutes: i32,
+    time_zone: &str,
+) -> Result<Checked, Problem> {
+    let today = local(repo::today_in(tx, time_zone).await?)?;
+    let planned = series_load::plan(
+        tx,
+        &Plan {
+            rule,
+            exceptions,
+            policy,
+            resources,
+            minutes: u32::try_from(minutes).unwrap_or(0),
+            today,
+            materialized: &[],
+        },
+    )
+    .await?;
+    let policy = infra::overload::policy(tx).await?;
+    let conflicts = series_load::conflicts(tx, &planned, &policy, None).await?;
+    Ok(Checked {
+        planned,
+        policy,
+        conflicts,
+    })
+}
+
+/// `conflicts` as sent, by date (the resources' order within a day).
+async fn conflict_days(
+    tx: &mut TenantTx,
+    conflicts: &[ResourceConflicts],
+) -> Result<Vec<OverloadDay>, Problem> {
+    let mut days = Vec::new();
+    for found in conflicts {
+        let name = infra::resources::find(tx, found.resource_id)
+            .await?
+            .map(|r| r.display_name);
+        for overload in &found.overloads {
+            days.push(OverloadDay {
+                date: sql(overload.date)?,
+                planned_minutes: overload.planned,
+                available_minutes: overload.available,
+                limit_minutes: overload.limit,
+                resource_id: Some(found.resource_id),
+                resource_name: name.clone(),
+            });
+        }
+    }
+    days.sort_by_key(|d| d.date);
+    Ok(days)
+}
+
+/// The capacity check of a previewed form: `None` without a valid duration
+/// or any resource.
+async fn preview_capacity(
+    tx: &mut TenantTx,
+    body: &SeriesBody,
+    rule: &Rule,
+    exceptions: &[domain::dates::Date],
+    resources: &[(Uuid, Option<Uuid>)],
+) -> Result<Option<(CapacityView, Vec<Date>)>, Problem> {
+    let mut errors = Vec::new();
+    let minutes = duration_of(body, &mut errors);
+    if !errors.is_empty() || resources.is_empty() {
+        return Ok(None);
+    }
+    let time_zone = match &body.time_zone {
+        Some(zone) if repo::is_time_zone(tx, zone).await? => zone.clone(),
+        Some(_) => return Ok(None),
+        None => {
+            let account = tx.account_id();
+            repo::time_zone_of(tx, account).await?
+        }
+    };
+    let checked = check_capacity(
+        tx,
+        rule,
+        exceptions,
+        body.non_working_day.into(),
+        resources,
+        minutes,
+        &time_zone,
+    )
+    .await?;
+    let mut days = conflict_days(tx, &checked.conflicts).await?;
+    let dates: Vec<Date> = days.iter().map(|d| d.date).collect();
+    let conflict_count = days.len();
+    days.truncate(CONFLICTS_MAX);
+    Ok(Some((
+        CapacityView {
+            from: sql(checked.planned.from)?,
+            through: sql(checked.planned.through)?,
+            endless: rule.end == End::Never,
+            occurrences: checked.planned.occurrences.len(),
+            mode: checked.policy.mode.into(),
+            conflicts: days,
+            conflict_count,
+        },
+        dates,
+    )))
+}
+
+/// `workload.overload` for a series, listing the first of `days`.
+fn series_overload_problem(mut days: Vec<OverloadDay>, forceable: bool) -> Problem {
+    let count = days.len();
+    let first = days.first().map(|d| d.date.to_string()).unwrap_or_default();
+    days.truncate(CONFLICTS_MAX);
+    Problem::overload(
+        OverloadProblem { days, forceable },
+        format!(
+            "{count} day(s) over a resource's capacity plus tolerance within the series' horizon, the first on {first}"
+        ),
+    )
+}
+
 /// The project `id` if the member sees it; 404 for another node.
 async fn project(state: &AppState, tx: &mut TenantTx, id: Uuid) -> Result<Node, Problem> {
     let node = visible_node(state, tx, id, "no such project").await?;
@@ -609,8 +800,10 @@ fn duration_of(body: &SeriesBody, errors: &mut Vec<FieldError>) -> i32 {
     summary = "The occurrences a recurrence gives",
     description = "Any member: the RRULE the form generates and its first occurrences from its \
                    start, on the working days of its first resource (the tenant's calendar without \
-                   any), with its non-working day policy and exceptions. Only the recurrence and \
-                   the resources are read.",
+                   any), with its non-working day policy and exceptions. With a duration and \
+                   resources, the capacity check over the series' horizon (its end, 12 months for \
+                   an endless series): the days a resource would be beyond its capacity plus the \
+                   tolerance, its occurrences marked. The summary and type are not read.",
     params(PreviewParams),
     request_body = SeriesBody,
     responses(
@@ -641,12 +834,29 @@ pub async fn preview(
         limit + 1,
     )
     .await?;
+    let capacity = preview_capacity(&mut tx, &body, &rule, &exceptions, &resources).await?;
     tx.commit().await?;
     let more = found.len() > limit;
+    let conflicting: Vec<Date> = capacity
+        .as_ref()
+        .map(|(_, dates)| dates.clone())
+        .unwrap_or_default();
+    let occurrences = found[..found.len().min(limit)]
+        .iter()
+        .map(|o| {
+            let date = sql(o.date)?;
+            Ok(PreviewOccurrenceView {
+                date,
+                planned_date: sql(o.planned)?,
+                conflict: conflicting.contains(&date),
+            })
+        })
+        .collect::<Result<_, Problem>>()?;
     Ok(ApiJson(PreviewView {
         rule: rule.to_rrule(),
-        occurrences: occurrence_views(&found[..found.len().min(limit)])?,
+        occurrences,
         more,
+        capacity: capacity.map(|(view, _)| view),
     }))
 }
 
@@ -694,7 +904,11 @@ pub async fn list(
     summary = "Create a recurring series in a project",
     description = "Members with `create_ticket` and `assign_resources` on the project (tenant admins \
                    always). The form is stored as the RRULE it generates; the series' time zone is \
-                   the member's unless given. Writes `series.created` to the event outbox and \
+                   the member's unless given. The capacity of its resources is checked over its \
+                   horizon (its end, 12 months for an endless series) with the tenant's overload \
+                   policy: in blocking mode a conflict refuses it (`workload.overload`, the days \
+                   listed with their resource) unless `force` (`force_overload`, traced). Writes \
+                   `series.created` to the event outbox, keeps its future load in the workload and \
                    queues the creation of its occurrences in the tenant's window as tickets.",
     params(("id" = Uuid, Path, description = "Id of the project")),
     request_body = SeriesBody,
@@ -705,9 +919,9 @@ pub async fn list(
         )),
         (status = 400, description = "`validation_failed`: those of the preview, and `summary` (`required`, `too_long`), `typeId` (`required`, `not_found`, `not_allowed`), `duration` (`required`, `invalid`, `out_of_range`), `durationMinutes` (`not_allowed`, `out_of_range`), `timeZone` `invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such project visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`; `workload.overload` (blocking mode): the days a resource would be beyond its capacity plus tolerance, 100 at most, each with `resourceId` and `resourceName`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn create(
@@ -769,6 +983,45 @@ pub async fn create(
         return Err(Problem::validation(errors));
     }
     let (rule, exceptions) = rule?;
+
+    // The resources' capacity over the series' horizon, under their locks
+    // until the end of the transaction (L11-US03).
+    let forceable = forces(&state, &mut tx, &node).await?;
+    if body.force && !forceable {
+        return Err(
+            Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: force_overload")
+        );
+    }
+    let mut locked: Vec<Uuid> = resources.iter().map(|(id, _)| *id).collect();
+    locked.sort_unstable();
+    for id in &locked {
+        infra::overload::lock_resource(&mut tx, *id).await?;
+    }
+    let checked = check_capacity(
+        &mut tx,
+        &rule,
+        &exceptions,
+        body.non_working_day.into(),
+        &resources,
+        duration,
+        &time_zone,
+    )
+    .await?;
+    let overloads: Vec<Overload> = checked
+        .conflicts
+        .iter()
+        .flat_map(|c| c.overloads.iter().copied())
+        .collect();
+    let outcome = overload_rules::decide(&checked.policy, overloads, body.force);
+    if matches!(outcome, Outcome::Refused(_)) {
+        let days = conflict_days(&mut tx, &checked.conflicts).await?;
+        return Err(series_overload_problem(days, forceable));
+    }
+    let forced = match &outcome {
+        Outcome::Forced(_) => Some(conflict_days(&mut tx, &checked.conflicts).await?),
+        _ => None,
+    };
+
     let priority = body
         .priority
         .map_or(domain::issues::Priority::default(), Into::into);
@@ -809,11 +1062,25 @@ pub async fn create(
                 "rule": series.rrule,
                 "startsOn": series.starts_on,
                 "resourceIds": resource_ids,
+                "forcedOverloads": forced.as_ref().map(|days| days.iter().map(|d| json!({
+                    "date": d.date,
+                    "resourceId": d.resource_id,
+                    "plannedMinutes": d.planned_minutes,
+                    "availableMinutes": d.available_minutes,
+                    "limitMinutes": d.limit_minutes,
+                })).collect::<Vec<_>>()),
             }),
             actor_id: Some(author),
         },
     )
     .await?;
+    // Its future load counts in the workload from now on.
+    series_load::write(&mut tx, series.id, &checked.planned).await?;
+    if let Some(days) = &forced {
+        let origin = tx.author().origin;
+        tracing::info!(target: "audit", actor = %author, origin = origin.as_str(), series = %series.id,
+                       days = days.len(), "overload forced by a recurring series");
+    }
     // Its occurrences in the window become tickets (L11-US02).
     infra::occurrences::queue(&mut tx, Some(series.id)).await?;
     let next = next_occurrences(&mut tx, &series, &rule, &exceptions, &resources).await?;
