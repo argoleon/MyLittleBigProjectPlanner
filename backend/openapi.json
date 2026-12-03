@@ -16422,6 +16422,287 @@
             }
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "Delete a recurring series: this occurrence, this and the following ones, or all",
+        "description": "Members with `create_ticket` and `assign_resources` on its project. `this`: the date of `occurrenceDate` leaves the series. `following`: the series ends the day before `occurrenceDate`. `all`: the series is deleted, its past tickets kept without it. Each open occurrence concerned, neither past nor detached, is deleted if nobody worked on it, detached otherwise. Writes `series.deleted`.",
+        "operationId": "deleteRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the series",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Which occurrences a change or a deletion applies to.",
+              "enum": [
+                "this",
+                "following",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "occurrenceDate",
+            "in": "query",
+            "description": "`this`: the rule's date of the occurrence; `following`: the first\nday concerned, today or later.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version being deleted, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "`validation_failed`: `occurrenceDate` (`required`, `in_the_past`, `not_changeable`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such series visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The series changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "Change a recurring series: this occurrence, this and the following ones, or all",
+        "description": "Members with `create_ticket` and `assign_resources` on its project. The body is the whole series, as on creation. `this`: the ticket of `occurrenceDate` takes its title, type, priority, assignee and assignments, and is detached from the series. `following`: the series ends the day before `occurrenceDate` and a new series takes the values from there (its first date from then on). `all`: the series takes the values. Then each open occurrence from then on, neither past nor detached, takes them (moved to its new day), or, when the rule no longer holds it, is deleted if nobody worked on it (comment, time, attachment, link, sub-task, sprint, status) and detached otherwise. The capacity is checked over the new horizon as on creation. Writes `series.updated`; the missing occurrences are created by the worker.",
+        "operationId": "updateRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the series",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Which occurrences a change or a deletion applies to.",
+              "enum": [
+                "this",
+                "following",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "occurrenceDate",
+            "in": "query",
+            "description": "`this`: the rule's date of the occurrence; `following`: the first\nday concerned, today or later.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version being replaced, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringSeriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The series as it now is: the new one for `following`, the same otherwise",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the series"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSeries"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: those of a creation, and `occurrenceDate` (`required`, `in_the_past`, `not_found`, `not_changeable`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such series visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`; `workload.overload` as on creation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The series changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/recurring-series/{id}/occurrences": {
@@ -26044,7 +26325,8 @@
           "attachment_removed",
           "overload_forced",
           "resource_replaced",
-          "time_logged"
+          "time_logged",
+          "series_detached"
         ]
       },
       "ActivityEntry": {
@@ -31904,9 +32186,14 @@
         "required": [
           "id",
           "summary",
-          "occurrenceDate"
+          "occurrenceDate",
+          "detached"
         ],
         "properties": {
+          "detached": {
+            "type": "boolean",
+            "description": "Edited on its own: changes of the series no longer touch it."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
@@ -35888,9 +36175,14 @@
           "resources",
           "nextOccurrences",
           "createdAt",
-          "version"
+          "version",
+          "canChange"
         ],
         "properties": {
+          "canChange": {
+            "type": "boolean",
+            "description": "The member may change or delete it (with the series read alone or\nin its project's list)."
+          },
           "count": {
             "type": [
               "integer",
@@ -37867,7 +38159,8 @@
           "status",
           "date",
           "occurrenceDate",
-          "assignee"
+          "assignee",
+          "detached"
         ],
         "properties": {
           "assignee": {
@@ -37887,6 +38180,10 @@
             ],
             "format": "date",
             "description": "The day it takes place (its start date)."
+          },
+          "detached": {
+            "type": "boolean",
+            "description": "Edited on its own: changes of the series no longer touch it."
           },
           "id": {
             "type": "string",

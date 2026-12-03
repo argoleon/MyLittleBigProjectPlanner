@@ -1,0 +1,37 @@
+<h2 mat-dialog-title>{{ 'recurrence.scope.' + data.action + '.title' | transloco }}</h2>
+<form [formGroup]="form" (ngSubmit)="confirm()" novalidate>
+  <mat-dialog-content class="content">
+    <mat-radio-group formControlName="scope" class="scopes" [attr.aria-label]="'recurrence.scope.' + data.action + '.title' | transloco">
+      @for (scope of scopes; track scope) {
+        <mat-radio-button [value]="scope">
+          @if (scope === 'this') {
+            {{ 'recurrence.scope.this' | transloco: { date: (data.occurrenceDate | localDate: { weekday: 'long', day: 'numeric', month: 'long' }) } }}
+          } @else if (scope === 'following' && data.occurrenceDate) {
+            {{ 'recurrence.scope.followingFrom' | transloco: { date: (data.occurrenceDate | localDate: { day: 'numeric', month: 'long' }) } }}
+          } @else {
+            {{ 'recurrence.scope.' + scope | transloco }}
+          }
+        </mat-radio-button>
+      }
+    </mat-radio-group>
+    @if (form.controls.scope.value === 'following' && !data.occurrenceDate) {
+      <mat-form-field appearance="outline" class="from">
+        <mat-label>{{ 'recurrence.scope.from' | transloco }}</mat-label>
+        <input matInput formControlName="from" [matDatepicker]="picker" [min]="minDate" required />
+        <mat-datepicker-toggle matIconSuffix [for]="picker" />
+        <mat-datepicker #picker />
+        <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+      </mat-form-field>
+    }
+    <p class="note">{{ 'recurrence.scope.kept' | transloco }}</p>
+    @if (data.action === 'delete') {
+      <p class="note">{{ 'recurrence.scope.deleteNote' | transloco }}</p>
+    } @else {
+      <p class="note">{{ 'recurrence.scope.changeNote' | transloco }}</p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" class="confirm">{{ 'recurrence.scope.' + data.action + '.confirm' | transloco }}</button>
+  </mat-dialog-actions>
+</form>

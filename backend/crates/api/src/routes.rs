@@ -247,7 +247,11 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(time_entries::mine))
         .routes(routes!(remaining_work::update))
         .routes(routes!(recurring_series::list, recurring_series::create))
-        .routes(routes!(recurring_series::read))
+        .routes(routes!(
+            recurring_series::read,
+            recurring_series::update,
+            recurring_series::delete
+        ))
         .routes(routes!(recurring_series::preview))
         .routes(routes!(recurring_series::occurrences_list))
         .routes(routes!(recurring_series::of_resource))

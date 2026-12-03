@@ -13,6 +13,12 @@ import { SeriesWeekday } from '../models/series-weekday';
  * A recurring series.
  */
 export interface RecurringSeries {
+
+  /**
+   * The member may change or delete it (with the series read alone or
+   * in its project's list).
+   */
+  canChange: boolean;
   count: (number | null);
   createdAt: string;
   durationMinutes: number;

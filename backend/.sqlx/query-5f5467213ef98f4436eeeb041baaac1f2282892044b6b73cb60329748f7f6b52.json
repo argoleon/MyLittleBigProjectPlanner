@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE recurring_series\n        SET summary = $2, type_id = $3, priority = $4, rrule = $5, starts_on = $6, time_zone = $7,\n            exception_dates = $8, duration_minutes = $9, non_working_day = $10, version = version + 1\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Date",
+        "Text",
+        "DateArray",
+        "Int4",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5f5467213ef98f4436eeeb041baaac1f2282892044b6b73cb60329748f7f6b52"
+}

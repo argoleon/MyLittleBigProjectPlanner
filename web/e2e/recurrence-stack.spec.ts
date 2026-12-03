@@ -132,4 +132,28 @@ test('a weekly recurring task is previewed and created from a project page', asy
   await expect(badge).toContainText('Occurrence of “Weekly on-call duty”');
   await badge.click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('Weekly on-call duty');
+
+  // L11-US04: changed for all its occurrences from its page, then deleted.
+  await page.getByRole('button', { name: 'Change', exact: true }).click();
+  const change = page.getByRole('dialog', { name: 'Change the recurring task' });
+  await animationsDone(page);
+  await change.getByLabel('Title').fill('Weekly on-call duty (team)');
+  await change.getByRole('button', { name: 'Save the changes…' }).click();
+  const scope = page.getByRole('dialog', { name: 'Which occurrences does the change apply to?' });
+  await scope.getByRole('radio', { name: 'All occurrences' }).check();
+  await animationsDone(page);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await scope.getByRole('button', { name: 'Apply' }).click();
+  await expect(change).toBeHidden();
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Weekly on-call duty (team)');
+  await upcoming.first().getByRole('link').click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Weekly on-call duty (team)');
+  await page.goBack();
+
+  await page.getByRole('button', { name: 'Delete…' }).click();
+  const remove = page.getByRole('dialog', { name: 'Which occurrences do you delete?' });
+  await remove.getByRole('radio', { name: 'All occurrences' }).check();
+  await remove.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page).toHaveURL(new RegExp(`/nodes/${id}$`));
+  await expect(card.getByText('No recurring task in this project.')).toBeVisible();
 });

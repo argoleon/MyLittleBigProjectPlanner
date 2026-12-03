@@ -136,6 +136,13 @@ describe('sentences of the Activity tab', () => {
     expect(say(entry({ action: 'time_logged', new: value('duration', '90') }), context('fr'))).toBe('Lucas Bernard a saisi 1 h 30');
   });
 
+  it('says an occurrence detached from its recurring series, in English and in French (L11-US04)', () => {
+    const detached = entry({ action: 'series_detached', new: value('text', 'Weekly on-call duty') });
+    expect(say(detached, context('en'))).toBe('Lucas Bernard detached this occurrence from “Weekly on-call duty”');
+    TestBed.resetTestingModule();
+    expect(say(detached, context('fr'))).toBe('Lucas Bernard a détaché cette occurrence de « Weekly on-call duty »');
+  });
+
   it('says an overload forced, in English and in French', () => {
     const forced = entry({ action: 'overload_forced', new: value('text', 'Nathan Roux') });
     expect(say(forced, context('en'))).toBe('Lucas Bernard forced an overload of Nathan Roux');

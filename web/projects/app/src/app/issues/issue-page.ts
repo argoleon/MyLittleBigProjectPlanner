@@ -44,6 +44,7 @@ import { IssueWatch } from './issue-watch';
 import type { MoveOutcome } from './issue-move-dialog';
 import { chipCategory, chipKind } from './issue-fields';
 import { openTimeEntryDialog } from '../time/time-entry-dialog';
+import { OccurrenceBadge } from '../recurrence/occurrence-badge';
 
 /**
  * A ticket (mockup 03, L05-US01): its type and key, summary, status,
@@ -68,6 +69,7 @@ import { openTimeEntryDialog } from '../time/time-entry-dialog';
     RemainingDetail,
     LocalDatePipe,
     LocalNumberPipe,
+    OccurrenceBadge,
     MatButtonModule,
     MatIconModule,
     MatProgressBarModule,
@@ -290,5 +292,10 @@ export class IssuePage {
     void createIssueFlow(this.dialog, this.router, {
       parent: { id: issue.id, key: issue.key, typeId: issue.type.id, projectKey: issue.project.key },
     });
+  }
+
+  /** Leaves a ticket deleted with occurrences of its series (L11-US04) for its project. */
+  protected leave(projectId: string): void {
+    void this.router.navigate(['/nodes', projectId]);
   }
 }
