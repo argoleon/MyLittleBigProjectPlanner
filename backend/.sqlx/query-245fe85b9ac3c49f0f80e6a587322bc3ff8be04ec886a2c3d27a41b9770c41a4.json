@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, project_id, summary, type_id, priority, fields, rrule, starts_on, time_zone,\n               exception_dates, duration_minutes, non_working_day, missed, created_by, created_at, version\n        FROM recurring_series\n        WHERE ($1::uuid[] IS NULL OR id = ANY($1))\n          AND ($2::uuid IS NULL OR project_id = $2)\n        ORDER BY created_at, id\n        ",
+  "query": "\n        SELECT id, project_id, summary, type_id, priority, fields, rrule, starts_on, time_zone,\n               exception_dates, duration_minutes, non_working_day, missed, fixed_time, created_by, created_at,\n               version\n        FROM recurring_series\n        WHERE ($1::uuid[] IS NULL OR id = ANY($1))\n          AND ($2::uuid IS NULL OR project_id = $2)\n        ORDER BY created_at, id\n        ",
   "describe": {
     "columns": [
       {
@@ -148,6 +148,17 @@
       },
       {
         "ordinal": 13,
+        "name": "fixed_time",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "fixed_time"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "created_by",
         "type_info": "Uuid",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -201,9 +212,10 @@
       false,
       false,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "dfa81a779b7451250ab7a600fdd636caeeeba547625826f21209ab8a1e994574"
+  "hash": "245fe85b9ac3c49f0f80e6a587322bc3ff8be04ec886a2c3d27a41b9770c41a4"
 }

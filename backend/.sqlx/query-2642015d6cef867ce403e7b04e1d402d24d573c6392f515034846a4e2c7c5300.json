@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO time_slot (id, tenant_id, resource_id, issue_id, assignment_id, period)\n        VALUES ($1, app_current_tenant(), $2, $3, $4,\n                tstzrange(to_timestamp($5::double precision), to_timestamp($6::double precision), '[)'))\n        ON CONFLICT DO NOTHING\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "time_slot",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2642015d6cef867ce403e7b04e1d402d24d573c6392f515034846a4e2c7c5300"
+}

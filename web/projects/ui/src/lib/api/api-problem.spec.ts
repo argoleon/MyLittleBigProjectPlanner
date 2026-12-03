@@ -85,6 +85,30 @@ describe('ApiProblem.fromHttpError', () => {
     expect(ApiProblem.fromHttpError(httpError(404, { status: 404, code: 'not_found' })).overload).toBeNull();
   });
 
+  it('keeps the time slots overlapping another booking (L11-US06)', () => {
+    const slots = {
+      conflicts: [
+        {
+          date: '2026-11-19',
+          start: '14:00',
+          end: '18:00',
+          resourceId: 'r-1',
+          resourceName: 'Camille Martin',
+          withSummary: 'Architecture review',
+          withIssueKey: 'RUN-42',
+          withStartsAt: '2026-11-19T13:00:00Z',
+          withEndsAt: '2026-11-19T14:00:00Z',
+        },
+      ],
+      conflictCount: 1,
+    };
+    const problem = ApiProblem.fromHttpError(httpError(409, { status: 409, code: 'time_slot.conflict', slots }));
+    expect(problem.code).toBe('time_slot.conflict');
+    expect(problem.slots).toEqual(slots);
+    expect(problem.overload).toBeNull();
+    expect(ApiProblem.fromHttpError(httpError(409, { status: 409, code: 'time_slot.conflict', slots: { conflicts: 1 } })).slots).toBeNull();
+  });
+
   it('keeps where and why a query of the language was refused', () => {
     const query = { reason: 'syntax', position: 9, length: 0, expected: ['a value'], found: null };
     const problem = ApiProblem.fromHttpError(

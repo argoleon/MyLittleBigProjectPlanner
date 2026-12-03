@@ -629,6 +629,9 @@
     "workload": {
       "overload": "L’affectation dépasse la capacité de la ressource."
     },
+    "time_slot": {
+      "conflict": "Le créneau chevauche une autre réservation de la ressource."
+    },
     "sprint": {
       "closed": "Ce sprint est clôturé.",
       "not_future": "Seul un sprint pas encore démarré peut être supprimé.",
@@ -3266,6 +3269,13 @@
       "missed": "Si une occurrence est manquée",
       "duration": "Durée d’une occurrence",
       "durationHint": "Par exemple 3h, 1h30 ou 90m",
+      "fixedTime": "Horaire fixe",
+      "fixedTimeHint": "Réserve un créneau ; un chevauchement avec un autre créneau de la ressource est un conflit",
+      "everyOccurrence": "Chaque occurrence",
+      "slotFrom": "De",
+      "slotTo": "À",
+      "slotEnd": "La fin suit le début",
+      "slotTime": "{{ start }} → {{ end }}",
       "resources": "Ressources",
       "resourcesHint": "Le calendrier de la première décide des jours ouvrés ; celui de l’organisation sans ressource.",
       "addResource": "Ajouter…",
@@ -3392,6 +3402,16 @@
       "refused": "La série dépasse la capacité d’une ressource ces jours-là : changez ses ressources, ses jours ou sa durée.",
       "refusedForceable": "La série dépasse la capacité d’une ressource ces jours-là : changez ses ressources, ses jours ou sa durée, ou forcez la surcharge.",
       "force": "Créer quand même"
+    },
+    "slots": {
+      "none": "Créneaux vérifiés : aucun chevauchement.",
+      "one": "Créneaux vérifiés : 1 conflit.",
+      "many": "Créneaux vérifiés : {{ count }} conflits.",
+      "conflicts": "Créneaux en conflit",
+      "line": "Le {{ date }}, le créneau {{ start }}–{{ end }} chevauche « {{ summary }} » ({{ withStart }}–{{ withEnd }}) de {{ resource }}.",
+      "overlaps": "Chevauche « {{ summary }} »",
+      "blocking": "Un créneau qui chevauche une autre réservation ne peut pas être enregistré : changez l’horaire ou les ressources, ou retirez l’occurrence.",
+      "refused": "La série n’a pas été enregistrée : ces créneaux chevauchent une autre réservation."
     },
     "scope": {
       "change": {

@@ -5,6 +5,7 @@ import { ERROR_CODE } from './generated/models/error-code-array';
 import type { FieldError } from './generated/models/field-error';
 import type { OverloadProblem } from './generated/models/overload-problem';
 import type { QueryProblem } from './generated/models/query-problem';
+import type { SlotProblem } from './generated/models/slot-problem';
 
 /**
  * Codes added on the client side, for failures that never reached the API
@@ -64,6 +65,8 @@ export class ApiProblem extends Error {
     readonly query: QueryProblem | null = null,
     /** For an overload refused (code workload.overload): the days, and whether the member may force it. */
     readonly overload: OverloadProblem | null = null,
+    /** For time slots refused (code time_slot.conflict): the slots overlapping another booking. */
+    readonly slots: SlotProblem | null = null,
   ) {
     super(`${status} ${code}: ${title}`);
   }
@@ -97,6 +100,7 @@ export class ApiProblem extends Error {
         parseFieldErrors(body['errors']),
         parseQueryProblem(body['query']),
         parseOverloadProblem(body['overload']),
+        parseSlotProblem(body['slots']),
       );
     }
     // Not a Problem Details body, or a code this client does not know yet.
@@ -138,6 +142,12 @@ function parseOverloadProblem(overload: unknown): OverloadProblem | null {
   if (typeof overload !== 'object' || overload === null || Array.isArray(overload)) return null;
   const candidate = overload as OverloadProblem;
   return Array.isArray(candidate.days) && typeof candidate.forceable === 'boolean' ? candidate : null;
+}
+
+function parseSlotProblem(slots: unknown): SlotProblem | null {
+  if (typeof slots !== 'object' || slots === null || Array.isArray(slots)) return null;
+  const candidate = slots as SlotProblem;
+  return Array.isArray(candidate.conflicts) && typeof candidate.conflictCount === 'number' ? candidate : null;
 }
 
 function parseFieldErrors(errors: unknown): FieldError[] {

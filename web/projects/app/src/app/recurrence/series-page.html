@@ -43,8 +43,20 @@
         · {{ 'recurrence.page.endless' | transloco }}
       }
     </dd>
-    <dt>{{ 'recurrence.dialog.duration' | transloco }}</dt>
-    <dd>{{ current.durationMinutes | duration }}</dd>
+    @if (current.fixedTime; as slots) {
+      <dt>{{ 'recurrence.dialog.fixedTime' | transloco }}</dt>
+      <dd class="fixed-time">
+        @for (slot of slots; track $index) {
+          <span class="slot"
+            >{{ slot.weekday ? (weekdayDate(slot.weekday) | localDate: { weekday: 'long' }) : ('recurrence.dialog.everyOccurrence' | transloco) }}
+            {{ 'recurrence.dialog.slotTime' | transloco: { start: slot.start, end: slot.end } }}</span
+          >
+        }
+      </dd>
+    } @else {
+      <dt>{{ 'recurrence.dialog.duration' | transloco }}</dt>
+      <dd>{{ current.durationMinutes | duration }}</dd>
+    }
     <dt>{{ 'recurrence.dialog.nonWorkingDay' | transloco }}</dt>
     <dd>{{ 'recurrence.policy.' + current.nonWorkingDay | transloco }}</dd>
     <dt>{{ 'recurrence.dialog.missed' | transloco }}</dt>
