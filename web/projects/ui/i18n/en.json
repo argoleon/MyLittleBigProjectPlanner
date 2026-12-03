@@ -49,7 +49,9 @@
     "label": "Status:",
     "todo": "To do",
     "progress": "In progress",
-    "done": "Done"
+    "done": "Done",
+    "late": "Late",
+    "not_done": "Not done"
   },
   "type": {
     "label": "Type:",
@@ -1497,7 +1499,8 @@
         "status_changed": "Status changed",
         "commented": "Comment added",
         "mentioned": "Someone mentioned",
-        "absence_conflict": "Absence conflict"
+        "absence_conflict": "Absence conflict",
+        "occurrence_late": "Late recurring occurrence"
       },
       "kinds": {
         "reporter": "Reporter",
@@ -1754,7 +1757,8 @@
       "overloadForced": "forced an overload of {{ name }}",
       "resourceReplaced": "replaced {{ old }} with {{ new }}",
       "timeLogged": "logged {{ duration }}",
-      "seriesDetached": "detached this occurrence from “{{ name }}”"
+      "seriesDetached": "detached this occurrence from “{{ name }}”",
+      "closedNotDone": "closed this missed occurrence automatically: not done"
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -1817,7 +1821,8 @@
       "created": "New tickets",
       "export_ready": "Exports",
       "bulk_done": "Bulk actions",
-      "absence_conflict": "Absence conflicts"
+      "absence_conflict": "Absence conflicts",
+      "occurrence_late": "Late occurrences"
     },
     "empty": "No notification.",
     "more": "Show older notifications",
@@ -1837,7 +1842,8 @@
       "created": "{{ actor }} created {{ key }}",
       "export_ready": "Your export {{ file }} is ready",
       "bulk_done": "Your bulk {{ action }} is done",
-      "absence_conflict": "{{ hours }} to reschedule on {{ key }} (absence of {{ resource }})"
+      "absence_conflict": "{{ hours }} to reschedule on {{ key }} (absence of {{ resource }})",
+      "occurrence_late": "{{ key }} is late: its day has passed"
     },
     "preferences": {
       "title": "Notification preferences",
@@ -1855,7 +1861,8 @@
         "mentioned": "Mentions",
         "export_ready": "Export ready",
         "bulk_done": "Bulk action done",
-        "absence_conflict": "Absence conflict"
+        "absence_conflict": "Absence conflict",
+        "occurrence_late": "Late recurring occurrence"
       },
       "digest": "Daily email digest",
       "digestHint": "Each working day at 8:00, instead of one email per event."
@@ -3256,6 +3263,7 @@
       "occurrences": "occurrences",
       "countRange": "From 1 to 1,000.",
       "nonWorkingDay": "If the day is not a working day",
+      "missed": "If an occurrence is missed",
       "duration": "Duration of an occurrence",
       "durationHint": "Such as 3h, 1h30 or 90m",
       "resources": "Resources",
@@ -3303,6 +3311,10 @@
       "next": "Move to the next working day",
       "previous": "Move to the previous working day",
       "skip": "Skip the occurrence"
+    },
+    "missed": {
+      "stay_open": "Keep it open, marked late, and alert its assignee",
+      "close": "Close it as not done when the next one comes"
     },
     "every": {
       "daily": {

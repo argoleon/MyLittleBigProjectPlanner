@@ -4,6 +4,7 @@
 import { IssuePriority } from '../models/issue-priority';
 import { NonWorkingDayPolicy } from '../models/non-working-day-policy';
 import { SeriesFrequency } from '../models/series-frequency';
+import { SeriesMissedPolicy } from '../models/series-missed-policy';
 import { SeriesWeekday } from '../models/series-weekday';
 
 /**
@@ -46,6 +47,11 @@ export interface RecurringSeriesBody {
    * Every `interval` days, weeks, months or years: 1 (default) to 99.
    */
   interval?: (number | null);
+
+  /**
+   * What happens to a missed occurrence (default `stay_open`).
+   */
+  missed?: SeriesMissedPolicy;
 
   /**
    * Monthly only: on this day (1 to 31), months without it skipped…

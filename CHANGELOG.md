@@ -27,6 +27,11 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - Past and completed occurrences never change, nor those edited on their own: changing a ticket's title, priority, assignee, dates, fields or assignments detaches it from its series, as its history says. An open occurrence the new rule no longer holds, or a deleted one, is deleted when nobody worked on it (no comment, time, attachment, link, sub-task, sprint, status change), and detached otherwise.
   - The capacity is checked over the new horizon, as on creation.
   - `PATCH` and `DELETE /api/v1/recurring-series/{id}?scope=this|following|all&occurrenceDate=` (with `If-Match`); series carry `canChange`; tickets' `series` and occurrence lists carry `detached`; history action `series_detached`; events `series.updated`, `series.deleted`, `issue.deleted`.
+- **Missed occurrences** (#317)
+  - An occurrence still open the day after its day is **late**: its ticket, the series' page and search results show it, and its assignee is notified once (new notification rule **Late recurring occurrence**, by default the assignee). Done, it no longer is.
+  - A series may instead close its missed occurrences, as **not done**, once the next occurrence's day comes (**If an occurrence is missed** in its dialog): the first done status of the workflow, a "Not done" chip and a history entry.
+  - The query language's `late = true|false` finds them (`assignee = currentUser() AND late = true`).
+  - Tickets' `series` carry `late` and `notDone`, search results and lists `late`; series carry `missed` (`stay_open`, `close`); notification event `occurrence_late`; history action `closed_not_done`; outbox event `occurrence.late`.
 
 ## [0.10.0] - 2026-12-02
 

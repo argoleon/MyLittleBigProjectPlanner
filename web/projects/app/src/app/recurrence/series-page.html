@@ -47,6 +47,8 @@
     <dd>{{ current.durationMinutes | duration }}</dd>
     <dt>{{ 'recurrence.dialog.nonWorkingDay' | transloco }}</dt>
     <dd>{{ 'recurrence.policy.' + current.nonWorkingDay | transloco }}</dd>
+    <dt>{{ 'recurrence.dialog.missed' | transloco }}</dt>
+    <dd>{{ 'recurrence.missed.' + current.missed | transloco }}</dd>
     <dt>{{ 'recurrence.dialog.resources' | transloco }}</dt>
     <dd>{{ current.resources.length > 0 ? resourceNames(current) : '—' }}</dd>
     <dt>{{ 'recurrence.page.timeZone' | transloco }}</dt>
@@ -76,6 +78,11 @@
                 <a [routerLink]="['/issues', row.key]">{{ row.key }}</a>
                 @if (row.detached) {
                   <span class="detached">{{ 'recurrence.page.detached' | transloco }}</span>
+                }
+                @if (row.late) {
+                  <ui-status-chip category="late" class="late" />
+                } @else if (row.notDone) {
+                  <ui-status-chip category="not_done" class="not-done" />
                 }
               </td>
             </ng-container>

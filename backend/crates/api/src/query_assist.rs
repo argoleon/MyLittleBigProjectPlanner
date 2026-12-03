@@ -251,6 +251,15 @@ async fn value_suggestions(
                 detail: None,
             })
             .collect(),
+        Field::System(SystemField::Late) => ["true", "false"]
+            .into_iter()
+            .filter(|b| starts(b, typed))
+            .map(|b| Suggested {
+                key: b.to_owned(),
+                labels: Default::default(),
+                detail: None,
+            })
+            .collect(),
         Field::Custom(key) => suggest::list_values(tx, key, typed, limit).await?,
         Field::System(_) => Vec::new(),
     };

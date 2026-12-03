@@ -156,6 +156,8 @@ pub fn notification_sentence(line: &NotificationLine, locale: &str) -> String {
         ("status_changed", false) => format!("{actor} a passé {key} à {status}"),
         ("commented", true) => format!("{actor} commented on {key}"),
         ("commented", false) => format!("{actor} a commenté {key}"),
+        ("occurrence_late", true) => format!("{key} is late: its day has passed"),
+        ("occurrence_late", false) => format!("{key} est en retard : son jour est passé"),
         (_, true) => format!("{actor} created {key}"),
         (_, false) => format!("{actor} a créé {key}"),
     }
@@ -711,6 +713,18 @@ mod tests {
             excerpt: Some("@Lucas peux-tu valider ?".to_owned()),
             conflict: None,
         }
+    }
+
+    #[test]
+    fn a_late_occurrence_says_its_day_has_passed() {
+        assert_eq!(
+            notification_sentence(&line("occurrence_late"), "en"),
+            "PLAT-151 is late: its day has passed"
+        );
+        assert_eq!(
+            notification_sentence(&line("occurrence_late"), "fr"),
+            "PLAT-151 est en retard : son jour est passé"
+        );
     }
 
     #[test]

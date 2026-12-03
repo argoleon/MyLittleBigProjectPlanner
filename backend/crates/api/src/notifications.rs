@@ -39,6 +39,8 @@ pub enum EventView {
     Mentioned,
     /// Hours of the ticket fall on an absence of their resource.
     AbsenceConflict,
+    /// A recurring occurrence's day passed while it is open.
+    OccurrenceLate,
     ExportReady,
     BulkDone,
 }
@@ -52,6 +54,7 @@ impl From<Notice> for EventView {
             Notice::Ticket(Event::Commented) => Self::Commented,
             Notice::Ticket(Event::Mentioned) => Self::Mentioned,
             Notice::Ticket(Event::AbsenceConflict) => Self::AbsenceConflict,
+            Notice::Ticket(Event::OccurrenceLate) => Self::OccurrenceLate,
             Notice::ExportReady => Self::ExportReady,
             Notice::BulkDone => Self::BulkDone,
         }
@@ -67,6 +70,7 @@ impl From<EventView> for Notice {
             EventView::Commented => Self::Ticket(Event::Commented),
             EventView::Mentioned => Self::Ticket(Event::Mentioned),
             EventView::AbsenceConflict => Self::Ticket(Event::AbsenceConflict),
+            EventView::OccurrenceLate => Self::Ticket(Event::OccurrenceLate),
             EventView::ExportReady => Self::ExportReady,
             EventView::BulkDone => Self::BulkDone,
         }

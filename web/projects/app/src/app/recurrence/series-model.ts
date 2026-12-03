@@ -1,4 +1,13 @@
-import { NonWorkingDayPolicy, RecurringSeries, RecurringSeriesBody, SeriesFrequency, SeriesWeekday, addDays, parseLocalDate } from 'ui';
+import {
+  NonWorkingDayPolicy,
+  RecurringSeries,
+  RecurringSeriesBody,
+  SeriesFrequency,
+  SeriesMissedPolicy,
+  SeriesWeekday,
+  addDays,
+  parseLocalDate,
+} from 'ui';
 
 import { durationText } from '../time/time-entry-dialog';
 
@@ -46,6 +55,8 @@ export interface SeriesFormValue {
   readonly endsOn: string | null;
   readonly count: number | null;
   readonly nonWorkingDay: NonWorkingDayPolicy;
+  /** What happens to a missed occurrence (L11-US05). */
+  readonly missed: SeriesMissedPolicy;
   readonly resourceIds: readonly string[];
   readonly exceptions: readonly string[];
 }
@@ -83,7 +94,7 @@ export function recurrenceOf(value: SeriesFormValue): RecurringSeriesBody | null
 export function bodyOf(value: SeriesFormValue): RecurringSeriesBody | null {
   const recurrence = recurrenceOf(value);
   if (!recurrence) return null;
-  return { ...recurrence, summary: value.summary.trim(), typeId: value.typeId || null, duration: value.duration.trim() };
+  return { ...recurrence, summary: value.summary.trim(), typeId: value.typeId || null, duration: value.duration.trim(), missed: value.missed };
 }
 
 /** A sentence telling the recurrence of a series: its translation key and parameters. */
@@ -130,6 +141,7 @@ export function formValueOf(series: RecurringSeries): SeriesFormValue {
     endsOn: series.endsOn,
     count: series.count,
     nonWorkingDay: series.nonWorkingDay,
+    missed: series.missed,
     resourceIds: series.resources.map((r) => r.id),
     exceptions: series.exceptions,
   };

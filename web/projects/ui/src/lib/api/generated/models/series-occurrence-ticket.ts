@@ -23,6 +23,16 @@ export interface SeriesOccurrenceTicket {
   key: string;
 
   /**
+   * Still open while its day has passed (L11-US05).
+   */
+  late: boolean;
+
+  /**
+   * Closed automatically as not done, missed (L11-US05).
+   */
+  notDone: boolean;
+
+  /**
    * The rule's date it is the occurrence of.
    */
   occurrenceDate: string;

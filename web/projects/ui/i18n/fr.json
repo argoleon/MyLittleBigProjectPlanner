@@ -49,7 +49,9 @@
     "label": "Statut :",
     "todo": "À faire",
     "progress": "En cours",
-    "done": "Terminé"
+    "done": "Terminé",
+    "late": "En retard",
+    "not_done": "Non faite"
   },
   "type": {
     "label": "Type :",
@@ -1497,7 +1499,8 @@
         "status_changed": "Statut modifié",
         "commented": "Commentaire ajouté",
         "mentioned": "Mention d’une personne",
-        "absence_conflict": "Conflit d’absence"
+        "absence_conflict": "Conflit d’absence",
+        "occurrence_late": "Occurrence récurrente en retard"
       },
       "kinds": {
         "reporter": "Rapporteur",
@@ -1754,7 +1757,8 @@
       "overloadForced": "a forcé une surcharge de {{ name }}",
       "resourceReplaced": "a remplacé {{ old }} par {{ new }}",
       "timeLogged": "a saisi {{ duration }}",
-      "seriesDetached": "a détaché cette occurrence de « {{ name }} »"
+      "seriesDetached": "a détaché cette occurrence de « {{ name }} »",
+      "closedNotDone": "a fermé automatiquement cette occurrence manquée : non faite"
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -1817,7 +1821,8 @@
       "created": "Nouveaux tickets",
       "export_ready": "Exports",
       "bulk_done": "Actions groupées",
-      "absence_conflict": "Conflits d’absence"
+      "absence_conflict": "Conflits d’absence",
+      "occurrence_late": "Occurrences en retard"
     },
     "empty": "Aucune notification.",
     "more": "Voir les notifications plus anciennes",
@@ -1837,7 +1842,8 @@
       "created": "{{ actor }} a créé {{ key }}",
       "export_ready": "Votre export {{ file }} est prêt",
       "bulk_done": "Votre {{ action }} groupé est terminé",
-      "absence_conflict": "{{ hours }} à replanifier sur {{ key }} (absence de {{ resource }})"
+      "absence_conflict": "{{ hours }} à replanifier sur {{ key }} (absence de {{ resource }})",
+      "occurrence_late": "{{ key }} est en retard : son jour est passé"
     },
     "preferences": {
       "title": "Préférences de notification",
@@ -1855,7 +1861,8 @@
         "mentioned": "Mentions",
         "export_ready": "Export prêt",
         "bulk_done": "Action groupée terminée",
-        "absence_conflict": "Conflit d’absence"
+        "absence_conflict": "Conflit d’absence",
+        "occurrence_late": "Occurrence récurrente en retard"
       },
       "digest": "Résumé quotidien par email",
       "digestHint": "Chaque jour ouvré à 8 h, au lieu d’un email par événement."
@@ -3256,6 +3263,7 @@
       "occurrences": "occurrences",
       "countRange": "De 1 à 1 000.",
       "nonWorkingDay": "Si le jour n’est pas ouvré",
+      "missed": "Si une occurrence est manquée",
       "duration": "Durée d’une occurrence",
       "durationHint": "Par exemple 3h, 1h30 ou 90m",
       "resources": "Ressources",
@@ -3303,6 +3311,10 @@
       "next": "Décaler au jour ouvré suivant",
       "previous": "Décaler au jour ouvré précédent",
       "skip": "Supprimer l’occurrence"
+    },
+    "missed": {
+      "stay_open": "La laisser ouverte, marquée en retard, et alerter son responsable",
+      "close": "La fermer comme non faite à l’arrivée de la suivante"
     },
     "every": {
       "daily": {

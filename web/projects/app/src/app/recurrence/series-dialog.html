@@ -126,6 +126,14 @@
           }
         </mat-select>
       </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'recurrence.dialog.missed' | transloco }}</mat-label>
+        <mat-select formControlName="missed">
+          @for (policy of missedPolicies; track policy) {
+            <mat-option [value]="policy">{{ 'recurrence.missed.' + policy | transloco }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
     </div>
 
     <div class="row">

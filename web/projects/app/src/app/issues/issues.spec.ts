@@ -112,6 +112,7 @@ const summary = (key: string, title: string): IssueSummary => ({
   priority: 'medium',
   assignee: null,
   updatedAt: '2026-11-10T10:00:00Z',
+  late: false,
 });
 
 describe('custom field values', () => {

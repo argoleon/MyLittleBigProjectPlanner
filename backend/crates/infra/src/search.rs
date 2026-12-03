@@ -570,6 +570,12 @@ fn values_of(condition: &Condition) -> &[Value] {
 
 /// Whether a condition keeps the tickets matching its values (`=`, `IN`)
 /// or those not matching them (`!=`, `NOT IN`).
+/// A recurring occurrence still open while its day has passed (L11-US05).
+const LATE_SQL: &str = "(i.late_since IS NOT NULL AND NOT EXISTS (\
+     SELECT 1 FROM workflow_status ws \
+     JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published' \
+     WHERE ws.item_id = i.status_id AND ws.category = 'done'))";
+
 const fn negated(condition: &Condition) -> bool {
     matches!(
         condition,
@@ -758,6 +764,16 @@ impl Compiler<'_> {
                 }
                 qb.push(") ").push(positive(*op)).push(" ");
                 self.push_instant(qb, clause, value)?;
+            }
+            // Late recurring occurrences (L11-US05); `!=` is negated outside.
+            (SystemField::Late, Condition::Compare(_, Value::Text(text))) => {
+                // Marked late and still open: a done ticket is not late.
+                qb.push(if domain::query::boolean_of(text) == Some(true) {
+                    ""
+                } else {
+                    "NOT "
+                })
+                .push(LATE_SQL);
             }
             (SystemField::Priority, Condition::Compare(op, Value::Text(priority))) if op.is_ordering() => {
                 qb.push(PRIORITY_RANK_SQL)
@@ -1178,7 +1194,11 @@ impl Compiler<'_> {
                 SystemField::Due => keys.push(key("i.due_date", "date", d)),
                 SystemField::Start => keys.push(key("i.start_date", "date", d)),
                 SystemField::Parent => keys.push(key("(SELECT p.key FROM issue p WHERE p.id = i.parent_id)", "text", d)),
-                SystemField::Description | SystemField::Text | SystemField::Sprint | SystemField::FixVersion => {
+                SystemField::Description
+                | SystemField::Text
+                | SystemField::Sprint
+                | SystemField::FixVersion
+                | SystemField::Late => {
                     return Err(QueryError::new(
                         order.span,
                         QueryErrorKind::NotSortable(field.as_str().to_owned()),
