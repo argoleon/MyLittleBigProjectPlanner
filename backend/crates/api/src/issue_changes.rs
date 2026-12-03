@@ -305,9 +305,15 @@ pub async fn update(
     };
     let author = tx.author();
     let account = tx.account_id();
+    let before = issue.clone();
     let edited = infra::tickets::edit::apply(&mut tx, author, account, project.id, issue, &content, &edit)
         .await?
         .map_err(Problem::validation)?;
+    // An occurrence edited on what its series gives it leaves the series
+    // (L11-US04); its description is its own.
+    if series_owned_changed(&before, &edited.issue) {
+        infra::series_edits::detach(&mut tx, before.id, author).await?;
+    }
     let language = Language::of(&tx, &accept);
     let view = issue_view(&state, &mut tx, &language, edited.issue, &project, false).await?;
     tx.commit().await?;
@@ -614,6 +620,17 @@ pub async fn move_issue(
         response.headers_mut().insert(header::LOCATION, location);
     }
     Ok(response)
+}
+
+/// Whether an edit changed what a recurring series gives its occurrences:
+/// summary, priority, assignee, dates, field values.
+fn series_owned_changed(before: &infra::issues::Issue, after: &infra::issues::Issue) -> bool {
+    before.summary != after.summary
+        || before.priority != after.priority
+        || before.assignee_id != after.assignee_id
+        || before.start_date != after.start_date
+        || before.due_date != after.due_date
+        || before.fields != after.fields
 }
 
 #[cfg(test)]

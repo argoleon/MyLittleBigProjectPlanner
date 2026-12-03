@@ -1,4 +1,4 @@
-<h2 mat-dialog-title>{{ 'recurrence.dialog.title' | transloco }}</h2>
+<h2 mat-dialog-title>{{ (data.series ? 'recurrence.dialog.editTitle' : 'recurrence.dialog.title') | transloco }}</h2>
 <form [formGroup]="form" (ngSubmit)="save()" novalidate>
   <mat-dialog-content class="fields">
     <p class="project">{{ 'recurrence.dialog.project' | transloco: { name: data.projectName } }}</p>
@@ -255,7 +255,7 @@
       </button>
     }
     <button matButton="filled" type="submit" class="save" [disabled]="saving() || refusal() !== null">
-      {{ 'recurrence.dialog.save' | transloco }}
+      {{ (data.series ? 'recurrence.dialog.saveChanges' : 'recurrence.dialog.save') | transloco }}
     </button>
   </mat-dialog-actions>
   @if (refusal()?.forceable) {

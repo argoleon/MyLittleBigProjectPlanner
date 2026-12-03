@@ -8,10 +8,27 @@
     <a [routerLink]="['/nodes', current.project.id]">{{ current.project.name }}</a>
     › {{ 'recurrence.card.title' | transloco }}
   </nav>
-  <h1 class="title">
-    <mat-icon aria-hidden="true">event_repeat</mat-icon>
-    {{ current.summary }}
-  </h1>
+  <div class="head">
+    <h1 class="title">
+      <mat-icon aria-hidden="true">event_repeat</mat-icon>
+      {{ current.summary }}
+    </h1>
+    @if (current.canChange) {
+      <div class="actions">
+        <button matButton="outlined" type="button" class="change" (click)="change(current)">
+          <mat-icon aria-hidden="true">edit_calendar</mat-icon>
+          {{ 'recurrence.page.change' | transloco }}
+        </button>
+        <button matButton type="button" class="delete" (click)="remove(current)">
+          <mat-icon aria-hidden="true">event_busy</mat-icon>
+          {{ 'recurrence.page.delete' | transloco }}
+        </button>
+      </div>
+    }
+  </div>
+  @if (errorKey(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+  }
   <dl class="details">
     <dt>{{ 'recurrence.page.repeats' | transloco }}</dt>
     <dd><app-series-sentence [series]="current" /></dd>
@@ -55,7 +72,12 @@
             </ng-container>
             <ng-container matColumnDef="ticket">
               <th mat-header-cell *matHeaderCellDef scope="col">{{ 'recurrence.page.ticket' | transloco }}</th>
-              <td mat-cell *matCellDef="let row"><a [routerLink]="['/issues', row.key]">{{ row.key }}</a></td>
+              <td mat-cell *matCellDef="let row">
+                <a [routerLink]="['/issues', row.key]">{{ row.key }}</a>
+                @if (row.detached) {
+                  <span class="detached">{{ 'recurrence.page.detached' | transloco }}</span>
+                }
+              </td>
             </ng-container>
             <ng-container matColumnDef="status">
               <th mat-header-cell *matHeaderCellDef scope="col">{{ 'recurrence.page.status' | transloco }}</th>

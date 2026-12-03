@@ -13,7 +13,7 @@ import { MatInputModule } from '@angular/material/input';
 import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { Observable, debounceTime, filter, map, merge } from 'rxjs';
+import { Observable, debounceTime, filter, firstValueFrom, map, merge } from 'rxjs';
 import {
   Api,
   LocalDatePipe,
@@ -36,17 +36,23 @@ import {
   previewRecurringSeries,
   toLocalDate,
   todayIn,
+  updateRecurringSeries,
 } from 'ui';
 
 import { overloadDaysText } from '../issues/overload-text';
 import { durationError, durationErrorKey } from '../time/time-entry-dialog';
-import { EndKind, MonthlyMode, SeriesFormValue, WEEKDAYS, bodyOf, monthWeekOf, recurrenceOf, weekdayDate, weekdayOf } from './series-model';
+import { EndKind, MonthlyMode, SeriesFormValue, WEEKDAYS, bodyOf, formValueOf, monthWeekOf, recurrenceOf, weekdayDate, weekdayOf } from './series-model';
+import { ScopeChoice, chooseScope } from './series-scope-dialog';
 
-/** Creates a recurring series in this project. */
+/** Creates a recurring series in this project, or changes `series`. */
 export interface SeriesDialogData {
   readonly projectId: string;
   readonly projectKey: string;
   readonly projectName: string;
+  /** The series to change (L11-US04); none: a new one. */
+  readonly series?: RecurringSeries;
+  /** Opened from one of its tickets: that occurrence's rule date. */
+  readonly occurrenceDate?: string;
 }
 
 /** Occurrences previewed. */
@@ -80,6 +86,11 @@ function durationValidator(control: AbstractControl<string>): ValidationErrors |
  * listed, the occurrences concerned marked with an icon and a word. Saving
  * refused for an overload lists its days, and those allowed may force it.
  * Closes with the series created.
+ *
+ * Given a series, it changes it (L11-US04): the form filled with it, saving
+ * asks which occurrences the change applies to (this one when opened from
+ * a ticket, this and the following ones, or all), and closes with the
+ * series as it then is (the new one of a split).
  */
 @Component({
   selector: 'app-series-dialog',
@@ -108,6 +119,7 @@ export class SeriesDialog {
   private readonly locale = inject(LocaleService);
   private readonly transloco = inject(TranslocoService);
   private readonly dialogRef = inject<MatDialogRef<SeriesDialog, RecurringSeries>>(MatDialogRef);
+  private readonly dialog = inject(MatDialog);
 
   protected readonly weekdays = WEEKDAYS;
   protected readonly frequencies = FREQUENCIES;
@@ -136,6 +148,8 @@ export class SeriesDialog {
   protected readonly exceptions = signal<readonly string[]>([]);
   protected readonly saving = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  /** The occurrences a change applies to, once chosen. */
+  private scope: ScopeChoice | undefined;
   /** Saving refused for an overload: its days, and whether the member may force it. */
   protected readonly refusal = signal<{ days: readonly OverloadDay[]; forceable: boolean } | null>(null);
 
@@ -259,6 +273,27 @@ export class SeriesDialog {
   });
 
   constructor() {
+    const series = this.data.series;
+    if (series) {
+      const value = formValueOf(series);
+      this.form.patchValue({
+        summary: value.summary,
+        typeId: value.typeId,
+        duration: value.duration,
+        frequency: value.frequency,
+        interval: value.interval,
+        startsOn: value.startsOn ? fromLocalDate(value.startsOn) : null,
+        monthlyMode: value.monthlyMode,
+        end: value.end,
+        endsOn: value.endsOn ? fromLocalDate(value.endsOn) : null,
+        count: value.count ?? 10,
+        nonWorkingDay: value.nonWorkingDay,
+      });
+      this.chosenDays.set(value.weekdays);
+      this.exceptions.set(value.exceptions);
+      // The chips show the names; nothing else of the resource is read.
+      this.resources.set(series.resources.map((r) => ({ id: r.id, displayName: r.name, active: r.active }) as Resource));
+    }
     // A change answers the refusal: the preview tells again.
     merge(this.form.valueChanges, toObservable(this.resources), toObservable(this.exceptions), toObservable(this.chosenDays)).subscribe(() =>
       this.refusal.set(null),
@@ -316,15 +351,36 @@ export class SeriesDialog {
       if (control.hasError('api')) control.updateValueAndValidity();
     }
     const recurrence = bodyOf(this.current());
-    const body = recurrence && force ? { ...recurrence, force } : recurrence;
+    const existing = this.data.series;
+    // A change keeps the series' time zone and priority, which the form does not show.
+    const kept = recurrence && existing ? { ...recurrence, timeZone: existing.timeZone, priority: existing.priority } : recurrence;
+    const body = kept && force ? { ...kept, force } : kept;
     if (this.form.invalid || !body) {
       this.form.markAllAsTouched();
       return;
     }
+    // A change applies to the occurrences chosen; a forced retry keeps the choice.
+    let scope = this.scope;
+    if (existing && !scope) {
+      scope = await firstValueFrom(
+        chooseScope(this.dialog, { action: 'change', occurrenceDate: this.data.occurrenceDate, today: todayIn(existing.timeZone) }),
+      );
+      if (!scope) return;
+      this.scope = scope;
+    }
     this.saving.set(true);
     this.errorKey.set(null);
     try {
-      const series = await this.api.invoke(createRecurringSeries, { id: this.data.projectId, body });
+      const series =
+        existing && scope
+          ? await this.api.invoke(updateRecurringSeries, {
+              id: existing.id,
+              scope: scope.scope,
+              occurrenceDate: scope.occurrenceDate,
+              'If-Match': `"${existing.version}"`,
+              body,
+            })
+          : await this.api.invoke(createRecurringSeries, { id: this.data.projectId, body });
       this.dialogRef.close(series);
     } catch (error) {
       this.showError(error);

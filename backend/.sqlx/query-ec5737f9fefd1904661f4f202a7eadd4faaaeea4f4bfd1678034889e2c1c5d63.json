@@ -1,11 +1,11 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT s.id AS series_id, s.summary, t.occurrence_date AS \"occurrence_date!\"\n        FROM issue t\n        JOIN recurring_series s ON s.id = t.series_id\n        WHERE t.id = $1\n        ",
+  "query": "\n        SELECT s.id, s.summary FROM issue i JOIN recurring_series s ON s.id = i.series_id\n        WHERE i.id = $1 AND NOT i.series_detached\n        ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "series_id",
+        "name": "id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -24,17 +24,6 @@
             "name": "summary"
           }
         }
-      },
-      {
-        "ordinal": 2,
-        "name": "occurrence_date!",
-        "type_info": "Date",
-        "origin": {
-          "Table": {
-            "table": "issue",
-            "name": "occurrence_date"
-          }
-        }
       }
     ],
     "parameters": {
@@ -44,9 +33,8 @@
     },
     "nullable": [
       false,
-      false,
-      true
+      false
     ]
   },
-  "hash": "8b78a8c8b2e56d95009d8b525100fbba6617b764dcbbae91997065927e08788a"
+  "hash": "ec5737f9fefd1904661f4f202a7eadd4faaaeea4f4bfd1678034889e2c1c5d63"
 }

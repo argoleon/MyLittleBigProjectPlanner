@@ -73,6 +73,9 @@ pub enum ActionView {
     ResourceReplaced,
     /// Time logged on the ticket: `new` is its duration.
     TimeLogged,
+    /// Edited on its own, the occurrence left its recurring series: `new`
+    /// names the series.
+    SeriesDetached,
 }
 
 impl From<Action> for ActionView {
@@ -91,6 +94,7 @@ impl From<Action> for ActionView {
             Action::OverloadForced => Self::OverloadForced,
             Action::ResourceReplaced => Self::ResourceReplaced,
             Action::TimeLogged => Self::TimeLogged,
+            Action::SeriesDetached => Self::SeriesDetached,
         }
     }
 }
@@ -424,6 +428,14 @@ impl Reading<'_> {
                     .and_then(|j| j.get("minutes"))
                     .and_then(plain)
                     .map(|minutes| ValueView::text(ValueKind::Duration, Some(minutes)));
+            }
+            Action::SeriesDetached => {
+                new = entry
+                    .new
+                    .as_ref()
+                    .and_then(|j| j.get("summary"))
+                    .and_then(plain)
+                    .map(|summary| ValueView::text(ValueKind::Text, Some(summary)));
             }
             Action::Created | Action::CommentCreated | Action::CommentUpdated | Action::CommentDeleted => {}
         }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT t.id, t.key, t.summary, t.status_id, t.start_date AS date,\n               t.occurrence_date AS \"occurrence_date!\", t.assignee_id,\n               app_member_name(t.assignee_id) AS \"assignee_name?\"\n        FROM issue t\n        WHERE t.series_id = $1\n          AND (CASE WHEN $3 THEN coalesce(t.start_date, t.occurrence_date) >= $2\n                    ELSE coalesce(t.start_date, t.occurrence_date) < $2 END)\n        ORDER BY (CASE WHEN $3 THEN coalesce(t.start_date, t.occurrence_date) END) ASC,\n                 (CASE WHEN NOT $3 THEN coalesce(t.start_date, t.occurrence_date) END) DESC,\n                 t.id\n        LIMIT $4\n        ",
+  "query": "\n        SELECT t.id, t.key, t.summary, t.status_id, t.start_date AS date,\n               t.occurrence_date AS \"occurrence_date!\", t.assignee_id,\n               app_member_name(t.assignee_id) AS \"assignee_name?\", t.series_detached AS detached\n        FROM issue t\n        WHERE t.series_id = $1\n          AND (CASE WHEN $3 THEN coalesce(t.start_date, t.occurrence_date) >= $2\n                    ELSE coalesce(t.start_date, t.occurrence_date) < $2 END)\n        ORDER BY (CASE WHEN $3 THEN coalesce(t.start_date, t.occurrence_date) END) ASC,\n                 (CASE WHEN NOT $3 THEN coalesce(t.start_date, t.occurrence_date) END) DESC,\n                 t.id\n        LIMIT $4\n        ",
   "describe": {
     "columns": [
       {
@@ -85,6 +85,17 @@
         "name": "assignee_name?",
         "type_info": "Text",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 8,
+        "name": "detached",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "series_detached"
+          }
+        }
       }
     ],
     "parameters": {
@@ -103,8 +114,9 @@
       true,
       true,
       true,
-      null
+      null,
+      false
     ]
   },
-  "hash": "2bb0b2cbccd888c4d2a2dc1f06272b7fc6570a1d3ab50a5fe2ff5b4a019532c5"
+  "hash": "ab9da2d1f9c23781ff7049cd78715960b752a40f48ce9260ef41a273a22adad6"
 }
