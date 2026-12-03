@@ -18,6 +18,19 @@
         </ul>
       </div>
     }
+    @if (slotRefusal()) {
+      <div class="message error refusal slot-refusal" role="alert">
+        <p class="refusal-line">
+          <mat-icon aria-hidden="true">event_busy</mat-icon>
+          <span>{{ 'recurrence.slots.refused' | transloco }}</span>
+        </p>
+        <ul class="conflicts">
+          @for (line of slotRefusalLines(); track $index) {
+            <li>{{ line }}</li>
+          }
+        </ul>
+      </div>
+    }
 
     <div class="row wide-first">
       <mat-form-field appearance="outline">
@@ -81,6 +94,35 @@
       </div>
     }
 
+    <div class="fixed-time">
+      <mat-slide-toggle formControlName="fixedTime" labelPosition="before" class="fixed-toggle" aria-describedby="fixed-time-hint">
+        {{ 'recurrence.dialog.fixedTime' | transloco }}
+      </mat-slide-toggle>
+      <p class="fixed-hint" id="fixed-time-hint">{{ 'recurrence.dialog.fixedTimeHint' | transloco }}</p>
+      @if (fixed()) {
+        <div class="slots">
+          @for (day of slotDays(); track day) {
+            @let group = slotControls[day];
+            @let dayName = day === 'all' ? ('recurrence.dialog.everyOccurrence' | transloco) : (weekdayDate(day) | localDate: { weekday: 'long' });
+            <fieldset class="slot" [formGroup]="group">
+              <legend class="slot-day">{{ dayName }}</legend>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'recurrence.dialog.slotFrom' | transloco }}</mat-label>
+                <input matInput type="time" formControlName="start" required />
+                <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+              </mat-form-field>
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'recurrence.dialog.slotTo' | transloco }}</mat-label>
+                <input matInput type="time" formControlName="end" required />
+                <mat-error>{{ (group.controls.end.hasError('beforeStart') ? 'recurrence.dialog.slotEnd' : 'errors.field.required') | transloco }}</mat-error>
+              </mat-form-field>
+              <span class="slot-length">{{ lengthOf(day) }}</span>
+            </fieldset>
+          }
+        </div>
+      }
+    </div>
+
     @if (frequency() === 'monthly' && start(); as start) {
       <mat-radio-group class="monthly" formControlName="monthlyMode" [attr.aria-label]="'recurrence.dialog.monthly' | transloco">
         <mat-radio-button value="day">{{ 'recurrence.dialog.onDay' | transloco: { day: startDay() } }}</mat-radio-button>
@@ -137,12 +179,14 @@
     </div>
 
     <div class="row">
-      <mat-form-field appearance="outline">
-        <mat-label>{{ 'recurrence.dialog.duration' | transloco }}</mat-label>
-        <input matInput formControlName="duration" autocomplete="off" required />
-        <mat-hint>{{ 'recurrence.dialog.durationHint' | transloco }}</mat-hint>
-        <mat-error>{{ durationErrorKey(form.controls.duration.errors) | transloco }}</mat-error>
-      </mat-form-field>
+      @if (!fixed()) {
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'recurrence.dialog.duration' | transloco }}</mat-label>
+          <input matInput formControlName="duration" autocomplete="off" required />
+          <mat-hint>{{ 'recurrence.dialog.durationHint' | transloco }}</mat-hint>
+          <mat-error>{{ durationErrorKey(form.controls.duration.errors) | transloco }}</mat-error>
+        </mat-form-field>
+      }
       <mat-form-field appearance="outline" class="resources-field">
         <mat-label>{{ 'recurrence.dialog.resources' | transloco }}</mat-label>
         <mat-chip-grid #chips [attr.aria-label]="'recurrence.dialog.resources' | transloco">
@@ -197,9 +241,15 @@
           <ul class="occurrences">
             @for (occurrence of preview.value().occurrences; track occurrence.plannedDate) {
               @let date = occurrence.date | localDate: { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' };
-              <li class="occurrence" [class.conflict]="occurrence.conflict">
-                <mat-icon aria-hidden="true">{{ occurrence.conflict ? 'warning' : 'event_available' }}</mat-icon>
+              <li class="occurrence" [class.conflict]="occurrence.conflict || occurrence.overlaps">
+                <mat-icon aria-hidden="true">{{ occurrence.overlaps ? 'event_busy' : occurrence.conflict ? 'warning' : 'event_available' }}</mat-icon>
                 <span class="date">{{ date }}</span>
+                @if (occurrence.start && occurrence.end) {
+                  <span class="slot-time">{{ 'recurrence.dialog.slotTime' | transloco: { start: occurrence.start, end: occurrence.end } }}</span>
+                }
+                @if (occurrence.overlaps; as overlap) {
+                  <span class="over">{{ 'recurrence.slots.overlaps' | transloco: { summary: overlap.withSummary } }}</span>
+                }
                 @if (occurrence.conflict) {
                   <span class="over">{{ 'recurrence.capacity.over' | transloco }}</span>
                 }
@@ -235,6 +285,22 @@
             }
           </div>
         }
+        @if (slotCheck(); as slots) {
+          <div class="capacity slot-check" [class.conflicts]="slots.conflicts">
+            <p class="capacity-line">
+              <mat-icon aria-hidden="true">{{ slots.conflicts ? 'event_busy' : 'check_circle' }}</mat-icon>
+              <span>{{ slots.textKey | transloco: slots.params }}</span>
+            </p>
+            @if (slots.conflicts) {
+              <ul class="conflicts" [attr.aria-label]="'recurrence.slots.conflicts' | transloco">
+                @for (line of slots.lines; track $index) {
+                  <li>{{ line }}</li>
+                }
+              </ul>
+              <p class="capacity-note">{{ 'recurrence.slots.blocking' | transloco }}</p>
+            }
+          </div>
+        }
       }
       @if (exceptions().length > 0) {
         <div class="removed">
@@ -262,7 +328,7 @@
         {{ 'recurrence.capacity.force' | transloco }}
       </button>
     }
-    <button matButton="filled" type="submit" class="save" [disabled]="saving() || refusal() !== null">
+    <button matButton="filled" type="submit" class="save" [disabled]="saving() || refusal() !== null || slotRefusal() !== null">
       {{ (data.series ? 'recurrence.dialog.saveChanges' : 'recurrence.dialog.save') | transloco }}
     </button>
   </mat-dialog-actions>

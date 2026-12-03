@@ -17,6 +17,11 @@
 //! - Each resource gets an assignment of the occurrence's whole duration on
 //!   its day, provisional when it would overload the resource; none when
 //!   the day is not a working day of that resource.
+//! - A fixed-time series (L11-US06) gives the assignment the length of the
+//!   occurrence's slot, and books the slot for the resource
+//!   (`crate::time_slots`). A slot that overlaps another booking of the
+//!   resource is not booked (the ticket and its assignment are kept): the
+//!   save of the series checked it, only a race gets there; it is logged.
 //!
 //! [`MATERIALIZE_JOB`] runs it: queued when a series is saved or the window
 //! changes, and every day by the worker (`queue_daily`). Each run also
@@ -57,6 +62,10 @@ pub struct Materialized {
     pub assignments: usize,
     /// Assignments left provisional: they would overload their resource.
     pub provisional: usize,
+    /// Fixed time slots booked (L11-US06)…
+    pub slots: usize,
+    /// …and those not booked: they overlap another booking.
+    pub overlapping: usize,
 }
 
 /// The days from `today` to the tenant's window ahead, included.
@@ -120,6 +129,8 @@ pub async fn materialize(conn: &mut PgConnection, series: Option<Uuid>) -> Resul
         done.tickets += one.tickets;
         done.assignments += one.assignments;
         done.provisional += one.provisional;
+        done.slots += one.slots;
+        done.overlapping += one.overlapping;
     }
     Ok(done)
 }
@@ -222,11 +233,39 @@ async fn materialize_one(
         return Ok(done);
     };
     let assignee = assignee_of(conn, &resources).await?;
+    // At a fixed time: the slot of each occurrence, and its period.
+    let fixed = crate::time_slots::fixed_of(series.fixed_time.as_ref());
+    let slots: Vec<Option<domain::time_slot::Slot>> = missing
+        .iter()
+        .map(|(_, planned)| {
+            let fixed = fixed.as_deref()?;
+            domain::time_slot::slot_of(fixed, local(*planned)?)
+        })
+        .collect();
+    let periods = {
+        let wanted: Vec<(domain::dates::Date, domain::time_slot::Slot)> = missing
+            .iter()
+            .zip(&slots)
+            .filter_map(|((date, _), slot)| Some((local(*date)?, (*slot)?)))
+            .collect();
+        let mut found = crate::time_slots::periods(conn, &series.time_zone, &wanted)
+            .await?
+            .into_iter();
+        slots
+            .iter()
+            .map(|slot| slot.and_then(|_| found.next()))
+            .collect::<Vec<_>>()
+    };
     let system = Author {
         actor_id: None,
         origin: Origin::System,
     };
-    for (date, planned) in missing {
+    for (index, (date, planned)) in missing.into_iter().enumerate() {
+        let slot = slots.get(index).copied().flatten();
+        let period = periods.get(index).copied().flatten();
+        let minutes = slot.map_or(series.duration_minutes, |s| {
+            i32::try_from(s.minutes()).unwrap_or(series.duration_minutes)
+        });
         let issue = issues::create(
             conn,
             &NewIssue {
@@ -280,17 +319,31 @@ async fn materialize_one(
         }
         done.tickets += 1;
         for resource in &resources {
-            match assign(conn, &inputs, issue.id, resource, date, series.duration_minutes).await? {
+            match assign(conn, &inputs, issue.id, resource, date, minutes).await? {
                 Assigned::No => {}
-                Assigned::Yes { provisional } => {
+                Assigned::Yes {
+                    provisional,
+                    assignment,
+                } => {
                     done.assignments += 1;
                     done.provisional += usize::from(provisional);
+                    let Some(period) = period else { continue };
+                    if crate::time_slots::book(conn, issue.id, resource.resource_id, assignment, period)
+                        .await?
+                    {
+                        done.slots += 1;
+                    } else {
+                        done.overlapping += 1;
+                        tracing::warn!(series = %series.id, issue = %issue.id, resource = %resource.resource_id,
+                                       "occurrence slot not booked: it overlaps another booking of the resource");
+                    }
                 }
             }
         }
     }
     tracing::info!(series = %series.id, tickets = done.tickets, assignments = done.assignments,
-                   provisional = done.provisional, "recurring occurrences created");
+                   provisional = done.provisional, slots = done.slots, overlapping = done.overlapping,
+                   "recurring occurrences created");
     Ok(done)
 }
 
@@ -313,7 +366,7 @@ async fn assignee_of(
 
 pub(crate) enum Assigned {
     No,
-    Yes { provisional: bool },
+    Yes { provisional: bool, assignment: Uuid },
 }
 
 /// Assigns `resource` to the occurrence `issue` for `minutes` on `date`:
@@ -381,7 +434,10 @@ pub(crate) async fn assign(
     )
     .await?;
     Ok(match written {
-        Ok(_) => Assigned::Yes { provisional },
+        Ok(written) => Assigned::Yes {
+            provisional,
+            assignment: written.id,
+        },
         Err(_) => Assigned::No,
     })
 }

@@ -14,7 +14,12 @@
 //! untouched; dropped tickets deleted unless worked on; a ticket edited on
 //! its own detached; overloads refused; history. Missed occurrences
 //! (L11-US05): late on the ticket, in lists and for the query language,
-//! no longer once done; the series' policy for them.
+//! no longer once done; the series' policy for them. Fixed time slots
+//! (L11-US06): booked by each occurrence ticket in the series' time zone,
+//! loading the slot's length; an overlap, booked or to come from another
+//! series, shown by the preview and refusing the save; a change re-booking
+//! them; a ticket moved releasing its slot; the form checked field by
+//! field.
 
 #![allow(clippy::unwrap_used)]
 
@@ -725,6 +730,9 @@ async fn occurrences_are_queued_on_save_listed_and_linked_from_their_tickets() {
     assert_eq!(queued(&db, t).await, [json!({"seriesId": id})]);
     let done = materialize(&db, t).await;
     assert!(done.tickets > 0);
+    // Without a fixed time (L11-US06): the daily load only, no slot booked.
+    assert!(done.assignments > 0);
+    assert_eq!((done.slots, done.overlapping), (0, 0));
 
     // Upcoming: from today on, soonest first, with their status; none past.
     let today = today(&db, t).await.to_string();
@@ -1682,4 +1690,337 @@ async fn a_series_says_what_happens_to_its_missed_occurrences() {
     assert_eq!(changed["missed"], "stay_open");
     let (status, problem) = send(admin(&api, t, Method::POST, &path).json(&form(Some("drop")))).await;
     assert_eq!(status, 400, "{problem}");
+}
+
+/// The slots booked for the ticket `key` of `t`: their day, start and end
+/// as local times of Paris (`HH:MM`).
+async fn slots_of(db: &TestDb, t: &SeedTenant, key: &str) -> Vec<(String, String, String)> {
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, t.id).await.unwrap();
+    let found: Vec<(String, String, String)> = infra::sqlx::query_as(
+        "SELECT to_char(lower(s.period) AT TIME ZONE 'Europe/Paris', 'YYYY-MM-DD'),
+                to_char(lower(s.period) AT TIME ZONE 'Europe/Paris', 'HH24:MI'),
+                to_char(upper(s.period) AT TIME ZONE 'Europe/Paris', 'HH24:MI')
+         FROM time_slot s JOIN issue i ON i.id = s.issue_id WHERE i.key = $1 ORDER BY lower(s.period)",
+    )
+    .bind(key)
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    found
+}
+
+/// The instant `time` (`HH:MM`) of Paris on `date`, as the API writes it.
+async fn paris(db: &TestDb, date: Date, time: &str) -> String {
+    infra::sqlx::query_scalar(
+        "SELECT to_char((($1::date + $2::time) AT TIME ZONE 'Europe/Paris') AT TIME ZONE 'UTC',
+                        'YYYY-MM-DD\"T\"HH24:MI:SS\"Z\"')",
+    )
+    .bind(date)
+    .bind(time)
+    .fetch_one(&db.owner_pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn fixed_time_slots_are_booked_and_an_overlap_refuses_the_series() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    // No public holiday: every day keeps its occurrence.
+    infra::sqlx::query("UPDATE calendar SET holiday_set = 'none' WHERE tenant_id = $1 AND kind = 'tenant'")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    let (run, types) = project(&api, t, "RUN").await;
+    let camille = resource(&api, t, "Camille Martin").await;
+    let monday = next_monday(today(&db, t).await);
+    let thursday = monday + time::Duration::days(3);
+    let path = format!("/api/v1/nodes/{run}/recurring-series");
+
+    // An architecture review every Thursday 14:00–15:00 in Paris: no
+    // duration, the slot gives it; its tickets book the slot.
+    let review = ok(
+        admin(&api, t, Method::POST, &path).json(&json!({
+            "summary": "Architecture review", "typeId": types["task"], "frequency": "weekly",
+            "weekdays": ["th"], "startsOn": day(monday), "timeZone": "Europe/Paris", "resourceIds": [camille],
+            "fixedTime": [{"weekday": "th", "start": "14:00", "end": "15:00"}]
+        })),
+        201,
+    )
+    .await;
+    assert_eq!(
+        review["fixedTime"],
+        json!([{"weekday": "th", "start": "14:00", "end": "15:00"}])
+    );
+    assert_eq!(review["durationMinutes"], 60);
+    let done = materialize(&db, t).await;
+    assert!(done.slots > 0, "{done:?}");
+    assert_eq!((done.slots, done.overlapping), (done.assignments, 0));
+    let review_id = review["id"].as_str().unwrap();
+    let tickets = upcoming(&api, t, review_id).await;
+    let first_review = &tickets[0].0;
+    assert_eq!(tickets[0].1, day(thursday));
+    assert_eq!(
+        slots_of(&db, t, first_review).await,
+        [(day(thursday), "14:00".to_owned(), "15:00".to_owned())]
+    );
+    // The slot counts 1 h in the daily load.
+    assert_eq!(assigned(&api, t, first_review).await, [60]);
+
+    // An on-call duty Monday 9:00–12:00 and Thursday 14:00–18:00: each
+    // occurrence shows its slot; every Thursday overlaps the review, booked
+    // within the window, to come beyond it.
+    let mut duty = json!({
+        "summary": "On-call duty", "typeId": types["task"], "frequency": "weekly", "weekdays": ["mo", "th"],
+        "startsOn": day(monday), "timeZone": "Europe/Paris", "resourceIds": [camille],
+        "fixedTime": [
+            {"weekday": "mo", "start": "09:00", "end": "12:00"},
+            {"weekday": "th", "start": "14:00", "end": "18:00"}
+        ]
+    });
+    let preview = ok(
+        admin(&api, t, Method::POST, &format!("{PREVIEW}?limit=4")).json(&duty),
+        200,
+    )
+    .await;
+    let shown = preview["occurrences"].as_array().unwrap();
+    assert_eq!(
+        (
+            &shown[0]["date"],
+            &shown[0]["start"],
+            &shown[0]["end"],
+            &shown[0]["overlaps"]
+        ),
+        (
+            &json!(day(monday)),
+            &json!("09:00"),
+            &json!("12:00"),
+            &Value::Null
+        )
+    );
+    let overlap = &shown[1]["overlaps"];
+    assert_eq!(
+        (&shown[1]["date"], &shown[1]["start"], &shown[1]["end"]),
+        (&json!(day(thursday)), &json!("14:00"), &json!("18:00"))
+    );
+    assert_eq!(overlap["withSummary"], "Architecture review");
+    assert_eq!(overlap["withIssueKey"], json!(first_review));
+    assert_eq!(overlap["resourceName"], "Camille Martin");
+    assert_eq!(overlap["withStartsAt"], paris(&db, thursday, "14:00").await);
+    assert_eq!(overlap["withEndsAt"], paris(&db, thursday, "15:00").await);
+    // The load of 3 h and 4 h fits: no capacity conflict, only slots.
+    assert_eq!(preview["capacity"]["conflictCount"], 0);
+    let slots = &preview["slots"];
+    let count = slots["conflictCount"].as_u64().unwrap();
+    assert!(count >= 52, "{slots}");
+    let conflicts = slots["conflicts"].as_array().unwrap();
+    assert_eq!(conflicts.len() as u64, count.min(100));
+    let last = conflicts.last().unwrap();
+    assert_eq!(
+        (&last["withIssueKey"], &last["withSeriesId"]),
+        (&Value::Null, &json!(review_id))
+    );
+
+    // Saving it is refused, the slots listed; never forced.
+    let mut forced = duty.clone();
+    forced["force"] = json!(true);
+    let (status, problem) = send(admin(&api, t, Method::POST, &path).json(&forced)).await;
+    assert_eq!(status, 409, "{problem}");
+    assert_eq!(problem["code"], "time_slot.conflict");
+    assert_eq!(problem["slots"]["conflictCount"], json!(count));
+    assert_eq!(problem["slots"]["conflicts"][0]["date"], day(thursday));
+
+    // Thursday 15:00–18:00 no longer overlaps: created, 3 h at most.
+    duty["fixedTime"][1]["start"] = json!("15:00");
+    let checked = ok(admin(&api, t, Method::POST, PREVIEW).json(&duty), 200).await;
+    assert_eq!(checked["slots"]["conflictCount"], 0);
+    let created = ok(admin(&api, t, Method::POST, &path).json(&duty), 201).await;
+    assert_eq!(created["durationMinutes"], 180);
+    let done = materialize(&db, t).await;
+    assert_eq!(done.overlapping, 0, "{done:?}");
+    let duty_id = created["id"].as_str().unwrap();
+    let tickets = upcoming(&api, t, duty_id).await;
+    let (on_monday, on_thursday) = (&tickets[0].0, &tickets[1].0);
+    assert_eq!(
+        slots_of(&db, t, on_monday).await,
+        [(day(monday), "09:00".to_owned(), "12:00".to_owned())]
+    );
+    assert_eq!(
+        slots_of(&db, t, on_thursday).await,
+        [(day(thursday), "15:00".to_owned(), "18:00".to_owned())]
+    );
+    assert_eq!(assigned(&api, t, on_monday).await, [180]);
+    assert_eq!(assigned(&api, t, on_thursday).await, [180]);
+
+    // Changed for all, Monday 10:00–12:00: its tickets take the new slot
+    // and 2 h of load.
+    duty["fixedTime"][0]["start"] = json!("10:00");
+    let all = format!("/api/v1/recurring-series/{duty_id}?scope=all");
+    ok(
+        admin(&api, t, Method::PATCH, &all)
+            .header("if-match", "*")
+            .json(&duty),
+        200,
+    )
+    .await;
+    assert_eq!(
+        slots_of(&db, t, on_monday).await,
+        [(day(monday), "10:00".to_owned(), "12:00".to_owned())]
+    );
+    assert_eq!(assigned(&api, t, on_monday).await, [120]);
+    // Previewed as a change of the series (`seriesId`), its own tickets and
+    // slots to come are no overlap; as a new series, they are.
+    duty["fixedTime"][0]["start"] = json!("11:00");
+    let as_change = ok(
+        admin(&api, t, Method::POST, &format!("{PREVIEW}?seriesId={duty_id}")).json(&duty),
+        200,
+    )
+    .await;
+    assert_eq!(as_change["slots"]["conflictCount"], 0, "{as_change}");
+    let as_new = ok(admin(&api, t, Method::POST, PREVIEW).json(&duty), 200).await;
+    let own = &as_new["slots"]["conflicts"][0];
+    assert_eq!(
+        (&own["withSummary"], &own["withIssueKey"]),
+        (&json!("On-call duty"), &json!(on_monday))
+    );
+    duty["fixedTime"][0]["start"] = json!("10:00");
+    // Thursdays 14:00–16:00 overlap the review: refused, nothing changed.
+    let mut overlapping = duty.clone();
+    overlapping["fixedTime"][1] = json!({"weekday": "th", "start": "14:00", "end": "16:00"});
+    let (status, problem) = send(
+        admin(&api, t, Method::PATCH, &all)
+            .header("if-match", "*")
+            .json(&overlapping),
+    )
+    .await;
+    assert_eq!(
+        (status, &problem["code"]),
+        (409, &json!("time_slot.conflict")),
+        "{problem}"
+    );
+    assert_eq!(
+        slots_of(&db, t, on_thursday).await,
+        [(day(thursday), "15:00".to_owned(), "18:00".to_owned())]
+    );
+
+    // A ticket moved to another day is no longer at the series' time: its
+    // slot is released.
+    let next_day = day(thursday + time::Duration::days(1));
+    ok(
+        admin(&api, t, Method::PATCH, &format!("/api/v1/issues/{on_thursday}"))
+            .header("if-match", "*")
+            .json(&json!({"startDate": next_day, "dueDate": next_day})),
+        200,
+    )
+    .await;
+    assert_eq!(slots_of(&db, t, on_thursday).await, []);
+
+    // The series reads back with its fixed time.
+    let read = ok(
+        admin(
+            &api,
+            t,
+            Method::GET,
+            &format!("/api/v1/recurring-series/{duty_id}"),
+        ),
+        200,
+    )
+    .await;
+    assert_eq!(read["fixedTime"], duty["fixedTime"]);
+}
+
+#[tokio::test]
+async fn a_fixed_time_is_checked_field_by_field() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (run, types) = project(&api, t, "RUN").await;
+    let start = day(next_monday(today(&db, t).await));
+    let weekly = |fixed: Value| {
+        json!({
+            "summary": "On-call duty", "typeId": types["task"], "frequency": "weekly", "weekdays": ["mo", "th"],
+            "startsOn": start, "fixedTime": fixed
+        })
+    };
+    let monday = json!({"weekday": "mo", "start": "09:00", "end": "12:00"});
+    // A day of the series without its slot; one not of the series; a slot
+    // ending before it starts; a time that is none.
+    assert_eq!(
+        refused(admin(&api, t, Method::POST, PREVIEW).json(&weekly(json!([monday])))).await,
+        errors(&[("fixedTime", "required")])
+    );
+    assert_eq!(
+        refused(admin(&api, t, Method::POST, PREVIEW).json(&weekly(json!([
+            monday,
+            {"weekday": "fr", "start": "09:00", "end": "10:00"}
+        ]))))
+        .await,
+        errors(&[("fixedTime", "not_allowed")])
+    );
+    assert_eq!(
+        refused(admin(&api, t, Method::POST, PREVIEW).json(&weekly(json!([
+            monday,
+            {"weekday": "th", "start": "18:00", "end": "14:00"}
+        ]))))
+        .await,
+        errors(&[("fixedTime[1].end", "before_start")])
+    );
+    assert_eq!(
+        refused(admin(&api, t, Method::POST, PREVIEW).json(&weekly(json!([
+            {"weekday": "mo", "start": "25:00", "end": "12:00"},
+            {"weekday": "th", "start": "14:00", "end": "noon"}
+        ]))))
+        .await,
+        errors(&[("fixedTime[0].start", "invalid"), ("fixedTime[1].end", "invalid")])
+    );
+    // A duration on top of a fixed time.
+    let path = format!("/api/v1/nodes/{run}/recurring-series");
+    let mut both = weekly(json!([monday, {"weekday": "th", "start": "14:00", "end": "18:00"}]));
+    both["duration"] = json!("3h");
+    assert_eq!(
+        refused(admin(&api, t, Method::POST, &path).json(&both)).await,
+        errors(&[("duration", "not_allowed")])
+    );
+    // Daily: one slot for every occurrence, without a day.
+    let daily = |fixed: Value| json!({"summary": "Stand-up", "typeId": types["task"], "frequency": "daily", "startsOn": start, "fixedTime": fixed});
+    assert_eq!(
+        refused(admin(&api, t, Method::POST, PREVIEW).json(&daily(json!([monday])))).await,
+        errors(&[("fixedTime", "not_allowed")])
+    );
+    let standup = json!([{"start": "09:30", "end": "09:45"}]);
+    let preview = ok(
+        admin(&api, t, Method::POST, PREVIEW).json(&daily(standup.clone())),
+        200,
+    )
+    .await;
+    let first = &preview["occurrences"][0];
+    assert_eq!(
+        (&first["start"], &first["end"]),
+        (&json!("09:30"), &json!("09:45"))
+    );
+    // Without resources, nothing to check.
+    assert_eq!(preview["slots"], Value::Null);
+    let created = ok(admin(&api, t, Method::POST, &path).json(&daily(standup)), 201).await;
+    assert_eq!(
+        (&created["fixedTime"], &created["durationMinutes"]),
+        (
+            &json!([{"weekday": null, "start": "09:30", "end": "09:45"}]),
+            &json!(15)
+        )
+    );
+    // Without a fixed time, none is shown.
+    let plain = ok(
+        admin(&api, t, Method::POST, PREVIEW).json(&json!({
+            "frequency": "weekly", "startsOn": start, "duration": "1h"
+        })),
+        200,
+    )
+    .await;
+    assert_eq!(
+        (&plain["occurrences"][0]["start"], &plain["slots"]),
+        (&Value::Null, &Value::Null)
+    );
 }

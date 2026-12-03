@@ -27,6 +27,7 @@ use domain::dates::Date as LocalDate;
 use domain::overload::{Overload, Policy};
 use domain::recurrence::{self as rules, NonWorkingDay, Occurrence, Rule};
 use domain::recurring_load;
+use domain::time_slot::{DaySlot, Slot, slot_of};
 use sqlx::postgres::PgConnection;
 use time::Date;
 use uuid::Uuid;
@@ -45,8 +46,10 @@ pub struct Plan<'a> {
     /// first one's calendar decides the working days (the tenant's without
     /// any).
     pub resources: &'a [(Uuid, Option<Uuid>)],
-    /// The duration of an occurrence.
+    /// The duration of an occurrence…
     pub minutes: u32,
+    /// …or, at a fixed time, the length of its slot (L11-US06).
+    pub fixed: Option<&'a [DaySlot]>,
     /// Today in the series' time zone: nothing before is counted.
     pub today: LocalDate,
     /// The rule's dates of the occurrences that are tickets.
@@ -128,7 +131,9 @@ pub async fn plan(conn: &mut PgConnection, plan: &Plan<'_>) -> Result<Planned, s
             let levels = inputs.levels(*id);
             let days = inputs
                 .calendar(*id, &levels)
-                .map(|calendar| recurring_load::occurrence_load(&occurrences, plan.minutes, &calendar))
+                .map(|calendar| {
+                    recurring_load::occurrence_load_by(&occurrences, |o| minutes_of(plan, o), &calendar)
+                })
                 .unwrap_or_default();
             (*id, days)
         })
@@ -140,6 +145,15 @@ pub async fn plan(conn: &mut PgConnection, plan: &Plan<'_>) -> Result<Planned, s
         loads,
         inputs,
     })
+}
+
+/// The minutes `occurrence` of the series `plan` loads: its slot's length
+/// at a fixed time, the series' duration otherwise.
+pub fn minutes_of(plan: &Plan<'_>, occurrence: &Occurrence) -> u32 {
+    match plan.fixed {
+        Some(fixed) => slot_of(fixed, occurrence.planned).map_or(0, Slot::minutes),
+        None => plan.minutes,
+    }
 }
 
 /// The overloads of a resource the series would take part in.
@@ -301,6 +315,7 @@ pub async fn plan_of(conn: &mut PgConnection, id: Uuid) -> Result<Option<Planned
     .into_iter()
     .filter_map(local_date)
     .collect();
+    let fixed = crate::time_slots::fixed_of(series.fixed_time.as_ref());
     let planned = plan(
         conn,
         &Plan {
@@ -309,6 +324,7 @@ pub async fn plan_of(conn: &mut PgConnection, id: Uuid) -> Result<Option<Planned
             policy: NonWorkingDay::parse(&series.non_working_day).unwrap_or(NonWorkingDay::Next),
             resources: &resources,
             minutes: u32::try_from(series.duration_minutes).unwrap_or(0),
+            fixed: fixed.as_deref(),
             today,
             materialized: &materialized,
         },

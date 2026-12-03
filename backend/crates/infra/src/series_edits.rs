@@ -170,6 +170,11 @@ pub struct Values<'a> {
     /// Its resources, in order.
     pub resources: &'a [SeriesResource],
     pub minutes: i32,
+    /// At a fixed time (L11-US06): the occurrence's slot, local to
+    /// `time_zone`, booked for each resource assigned; its length is the
+    /// assignments' minutes.
+    pub slot: Option<domain::time_slot::Slot>,
+    pub time_zone: &'a str,
 }
 
 /// What [`update`] did.
@@ -177,6 +182,8 @@ pub struct Values<'a> {
 pub struct Updated {
     pub assignments: usize,
     pub provisional: usize,
+    /// A resource whose slot was not booked: it overlaps another booking.
+    pub overlapping: Option<(Uuid, domain::time_slot::Period)>,
 }
 
 /// Gives the occurrence `issue` (locked, of `content`'s project) `values`
@@ -230,12 +237,29 @@ pub async fn update(
         .collect();
     let inputs = crate::day_capacity::load(conn, &calendars, load_from, load_to).await?;
     let mut done = Updated::default();
+    let minutes = values.slot.map_or(values.minutes, |s| {
+        i32::try_from(s.minutes()).unwrap_or(values.minutes)
+    });
+    let period = match (values.slot, local_date(date)) {
+        (Some(slot), Some(day)) => crate::time_slots::periods(conn, values.time_zone, &[(day, slot)])
+            .await?
+            .pop(),
+        _ => None,
+    };
     for resource in values.resources {
-        if let crate::occurrences::Assigned::Yes { provisional } =
-            crate::occurrences::assign(conn, &inputs, issue_id, resource, date, values.minutes).await?
+        if let crate::occurrences::Assigned::Yes {
+            provisional,
+            assignment,
+        } = crate::occurrences::assign(conn, &inputs, issue_id, resource, date, minutes).await?
         {
             done.assignments += 1;
             done.provisional += usize::from(provisional);
+            if let Some(period) = period
+                && !crate::time_slots::book(conn, issue_id, resource.resource_id, assignment, period).await?
+                && done.overlapping.is_none()
+            {
+                done.overlapping = Some((resource.resource_id, period));
+            }
         }
     }
     Ok(done)

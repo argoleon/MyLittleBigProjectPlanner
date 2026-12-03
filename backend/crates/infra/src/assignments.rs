@@ -372,6 +372,11 @@ pub async fn update(
     if let Err(conflict) = write_segments(conn, id, &input.segments).await? {
         return Ok(Err(conflict));
     }
+    // Its period changed: the time slot booked with it no longer holds
+    // (L11-US06).
+    if before.segments != input.segments {
+        crate::time_slots::release_assignment(conn, id).await?;
+    }
     crate::day_load::recompute(conn, &[id], actor).await?;
     changed(
         conn,

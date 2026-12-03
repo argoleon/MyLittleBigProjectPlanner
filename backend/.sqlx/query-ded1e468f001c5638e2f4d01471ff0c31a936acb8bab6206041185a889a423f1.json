@@ -1,0 +1,65 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT DISTINCT s.id, s.summary, s.time_zone, s.fixed_time AS \"fixed_time!\"\n        FROM recurring_series s\n        JOIN series_assignment a ON a.series_id = s.id\n        WHERE s.fixed_time IS NOT NULL AND a.resource_id = ANY($1)\n          AND ($2::uuid IS NULL OR s.id <> $2)\n        ORDER BY s.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "time_zone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "time_zone"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "fixed_time!",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "fixed_time"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "ded1e468f001c5638e2f4d01471ff0c31a936acb8bab6206041185a889a423f1"
+}

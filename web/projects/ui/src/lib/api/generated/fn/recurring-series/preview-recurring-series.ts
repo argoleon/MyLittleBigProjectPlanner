@@ -16,6 +16,13 @@ export interface PreviewRecurringSeries$Params {
  * Occurrences to show: 1 to 50, 10 by default.
  */
   limit?: number;
+
+/**
+ * The series being changed, if any (L11-US04): its own load and slots
+ * to come, and the slots of its occurrence tickets, are left out of
+ * the checks.
+ */
+  seriesId?: string;
       body: RecurringSeriesBody
 }
 
@@ -23,6 +30,7 @@ export function previewRecurringSeries(http: HttpClient, rootUrl: string, params
   const rb = new RequestBuilder(rootUrl, previewRecurringSeries.PATH, 'post');
   if (params) {
     rb.query('limit', params.limit, {});
+    rb.query('seriesId', params.seriesId, {});
     rb.body(params.body, 'application/json');
   }
 
