@@ -10179,7 +10179,7 @@
           "recurring-series"
         ],
         "summary": "Create a recurring series in a project",
-        "description": "Members with `create_ticket` and `assign_resources` on the project (tenant admins always). The form is stored as the RRULE it generates; the series' time zone is the member's unless given. Writes `series.created` to the event outbox.",
+        "description": "Members with `create_ticket` and `assign_resources` on the project (tenant admins always). The form is stored as the RRULE it generates; the series' time zone is the member's unless given. Writes `series.created` to the event outbox and queues the creation of its occurrences in the tenant's window as tickets.",
         "operationId": "createRecurringSeries",
         "parameters": [
           {
@@ -16424,6 +16424,106 @@
         }
       }
     },
+    "/api/v1/recurring-series/{id}/occurrences": {
+      "get": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "The occurrence tickets of a recurring series",
+        "description": "Members who see its project: its tickets from today on (in the series' time zone), soonest first, or before today, latest first, with their status.",
+        "operationId": "listSeriesOccurrences",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the series",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "when",
+            "in": "query",
+            "description": "`upcoming` (default) or `past`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which occurrences to list.",
+              "enum": [
+                "upcoming",
+                "past"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 200, 50 by default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The occurrences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesOccurrenceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: `when` or `limit`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such series visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reference-items": {
       "get": {
         "tags": [
@@ -19075,6 +19175,60 @@
           },
           "428": {
             "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/resources/{id}/recurring-series": {
+      "get": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "The recurring series of a resource",
+        "description": "Members: the series the resource is one of the resources of, on the projects the member sees, oldest first.",
+        "operationId": "listResourceRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the resource",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceRecurringSeriesList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24278,7 +24432,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed` (`defaultCapacityMinutes`: `length`; `defaultCapacityMinutes.<day>`, `overloadTolerancePercent`: `out_of_range`; `overloadMode`: `format`)",
+            "description": "`validation_failed` (`defaultCapacityMinutes`: `length`; `defaultCapacityMinutes.<day>`, `overloadTolerancePercent`, `occurrenceWindowDays`: `out_of_range`; `overloadMode`: `format`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30744,6 +30898,17 @@
               }
             ]
           },
+          "series": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssueSeries",
+                "description": "The recurring series it is an occurrence of (L11-US02); absent for\nother tickets."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "startDate": {
             "type": [
               "string",
@@ -31699,6 +31864,29 @@
           "duplicated_by",
           "relates_to"
         ]
+      },
+      "IssueSeries": {
+        "type": "object",
+        "description": "The recurring series a ticket is an occurrence of.",
+        "required": [
+          "id",
+          "summary",
+          "occurrenceDate"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "occurrenceDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The rule's date the ticket is the occurrence of."
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
       },
       "IssueStatusRef": {
         "type": "object",
@@ -35632,6 +35820,7 @@
         "required": [
           "id",
           "projectId",
+          "project",
           "summary",
           "typeId",
           "priority",
@@ -35733,6 +35922,9 @@
           },
           "priority": {
             "$ref": "#/components/schemas/IssuePriority"
+          },
+          "project": {
+            "$ref": "#/components/schemas/IssueProject"
           },
           "projectId": {
             "type": "string",
@@ -36748,6 +36940,22 @@
           }
         }
       },
+      "ResourceRecurringSeriesList": {
+        "type": "object",
+        "description": "The recurring series of a resource.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringSeries"
+            },
+            "description": "Those of projects the member sees, oldest first."
+          }
+        }
+      },
       "ResourceReplacement": {
         "type": "object",
         "description": "What a replacement does, or would do.",
@@ -37530,6 +37738,73 @@
             "type": "string",
             "format": "date",
             "description": "The rule's date it comes from: another day when moved off a\nnon-working day. Removing an occurrence removes this date."
+          }
+        }
+      },
+      "SeriesOccurrenceList": {
+        "type": "object",
+        "description": "Occurrences of a series.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesOccurrenceTicket"
+            }
+          }
+        }
+      },
+      "SeriesOccurrenceTicket": {
+        "type": "object",
+        "description": "An occurrence of a series: its ticket.",
+        "required": [
+          "id",
+          "key",
+          "summary",
+          "status",
+          "date",
+          "occurrenceDate",
+          "assignee"
+        ],
+        "properties": {
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it takes place (its start date)."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "RUN-12"
+          },
+          "occurrenceDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The rule's date it is the occurrence of."
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssueStatusRef"
+          },
+          "summary": {
+            "type": "string"
           }
         }
       },
@@ -39951,6 +40226,7 @@
           "overloadTolerancePercent",
           "overloadMode",
           "overloadCountsProvisional",
+          "occurrenceWindowDays",
           "version"
         ],
         "properties": {
@@ -39971,6 +40247,12 @@
               0,
               0
             ]
+          },
+          "occurrenceWindowDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far ahead the occurrences of recurring series become tickets,\nin days (L11-US02).",
+            "example": 90
           },
           "overloadCountsProvisional": {
             "type": "boolean",
@@ -40012,6 +40294,14 @@
               "format": "int64"
             },
             "description": "Seven values, Monday first, from 0 to 1,440 minutes."
+          },
+          "occurrenceWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How far ahead the occurrences of recurring series become tickets:\n7 to 365 days; left out: unchanged. A new window queues their\ncreation."
           },
           "overloadCountsProvisional": {
             "type": [

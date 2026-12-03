@@ -461,6 +461,10 @@ export type { PreviewRecurringSeries$Params as PreviewRecurringSeries$Params } f
 export { previewRecurringSeries as previewRecurringSeries } from './fn/recurring-series/preview-recurring-series';
 export type { GetRecurringSeries$Params as GetRecurringSeries$Params } from './fn/recurring-series/get-recurring-series';
 export { getRecurringSeries as getRecurringSeries } from './fn/recurring-series/get-recurring-series';
+export type { ListSeriesOccurrences$Params as ListSeriesOccurrences$Params } from './fn/recurring-series/list-series-occurrences';
+export { listSeriesOccurrences as listSeriesOccurrences } from './fn/recurring-series/list-series-occurrences';
+export type { ListResourceRecurringSeries$Params as ListResourceRecurringSeries$Params } from './fn/recurring-series/list-resource-recurring-series';
+export { listResourceRecurringSeries as listResourceRecurringSeries } from './fn/recurring-series/list-resource-recurring-series';
 export type { Ping$Params as Ping$Params } from './fn/system/ping';
 export { ping as ping } from './fn/system/ping';
 export type { GetCurrentTenant$Params as GetCurrentTenant$Params } from './fn/system/get-current-tenant';

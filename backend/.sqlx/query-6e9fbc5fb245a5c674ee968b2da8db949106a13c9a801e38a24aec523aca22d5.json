@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT occurrence_date AS \"date!\" FROM issue WHERE series_id = $1 AND occurrence_date IS NOT NULL",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "date!",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "occurrence_date"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "6e9fbc5fb245a5c674ee968b2da8db949106a13c9a801e38a24aec523aca22d5"
+}

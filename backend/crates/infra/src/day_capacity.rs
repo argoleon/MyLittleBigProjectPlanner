@@ -84,6 +84,34 @@ impl CapacityInputs {
         levels
     }
 
+    /// The tenant's calendar level alone: the working days of the tenant,
+    /// without any resource.
+    pub fn tenant_levels(&self) -> Vec<(Source, Level<'_>)> {
+        self.tenant
+            .iter()
+            .map(|tenant| {
+                (
+                    Source::Tenant,
+                    Level {
+                        exceptions: &tenant.exceptions,
+                        holidays: tenant.holidays,
+                    },
+                )
+            })
+            .collect()
+    }
+
+    /// The calendar of no resource over `levels` (from
+    /// [`Self::tenant_levels`]): the tenant's default week, no absence.
+    pub fn default_calendar<'a>(&'a self, levels: &'a [(Source, Level<'a>)]) -> ResourceCalendar<'a> {
+        ResourceCalendar {
+            levels,
+            periods: &[],
+            default: self.default,
+            absences: &[],
+        }
+    }
+
     /// The calendar of `resource_id` over `levels` (from [`Self::levels`]);
     /// `None` when it was not loaded.
     pub fn calendar<'a>(

@@ -46,12 +46,15 @@
     <p class="message info" role="status">{{ notice.key | transloco: notice.params }}</p>
   }
   <nav mat-tab-nav-bar class="tabs" [tabPanel]="panel" [attr.aria-label]="'resources.page.tabs' | transloco">
-    <a mat-tab-link [routerLink]="[]" [queryParams]="{ tab: null }" [active]="!onAssignments()">{{ 'resources.page.capacityTab' | transloco }}</a>
+    <a mat-tab-link [routerLink]="[]" [queryParams]="{ tab: null }" [active]="!onAssignments() && !onRecurring()">{{ 'resources.page.capacityTab' | transloco }}</a>
     <a mat-tab-link [routerLink]="[]" [queryParams]="{ tab: 'assignments' }" [active]="onAssignments()">{{ 'resources.page.assignmentsTab' | transloco }}</a>
+    <a mat-tab-link [routerLink]="[]" [queryParams]="{ tab: 'recurring' }" [active]="onRecurring()">{{ 'recurrence.resourceTab' | transloco }}</a>
   </nav>
   <mat-tab-nav-panel #panel class="panel">
   @if (onAssignments()) {
     <app-resource-assignments [resourceId]="shown.id" />
+  } @else if (onRecurring()) {
+    <app-resource-series [resourceId]="shown.id" />
   } @else {
   <section class="card" aria-labelledby="resource-details">
     <h2 class="card-title" id="resource-details">{{ 'resources.page.details' | transloco }}</h2>

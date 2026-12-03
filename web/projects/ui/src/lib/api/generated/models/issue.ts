@@ -9,6 +9,7 @@ import { IssuePriority } from '../models/issue-priority';
 import { IssueProject } from '../models/issue-project';
 import { IssueRef } from '../models/issue-ref';
 import { IssueRelated } from '../models/issue-related';
+import { IssueSeries } from '../models/issue-series';
 import { IssueStatusRef } from '../models/issue-status-ref';
 import { IssueTypeRef } from '../models/issue-type-ref';
 import { VersionRef } from '../models/version-ref';
@@ -63,6 +64,7 @@ export interface Issue {
   progress?: (EpicProgress | null);
   project: IssueProject;
   reporter: (IssuePerson | null);
+  series?: (IssueSeries | null);
   startDate: (string | null);
   status: IssueStatusRef;
   summary: string;
