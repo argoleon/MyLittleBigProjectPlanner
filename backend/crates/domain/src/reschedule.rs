@@ -50,7 +50,10 @@ impl MoveError {
 
 /// The offset, in calendar days, of a ticket moved from `before` to `after`
 /// (start, due): both dates it has move by it, and it keeps the same ones.
-pub fn offset(before: (Option<Date>, Option<Date>), after: (Option<Date>, Option<Date>)) -> Result<i32, MoveError> {
+pub fn offset(
+    before: (Option<Date>, Option<Date>),
+    after: (Option<Date>, Option<Date>),
+) -> Result<i32, MoveError> {
     let moved = |old: Option<Date>, new: Option<Date>| match (old, new) {
         (Some(old), Some(new)) => Ok(Some(new.days_since(old))),
         (None, None) => Ok(None),
@@ -118,7 +121,8 @@ pub fn shift_by_working_days(
     fallback: i32,
     working: impl Fn(Date) -> bool,
 ) -> Vec<Segment> {
-    let moved = |date: Date| add_working_days(date, count, &working).unwrap_or_else(|| date.add_days(fallback));
+    let moved =
+        |date: Date| add_working_days(date, count, &working).unwrap_or_else(|| date.add_days(fallback));
     segments
         .iter()
         .map(|s| Segment {
@@ -186,7 +190,10 @@ mod tests {
             offset((Some(mon), Some(fri)), (Some(mon), Some(fri.add_days(2)))),
             Err(MoveError::NotAMove)
         );
-        assert_eq!(offset((None, Some(fri)), (Some(mon), Some(fri))), Err(MoveError::NotAMove));
+        assert_eq!(
+            offset((None, Some(fri)), (Some(mon), Some(fri))),
+            Err(MoveError::NotAMove)
+        );
         assert_eq!(offset((None, None), (None, None)), Err(MoveError::NoDates));
         assert_eq!(MoveError::NotAMove.code(), "not_a_move");
     }
@@ -204,7 +211,10 @@ mod tests {
                 segment("2027-03-15", "2027-03-19", Mode::Percentage, 50),
             ]
         );
-        assert_eq!(shift_by_days(&segments, -3)[0], segment("2027-02-26", "2027-03-02", Mode::HoursPerDay, 240));
+        assert_eq!(
+            shift_by_days(&segments, -3)[0],
+            segment("2027-02-26", "2027-03-02", Mode::HoursPerDay, 240)
+        );
     }
 
     #[test]
@@ -212,14 +222,32 @@ mod tests {
         let full = working(calendar(FULL));
         // Monday 3 May 2027 to Monday 10 May: Tuesday, Wednesday, Friday
         // and Monday; Thursday 6 is Ascension.
-        assert_eq!(working_days_between(date("2027-05-03"), date("2027-05-10"), &full), 4);
-        assert_eq!(working_days_between(date("2027-05-10"), date("2027-05-03"), &full), -4);
-        assert_eq!(working_days_between(date("2027-05-03"), date("2027-05-03"), &full), 0);
+        assert_eq!(
+            working_days_between(date("2027-05-03"), date("2027-05-10"), &full),
+            4
+        );
+        assert_eq!(
+            working_days_between(date("2027-05-10"), date("2027-05-03"), &full),
+            -4
+        );
+        assert_eq!(
+            working_days_between(date("2027-05-03"), date("2027-05-03"), &full),
+            0
+        );
         // Friday + 1 working day: Monday; Monday − 1: Friday.
-        assert_eq!(add_working_days(date("2027-03-05"), 1, &full), Some(date("2027-03-08")));
-        assert_eq!(add_working_days(date("2027-03-08"), -1, &full), Some(date("2027-03-05")));
+        assert_eq!(
+            add_working_days(date("2027-03-05"), 1, &full),
+            Some(date("2027-03-08"))
+        );
+        assert_eq!(
+            add_working_days(date("2027-03-08"), -1, &full),
+            Some(date("2027-03-05"))
+        );
         // Over Ascension (Thursday 6 May 2027): Wednesday + 1 is Friday.
-        assert_eq!(add_working_days(date("2027-05-05"), 1, &full), Some(date("2027-05-07")));
+        assert_eq!(
+            add_working_days(date("2027-05-05"), 1, &full),
+            Some(date("2027-05-07"))
+        );
         // Never a working day: none.
         assert_eq!(add_working_days(date("2027-03-01"), 1, |_| false), None);
     }
@@ -232,7 +260,10 @@ mod tests {
         // on Monday 10 May and still spreads over 5 working days, 4 h each.
         let effort = [segment("2027-04-26", "2027-04-30", Mode::TotalEffort, 1200)];
         let moved = shift_by_working_days(&effort, 5, 7, working(cal));
-        assert_eq!(moved, [segment("2027-05-03", "2027-05-10", Mode::TotalEffort, 1200)]);
+        assert_eq!(
+            moved,
+            [segment("2027-05-03", "2027-05-10", Mode::TotalEffort, 1200)]
+        );
         let load = assignment_load(&moved, &cal);
         assert_eq!(load.len(), 5);
         assert!(load.iter().all(|(_, minutes)| *minutes == 240));
@@ -253,7 +284,10 @@ mod tests {
         // Thursday 11, still 2 working days.
         let segments = [segment("2027-03-02", "2027-03-04", Mode::HoursPerDay, 420)];
         let moved = shift_by_working_days(&segments, count, 7, &wednesday_off);
-        assert_eq!(moved, [segment("2027-03-09", "2027-03-11", Mode::HoursPerDay, 420)]);
+        assert_eq!(
+            moved,
+            [segment("2027-03-09", "2027-03-11", Mode::HoursPerDay, 420)]
+        );
         assert_eq!(assignment_load(&moved, &cal).len(), 2);
         // A capacity period from 8 March on: back to full time, Wednesdays
         // worked again.
@@ -266,7 +300,10 @@ mod tests {
             ..cal
         };
         let moved = shift_by_working_days(&segments, count, 7, working(changed));
-        assert_eq!(moved, [segment("2027-03-09", "2027-03-10", Mode::HoursPerDay, 420)]);
+        assert_eq!(
+            moved,
+            [segment("2027-03-09", "2027-03-10", Mode::HoursPerDay, 420)]
+        );
     }
 
     #[test]

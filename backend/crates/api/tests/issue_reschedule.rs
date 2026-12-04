@@ -151,7 +151,10 @@ fn assignments(issue: &str) -> String {
 
 /// The ticket `key`'s version, as an `If-Match` value.
 async fn version(api: &TestApi, tenant: &SeedTenant, key: &str) -> String {
-    format!("\"{}\"", get(api, tenant, &format!("/api/v1/issues/{key}")).await["version"])
+    format!(
+        "\"{}\"",
+        get(api, tenant, &format!("/api/v1/issues/{key}")).await["version"]
+    )
 }
 
 fn reschedule(key: &str) -> String {
@@ -187,7 +190,12 @@ async fn spans(api: &TestApi, tenant: &SeedTenant, issue: &str, resource: &str) 
         .as_array()
         .unwrap()
         .iter()
-        .map(|s| (s["start"].as_str().unwrap().to_owned(), s["end"].as_str().unwrap().to_owned()))
+        .map(|s| {
+            (
+                s["start"].as_str().unwrap().to_owned(),
+                s["end"].as_str().unwrap().to_owned(),
+            )
+        })
         .collect()
 }
 
@@ -207,7 +215,14 @@ async fn a_move_takes_the_assignments_along_in_calendar_days_and_a_resize_leaves
     let a = &db.tenant_a;
     plat(&api, a).await;
     let nathan = resource(&api, a, "Nathan Roux").await;
-    assign(&api, a, "PLAT-1", &nathan, json!([segment("2026-11-16", "2026-11-20", "hours_per_day", 240)])).await;
+    assign(
+        &api,
+        a,
+        "PLAT-1",
+        &nathan,
+        json!([segment("2026-11-16", "2026-11-20", "hours_per_day", 240)]),
+    )
+    .await;
 
     // No If-Match: 428; a stale one: 412, nothing changed.
     let body = json!({"startDate": "2026-11-23", "dueDate": "2026-12-04", "shift": "calendar_days"});
@@ -220,7 +235,10 @@ async fn a_move_takes_the_assignments_along_in_calendar_days_and_a_resize_leaves
     )
     .await;
     assert_problem(status, &problem, 412, "precondition_failed");
-    assert_eq!(dates(&api, a, "PLAT-1").await, (json!("2026-11-16"), json!("2026-11-27")));
+    assert_eq!(
+        dates(&api, a, "PLAT-1").await,
+        (json!("2026-11-16"), json!("2026-11-27"))
+    );
 
     // AC: moved a week, its segment moves a week, the same weekdays.
     let response = admin(&api, a, Method::POST, &reschedule("PLAT-1"))
@@ -232,9 +250,15 @@ async fn a_move_takes_the_assignments_along_in_calendar_days_and_a_resize_leaves
     let etag = response.headers()["etag"].to_str().unwrap().to_owned();
     let (status, moved) = json(response).await;
     assert_eq!(status, 200, "{moved}");
-    assert_eq!((&moved["startDate"], &moved["dueDate"]), (&json!("2026-11-23"), &json!("2026-12-04")));
+    assert_eq!(
+        (&moved["startDate"], &moved["dueDate"]),
+        (&json!("2026-11-23"), &json!("2026-12-04"))
+    );
     assert_eq!(etag, format!("\"{}\"", moved["version"]));
-    assert_eq!(spans(&api, a, "PLAT-1", &nathan).await, span("2026-11-23", "2026-11-27"));
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &nathan).await,
+        span("2026-11-23", "2026-11-27")
+    );
 
     // The history keeps the offset and its unit, after the dates changed.
     let activity = get(&api, a, "/api/v1/issues/PLAT-1/activity").await;
@@ -244,9 +268,16 @@ async fn a_move_takes_the_assignments_along_in_calendar_days_and_a_resize_leaves
         .iter()
         .find(|e| e["action"] == "assignments_shifted")
         .unwrap_or_else(|| panic!("{activity}"));
-    assert_eq!((&entry["new"]["text"], &entry["old"]["text"]), (&json!("7"), &json!("calendar_days")));
+    assert_eq!(
+        (&entry["new"]["text"], &entry["old"]["text"]),
+        (&json!("7"), &json!("calendar_days"))
+    );
     assert!(
-        activity["items"].as_array().unwrap().iter().any(|e| e["field"] == "startDate"),
+        activity["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["field"] == "startDate"),
         "{activity}"
     );
 
@@ -268,8 +299,15 @@ async fn a_move_takes_the_assignments_along_in_calendar_days_and_a_resize_leaves
             .json(&json!({"startDate": "2026-11-23", "dueDate": "2026-11-25"})),
     )
     .await;
-    assert_eq!((status, &resized["dueDate"]), (200, &json!("2026-11-25")), "{resized}");
-    assert_eq!(spans(&api, a, "PLAT-1", &nathan).await, span("2026-11-23", "2026-11-27"));
+    assert_eq!(
+        (status, &resized["dueDate"]),
+        (200, &json!("2026-11-25")),
+        "{resized}"
+    );
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &nathan).await,
+        span("2026-11-23", "2026-11-27")
+    );
     let list = get(&api, a, &assignments("PLAT-1")).await;
     assert_eq!(list["items"][0]["outsideIssueDates"], true);
 
@@ -300,7 +338,14 @@ async fn working_days_skip_the_resources_holidays() {
     let a = &db.tenant_a;
     plat(&api, a).await;
     let nathan = resource(&api, a, "Nathan Roux").await;
-    assign(&api, a, "PLAT-1", &nathan, json!([segment("2026-11-16", "2026-11-20", "total_effort", 1500)])).await;
+    assign(
+        &api,
+        a,
+        "PLAT-1",
+        &nathan,
+        json!([segment("2026-11-16", "2026-11-20", "total_effort", 1500)]),
+    )
+    .await;
 
     // A week earlier over Wednesday 11 November (Armistice): 4 working days
     // back; the segment keeps its 5 working days, 9 to 16 November.
@@ -308,16 +353,30 @@ async fn working_days_skip_the_resources_holidays() {
     let (status, preview) = send(admin(&api, a, Method::POST, &preview("PLAT-1")).json(&body)).await;
     assert_eq!(status, 200, "{preview}");
     assert_eq!(
-        (&preview["offsetDays"], &preview["assignmentCount"], &preview["canShift"]),
+        (
+            &preview["offsetDays"],
+            &preview["assignmentCount"],
+            &preview["canShift"]
+        ),
         (&json!(-7), &json!(1), &json!(true))
     );
     assert_eq!(
-        (&preview["assignments"][0]["newStart"], &preview["assignments"][0]["newEnd"]),
+        (
+            &preview["assignments"][0]["newStart"],
+            &preview["assignments"][0]["newEnd"]
+        ),
         (&json!("2026-11-09"), &json!("2026-11-16"))
     );
     assert_eq!(preview["assignments"][0]["resourceName"], "Nathan Roux");
-    assert_eq!((&preview["overloads"], &preview["blocked"]), (&json!([]), &json!(false)));
-    assert_eq!(spans(&api, a, "PLAT-1", &nathan).await, span("2026-11-16", "2026-11-20"), "unchanged");
+    assert_eq!(
+        (&preview["overloads"], &preview["blocked"]),
+        (&json!([]), &json!(false))
+    );
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &nathan).await,
+        span("2026-11-16", "2026-11-20"),
+        "unchanged"
+    );
 
     let (status, moved) = send(
         admin(&api, a, Method::POST, &reschedule("PLAT-1"))
@@ -326,7 +385,10 @@ async fn working_days_skip_the_resources_holidays() {
     )
     .await;
     assert_eq!(status, 200, "{moved}");
-    assert_eq!(spans(&api, a, "PLAT-1", &nathan).await, span("2026-11-09", "2026-11-16"));
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &nathan).await,
+        span("2026-11-09", "2026-11-16")
+    );
     let list = get(&api, a, &assignments("PLAT-1")).await;
     assert_eq!(list["items"][0]["segments"][0]["workingDays"], 5);
     assert_eq!(list["items"][0]["segments"][0]["value"], 1500);
@@ -336,7 +398,9 @@ async fn working_days_skip_the_resources_holidays() {
             .as_array()
             .unwrap()
             .iter()
-            .any(|e| e["action"] == "assignments_shifted" && e["old"]["text"] == "working_days" && e["new"]["text"] == "-7"),
+            .any(|e| e["action"] == "assignments_shifted"
+                && e["old"]["text"] == "working_days"
+                && e["new"]["text"] == "-7"),
         "{activity}"
     );
 }
@@ -349,10 +413,31 @@ async fn an_overload_refuses_the_whole_move_unless_forced_with_the_permission() 
     let project = plat(&api, a).await;
     let nathan = resource(&api, a, "Nathan Roux").await;
     let lea = resource(&api, a, "Léa Martin").await;
-    assign(&api, a, "PLAT-1", &lea, json!([segment("2026-11-16", "2026-11-20", "hours_per_day", 120)])).await;
-    assign(&api, a, "PLAT-1", &nathan, json!([segment("2026-11-16", "2026-11-20", "hours_per_day", 240)])).await;
+    assign(
+        &api,
+        a,
+        "PLAT-1",
+        &lea,
+        json!([segment("2026-11-16", "2026-11-20", "hours_per_day", 120)]),
+    )
+    .await;
+    assign(
+        &api,
+        a,
+        "PLAT-1",
+        &nathan,
+        json!([segment("2026-11-16", "2026-11-20", "hours_per_day", 240)]),
+    )
+    .await;
     // 4 h already planned for Nathan on Wednesday 25 November.
-    assign(&api, a, "PLAT-2", &nathan, json!([segment("2026-11-25", "2026-11-25", "hours_per_day", 240)])).await;
+    assign(
+        &api,
+        a,
+        "PLAT-2",
+        &nathan,
+        json!([segment("2026-11-25", "2026-11-25", "hours_per_day", 240)]),
+    )
+    .await;
 
     let body = json!({"startDate": "2026-11-23", "dueDate": "2026-12-04", "shift": "calendar_days"});
     let expected = json!([{
@@ -380,9 +465,18 @@ async fn an_overload_refuses_the_whole_move_unless_forced_with_the_permission() 
     assert_problem(status, &problem, 409, "workload.overload");
     assert_eq!(problem["overload"]["days"], expected);
     assert_eq!(problem["overload"]["forceable"], true);
-    assert_eq!(dates(&api, a, "PLAT-1").await, (json!("2026-11-16"), json!("2026-11-27")));
-    assert_eq!(spans(&api, a, "PLAT-1", &lea).await, span("2026-11-16", "2026-11-20"));
-    assert_eq!(spans(&api, a, "PLAT-1", &nathan).await, span("2026-11-16", "2026-11-20"));
+    assert_eq!(
+        dates(&api, a, "PLAT-1").await,
+        (json!("2026-11-16"), json!("2026-11-27"))
+    );
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &lea).await,
+        span("2026-11-16", "2026-11-20")
+    );
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &nathan).await,
+        span("2026-11-16", "2026-11-20")
+    );
 
     // Dates only, the assignments staying: no overload to check.
     let (planner, session) = member(&db, &api, a).await;
@@ -394,7 +488,8 @@ async fn an_overload_refuses_the_whole_move_unless_forced_with_the_permission() 
     )
     .await;
     assert_problem(status, &problem, 403, "permission.denied");
-    let (status, problem) = send(as_member(&api, a, &session, Method::POST, &preview("PLAT-1")).json(&body)).await;
+    let (status, problem) =
+        send(as_member(&api, a, &session, Method::POST, &preview("PLAT-1")).json(&body)).await;
     assert_problem(status, &problem, 403, "permission.denied");
     let (status, shown) = send(
         as_member(&api, a, &session, Method::POST, &preview("PLAT-1"))
@@ -403,13 +498,24 @@ async fn an_overload_refuses_the_whole_move_unless_forced_with_the_permission() 
     .await;
     assert_eq!(status, 200, "{shown}");
     assert_eq!(
-        (&shown["canShift"], &shown["assignmentCount"], &shown["assignments"]),
+        (
+            &shown["canShift"],
+            &shown["assignmentCount"],
+            &shown["assignments"]
+        ),
         (&json!(false), &json!(2), &json!([]))
     );
 
     // A planner who assigns but may not force: refused, and may not force.
     let (assigner, assigner_session) = member(&db, &api, a).await;
-    grant(&api, a, &project, assigner, json!(["view", "edit", "assign_resources"])).await;
+    grant(
+        &api,
+        a,
+        &project,
+        assigner,
+        json!(["view", "edit", "assign_resources"]),
+    )
+    .await;
     let (status, problem) = send(
         as_member(&api, a, &assigner_session, Method::POST, &reschedule("PLAT-1"))
             .header("if-match", "*")
@@ -436,8 +542,14 @@ async fn an_overload_refuses_the_whole_move_unless_forced_with_the_permission() 
     )
     .await;
     assert_eq!(status, 200, "{moved}");
-    assert_eq!(spans(&api, a, "PLAT-1", &lea).await, span("2026-11-23", "2026-11-27"));
-    assert_eq!(spans(&api, a, "PLAT-1", &nathan).await, span("2026-11-23", "2026-11-27"));
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &lea).await,
+        span("2026-11-23", "2026-11-27")
+    );
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &nathan).await,
+        span("2026-11-23", "2026-11-27")
+    );
     let page = get(&api, a, "/api/v1/tenant/forced-overloads").await;
     let traced: Vec<&Value> = page["items"]
         .as_array()
@@ -456,7 +568,8 @@ async fn an_overload_refuses_the_whole_move_unless_forced_with_the_permission() 
     )
     .await;
     assert_problem(status, &problem, 404, "not_found");
-    let (status, problem) = send(admin(&api, &db.tenant_b, Method::POST, &preview("PLAT-1")).json(&body)).await;
+    let (status, problem) =
+        send(admin(&api, &db.tenant_b, Method::POST, &preview("PLAT-1")).json(&body)).await;
     assert_problem(status, &problem, 404, "not_found");
 }
 
@@ -467,7 +580,14 @@ async fn editing_alone_moves_the_dates_and_a_viewer_moves_nothing() {
     let a = &db.tenant_a;
     let project = plat(&api, a).await;
     let nathan = resource(&api, a, "Nathan Roux").await;
-    assign(&api, a, "PLAT-1", &nathan, json!([segment("2026-11-16", "2026-11-20", "hours_per_day", 240)])).await;
+    assign(
+        &api,
+        a,
+        "PLAT-1",
+        &nathan,
+        json!([segment("2026-11-16", "2026-11-20", "hours_per_day", 240)]),
+    )
+    .await;
     let body = json!({"startDate": "2026-11-23", "dueDate": "2026-12-04"});
 
     let (viewer, viewer_session) = member(&db, &api, a).await;
@@ -489,11 +609,21 @@ async fn editing_alone_moves_the_dates_and_a_viewer_moves_nothing() {
     )
     .await;
     assert_eq!(status, 200, "{moved}");
-    assert_eq!(dates(&api, a, "PLAT-1").await, (json!("2026-11-23"), json!("2026-12-04")));
-    assert_eq!(spans(&api, a, "PLAT-1", &nathan).await, span("2026-11-16", "2026-11-20"));
+    assert_eq!(
+        dates(&api, a, "PLAT-1").await,
+        (json!("2026-11-23"), json!("2026-12-04"))
+    );
+    assert_eq!(
+        spans(&api, a, "PLAT-1", &nathan).await,
+        span("2026-11-16", "2026-11-20")
+    );
     let activity = get(&api, a, "/api/v1/issues/PLAT-1/activity").await;
     assert!(
-        !activity["items"].as_array().unwrap().iter().any(|e| e["action"] == "assignments_shifted"),
+        !activity["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|e| e["action"] == "assignments_shifted"),
         "{activity}"
     );
 }
