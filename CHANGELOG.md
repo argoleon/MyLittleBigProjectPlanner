@@ -20,9 +20,16 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - One request, one transaction, with the version read: a refused save puts the bar back and says why; a ticket changed meanwhile is loaded again. The ticket's history keeps the dates changed and, when they followed, the assignments' offset and how.
   - `POST /api/v1/issues/{idOrKey}/reschedule` (`If-Match`; `shift`: `none`, `calendar_days`, `working_days`; `force`), `POST /api/v1/issues/{idOrKey}/reschedule-preview`; Gantt projects carry `canEdit`, its tickets `version` and `assignmentCount`; history action `assignments_shifted`; field errors `no_dates` and `not_a_move` (`shift`).
 
+- **Dependencies with a lag** (#338)
+  - "Blocks" and "depends on" links are finish-to-start dependencies with a **lag** in working days of the organization's calendar (weekends, public holidays and closures skipped): the successor may start on the first working day after its predecessor ends, moved by the lag (+2 waits two more working days, −1 lets it start on the predecessor's last day), from −365 to +365.
+  - On the Gantt, members who may edit both tickets draw a dependency from the handle past the end of a bar or a milestone onto another: its lag is asked, and it is saved as a "blocks" link. Dependencies not met are drawn in the error color, their successor outlined, and listed above the chart (the successor's start and the earliest it may start). Nothing moves on its own: planning stays manual.
+  - A ticket's links show a dependency's lag; those who edit set it when linking and change it there.
+  - A dependency that would close a cycle (a ticket ending up waiting for itself, across projects) is refused, wherever it is made. Cycles already in the data are left as they are.
+  - `lagDays` on links (`POST /api/v1/issues/{idOrKey}/links`, read) and `PATCH /api/v1/issues/{idOrKey}/links/{linkId}`; Gantt dependencies carry `lagDays`, `earliestStart` and `violated`; error `issue_link.cycle`; field errors `not_a_dependency` and `out_of_range` (`lagDays`); event `issue.link_changed`, `issue.linked` carries `lagDays`.
+
 ### Upgrading from 0.11.0
 
-- **Migrations**: two, adding `issue_type.is_milestone` and the history action `assignments_shifted`. Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.
+- **Migrations**: three, adding `issue_type.is_milestone`, the history action `assignments_shifted` and `issue_link.lag_days` (0 for existing links). Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.
 
 ## [0.11.0] - 2026-12-04
 

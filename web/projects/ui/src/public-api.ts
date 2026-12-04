@@ -61,5 +61,6 @@ export * from './lib/heatmap/heatmap';
 export * from './lib/gantt/gantt-time';
 export * from './lib/gantt/gantt-geometry';
 export * from './lib/gantt/gantt-drag';
+export * from './lib/gantt/gantt-connect';
 export * from './lib/gantt/gantt-engine';
 export * from './lib/gantt/gantt';
