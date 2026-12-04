@@ -1,0 +1,88 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.id AS series_id, s.summary, t.occurrence_date AS \"occurrence_date!\",\n               t.series_detached AS detached, t.late_since, t.not_done\n        FROM issue t\n        JOIN recurring_series s ON s.id = t.series_id\n        WHERE t.id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "series_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "occurrence_date!",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "occurrence_date"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "detached",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "series_detached"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "late_since",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "late_since"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "not_done",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "not_done"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "bd3c1923718fbc89f7b21a7f108e2331fbbf7dd34722374626019446c428300f"
+}

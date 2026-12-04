@@ -14,6 +14,12 @@ export interface WorkloadSettings {
   defaultCapacityMinutes: Array<number>;
 
   /**
+   * How far ahead the occurrences of recurring series become tickets,
+   * in days (L11-US02).
+   */
+  occurrenceWindowDays: number;
+
+  /**
    * Provisional assignments count in the overload check (L08-US03).
    */
   overloadCountsProvisional: boolean;

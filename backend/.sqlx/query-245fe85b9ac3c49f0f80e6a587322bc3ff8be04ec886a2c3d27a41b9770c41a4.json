@@ -1,0 +1,221 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, project_id, summary, type_id, priority, fields, rrule, starts_on, time_zone,\n               exception_dates, duration_minutes, non_working_day, missed, fixed_time, created_by, created_at,\n               version\n        FROM recurring_series\n        WHERE ($1::uuid[] IS NULL OR id = ANY($1))\n          AND ($2::uuid IS NULL OR project_id = $2)\n        ORDER BY created_at, id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "type_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "priority",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "priority"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "fields",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "fields"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "rrule",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "rrule"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "starts_on",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "starts_on"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "time_zone",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "time_zone"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "exception_dates",
+        "type_info": "DateArray",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "exception_dates"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "duration_minutes",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "duration_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "non_working_day",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "non_working_day"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "missed",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "missed"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "fixed_time",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "fixed_time"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "created_by"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "245fe85b9ac3c49f0f80e6a587322bc3ff8be04ec886a2c3d27a41b9770c41a4"
+}

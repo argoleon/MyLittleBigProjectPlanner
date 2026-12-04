@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH given AS (\n            SELECT ord, local FROM unnest($2::bigint[]) WITH ORDINALITY AS t (local, ord)\n        ), probed AS (\n            SELECT ord, local,\n                   extract(epoch FROM (to_timestamp((local - $3)::double precision) AT TIME ZONE $1)\n                                    - (to_timestamp((local - $3)::double precision) AT TIME ZONE 'UTC'))::integer AS before,\n                   extract(epoch FROM (to_timestamp((local + $3)::double precision) AT TIME ZONE $1)\n                                    - (to_timestamp((local + $3)::double precision) AT TIME ZONE 'UTC'))::integer AS after\n            FROM given\n        )\n        SELECT local AS \"local!\", before AS \"before!\", after AS \"after!\",\n               extract(epoch FROM (to_timestamp((local - before)::double precision) AT TIME ZONE $1)\n                                - (to_timestamp((local - before)::double precision) AT TIME ZONE 'UTC'))::integer\n                   AS \"at_before!\",\n               extract(epoch FROM (to_timestamp((local - after)::double precision) AT TIME ZONE $1)\n                                - (to_timestamp((local - after)::double precision) AT TIME ZONE 'UTC'))::integer\n                   AS \"at_after!\"\n        FROM probed\n        ORDER BY ord\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "local!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "before!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "after!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "at_before!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "at_after!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8Array",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "f106ec4651701151976f6cfcb571acac1aed248adba3150c3928be222de3a0d8"
+}

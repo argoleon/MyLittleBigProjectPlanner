@@ -27,6 +27,7 @@
 
 .identity {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--app-space-2);
   margin: var(--app-space-3) 0 0;

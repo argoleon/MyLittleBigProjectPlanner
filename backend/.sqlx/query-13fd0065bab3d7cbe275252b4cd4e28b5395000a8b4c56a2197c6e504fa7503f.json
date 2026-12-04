@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO series_assignment (tenant_id, series_id, resource_id, position)\n        SELECT app_current_tenant(), $1, resource_id, (position - 1)::integer\n        FROM unnest($2::uuid[]) WITH ORDINALITY AS given (resource_id, position)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "13fd0065bab3d7cbe275252b4cd4e28b5395000a8b4c56a2197c6e504fa7503f"
+}

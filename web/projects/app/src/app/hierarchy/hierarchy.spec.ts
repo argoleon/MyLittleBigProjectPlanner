@@ -409,13 +409,14 @@ describe('PortfoliosPage and HierarchyTree', () => {
 
 /**
  * Answers the requests of the load and capacity card and of a project's
- * versions card (tested in workload-card.spec and versions.spec), so that
- * verify sees the page's own.
+ * versions and recurring tasks cards (tested in workload-card.spec,
+ * versions.spec and recurrence.spec), so that verify sees the page's own.
  */
 function answerWorkloadCard(): void {
   const http = TestBed.inject(HttpTestingController);
   http.match((r) => /\/workload\?/.test(r.urlWithParams)).forEach((r) => r.flush({ scale: 'month', periods: [], count: 0, confidentialProjects: 0 }));
   http.match((r) => /\/versions\?/.test(r.urlWithParams)).forEach((r) => r.flush({ items: [], canManage: false }));
+  http.match((r) => /\/recurring-series$/.test(r.url)).forEach((r) => r.flush({ items: [], canCreate: false }));
 }
 
 describe('NodePage', () => {

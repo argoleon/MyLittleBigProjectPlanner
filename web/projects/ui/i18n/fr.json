@@ -49,7 +49,9 @@
     "label": "Statut :",
     "todo": "À faire",
     "progress": "En cours",
-    "done": "Terminé"
+    "done": "Terminé",
+    "late": "En retard",
+    "not_done": "Non faite"
   },
   "type": {
     "label": "Type :",
@@ -357,7 +359,12 @@
       "save": "Enregistrer",
       "saved": "Les réglages de charge ont été enregistrés.",
       "countsProvisional": "Compter les affectations provisoires dans le contrôle de surcharge",
-      "countsProvisionalHint": "Désactivé, une affectation provisoire ne bloque personne et n’est jamais bloquée."
+      "countsProvisionalHint": "Désactivé, une affectation provisoire ne bloque personne et n’est jamais bloquée.",
+      "recurrence": "Tâches récurrentes",
+      "window": "Occurrences créées à l’avance",
+      "windowUnit": "jours",
+      "windowHint": "Chaque occurrence devient un ticket ce nombre de jours à l’avance ; au-delà, la charge est calculée depuis la série.",
+      "windowRange": "De 7 à 365 jours."
     },
     "forcedOverloads": {
       "intro": "Chaque affectation enregistrée au-delà de la capacité et de la tolérance d’une ressource par un membre autorisé à forcer la surcharge. Elle figure aussi dans l’historique du ticket.",
@@ -491,7 +498,8 @@
       "outside_issue_dates": "En dehors des dates du ticket.",
       "same_issue": "Un ticket ne peut pas être placé à côté de lui-même.",
       "day_limit": "Votre temps sur ce jour dépasserait 24 h.",
-      "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance."
+      "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance.",
+      "unknown_resource": "Cette ressource n’existe pas ou est inactive."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -620,6 +628,9 @@
     },
     "workload": {
       "overload": "L’affectation dépasse la capacité de la ressource."
+    },
+    "time_slot": {
+      "conflict": "Le créneau chevauche une autre réservation de la ressource."
     },
     "sprint": {
       "closed": "Ce sprint est clôturé.",
@@ -1491,7 +1502,8 @@
         "status_changed": "Statut modifié",
         "commented": "Commentaire ajouté",
         "mentioned": "Mention d’une personne",
-        "absence_conflict": "Conflit d’absence"
+        "absence_conflict": "Conflit d’absence",
+        "occurrence_late": "Occurrence récurrente en retard"
       },
       "kinds": {
         "reporter": "Rapporteur",
@@ -1747,7 +1759,9 @@
       "fileRemoved": "a retiré le fichier {{ name }}",
       "overloadForced": "a forcé une surcharge de {{ name }}",
       "resourceReplaced": "a remplacé {{ old }} par {{ new }}",
-      "timeLogged": "a saisi {{ duration }}"
+      "timeLogged": "a saisi {{ duration }}",
+      "seriesDetached": "a détaché cette occurrence de « {{ name }} »",
+      "closedNotDone": "a fermé automatiquement cette occurrence manquée : non faite"
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -1810,7 +1824,8 @@
       "created": "Nouveaux tickets",
       "export_ready": "Exports",
       "bulk_done": "Actions groupées",
-      "absence_conflict": "Conflits d’absence"
+      "absence_conflict": "Conflits d’absence",
+      "occurrence_late": "Occurrences en retard"
     },
     "empty": "Aucune notification.",
     "more": "Voir les notifications plus anciennes",
@@ -1830,7 +1845,8 @@
       "created": "{{ actor }} a créé {{ key }}",
       "export_ready": "Votre export {{ file }} est prêt",
       "bulk_done": "Votre {{ action }} groupé est terminé",
-      "absence_conflict": "{{ hours }} à replanifier sur {{ key }} (absence de {{ resource }})"
+      "absence_conflict": "{{ hours }} à replanifier sur {{ key }} (absence de {{ resource }})",
+      "occurrence_late": "{{ key }} est en retard : son jour est passé"
     },
     "preferences": {
       "title": "Préférences de notification",
@@ -1848,7 +1864,8 @@
         "mentioned": "Mentions",
         "export_ready": "Export prêt",
         "bulk_done": "Action groupée terminée",
-        "absence_conflict": "Conflit d’absence"
+        "absence_conflict": "Conflit d’absence",
+        "occurrence_late": "Occurrence récurrente en retard"
       },
       "digest": "Résumé quotidien par email",
       "digestHint": "Chaque jour ouvré à 8 h, au lieu d’un email par événement."
@@ -2523,6 +2540,8 @@
       "forced": "Surcharge forcée sur {{ key }} par {{ name }} le {{ date }}.",
       "busy": "Occupé (confidentiel)",
       "busyHint": "Temps sur des tickets que vous ne voyez pas.",
+      "series": "Tâche récurrente",
+      "seriesHint": "Occurrences à venir, pas encore créées · {{ project }}",
       "percentage": "{{ percent }} de la capacité",
       "inNode": "Du filtre",
       "empty": "Rien de planifié sur cette période."
@@ -3224,6 +3243,193 @@
       "billableYes": "Facturable",
       "editOf": "Modifier le temps saisi sur {{ key }} le {{ date }}",
       "removeOf": "Supprimer le temps saisi sur {{ key }} le {{ date }}"
+    }
+  },
+  "recurrence": {
+    "dialog": {
+      "title": "Nouvelle tâche récurrente",
+      "editTitle": "Modifier la tâche récurrente",
+      "project": "Projet : {{ name }}",
+      "summary": "Titre",
+      "type": "Type",
+      "frequency": "Fréquence",
+      "interval": "Toutes les",
+      "intervalRange": "De 1 à 99.",
+      "start": "Début",
+      "days": "Jours",
+      "monthly": "Jour du mois",
+      "onDay": "Le {{ day }} du mois",
+      "onWeekday": "Le {{ week }} {{ weekday }} du mois",
+      "end": "Fin",
+      "endsOn": "Dernier jour",
+      "count": "Après",
+      "occurrences": "occurrences",
+      "countRange": "De 1 à 1 000.",
+      "nonWorkingDay": "Si le jour n’est pas ouvré",
+      "missed": "Si une occurrence est manquée",
+      "duration": "Durée d’une occurrence",
+      "durationHint": "Par exemple 3h, 1h30 ou 90m",
+      "fixedTime": "Horaire fixe",
+      "fixedTimeHint": "Réserve un créneau ; un chevauchement avec un autre créneau de la ressource est un conflit",
+      "everyOccurrence": "Chaque occurrence",
+      "slotFrom": "De",
+      "slotTo": "À",
+      "slotEnd": "La fin suit le début",
+      "slotTime": "{{ start }} → {{ end }}",
+      "resources": "Ressources",
+      "resourcesHint": "Le calendrier de la première décide des jours ouvrés ; celui de l’organisation sans ressource.",
+      "addResource": "Ajouter…",
+      "calendarOf": "(calendrier)",
+      "removeResource": "Retirer {{ name }}",
+      "next": "Prochaines occurrences",
+      "rule": "Règle générée : ",
+      "previewError": "Complétez la récurrence pour voir ses occurrences.",
+      "none": "Aucune occurrence : aucun jour ouvré ne correspond à la règle.",
+      "movedFrom": "Décalée du {{ date }}",
+      "removeOccurrence": "Retirer l’occurrence du {{ date }}",
+      "removed": "Retirées :",
+      "restore": "Rétablir le {{ date }}",
+      "save": "Créer la série",
+      "saveChanges": "Enregistrer les modifications…"
+    },
+    "frequency": {
+      "daily": "Chaque jour",
+      "weekly": "Chaque semaine",
+      "monthly": "Chaque mois",
+      "yearly": "Chaque année"
+    },
+    "unit": {
+      "daily": "jour(s)",
+      "weekly": "semaine(s)",
+      "monthly": "mois",
+      "yearly": "an(s)"
+    },
+    "week": {
+      "1": "premier",
+      "2": "deuxième",
+      "3": "troisième",
+      "4": "quatrième",
+      "5": "cinquième",
+      "-1": "dernier"
+    },
+    "end": {
+      "never": "Jamais",
+      "on": "À une date",
+      "after": "Après un nombre d’occurrences"
+    },
+    "policy": {
+      "next": "Décaler au jour ouvré suivant",
+      "previous": "Décaler au jour ouvré précédent",
+      "skip": "Supprimer l’occurrence"
+    },
+    "missed": {
+      "stay_open": "La laisser ouverte, marquée en retard, et alerter son responsable",
+      "close": "La fermer comme non faite à l’arrivée de la suivante"
+    },
+    "every": {
+      "daily": {
+        "one": "Chaque jour",
+        "many": "Tous les {{ n }} jours"
+      },
+      "weekly": {
+        "one": "Chaque semaine le",
+        "many": "Toutes les {{ n }} semaines le"
+      },
+      "monthly": {
+        "oneDay": "Chaque mois le {{ day }}",
+        "manyDay": "Tous les {{ n }} mois le {{ day }}",
+        "oneWeekday": "Chaque mois le {{ week }}",
+        "manyWeekday": "Tous les {{ n }} mois le {{ week }}"
+      },
+      "yearly": {
+        "one": "Chaque année",
+        "many": "Tous les {{ n }} ans"
+      }
+    },
+    "card": {
+      "title": "Tâches récurrentes",
+      "create": "Nouvelle tâche récurrente",
+      "empty": "Aucune tâche récurrente dans ce projet.",
+      "from": "À partir du {{ date }}",
+      "until": "jusqu’au {{ date }}",
+      "times": "{{ count }} occurrences"
+    },
+    "badge": "Occurrence de « {{ summary }} » · {{ date }}",
+    "badgeDetached": "Détachée de « {{ summary }} » · {{ date }}",
+    "actions": {
+      "label": "Actions sur la série récurrente",
+      "change": "Modifier la série…",
+      "delete": "Supprimer des occurrences…"
+    },
+    "resourceTab": "Tâches récurrentes",
+    "resource": {
+      "empty": "Aucune tâche récurrente",
+      "emptyHint": "Cette ressource ne fait partie d’aucune série des projets que vous voyez."
+    },
+    "page": {
+      "breadcrumb": "Emplacement de cette série",
+      "repeats": "Répétition",
+      "period": "Période",
+      "endless": "sans fin",
+      "timeZone": "Fuseau horaire",
+      "upcoming": "Prochaines occurrences",
+      "past": "Occurrences passées",
+      "upcomingEmpty": "Aucune occurrence à venir dans la fenêtre : elles sont créées à l’avance au fil des jours.",
+      "pastEmpty": "Aucune occurrence passée pour l’instant.",
+      "date": "Date",
+      "ticket": "Ticket",
+      "status": "Statut",
+      "assignee": "Assigné",
+      "change": "Modifier",
+      "delete": "Supprimer…",
+      "detached": "Détachée"
+    },
+    "capacity": {
+      "year": {
+        "none": "Capacité vérifiée sur 12 mois : aucun conflit.",
+        "one": "Capacité vérifiée sur 12 mois : 1 conflit.",
+        "many": "Capacité vérifiée sur 12 mois : {{ count }} conflits."
+      },
+      "until": {
+        "none": "Capacité vérifiée jusqu’au {{ date }} : aucun conflit.",
+        "one": "Capacité vérifiée jusqu’au {{ date }} : 1 conflit.",
+        "many": "Capacité vérifiée jusqu’au {{ date }} : {{ count }} conflits."
+      },
+      "conflicts": "Jours en conflit",
+      "over": "Surcharge",
+      "blocking": "La création de la série sera refusée, sauf à forcer la surcharge.",
+      "warning": "La série sera créée malgré tout, les jours surchargés comptés dans la charge.",
+      "refused": "La série dépasse la capacité d’une ressource ces jours-là : changez ses ressources, ses jours ou sa durée.",
+      "refusedForceable": "La série dépasse la capacité d’une ressource ces jours-là : changez ses ressources, ses jours ou sa durée, ou forcez la surcharge.",
+      "force": "Créer quand même"
+    },
+    "slots": {
+      "none": "Créneaux vérifiés : aucun chevauchement.",
+      "one": "Créneaux vérifiés : 1 conflit.",
+      "many": "Créneaux vérifiés : {{ count }} conflits.",
+      "conflicts": "Créneaux en conflit",
+      "line": "Le {{ date }}, le créneau {{ start }}–{{ end }} chevauche « {{ summary }} » ({{ withStart }}–{{ withEnd }}) de {{ resource }}.",
+      "overlaps": "Chevauche « {{ summary }} »",
+      "blocking": "Un créneau qui chevauche une autre réservation ne peut pas être enregistré : changez l’horaire ou les ressources, ou retirez l’occurrence.",
+      "refused": "La série n’a pas été enregistrée : ces créneaux chevauchent une autre réservation."
+    },
+    "scope": {
+      "change": {
+        "title": "À quelles occurrences s’applique la modification ?",
+        "confirm": "Appliquer"
+      },
+      "delete": {
+        "title": "Quelles occurrences supprimer ?",
+        "confirm": "Supprimer"
+      },
+      "this": "Cette occurrence seulement ({{ date }})",
+      "followingFrom": "Celle-ci et les suivantes, à partir du {{ date }}",
+      "following": "Les occurrences à partir d’un jour",
+      "all": "Toutes les occurrences",
+      "from": "À partir du",
+      "kept": "Les occurrences passées et terminées sont conservées, comme celles modifiées individuellement.",
+      "changeNote": "Une occurrence modifiée seule est détachée de la série ; une occurrence que la nouvelle règle ne contient plus est supprimée, sauf si quelqu’un a travaillé dessus.",
+      "deleteNote": "Les occurrences ouvertes sur lesquelles personne n’a travaillé sont supprimées ; les autres sont conservées, détachées de la série."
     }
   }
 }

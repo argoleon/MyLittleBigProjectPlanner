@@ -61,6 +61,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'assignment.segments_overlap',
   'assignment.outside_issue_dates',
   'workload.overload',
+  'time_slot.conflict',
   'calendar.tenant',
   'calendar.name_taken',
   'board.name_taken',

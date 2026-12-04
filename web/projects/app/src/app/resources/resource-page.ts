@@ -24,6 +24,7 @@ import { MonthCalendar } from '../calendars/month-calendar';
 import { CapacityCard } from '../capacity/capacity-card';
 import { CapacityWeeks } from '../capacity/capacity-weeks';
 import { ReplaceDialog, ReplaceDialogData, ReplaceDialogResult } from './replace-dialog';
+import { ResourceSeries } from '../recurrence/resource-series';
 import { ResourceAssignments } from './resource-assignments';
 import { ResourceDialog, ResourceDialogData } from './resource-dialog';
 
@@ -38,8 +39,9 @@ export function managesResources(role: TenantRole | undefined): boolean {
  * (L07-US04), its absences (L07-US05), which the person and the managers
  * declare, and its capacity over the next 4 weeks (L07-US06); on its
  * "Assignments" tab (`?tab=assignments`), its assignments by project
- * (L08-US05). Resource managers replace a generic resource with a person
- * (L08-US08).
+ * (L08-US05); on its "Recurring tasks" tab (`?tab=recurring`), the series
+ * it takes part in (L11-US02). Resource managers replace a generic
+ * resource with a person (L08-US08).
  */
 @Component({
   selector: 'app-resource-page',
@@ -55,6 +57,7 @@ export function managesResources(role: TenantRole | undefined): boolean {
     MatTabsModule,
     MonthCalendar,
     ResourceAssignments,
+    ResourceSeries,
     ResourceKindChip,
     ResourceStateChip,
     RouterLink,
@@ -87,6 +90,8 @@ export class ResourcePage {
   protected readonly canManage = computed(() => managesResources(this.auth.session()?.account.tenantRole));
   protected readonly holding = resourceHolding;
   protected readonly onAssignments = computed(() => this.tab() === 'assignments');
+  /** The "Recurring tasks" tab (`?tab=recurring`, L11-US02). */
+  protected readonly onRecurring = computed(() => this.tab() === 'recurring');
   /** The absences card, on the capacity tab: it tells who declares absences. */
   private readonly absences = viewChild(AbsencesCard);
   protected readonly canDeclare = computed(() => this.absences()?.canManage() ?? false);

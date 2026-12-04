@@ -204,6 +204,10 @@
               <div class="item-head">
                 @if (item.issue; as issue) {
                   <a class="issue-key" [routerLink]="['/issues', issue.key]">{{ issue.key }}</a>
+                } @else if (item.series; as series) {
+                  <a class="series-link" [routerLink]="['/recurring-series', series.id]">
+                    <mat-icon aria-hidden="true">event_repeat</mat-icon>{{ 'workload.cell.series' | transloco }}
+                  </a>
                 } @else {
                   <span class="busy">{{ 'workload.cell.busy' | transloco }}</span>
                 }
@@ -211,6 +215,9 @@
               </div>
               @if (item.issue; as issue) {
                 <p class="summary-line">{{ issue.summary }}</p>
+              } @else if (item.series; as series) {
+                <p class="summary-line">{{ series.summary }}</p>
+                <p class="summary-line secondary">{{ 'workload.cell.seriesHint' | transloco: { project: series.project.name } }}</p>
               } @else {
                 <p class="summary-line secondary">{{ 'workload.cell.busyHint' | transloco }}</p>
               }

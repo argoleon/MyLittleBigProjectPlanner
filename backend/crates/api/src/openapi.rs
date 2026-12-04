@@ -75,6 +75,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
         (name = crate::boards::TAG, description = "Kanban and Scrum boards: columns mapped to statuses, cards moved through the workflow"),
         (name = crate::sprints::TAG, description = "Sprints and the backlog of Scrum boards, and the manual rank of boards"),
         (name = crate::versions::TAG, description = "Versions and releases of projects, their release notes, and the versions tickets are delivered in"),
+        (name = crate::recurring_series::TAG, description = "Recurring tasks: series of a project, their recurrence and occurrences"),
         (name = crate::resources::TAG, description = "Resources: persons, linked to a member or not, and generic roles that work is planned on; teams grouping them"),
         (name = configs::TAG, description = "Project configurations: types, fields, workflows, screens and notifications shared by projects"),
         (name = sso::TAG, description = "Authentication policy and OIDC providers of the tenant, for its admins"),

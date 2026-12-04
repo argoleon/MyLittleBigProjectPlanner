@@ -1,0 +1,86 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT default_capacity_minutes, overload_tolerance_percent, overload_mode,\n               overload_counts_provisional, occurrence_window_days, version\n        FROM tenant WHERE id = app_current_tenant()\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "default_capacity_minutes",
+        "type_info": "Int4Array",
+        "origin": {
+          "Table": {
+            "table": "tenant",
+            "name": "default_capacity_minutes"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "overload_tolerance_percent",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "tenant",
+            "name": "overload_tolerance_percent"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "overload_mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tenant",
+            "name": "overload_mode"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "overload_counts_provisional",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tenant",
+            "name": "overload_counts_provisional"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "occurrence_window_days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "tenant",
+            "name": "occurrence_window_days"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "tenant",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "878635da26bb1f2531e0031d13095cae43444f2b8f0ee6f642053445d78a0d59"
+}

@@ -73,6 +73,11 @@ pub enum ActionView {
     ResourceReplaced,
     /// Time logged on the ticket: `new` is its duration.
     TimeLogged,
+    /// Edited on its own, the occurrence left its recurring series: `new`
+    /// names the series.
+    SeriesDetached,
+    /// A missed recurring occurrence closed automatically, as not done.
+    ClosedNotDone,
 }
 
 impl From<Action> for ActionView {
@@ -91,6 +96,8 @@ impl From<Action> for ActionView {
             Action::OverloadForced => Self::OverloadForced,
             Action::ResourceReplaced => Self::ResourceReplaced,
             Action::TimeLogged => Self::TimeLogged,
+            Action::SeriesDetached => Self::SeriesDetached,
+            Action::ClosedNotDone => Self::ClosedNotDone,
         }
     }
 }
@@ -425,7 +432,19 @@ impl Reading<'_> {
                     .and_then(plain)
                     .map(|minutes| ValueView::text(ValueKind::Duration, Some(minutes)));
             }
-            Action::Created | Action::CommentCreated | Action::CommentUpdated | Action::CommentDeleted => {}
+            Action::SeriesDetached => {
+                new = entry
+                    .new
+                    .as_ref()
+                    .and_then(|j| j.get("summary"))
+                    .and_then(plain)
+                    .map(|summary| ValueView::text(ValueKind::Text, Some(summary)));
+            }
+            Action::Created
+            | Action::ClosedNotDone
+            | Action::CommentCreated
+            | Action::CommentUpdated
+            | Action::CommentDeleted => {}
         }
         Some(EntryView {
             field_label: match field {

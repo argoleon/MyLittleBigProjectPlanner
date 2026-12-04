@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE recurring_series SET missed = $2 WHERE id = $1 AND missed <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "61311f2e893393f9133b6e1f52ffb8e7647e8899b562da623e4a5f8b41024e37"
+}

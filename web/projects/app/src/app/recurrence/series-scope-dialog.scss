@@ -1,0 +1,19 @@
+.content {
+  display: grid;
+  gap: var(--app-space-3);
+}
+
+.scopes {
+  display: grid;
+  gap: var(--app-space-1);
+}
+
+.from {
+  max-width: 240px;
+}
+
+.note {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}

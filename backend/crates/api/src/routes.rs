@@ -55,6 +55,7 @@ use crate::openapi;
 use crate::platform;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::query_assist;
+use crate::recurring_series;
 use crate::reference_items;
 use crate::remaining_work;
 use crate::resource_replacement;
@@ -245,6 +246,15 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(time_entries::update, time_entries::delete))
         .routes(routes!(time_entries::mine))
         .routes(routes!(remaining_work::update))
+        .routes(routes!(recurring_series::list, recurring_series::create))
+        .routes(routes!(
+            recurring_series::read,
+            recurring_series::update,
+            recurring_series::delete
+        ))
+        .routes(routes!(recurring_series::preview))
+        .routes(routes!(recurring_series::occurrences_list))
+        .routes(routes!(recurring_series::of_resource))
         .routes(routes!(resources::list, resources::create))
         .routes(routes!(resources::linkable_accounts))
         .routes(routes!(resources::read, resources::update))

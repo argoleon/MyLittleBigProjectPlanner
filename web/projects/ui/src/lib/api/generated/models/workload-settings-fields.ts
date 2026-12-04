@@ -13,6 +13,13 @@ export interface WorkloadSettingsFields {
   defaultCapacityMinutes: Array<number>;
 
   /**
+   * How far ahead the occurrences of recurring series become tickets:
+   * 7 to 365 days; left out: unchanged. A new window queues their
+   * creation.
+   */
+  occurrenceWindowDays?: (number | null);
+
+  /**
    * Whether provisional assignments count in the overload check; left
    * out: unchanged.
    */

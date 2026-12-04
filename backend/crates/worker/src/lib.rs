@@ -42,7 +42,8 @@ pub const PARTITIONS_EVERY: Duration = Duration::from_secs(12 * 60 * 60);
 
 /// Keeps the monthly partitions of the event outbox (`infra::outbox`), of
 /// the history (`infra::audit`), of the daily load (`infra::day_load`) and
-/// of notifications ready: at start, then every `every`,
+/// of notifications ready, and queues the occurrences of recurring series
+/// entering their window (`infra::occurrences`): at start, then every `every`,
 /// until `token` is cancelled. A failure is logged and tried again next
 /// time; the default partitions take the rows meanwhile.
 pub async fn keep_partitions(pool: infra::sqlx::PgPool, token: CancellationToken, every: Duration) {
@@ -63,6 +64,13 @@ pub async fn keep_partitions(pool: infra::sqlx::PgPool, token: CancellationToken
                     Ok(0) => {}
                     Ok(created) => tracing::info!(created, "daily load partitions created"),
                     Err(err) => tracing::warn!(error = %err, "daily load partitions not checked"),
+                }
+                // Not a partition, but daily too: the occurrences of recurring
+                // series entering their window (L11-US02).
+                match infra::occurrences::queue_daily(&mut conn).await {
+                    Ok(0) => {}
+                    Ok(queued) => tracing::info!(queued, "recurring occurrences queued"),
+                    Err(err) => tracing::warn!(error = %err, "recurring occurrences not queued"),
                 }
                 match infra::notifications::ensure_partitions(&mut conn).await {
                     Ok(0) => {}

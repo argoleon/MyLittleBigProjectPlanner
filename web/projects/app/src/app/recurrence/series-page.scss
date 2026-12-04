@@ -1,0 +1,118 @@
+// The page of a recurring series (L11-US02).
+
+:host {
+  display: block;
+}
+
+.eyebrow {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+
+  a {
+    color: inherit;
+  }
+}
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  margin: var(--app-space-2) 0 var(--app-space-4);
+  font: var(--mat-sys-headline-small);
+  overflow-wrap: anywhere;
+
+  mat-icon {
+    color: var(--mat-sys-primary);
+  }
+}
+
+.details {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: var(--app-space-2) var(--app-space-4);
+  margin: 0 0 var(--app-space-5);
+  font: var(--mat-sys-body-medium);
+
+  dt {
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  dd {
+    margin: 0;
+  }
+}
+
+.occurrences {
+  margin-bottom: var(--app-space-5);
+}
+
+.section-title {
+  margin: 0 0 var(--app-space-3);
+  font: var(--mat-sys-title-medium);
+}
+
+.empty {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.table-card {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.table {
+  min-width: 560px;
+  background: transparent;
+
+  a {
+    color: var(--mat-sys-primary);
+    font: var(--mat-sys-label-large);
+  }
+}
+
+.date {
+  white-space: nowrap;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+}
+
+.actions {
+  display: flex;
+  gap: var(--app-space-2);
+}
+
+.detached {
+  margin-left: var(--app-space-2);
+  font: var(--mat-sys-label-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.message.error {
+  margin: 0 0 var(--app-space-3);
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--mat-sys-corner-small);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+.late,
+.not-done {
+  margin-left: var(--app-space-2);
+}
+
+// A fixed time (L11-US06): one slot per line.
+.fixed-time {
+  display: flex;
+  flex-direction: column;
+}

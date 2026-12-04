@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.id\n        FROM recurring_series s\n        JOIN series_assignment a ON a.series_id = s.id\n        WHERE a.resource_id = $1\n        ORDER BY s.created_at, s.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2c13876b81d98677a89c6103136f440d7f1b1d5ef38e53f6bd1c7e4a3e2e4137"
+}
