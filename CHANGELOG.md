@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-04
+
+Work package **L11 Recurrences, time slots**: recurring tasks with a previewed schedule (RRULE), their occurrences created as tickets ahead of time, their future load in the workload and the capacity checked over their horizon, changes and deletions for one, the following or all occurrences, missed occurrences flagged late or closed as not done, and fixed time slots booked without overlap.
+
 ### Added
 
 - **Recurring tasks** (#300)
@@ -32,6 +36,25 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - A series may instead close its missed occurrences, as **not done**, once the next occurrence's day comes (**If an occurrence is missed** in its dialog): the first done status of the workflow, a "Not done" chip and a history entry.
   - The query language's `late = true|false` finds them (`assignee = currentUser() AND late = true`).
   - Tickets' `series` carry `late` and `notDone`, search results and lists `late`; series carry `missed` (`stay_open`, `close`); notification event `occurrence_late`; history action `closed_not_done`; outbox event `occurrence.late`.
+- **Fixed time slots** (#321)
+  - A series may take place at a **fixed time**: weekly, a start and an end for each day it repeats on; daily, monthly or yearly, one slot for every occurrence. The times are local to the series' time zone, a daylight saving change never moves them (a skipped time moves forward, a doubled one is the first). Its occurrences load each resource with the length of their slot, instead of a duration.
+  - Each occurrence ticket books its slot for each of its resources. A resource is never booked twice at once: the database refuses two overlapping slots, even saved at the same moment.
+  - The dialog checks the slots as it is filled ("Time slots checked: 1 conflict"), against the booked ones and those to come of the other fixed-time series over the series' horizon, and names each overlapping booking (ticket, time, resource). An overlap refuses the series; it is never forced. A change of a series is checked without its own slots and load.
+  - A slot goes with its assignment: it is released when the ticket's dates or the assignment change, or when the ticket is deleted. The series' page shows its fixed time.
+  - Series and their body carry `fixedTime`; the preview carries `slots`, each occurrence its `start`, `end` and `overlaps`, and takes `seriesId` to preview a change; saving may answer `time_slot.conflict`, with the overlapping `slots`.
+
+### Fixed
+
+- A comment being edited is no longer lost when the ticket changes elsewhere (another member's change, the realtime refresh): the editor and its content stay, and the comments stay on screen while they are read again.
+- Build and test tools: `calamine` 0.39 (RUSTSEC-2026-0628, test dependency only; never shipped), `pin-project-lite` 0.2.19 (0.2.17 yanked from crates.io).
+
+### Upgrading from 0.10.0
+
+- **Migrations**: seven, adding the recurring series (`recurring_series`, `series_assignment`) and the time slots (`time_slot`, with an exclusion constraint on `btree_gist`, already required since 0.8.0), all under row-level security. Tickets gain their series, occurrence date, detached, late and not done columns; `resource_day_load` also holds the load of series (its primary key becomes two unique indexes); organizations get the occurrence window (90 days). Nothing existing is converted.
+- **Worker**: it now creates the occurrences of the series every day, keeps their future load and flags late occurrences: it must run.
+- **Permissions**: no new permission. Recurring tasks are created, changed and deleted by members holding both **Create a ticket** and **Assign resources** on the project.
+- **Notifications**: every project configuration gets the rule of the new **Late recurring occurrence** event (the ticket's assignee); adjust it in the configuration's notification rules if needed.
+- **Workload**: once series exist, the heatmap, the aggregates, the availability search and the overload check count their occurrences up to 12 months ahead, not only the assignments.
 
 ## [0.10.0] - 2026-12-02
 
@@ -507,6 +530,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.11.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.11.0
 [0.10.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.10.0
 [0.9.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.9.0
 [0.8.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.8.0
