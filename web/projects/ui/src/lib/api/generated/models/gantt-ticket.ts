@@ -10,6 +10,11 @@ import { IssueTypeRef } from '../models/issue-type-ref';
  */
 export interface GanttTicket {
   assignee: (IssuePerson | null);
+
+  /**
+   * How many assignments it has: a move may take them along.
+   */
+  assignmentCount: number;
   dueDate: (string | null);
   id: string;
   key: string;
@@ -37,4 +42,9 @@ export interface GanttTicket {
   status: IssueStatusRef;
   summary: string;
   type: IssueTypeRef;
+
+  /**
+   * Its version, for `If-Match` when rescheduling it.
+   */
+  version: number;
 }

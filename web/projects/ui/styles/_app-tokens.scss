@@ -154,6 +154,8 @@
   --app-gantt-violation: var(--mat-sys-error);
   --app-gantt-violation-container: var(--mat-sys-error-container);
   --app-gantt-today: var(--mat-sys-primary);
+  // The outline of a bar dragged (L12-US03).
+  --app-gantt-ghost: var(--mat-sys-primary);
   --app-gantt-row-height: 36px;
   --app-gantt-week-width: 48px;
 }

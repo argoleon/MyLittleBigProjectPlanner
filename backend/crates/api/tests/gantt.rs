@@ -398,6 +398,26 @@ async fn a_program_shows_each_project_once_with_progress_milestones_and_dependen
         (&undated["startDate"], &undated["dueDate"]),
         (&Value::Null, &Value::Null)
     );
+
+    // What rescheduling needs (L12-US03): the right to, each ticket's
+    // version and how many assignments a move may take along.
+    assert_eq!((&plat["canEdit"], &crm["canEdit"]), (&json!(true), &json!(true)));
+    assert_eq!(row(&chart, "PLAT-1")["version"], 1);
+    assert_eq!(row(&chart, "PLAT-1")["assignmentCount"], 0);
+    let (status, resource) = send(
+        admin(&api, a, Method::POST, "/api/v1/resources").json(&json!({"kind": "generic", "displayName": "Nathan Roux"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{resource}");
+    let (status, assigned) = send(admin(&api, a, Method::POST, "/api/v1/issues/PLAT-1/assignments").json(&json!({
+        "resourceId": resource["id"],
+        "segments": [{"start": "2027-01-04", "end": "2027-01-08", "mode": "hours_per_day", "value": 60}]
+    })))
+    .await;
+    assert_eq!(status, 201, "{assigned}");
+    let again = gantt(&api, a, "project IN descendantsOf(\"PROG-X\") ORDER BY key").await;
+    assert_eq!(row(&again, "PLAT-1")["assignmentCount"], 1);
+    assert_eq!(row(&again, "PLAT-2")["assignmentCount"], 0);
     assert_eq!(row(&chart, "PLAT-3")["status"]["category"], "in_progress");
     assert_eq!(row(&chart, "PLAT-3")["summary"], "Clients");
 
@@ -493,6 +513,7 @@ async fn members_see_only_their_projects_and_tenants_stay_apart() {
         ["PLAT-1", "PLAT-2", "PLAT-3", "PLAT-4", "PLAT-5"]
     );
     assert_eq!(dependencies(&chart), pairs(&[("PLAT-2", "PLAT-3")]));
+    assert_eq!(chart["projects"][0]["canEdit"], false, "a reader reschedules nothing");
 
     // Another tenant with its own PLAT: never alpha's tickets.
     node(

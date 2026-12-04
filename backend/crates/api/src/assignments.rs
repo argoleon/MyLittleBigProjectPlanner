@@ -264,7 +264,7 @@ fn checked(
         .collect())
 }
 
-fn domain_segments(segments: &[StoredSegment]) -> Vec<Segment> {
+pub(crate) fn domain_segments(segments: &[StoredSegment]) -> Vec<Segment> {
     segments
         .iter()
         .filter_map(|s| {
@@ -416,7 +416,7 @@ async fn one_view(
 }
 
 /// Whether the member acting assigns resources on `project`.
-async fn assigns(state: &AppState, tx: &mut TenantTx, project: &Node) -> Result<bool, Problem> {
+pub(crate) async fn assigns(state: &AppState, tx: &mut TenantTx, project: &Node) -> Result<bool, Problem> {
     if is_tenant_admin(tx) {
         return Ok(true);
     }
@@ -494,7 +494,7 @@ async fn check_overload(
 }
 
 /// Traces `outcome` when it was forced.
-async fn trace_forced(tx: &mut TenantTx, outcome: &Outcome, assignment: &Assignment) -> Result<(), Problem> {
+pub(crate) async fn trace_forced(tx: &mut TenantTx, outcome: &Outcome, assignment: &Assignment) -> Result<(), Problem> {
     let Outcome::Forced(days) = outcome else {
         return Ok(());
     };
@@ -530,7 +530,7 @@ async fn visible_assignment(
     Ok((assignment, issue, project))
 }
 
-fn conflict_problem(conflict: WriteConflict) -> Problem {
+pub(crate) fn conflict_problem(conflict: WriteConflict) -> Problem {
     match conflict {
         WriteConflict::NotFound => Problem::new(ErrorCode::NotFound).with_detail("no such assignment"),
         WriteConflict::VersionMismatch => Problem::new(ErrorCode::PreconditionFailed)
@@ -545,7 +545,7 @@ fn conflict_problem(conflict: WriteConflict) -> Problem {
 }
 
 /// Refuses total-effort segments with no working day of the resource.
-async fn require_placeable(
+pub(crate) async fn require_placeable(
     tx: &mut TenantTx,
     resource: (Uuid, Option<Uuid>),
     segments: &[StoredSegment],

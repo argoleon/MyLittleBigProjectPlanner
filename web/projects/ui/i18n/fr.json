@@ -1766,7 +1766,13 @@
       "resourceReplaced": "a remplacé {{ old }} par {{ new }}",
       "timeLogged": "a saisi {{ duration }}",
       "seriesDetached": "a détaché cette occurrence de « {{ name }} »",
-      "closedNotDone": "a fermé automatiquement cette occurrence manquée : non faite"
+      "closedNotDone": "a fermé automatiquement cette occurrence manquée : non faite",
+      "assignmentsShiftedLater": "a décalé ses affectations de {{ count }} jours plus tard ({{ unit }})",
+      "assignmentsShiftedEarlier": "a décalé ses affectations de {{ count }} jours plus tôt ({{ unit }})",
+      "shiftUnits": {
+        "calendar_days": "mêmes jours de la semaine",
+        "working_days": "en jours ouvrés de chaque ressource"
+      }
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -3470,6 +3476,32 @@
       "start": "Début",
       "end": "Fin",
       "assignee": "Resp."
+    },
+    "reschedule": {
+      "title": "Déplacer {{ key }}",
+      "dates": "Du {{ from }} au {{ to }}.",
+      "choiceLabel": "Ce qui se déplace",
+      "withAssignments": "Les dates et ses affectations ({{ count }})",
+      "datesOnly": "Les dates seulement : ses affectations ({{ count }}) restent",
+      "cannotShift": "Déplacer les affectations est réservé aux rôles qui affectent des ressources : seules les dates changeront.",
+      "unitLabel": "Comment les affectations se déplacent",
+      "units": {
+        "calendar_days": "Jours calendaires",
+        "working_days": "Jours ouvrés"
+      },
+      "unitHints": {
+        "calendar_days": "Chaque segment se décale d'autant de jours que le ticket : mêmes jours de la semaine.",
+        "working_days": "Chaque segment se décale d'autant de jours ouvrés de sa ressource que le début du ticket : week-ends, jours fériés et jours non travaillés sautés."
+      },
+      "movedLabel": "Affectations déplacées",
+      "span": " : {{ start }} – {{ end }} → {{ newStart }} – {{ newEnd }}",
+      "blocked": "Capacité dépassée : le déplacement ne peut pas être enregistré avec ses affectations. Déplacez seulement les dates, ou choisissez d'autres dates.",
+      "blockedForceable": "Capacité dépassée : le déplacement ne peut pas être enregistré tel quel avec ses affectations. Déplacez seulement les dates, choisissez d'autres dates, ou forcez la surcharge.",
+      "warning": "Capacité dépassée : le déplacement sera enregistré et la surcharge signalée.",
+      "save": "Déplacer",
+      "saved": "{{ ticket }} replanifié.",
+      "savedWithAssignments": "{{ ticket }} replanifié avec ses affectations.",
+      "refused": "{{ ticket }} n'a pas été replanifié : {{ reason }}"
     }
   }
 }
