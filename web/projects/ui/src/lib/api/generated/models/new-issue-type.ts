@@ -13,6 +13,11 @@ export interface NewIssueType {
    * A Material Symbols name (`bug_report`).
    */
   icon: string;
+
+  /**
+   * Its tickets are milestones (one day each); never with `isSubtask`.
+   */
+  isMilestone?: boolean;
   isSubtask?: boolean;
 
   /**

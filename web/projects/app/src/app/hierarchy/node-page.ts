@@ -18,6 +18,7 @@ import {
   listMyNodePermissions,
 } from 'ui';
 
+import { ganttQueryOf } from '../gantt/gantt-lines';
 import { createIssueFlow } from '../issues/issue-flow';
 import { ArchivedBanner } from './archived-banner';
 import { PERCENT, hoursOf } from './hierarchy-rows';
@@ -106,6 +107,9 @@ export class NodePage {
   protected newTicket(node: Node): void {
     if (node.key) void createIssueFlow(this.dialog, this.router, { projectKey: node.key });
   }
+
+  /** The Gantt of the node: its projects' tickets. */
+  protected readonly ganttQueryOf = ganttQueryOf;
 
   protected ownersOf(node: Node): string {
     return node.owners.map((owner) => owner.displayName).join(', ');

@@ -86,6 +86,9 @@ pub struct IssueTypeView {
     color: ColorView,
     /// A sub-task always has a parent, and is never one.
     is_subtask: bool,
+    /// Its tickets are milestones: a diamond on their day in the Gantt, a
+    /// start and a due date on the same day. Never a sub-task type.
+    is_milestone: bool,
     /// The types a ticket of this type may sit under (`id`s); none: only at
     /// the top.
     parent_ids: Vec<Uuid>,
@@ -145,6 +148,9 @@ pub struct NewTypeBody {
     color: ColorView,
     #[serde(default)]
     is_subtask: bool,
+    /// Its tickets are milestones (one day each); never with `isSubtask`.
+    #[serde(default)]
+    is_milestone: bool,
     /// The types it may sit under; required for a sub-task.
     #[serde(default)]
     parent_ids: Vec<Uuid>,
@@ -161,6 +167,7 @@ impl NewTypeBody {
             icon: self.icon.clone(),
             color: self.color,
             is_subtask: self.is_subtask,
+            is_milestone: self.is_milestone,
             parent_ids: self.parent_ids.clone(),
             workflow_id: self.workflow_id,
         }
@@ -189,6 +196,9 @@ pub struct TypeBody {
     color: ColorView,
     #[serde(default)]
     is_subtask: bool,
+    /// Its tickets are milestones (one day each); never with `isSubtask`.
+    #[serde(default)]
+    is_milestone: bool,
     /// The types it may sit under; required for a sub-task.
     #[serde(default)]
     parent_ids: Vec<Uuid>,
@@ -213,6 +223,8 @@ impl TypeBody {
             key,
             label_translations: &self.label_translations,
             icon: &self.icon,
+            is_subtask: self.is_subtask,
+            is_milestone: self.is_milestone,
         })
         .map_err(Problem::validation)
     }
@@ -224,6 +236,7 @@ impl TypeBody {
             icon: &self.icon,
             color: Color::from(self.color).as_str(),
             is_subtask: self.is_subtask,
+            is_milestone: self.is_milestone,
             parent_ids: &self.parent_ids,
         }
     }
@@ -251,6 +264,7 @@ fn views(language: &Language, types: Vec<IssueType>) -> Vec<IssueTypeView> {
             icon: t.icon,
             color: ColorView::of(&t.color),
             is_subtask: t.is_subtask,
+            is_milestone: t.is_milestone,
             parent_ids: t.parent_ids,
             workflow_id: t.workflow_id,
             version: t.version,
@@ -455,7 +469,7 @@ pub async fn read(
             ("ETag" = String, description = "Version of the type"),
             ("Location" = String, description = "URL of the type"),
         )),
-        (status = 400, description = "`validation_failed`: fields, or `parentIds` `not_found` / `required` (a sub-task)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: fields (`isMilestone` `subtask`: a sub-task type is never a milestone one), or `parentIds` `not_found` / `required` (a sub-task)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such configuration in this tenant", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -524,7 +538,7 @@ pub async fn create(
         (status = 200, description = "The type", body = IssueTypeView, headers(
             ("ETag" = String, description = "New version of the type"),
         )),
-        (status = 400, description = "`validation_failed`: fields, or `parentIds` `not_found` / `required` (a sub-task)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: fields (`isMilestone` `subtask`: a sub-task type is never a milestone one), or `parentIds` `not_found` / `required` (a sub-task)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such configuration or type", body = ProblemBody, content_type = PROBLEM_JSON),

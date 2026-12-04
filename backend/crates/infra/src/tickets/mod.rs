@@ -14,3 +14,9 @@ pub use content::{
     Content, ContentError, field_defs, ids_in, read_description, read_fields, stored_values, type_ids_of,
     unknown_references,
 };
+
+/// Whether the dates of a milestone are one day (L12-US02): the same day,
+/// or one of them missing.
+pub fn one_day(start: Option<time::Date>, due: Option<time::Date>) -> bool {
+    !matches!((start, due), (Some(start), Some(due)) if start != due)
+}

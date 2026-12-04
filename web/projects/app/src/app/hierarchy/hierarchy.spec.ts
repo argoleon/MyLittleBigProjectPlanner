@@ -467,9 +467,9 @@ describe('NodePage', () => {
     const names = Array.from(page().querySelectorAll('tr[mat-row]')).map((row) => text(row.querySelector('.name')));
     expect(names).toEqual(['Identity platform', 'Confidential project']);
 
-    const links = Array.from(page().querySelectorAll('.actions a')).map((a) => [text(a), a.getAttribute('href')]);
+    const links = Array.from(page().querySelectorAll('.actions a')).map((a) => [text(a), decodeURIComponent(a.getAttribute('href')!)]);
     expect(links).toEqual([
-      ['view_timeline Program Gantt', `/gantt?node=${PROGRAM.id}`],
+      ['view_timeline Program Gantt', '/gantt?q=project IN descendantsOf("PROG-MODSI") ORDER BY start'],
       ['view_kanban Boards', `/boards?node=${PROGRAM.id}`],
       ['groups Team workload', `/workload?node=${PROGRAM.id}`],
       ['settings Settings', `/nodes/${PROGRAM.id}/general`],

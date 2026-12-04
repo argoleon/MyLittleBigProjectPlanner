@@ -6,7 +6,7 @@
  * layers a change touches, and reads its colors from the theme's tokens.
  * The synthetic data of the benchmark is deterministic.
  */
-import { Component, signal } from '@angular/core';
+import { Component, signal, viewChild } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 
 import { axeViolations } from '../testing/axe';
@@ -33,9 +33,12 @@ const format = ganttFormat('en', { week: (n) => `W${n}`, quarter: (n) => `Q${n}`
     [today]="today"
     [format]="format"
     label="Timeline"
+    (scrolled)="top.set($event)"
   />`,
 })
 class Host {
+  readonly timeline = viewChild.required(GanttTimeline);
+  readonly top = signal<number | null>(null);
   readonly rows = signal<readonly GanttRow[]>([
     { kind: 'group', start: dayOf('2026-11-02'), end: dayOf('2026-12-18') },
     { kind: 'task', start: dayOf('2026-11-02'), end: dayOf('2026-11-06'), progress: 1 },
@@ -90,6 +93,20 @@ describe('GanttTimeline', () => {
 
     fixture.destroy();
     expect(element.querySelectorAll('canvas')).toHaveLength(0);
+  });
+
+  it('tells how far its rows are scrolled and scrolls them as asked, for the table beside it', async () => {
+    const { element, fixture } = await render();
+    const scroller = element.querySelector<HTMLElement>('.scroller')!;
+    // The test DOM lays nothing out: the scroll offset is a plain value here.
+    Object.defineProperty(scroller, 'scrollTop', { value: 0, writable: true });
+    const timeline = fixture.componentInstance.timeline();
+
+    timeline.scrollTo(108);
+    expect(scroller.scrollTop).toBe(108);
+    scroller.dispatchEvent(new Event('scroll'));
+    expect(fixture.componentInstance.top()).toBe(108);
+    expect(timeline.scrollbarHeight()).toBe(0);
   });
 });
 

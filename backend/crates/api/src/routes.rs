@@ -30,6 +30,7 @@ use crate::configs;
 use crate::day_capacity;
 use crate::events;
 use crate::forced_overloads;
+use crate::gantt;
 use crate::gdpr;
 use crate::grants;
 use crate::groups;
@@ -214,6 +215,7 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(issues::form))
         .routes(routes!(issues::mine))
         .routes(routes!(search::search))
+        .routes(routes!(gantt::gantt))
         .routes(routes!(bulk_actions::create))
         .routes(routes!(bulk_actions::options))
         .routes(routes!(bulk_actions::move_plan))

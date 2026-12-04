@@ -1,0 +1,183 @@
+:host {
+  display: block;
+}
+
+h1.title {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+}
+
+.subtitle {
+  margin: var(--app-space-1) 0 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// The query on the left, the scale on the right (mockup 02).
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-2) var(--app-space-4);
+  margin: var(--app-space-4) 0 var(--app-space-2);
+}
+
+.query {
+  display: flex;
+  flex: 1 1 480px;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-2) var(--app-space-3);
+}
+
+.field {
+  flex: 1 1 320px;
+}
+
+.run,
+.view {
+  margin-top: var(--app-space-2);
+}
+
+.view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.code {
+  font-family: var(--app-font-mono);
+}
+
+.message {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  margin: 0 0 var(--app-space-3);
+  padding: var(--app-space-3) var(--app-space-4);
+  border-radius: var(--mat-sys-corner-small);
+  font: var(--mat-sys-body-medium);
+
+  p {
+    margin: 0;
+  }
+
+  &.error {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  &.warning {
+    flex-direction: row;
+    align-items: center;
+    background: var(--mat-sys-tertiary-container);
+    color: var(--mat-sys-on-tertiary-container);
+  }
+}
+
+.message .excerpt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+
+  mark {
+    border-radius: var(--mat-sys-corner-extra-small);
+    background: var(--mat-sys-error);
+    color: var(--mat-sys-on-error);
+  }
+}
+
+.reloading {
+  margin-bottom: var(--app-space-2);
+}
+
+// The table part and the timeline side by side, as high as the screen
+// allows; the header rows of both are as high (the timeline's: 48 px).
+.chart {
+  --gantt-header-height: 48px;
+
+  display: grid;
+  grid-template-columns: minmax(360px, 42%) minmax(0, 1fr);
+  height: clamp(360px, calc(100vh - 300px), 1200px);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+  overflow: hidden;
+}
+
+.table {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--mat-sys-outline-variant);
+}
+
+.head .line {
+  position: static;
+  height: var(--gantt-header-height);
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+// Scrolls with the timeline, which shows the scrollbar.
+.body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden auto;
+  scrollbar-width: none;
+
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
+
+.spacer {
+  position: relative;
+}
+
+.line {
+  position: absolute;
+  inset-inline: 0;
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr) 64px 64px 48px;
+  align-items: center;
+  gap: var(--app-space-2);
+  height: var(--app-gantt-row-height);
+  padding: 0 var(--app-space-3);
+  box-sizing: border-box;
+  font: var(--mat-sys-body-medium);
+
+  &.group {
+    background: var(--mat-sys-surface-container-low);
+    font: var(--mat-sys-title-small);
+  }
+}
+
+.cell {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+
+  a {
+    color: var(--mat-sys-primary);
+  }
+}
+
+.date {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.diamond {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  vertical-align: text-bottom;
+}
+
+.timeline {
+  min-width: 0;
+  height: 100%;
+}
