@@ -172,6 +172,7 @@ pub async fn perform(
     let changes = IssueChanges {
         summary: None,
         dates_in_order: true,
+        milestone_on_one_day: true,
         fields: &given,
     };
     let target = Current {

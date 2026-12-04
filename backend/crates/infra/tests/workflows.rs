@@ -115,7 +115,7 @@ async fn every_configuration_starts_with_the_standard_workflow_its_types_follow(
         assert_eq!(problems(&nodes, &edges), []);
         // Every type follows it.
         let types = issue_types::list(&mut tx, version).await.unwrap();
-        assert_eq!(types.len(), 5);
+        assert_eq!(types.len(), 6);
         assert!(types.iter().all(|t| t.workflow_id == Some(standard.item_id)));
     }
 }

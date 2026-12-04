@@ -79,7 +79,7 @@ const type = (id: string, en: string, fr: string, workflowId: string): IssueType
   labelTranslations: { fr, en },
   icon: 'task_alt',
   color: 'task',
-  isSubtask: false,
+  isSubtask: false, isMilestone: false,
   parentIds: [],
   workflowId,
   level: 1,

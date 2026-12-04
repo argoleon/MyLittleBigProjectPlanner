@@ -92,7 +92,7 @@ async fn statuses_and_transitions_are_built_in_the_draft_and_the_workflow_publis
         ["todo", "in_progress", "in_review", "done", "cancelled"]
     );
     assert_eq!(standard["problems"], json!([]));
-    assert_eq!(standard["issueTypeIds"].as_array().unwrap().len(), 5);
+    assert_eq!(standard["issueTypeIds"].as_array().unwrap().len(), 6);
     let review = by_field(&standard["statuses"], "key", "in_review");
     assert_eq!(
         (&review["category"], &review["portalLabel"]),
@@ -301,7 +301,7 @@ async fn workflows_are_added_copied_followed_and_removed() {
             .as_array()
             .unwrap()
             .len(),
-        4
+        5
     );
     // A type follows a workflow of its configuration.
     let (status, elsewhere) = send(

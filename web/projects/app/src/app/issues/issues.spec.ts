@@ -38,6 +38,7 @@ const type = (id: string, label: string, rest: Partial<IssueTypeRef> = {}): Issu
   icon: 'bookmark',
   color: 'story',
   isSubtask: false,
+  isMilestone: false,
   parentIds: [],
   ...rest,
 });

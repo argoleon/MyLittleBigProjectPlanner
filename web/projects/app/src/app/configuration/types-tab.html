@@ -42,6 +42,9 @@
             @if (item.isSubtask) {
               <span class="secondary">{{ 'config.types.isSubtask' | transloco }}</span>
             }
+            @if (item.isMilestone) {
+              <span class="secondary">{{ 'config.types.isMilestone' | transloco }}</span>
+            }
           </td>
         </ng-container>
         <ng-container matColumnDef="key">

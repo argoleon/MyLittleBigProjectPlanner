@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT item_id, key, label AS \"label: Json<BTreeMap<String, String>>\", icon, color, is_subtask,\n               parent_ids, workflow_id, position, version\n        FROM issue_type p\n        WHERE p.version_id = $1\n          AND NOT EXISTS (SELECT 1 FROM issue_type d WHERE d.version_id = $2 AND d.item_id = p.item_id)\n        ORDER BY position, key\n        ",
+  "query": "\n        SELECT item_id, key, label AS \"label: Json<BTreeMap<String, String>>\", icon, color, is_subtask,\n               is_milestone, parent_ids, workflow_id, position, version\n        FROM issue_type p\n        WHERE p.version_id = $1\n          AND NOT EXISTS (SELECT 1 FROM issue_type d WHERE d.version_id = $2 AND d.item_id = p.item_id)\n        ORDER BY position, key\n        ",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "is_milestone",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "issue_type",
+            "name": "is_milestone"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "parent_ids",
         "type_info": "UuidArray",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "workflow_id",
         "type_info": "Uuid",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "position",
         "type_info": "Int4",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -128,10 +139,11 @@
       false,
       false,
       false,
+      false,
       true,
       false,
       false
     ]
   },
-  "hash": "b3ceb10d3b54932f359c24fbef829a5bca4bcbe6d1ecec9c961bb1c3cec7965b"
+  "hash": "129c93f6b026f73587e42b5c747e57f5afd4605c6cebea06ed3b938b6f296250"
 }

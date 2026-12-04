@@ -50,7 +50,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       // Screens not built yet show "coming soon".
-      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/portfolios', '/search', '/tickets', '/time', '/workload'].includes(item.route)).map((item) => ({
+      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/gantt', '/portfolios', '/search', '/tickets', '/time', '/workload'].includes(item.route)).map((item) => ({
         path: item.route.slice(1),
         pathMatch: 'full' as const,
         title: item.labelKey,
@@ -67,6 +67,12 @@ export const routes: Routes = [
         path: 'search',
         title: 'nav.search',
         loadComponent: () => import('./search/search-page').then((m) => m.SearchPage),
+      },
+      {
+        // `?q=`: the query to plan; `?scale=`: day, week (default), month or quarter.
+        path: 'gantt',
+        title: 'nav.gantt',
+        loadComponent: () => import('./gantt/gantt-page').then((m) => m.GanttPage),
       },
       {
         path: 'boards',

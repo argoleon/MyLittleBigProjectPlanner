@@ -459,6 +459,8 @@
       "incorrect": "Incorrect value.",
       "mismatch": "The values do not match.",
       "before_start": "The end is before the start.",
+      "milestone_one_day": "A milestone is on one day: its start and due date are the same.",
+      "subtask": "A sub-task type cannot be a milestone type.",
       "not_allowed": "Not allowed here.",
       "not_found": "Not found.",
       "unknown_member": "Not a member of the organization.",
@@ -1161,6 +1163,7 @@
         "actions": "Actions"
       },
       "isSubtask": "Sub-task",
+      "isMilestone": "Milestone",
       "top": "At the top",
       "moveUp": "Move {{name}} up",
       "moveDown": "Move {{name}} down",
@@ -1186,6 +1189,8 @@
       },
       "subtask": "Sub-task type",
       "subtaskHint": "A sub-task always sits under a ticket of a parent type, and has none under it.",
+      "milestone": "Milestone type",
+      "milestoneHint": "Its tickets are milestones: one day, shown as a diamond on the Gantt. A sub-task type cannot be one.",
       "parents": "Allowed parent types",
       "parentsHint": "None: its tickets stay at the top.",
       "parentsRequired": "A sub-task type needs at least one parent type.",
@@ -3430,6 +3435,41 @@
       "kept": "Past and completed occurrences are kept, as are those edited on their own.",
       "changeNote": "An occurrence changed on its own is detached from the series; one the new rule no longer holds is deleted, unless someone worked on it.",
       "deleteNote": "Open occurrences nobody worked on are deleted; the others are kept, detached from the series."
+    }
+  },
+  "gantt": {
+    "title": "Gantt",
+    "project": "{{ count }} project",
+    "projects": "{{ count }} projects",
+    "ticket": "{{ count }} ticket",
+    "tickets": "{{ count }} tickets",
+    "today": "today: {{ date }}",
+    "queryLabel": "Tickets to plan",
+    "run": "Show",
+    "scale": {
+      "label": "Scale",
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "quarter": "Quarter"
+    },
+    "showToday": "Today",
+    "weekLabel": "W{{ week }}",
+    "quarterLabel": "Q{{ quarter }}",
+    "none": "What do you want to plan?",
+    "noneHint": "Write a query, for instance project IN descendantsOf(\"PROG-X\") ORDER BY start, or open the Gantt of a project, a program or a portfolio.",
+    "empty": "No ticket matches this query",
+    "emptyHint": "Change the query to see tickets on the Gantt.",
+    "truncated": "Only the first {{ count }} tickets are shown: refine the query to see the others.",
+    "tableLabel": "Tickets of the Gantt",
+    "timelineLabel": "Timeline",
+    "milestone": "Milestone:",
+    "columns": {
+      "key": "Key",
+      "title": "Title",
+      "start": "Start",
+      "end": "End",
+      "assignee": "Assignee"
     }
   }
 }

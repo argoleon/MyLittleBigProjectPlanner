@@ -71,6 +71,29 @@ pub async fn of_issue(conn: &mut PgConnection, issue: Uuid) -> Result<Vec<Stored
     Ok(rows.into_iter().filter_map(Row::stored).collect())
 }
 
+/// The links of the kinds `kinds` between two of the tickets `issues`,
+/// oldest first (the Gantt's dependencies, L12-US02).
+pub async fn among(
+    conn: &mut PgConnection,
+    issues: &[Uuid],
+    kinds: &[LinkType],
+) -> Result<Vec<StoredLink>, sqlx::Error> {
+    let kinds: Vec<&str> = kinds.iter().map(|k| k.as_str()).collect();
+    let rows = sqlx::query_as!(
+        Row,
+        r#"
+        SELECT id, source_id, target_id, link_type, created_at FROM issue_link
+        WHERE source_id = ANY($1) AND target_id = ANY($1) AND link_type = ANY($2)
+        ORDER BY created_at, id
+        "#,
+        issues,
+        &kinds as &[&str]
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().filter_map(Row::stored).collect())
+}
+
 /// The link `id`.
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<StoredLink>, sqlx::Error> {
     let row = sqlx::query_as!(

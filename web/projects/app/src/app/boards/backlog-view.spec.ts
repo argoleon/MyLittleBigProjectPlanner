@@ -62,7 +62,7 @@ function item(n: number, estimate: number | null, overrides: Partial<BoardCard> 
       key: `PLAT-${n}`,
       summary: `Ticket ${n}`,
       projectId: 'p1',
-      type: { id: 't1', key: 'story', label: 'Story', labelTranslations: { en: 'Story' }, icon: 'bookmark', color: 'story', isSubtask: false, parentIds: [] },
+      type: { id: 't1', key: 'story', label: 'Story', labelTranslations: { en: 'Story' }, icon: 'bookmark', color: 'story', isSubtask: false, isMilestone: false, parentIds: [] },
       status: TODO,
       priority: 'medium',
       assignee: null,

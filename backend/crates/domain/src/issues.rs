@@ -91,6 +91,9 @@ pub struct NewIssue<'a> {
     pub parent: Option<Parent>,
     /// The start is not after the due date (or one is missing).
     pub dates_in_order: bool,
+    /// A milestone's start and due date are one day (or one is missing);
+    /// always true for other types (L12-US02).
+    pub milestone_on_one_day: bool,
     /// Custom field values, by field.
     pub fields: &'a BTreeMap<u128, Value>,
 }
@@ -120,6 +123,8 @@ pub fn validate_new(
     }
     if !issue.dates_in_order {
         v.add("dueDate", "before_start");
+    } else if !issue.milestone_on_one_day {
+        v.add("dueDate", "milestone_one_day");
     }
     for (id, value) in issue.fields {
         let path = format!("fields.{}", format_uuid(*id));
@@ -161,6 +166,9 @@ pub struct IssueChanges<'a> {
     pub summary: Option<&'a str>,
     /// The start is not after the due date, once changed (or one is missing).
     pub dates_in_order: bool,
+    /// A milestone's start and due date are one day, once changed (or one
+    /// is missing); always true for other types (L12-US02).
+    pub milestone_on_one_day: bool,
     /// Custom field values given, by field; [`Value::Null`] clears one.
     pub fields: &'a BTreeMap<u128, Value>,
 }
@@ -187,6 +195,8 @@ pub fn validate_changes(
     }
     if !changes.dates_in_order {
         v.add("dueDate", "before_start");
+    } else if !changes.milestone_on_one_day {
+        v.add("dueDate", "milestone_one_day");
     }
     let step = Step::Status(current.status_id);
     for (id, value) in changes.fields {
@@ -389,6 +399,7 @@ mod tests {
             summary: "Migrate the authentication to OIDC",
             parent: None,
             dates_in_order: true,
+            milestone_on_one_day: true,
             fields,
         }
     }
@@ -442,6 +453,15 @@ mod tests {
                 ("typeId".to_owned(), "not_found"),
                 ("dueDate".to_owned(), "before_start"),
             ]
+        );
+        // A milestone is on one day: a start and a due date are the same.
+        let spread = NewIssue {
+            milestone_on_one_day: false,
+            ..new(STORY, &none)
+        };
+        assert_eq!(
+            errors(validate_new(&spread, &types(), &[])),
+            [("dueDate".to_owned(), "milestone_one_day")]
         );
         let long = "x".repeat(SUMMARY_MAX_CHARS + 1);
         let too_long = NewIssue {
@@ -657,6 +677,7 @@ mod tests {
             IssueChanges {
                 summary,
                 dates_in_order: true,
+                milestone_on_one_day: true,
                 fields,
             }
         }
@@ -716,6 +737,15 @@ mod tests {
         assert_eq!(
             errors(validate_changes(&unordered, &current(TODO), &fields)),
             [("dueDate".to_owned(), "before_start")]
+        );
+        // A milestone spread over several days.
+        let spread = IssueChanges {
+            milestone_on_one_day: false,
+            ..change(&nothing, None)
+        };
+        assert_eq!(
+            errors(validate_changes(&spread, &current(TODO), &fields)),
+            [("dueDate".to_owned(), "milestone_one_day")]
         );
     }
 

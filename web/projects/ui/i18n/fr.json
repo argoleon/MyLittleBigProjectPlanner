@@ -459,6 +459,8 @@
       "incorrect": "Valeur incorrecte.",
       "mismatch": "Les valeurs ne correspondent pas.",
       "before_start": "La fin précède le début.",
+      "milestone_one_day": "Un jalon tient sur un jour : son début et son échéance sont le même jour.",
+      "subtask": "Un type de sous-tâche ne peut pas être un type de jalon.",
       "not_allowed": "Pas autorisé ici.",
       "not_found": "Introuvable.",
       "unknown_member": "Ce n’est pas un membre de l’organisation.",
@@ -1161,6 +1163,7 @@
         "actions": "Actions"
       },
       "isSubtask": "Sous-tâche",
+      "isMilestone": "Jalon",
       "top": "Au sommet",
       "moveUp": "Monter {{name}}",
       "moveDown": "Descendre {{name}}",
@@ -1186,6 +1189,8 @@
       },
       "subtask": "Type sous-tâche",
       "subtaskHint": "Une sous-tâche se place toujours sous un ticket d’un type parent, et n’en a aucun sous elle.",
+      "milestone": "Type jalon",
+      "milestoneHint": "Ses tickets sont des jalons : un seul jour, un losange sur le Gantt. Un type sous-tâche ne peut pas l’être.",
       "parents": "Types parents autorisés",
       "parentsHint": "Aucun : ses tickets restent au sommet.",
       "parentsRequired": "Un type sous-tâche a au moins un type parent.",
@@ -3430,6 +3435,41 @@
       "kept": "Les occurrences passées et terminées sont conservées, comme celles modifiées individuellement.",
       "changeNote": "Une occurrence modifiée seule est détachée de la série ; une occurrence que la nouvelle règle ne contient plus est supprimée, sauf si quelqu’un a travaillé dessus.",
       "deleteNote": "Les occurrences ouvertes sur lesquelles personne n’a travaillé sont supprimées ; les autres sont conservées, détachées de la série."
+    }
+  },
+  "gantt": {
+    "title": "Gantt",
+    "project": "{{ count }} projet",
+    "projects": "{{ count }} projets",
+    "ticket": "{{ count }} ticket",
+    "tickets": "{{ count }} tickets",
+    "today": "aujourd’hui : {{ date }}",
+    "queryLabel": "Tickets à planifier",
+    "run": "Afficher",
+    "scale": {
+      "label": "Échelle",
+      "day": "Jour",
+      "week": "Semaine",
+      "month": "Mois",
+      "quarter": "Trimestre"
+    },
+    "showToday": "Aujourd’hui",
+    "weekLabel": "S{{ week }}",
+    "quarterLabel": "T{{ quarter }}",
+    "none": "Que voulez-vous planifier ?",
+    "noneHint": "Saisissez une requête, par exemple project IN descendantsOf(\"PROG-X\") ORDER BY start, ou ouvrez le Gantt d’un projet, d’un programme ou d’un portefeuille.",
+    "empty": "Aucun ticket ne correspond à cette requête",
+    "emptyHint": "Modifiez la requête pour voir des tickets sur le Gantt.",
+    "truncated": "Seuls les {{ count }} premiers tickets sont affichés : affinez la requête pour voir les autres.",
+    "tableLabel": "Tickets du Gantt",
+    "timelineLabel": "Frise chronologique",
+    "milestone": "Jalon :",
+    "columns": {
+      "key": "Clé",
+      "title": "Titre",
+      "start": "Début",
+      "end": "Fin",
+      "assignee": "Resp."
     }
   }
 }

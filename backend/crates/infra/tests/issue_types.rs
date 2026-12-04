@@ -74,6 +74,7 @@ async fn every_configuration_starts_with_the_default_types() {
             assert_eq!(stored.icon, expected.icon);
             assert_eq!(stored.color, expected.color.as_str());
             assert_eq!(stored.is_subtask, expected.is_subtask);
+            assert_eq!(stored.is_milestone, expected.is_milestone, "{}", expected.key);
             let mut parents = expected.parents.to_vec();
             parents.sort_unstable();
             assert_eq!(parents_of(&types, expected.key), parents, "{}", expected.key);
@@ -147,6 +148,7 @@ async fn types_are_added_changed_ordered_and_removed_in_a_version() {
         icon: "emergency",
         color: "bug",
         is_subtask: false,
+        is_milestone: false,
         parent_ids: &[epic],
         workflow_id: standard,
     };
@@ -154,7 +156,7 @@ async fn types_are_added_changed_ordered_and_removed_in_a_version() {
         .await
         .unwrap()
         .unwrap();
-    assert_eq!((added.position, added.version), (5, 1));
+    assert_eq!((added.position, added.version), (6, 1));
     let (_, other) = config(&mut tx, "Support", "Support").await;
     let elsewhere = TypeFields {
         workflow_id: issue_types::list(&mut tx, other).await.unwrap()[0]
@@ -186,6 +188,7 @@ async fn types_are_added_changed_ordered_and_removed_in_a_version() {
     let changed = TypeFields {
         label_translations: &relabel,
         parent_ids: &[epic, story],
+        is_milestone: true,
         ..fields.clone()
     };
     let updated = issue_types::update(&mut tx, draft, incident, Some(&[1]), &changed)
@@ -193,8 +196,8 @@ async fn types_are_added_changed_ordered_and_removed_in_a_version() {
         .unwrap()
         .unwrap();
     assert_eq!(
-        (updated.version, updated.parent_ids.clone()),
-        (2, vec![epic, story])
+        (updated.version, updated.parent_ids.clone(), updated.is_milestone),
+        (2, vec![epic, story], true)
     );
     assert_eq!(updated.key, "incident");
     assert_eq!(
@@ -249,7 +252,7 @@ async fn types_are_added_changed_ordered_and_removed_in_a_version() {
     let removed = issue_types::removed(&mut tx, published, draft).await.unwrap();
     assert_eq!(keys(&removed), ["story"]);
     // The published version is untouched.
-    assert_eq!(issue_types::list(&mut tx, published).await.unwrap().len(), 5);
+    assert_eq!(issue_types::list(&mut tx, published).await.unwrap().len(), 6);
 }
 
 #[tokio::test]
@@ -270,6 +273,7 @@ async fn types_stay_in_their_tenant() {
         icon: "bug_report",
         color: "bug",
         is_subtask: false,
+        is_milestone: false,
         parent_ids: &[],
         workflow_id: standard,
     };
