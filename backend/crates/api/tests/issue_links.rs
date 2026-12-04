@@ -3,7 +3,8 @@
 //! read one way from each side, refused to itself or twice, removed; links
 //! to tickets out of sight hidden; edit needed on both tickets; sub-tasks
 //! listed and parents changed with the type hierarchy; search by key,
-//! former key or summary; tenant isolation.
+//! former key or summary; tenant isolation. Dependencies (L12-US04): a lag
+//! in working days, changed afterwards, and no cycle.
 
 #![allow(clippy::unwrap_used)]
 
@@ -510,5 +511,170 @@ async fn tickets_are_found_by_key_former_key_or_summary_in_projects_in_sight() {
     assert_eq!(
         keys(&get(&api, b, "/api/v1/issues?search=oidc").await),
         Vec::<String>::new()
+    );
+}
+
+fn dependency(
+    api: &TestApi,
+    tenant: &SeedTenant,
+    from: &str,
+    relation: &str,
+    to: &str,
+    lag: i64,
+) -> reqwest::RequestBuilder {
+    admin(api, tenant, Method::POST, &format!("/api/v1/issues/{from}/links"))
+        .json(&json!({"relation": relation, "issue": to, "lagDays": lag}))
+}
+
+fn patch_lag(
+    api: &TestApi,
+    tenant: &SeedTenant,
+    key: &str,
+    link: &Value,
+    lag: i64,
+) -> reqwest::RequestBuilder {
+    let path = format!("/api/v1/issues/{key}/links/{}", link["id"].as_str().unwrap());
+    admin(api, tenant, Method::PATCH, &path).json(&json!({"lagDays": lag}))
+}
+
+/// `(relation, other key, lag)` of each link of `key`.
+async fn lags_of(api: &TestApi, tenant: &SeedTenant, key: &str) -> Vec<(String, String, i64)> {
+    get(api, tenant, &format!("/api/v1/issues/{key}?expand=links")).await["links"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| {
+            (
+                l["relation"].as_str().unwrap().to_owned(),
+                l["issue"]["key"].as_str().unwrap().to_owned(),
+                l["lagDays"].as_i64().unwrap(),
+            )
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn dependencies_carry_a_lag_changed_afterwards_and_never_close_a_cycle() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    project(&api, t, "Identity platform", "PLAT").await;
+    project(&api, t, "Customer relations", "CRM").await;
+    create(&api, t, "PLAT", "story", "Migrate to OIDC", None).await;
+    create(&api, t, "PLAT", "story", "Retire LDAP", None).await;
+    create(&api, t, "CRM", "story", "Customer portal forms", None).await;
+
+    // PLAT-1 blocks CRM-1 with two working days of lag, read from both sides.
+    let (status, blocks) = send(dependency(&api, t, "PLAT-1", "blocks", "CRM-1", 2)).await;
+    assert_eq!((status, &blocks["lagDays"]), (201, &json!(2)), "{blocks}");
+    assert_eq!(
+        lags_of(&api, t, "CRM-1").await,
+        [("blocked_by".to_owned(), "PLAT-1".to_owned(), 2)]
+    );
+    assert_eq!(events(&db, t, "issue.linked").await[0]["lagDays"], 2);
+    // Without `lagDays`, no lag; a lag only on a dependency, within a year and a half.
+    let (status, related) = send(link(&api, t, "PLAT-2", "relates_to", "CRM-1")).await;
+    assert_eq!((status, &related["lagDays"]), (201, &json!(0)), "{related}");
+    for (relation, lag, code) in [
+        ("duplicates", 1, "not_a_dependency"),
+        ("blocks", 366, "out_of_range"),
+        ("blocked_by", -366, "out_of_range"),
+    ] {
+        let (status, refused) = send(dependency(&api, t, "PLAT-2", relation, "CRM-1", lag)).await;
+        assert_problem(status, &refused, 400, "validation_failed");
+        assert_eq!(field_codes(&refused), pairs(&[("lagDays", code)]), "{relation}");
+    }
+
+    // CRM-1 → PLAT-2 ("PLAT-2 depends on CRM-1"), then nothing may lead back
+    // to PLAT-1 from PLAT-2, whatever the relation and side asked.
+    let (status, depends) = send(dependency(&api, t, "PLAT-2", "depends_on", "CRM-1", -1)).await;
+    assert_eq!((status, &depends["lagDays"]), (201, &json!(-1)), "{depends}");
+    for (from, relation, to) in [
+        ("PLAT-2", "blocks", "PLAT-1"),
+        ("PLAT-1", "blocked_by", "PLAT-2"),
+        ("PLAT-1", "depends_on", "PLAT-2"),
+        ("PLAT-2", "required_by", "PLAT-1"),
+        ("CRM-1", "blocks", "PLAT-1"),
+    ] {
+        let (status, refused) = send(dependency(&api, t, from, relation, to, 0)).await;
+        assert_problem(status, &refused, 409, "issue_link.cycle");
+        assert_eq!(
+            refused["title"],
+            "This dependency would close a cycle: a ticket would wait for itself"
+        );
+    }
+    // Other links do not count, and the same way round is fine.
+    let (status, _) = send(link(&api, t, "PLAT-2", "duplicates", "PLAT-1")).await;
+    assert_eq!(status, 201);
+    let (status, _) = send(dependency(&api, t, "PLAT-1", "blocks", "PLAT-2", 0)).await;
+    assert_eq!(status, 201);
+
+    // The lag changed from either side, on dependencies only.
+    let (status, changed) = send(patch_lag(&api, t, "CRM-1", &blocks, -1)).await;
+    assert_eq!(status, 200, "{changed}");
+    assert_eq!(
+        (
+            &changed["relation"],
+            &changed["issue"]["key"],
+            &changed["lagDays"]
+        ),
+        (&json!("blocked_by"), &json!("PLAT-1"), &json!(-1))
+    );
+    let link_changed = events(&db, t, "issue.link_changed").await;
+    assert_eq!(
+        (&link_changed[0]["lagDays"], &link_changed[0]["previousLagDays"]),
+        (&json!(-1), &json!(2))
+    );
+    for (link, lag, code) in [(&blocks, 400, "out_of_range"), (&related, 0, "not_a_dependency")] {
+        let (status, refused) = send(patch_lag(&api, t, "CRM-1", link, lag)).await;
+        assert_problem(status, &refused, 400, "validation_failed");
+        assert_eq!(field_codes(&refused), pairs(&[("lagDays", code)]));
+    }
+    // Not a link of that ticket, or none.
+    let (status, refused) = send(patch_lag(&api, t, "PLAT-2", &blocks, 1)).await;
+    assert_problem(status, &refused, 404, "not_found");
+    let (status, refused) = send(patch_lag(&api, t, "PLAT-1", &json!({"id": Uuid::nil()}), 1)).await;
+    assert_problem(status, &refused, 404, "not_found");
+    assert_eq!(
+        lags_of(&api, t, "PLAT-1").await,
+        [
+            ("blocks".to_owned(), "CRM-1".to_owned(), -1),
+            ("duplicated_by".to_owned(), "PLAT-2".to_owned(), 0),
+            ("blocks".to_owned(), "PLAT-2".to_owned(), 0),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn changing_a_lag_needs_edit_on_both_tickets_in_the_tenant() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let plat = project(&api, a, "Identity platform", "PLAT").await;
+    let ops = project(&api, a, "Operations", "OPS").await;
+    create(&api, a, "PLAT", "story", "Mine", None).await;
+    create(&api, a, "OPS", "story", "Theirs", None).await;
+    let (status, blocks) = send(dependency(&api, a, "PLAT-1", "blocks", "OPS-1", 3)).await;
+    assert_eq!(status, 201, "{blocks}");
+    let (hugo, contributor) = member(&db, &api, a).await;
+    grant(&db, &api, a, &plat, "Contributor", hugo).await;
+    grant(&db, &api, a, &ops, "Reader", hugo).await;
+    let path = format!("/api/v1/issues/PLAT-1/links/{}", blocks["id"].as_str().unwrap());
+    let patch = || as_member(&api, a, &contributor, Method::PATCH, &path).json(&json!({"lagDays": 1}));
+
+    let (status, refused) = send(patch()).await;
+    assert_problem(status, &refused, 403, "permission.denied");
+    grant(&db, &api, a, &ops, "Contributor", hugo).await;
+    let (status, changed) = send(patch()).await;
+    assert_eq!((status, &changed["lagDays"]), (200, &json!(1)), "{changed}");
+
+    // Another tenant does not see the link.
+    project(&api, b, "Identity platform", "PLAT").await;
+    create(&api, b, "PLAT", "story", "Elsewhere", None).await;
+    let (status, hidden) = send(admin(&api, b, Method::PATCH, &path).json(&json!({"lagDays": 2}))).await;
+    assert_problem(status, &hidden, 404, "not_found");
+    assert_eq!(
+        lags_of(&api, a, "OPS-1").await,
+        [("blocked_by".to_owned(), "PLAT-1".to_owned(), 1)]
     );
 }

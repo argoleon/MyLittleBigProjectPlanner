@@ -16,6 +16,13 @@ export interface IssueLink {
   issue: IssueRelated;
 
   /**
+   * Of a dependency (`blocks`, `depends_on` and their reverse): working
+   * days the successor waits after the predecessor ends (negative: it
+   * may overlap); 0 for other links.
+   */
+  lagDays: number;
+
+  /**
    * How it reads from this ticket: `blocks`, `blocked_by`…
    */
   relation: IssueRelation;

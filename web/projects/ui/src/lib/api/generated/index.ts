@@ -181,6 +181,7 @@ export type { IssueForm } from './models/issue-form';
 export type { IssueFormField } from './models/issue-form-field';
 export type { IssueFormValue } from './models/issue-form-value';
 export type { IssueLink } from './models/issue-link';
+export type { IssueLinkChanges } from './models/issue-link-changes';
 export type { IssueMove } from './models/issue-move';
 export type { IssueMoveDroppedField } from './models/issue-move-dropped-field';
 export type { IssueMoveMapping } from './models/issue-move-mapping';
@@ -513,6 +514,8 @@ export type { CreateIssueLink$Params as CreateIssueLink$Params } from './fn/issu
 export { createIssueLink as createIssueLink } from './fn/issues/create-issue-link';
 export type { DeleteIssueLink$Params as DeleteIssueLink$Params } from './fn/issues/delete-issue-link';
 export { deleteIssueLink as deleteIssueLink } from './fn/issues/delete-issue-link';
+export type { UpdateIssueLink$Params as UpdateIssueLink$Params } from './fn/issues/update-issue-link';
+export { updateIssueLink as updateIssueLink } from './fn/issues/update-issue-link';
 export type { MoveIssue$Params as MoveIssue$Params } from './fn/issues/move-issue';
 export { moveIssue as moveIssue } from './fn/issues/move-issue';
 export type { PlanIssueMove$Params as PlanIssueMove$Params } from './fn/issues/plan-issue-move';

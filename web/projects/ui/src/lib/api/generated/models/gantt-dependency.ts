@@ -9,9 +9,26 @@
 export interface GanttDependency {
 
   /**
+   * The first day the successor may start; none while the predecessor
+   * has no date.
+   */
+  earliestStart: (string | null);
+
+  /**
    * The link between the two tickets.
    */
   id: string;
+
+  /**
+   * Working days the successor waits after the predecessor ends
+   * (negative: it may overlap).
+   */
+  lagDays: number;
   predecessorId: string;
   successorId: string;
+
+  /**
+   * The successor starts before `earliestStart`.
+   */
+  violated: boolean;
 }

@@ -153,6 +153,8 @@ pub enum ErrorCode {
     ConfigMigrationRequired,
     IssueSubtaskMoves,
     IssueLinkExists,
+    /// A dependency would close a cycle (L12-US04).
+    IssueLinkCycle,
     AttachmentTooLarge,
     AttachmentQuotaExceeded,
     AttachmentNotUploaded,
@@ -164,7 +166,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 118] = [
+    pub const ALL: [Self; 119] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -277,6 +279,7 @@ impl ErrorCode {
         Self::ConfigMigrationRequired,
         Self::IssueSubtaskMoves,
         Self::IssueLinkExists,
+        Self::IssueLinkCycle,
         Self::AttachmentTooLarge,
         Self::AttachmentQuotaExceeded,
         Self::AttachmentNotUploaded,
@@ -399,6 +402,7 @@ impl ErrorCode {
             Self::ConfigMigrationRequired => "config.migration_required",
             Self::IssueSubtaskMoves => "issue.subtask_moves_with_parent",
             Self::IssueLinkExists => "issue_link.exists",
+            Self::IssueLinkCycle => "issue_link.cycle",
             Self::AttachmentTooLarge => "attachment.too_large",
             Self::AttachmentQuotaExceeded => "attachment.quota_exceeded",
             Self::AttachmentNotUploaded => "attachment.not_uploaded",
@@ -514,6 +518,7 @@ impl ErrorCode {
             | Self::ConfigMigrationRequired
             | Self::IssueSubtaskMoves
             | Self::IssueLinkExists
+            | Self::IssueLinkCycle
             | Self::AttachmentNotUploaded
             | Self::AttachmentNotScanned => StatusCode::CONFLICT,
             Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
@@ -661,6 +666,7 @@ impl ErrorCode {
             }
             Self::IssueSubtaskMoves => "A sub-task moves with its parent: move the parent instead",
             Self::IssueLinkExists => "The two tickets already have this link",
+            Self::IssueLinkCycle => "This dependency would close a cycle: a ticket would wait for itself",
             Self::AttachmentTooLarge => "The file is larger than the maximum allowed",
             Self::AttachmentQuotaExceeded => "The organization's storage quota would be exceeded",
             Self::AttachmentNotUploaded => "The file was not uploaded, or not whole",
@@ -1097,7 +1103,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 111] = [
+        let expected: [(ErrorCode, u16); 112] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1198,6 +1204,7 @@ mod tests {
             (ErrorCode::ConfigMigrationRequired, 409),
             (ErrorCode::IssueSubtaskMoves, 409),
             (ErrorCode::IssueLinkExists, 409),
+            (ErrorCode::IssueLinkCycle, 409),
             (ErrorCode::AttachmentTooLarge, 413),
             (ErrorCode::AttachmentQuotaExceeded, 413),
             (ErrorCode::AttachmentNotUploaded, 409),

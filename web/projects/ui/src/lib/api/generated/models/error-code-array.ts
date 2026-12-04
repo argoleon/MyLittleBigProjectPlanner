@@ -119,6 +119,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'config.migration_required',
   'issue.subtask_moves_with_parent',
   'issue_link.exists',
+  'issue_link.cycle',
   'attachment.too_large',
   'attachment.quota_exceeded',
   'attachment.not_uploaded',
