@@ -175,6 +175,7 @@ export type { IssueForm } from './models/issue-form';
 export type { IssueFormField } from './models/issue-form-field';
 export type { IssueFormValue } from './models/issue-form-value';
 export type { IssueLink } from './models/issue-link';
+export type { IssueLinkChanges } from './models/issue-link-changes';
 export type { IssueMove } from './models/issue-move';
 export type { IssueMoveDroppedField } from './models/issue-move-dropped-field';
 export type { IssueMoveMapping } from './models/issue-move-mapping';

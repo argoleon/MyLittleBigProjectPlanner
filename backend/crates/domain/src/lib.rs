@@ -20,6 +20,7 @@ pub mod comments;
 pub mod configuration;
 pub mod conflicts;
 pub mod dates;
+pub mod dependencies;
 pub mod devices;
 pub mod epics;
 pub mod erasure;
