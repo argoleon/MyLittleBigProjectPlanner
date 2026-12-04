@@ -629,7 +629,7 @@ pub async fn move_issue(
 
 /// Whether an edit changed what a recurring series gives its occurrences:
 /// summary, priority, assignee, dates, field values.
-fn series_owned_changed(before: &infra::issues::Issue, after: &infra::issues::Issue) -> bool {
+pub(crate) fn series_owned_changed(before: &infra::issues::Issue, after: &infra::issues::Issue) -> bool {
     before.summary != after.summary
         || before.priority != after.priority
         || before.assignee_id != after.assignee_id

@@ -41,6 +41,7 @@ use crate::issue_changes;
 use crate::issue_comments;
 use crate::issue_history;
 use crate::issue_links;
+use crate::issue_reschedule;
 use crate::issue_transitions;
 use crate::issue_types;
 use crate::issues;
@@ -212,6 +213,8 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(issue_attachments::delete))
         .routes(routes!(issue_changes::move_plan))
         .routes(routes!(issue_changes::move_issue))
+        .routes(routes!(issue_reschedule::reschedule))
+        .routes(routes!(issue_reschedule::preview))
         .routes(routes!(issues::form))
         .routes(routes!(issues::mine))
         .routes(routes!(search::search))

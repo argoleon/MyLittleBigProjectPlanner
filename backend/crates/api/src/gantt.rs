@@ -10,6 +10,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use domain::gantt::{
     MAX_ROWS, finish_to_start, group_by_project, project_progress, summary_span, ticket_progress,
@@ -24,12 +25,13 @@ use time::Date;
 use utoipa::ToSchema;
 
 use crate::extract::{AcceptLanguage, ApiJson};
+use crate::issue_changes::require_edit;
 use crate::issues::{Content, PersonView, StatusView, TypeView, person};
-use crate::nodes::Sight;
+use crate::nodes::{Sight, ensure_changeable};
 use crate::problem::{PROBLEM_JSON, Problem, ProblemBody};
 use crate::roles::Language;
 use crate::search::{query_problem, search_problem};
-use crate::tenant::TenantTx;
+use crate::tenant::{AppState, TenantTx};
 
 pub const TAG: &str = "gantt";
 
@@ -62,6 +64,8 @@ pub struct ProjectView {
     /// The share of its tickets shown that are done, in percent.
     #[schema(example = 40)]
     progress: u8,
+    /// The member may reschedule its tickets (`edit`, not archived).
+    can_edit: bool,
 }
 
 /// A ticket of the Gantt: a bar, or a milestone's diamond.
@@ -92,6 +96,12 @@ pub struct RowView {
     progress: u8,
     /// Of a milestone type: a diamond on its day.
     milestone: bool,
+    /// Its version, for `If-Match` when rescheduling it.
+    #[schema(example = 3)]
+    version: i64,
+    /// How many assignments it has: a move may take them along.
+    #[schema(example = 2)]
+    assignment_count: u32,
 }
 
 /// A finish-to-start dependency: the successor starts once the predecessor
@@ -134,6 +144,18 @@ fn category_of(content: &Content, status: Uuid) -> Category {
         .unwrap_or(Category::Todo)
 }
 
+/// Whether the member reschedules tickets of `project`: `edit` on it (tenant
+/// admins always), and it is not archived.
+async fn can_edit(state: &AppState, tx: &mut TenantTx, project: Uuid) -> Result<bool, Problem> {
+    let Some(node) = infra::nodes::find(tx, project).await? else {
+        return Ok(false);
+    };
+    if ensure_changeable(&node).is_err() {
+        return Ok(false);
+    }
+    Ok(require_edit(state, tx, project).await.is_ok())
+}
+
 /// `POST /api/v1/gantt`.
 #[utoipa::path(
     post,
@@ -158,6 +180,7 @@ fn category_of(content: &Content, status: Uuid) -> Category {
     )
 )]
 pub async fn gantt(
+    State(state): State<AppState>,
     mut tx: TenantTx,
     accept: AcceptLanguage,
     ApiJson(body): ApiJson<GanttBody>,
@@ -211,6 +234,15 @@ pub async fn gantt(
     for child in infra::gantt::children_of(&mut tx, &ids).await? {
         children.entry(child.parent_id).or_default().push(child.status_id);
     }
+    let assignment_counts: HashMap<Uuid, u32> = infra::gantt::assignment_counts(&mut tx, &ids)
+        .await?
+        .into_iter()
+        .map(|(id, count)| (id, u32::try_from(count).unwrap_or(u32::MAX)))
+        .collect();
+    let mut editable: HashMap<Uuid, bool> = HashMap::with_capacity(projects.len());
+    for project in projects.keys() {
+        editable.insert(*project, can_edit(&state, &mut tx, *project).await?);
+    }
     let links = infra::links::among(&mut tx, &ids, &[LinkType::Blocks, LinkType::DependsOn]).await?;
     let language = Language::of(&tx, &accept);
 
@@ -235,6 +267,7 @@ pub async fn gantt(
             start: span.map(|(start, _)| start),
             end: span.map(|(_, end)| end),
             progress: project_progress(&categories),
+            can_edit: editable.get(&project_id).copied().unwrap_or(false),
         });
         for (issue, category) in issues.into_iter().zip(categories) {
             let child_categories: Vec<Category> = children
@@ -257,6 +290,8 @@ pub async fn gantt(
                 due_date: issue.due_date,
                 progress: ticket_progress(category, &child_categories),
                 milestone,
+                version: issue.version,
+                assignment_count: assignment_counts.get(&issue.id).copied().unwrap_or(0),
             });
         }
     }

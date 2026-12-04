@@ -86,6 +86,13 @@ export function sentenceOf(entry: ActivityEntry, context: SentenceContext): Sent
       return sentence(t('issue.activity.seriesDetached', { name: entry.new?.text ?? '' }));
     case 'closed_not_done':
       return sentence(t('issue.activity.closedNotDone'));
+    case 'assignments_shifted': {
+      // Moved on the Gantt (L12-US03): the ticket's offset, how they followed.
+      const days = Number(entry.new?.text ?? 0);
+      const unit = t(`issue.activity.shiftUnits.${entry.old?.text === 'working_days' ? 'working_days' : 'calendar_days'}`);
+      const count = formatNumber(Math.abs(days), context.locale);
+      return sentence(t(days < 0 ? 'issue.activity.assignmentsShiftedEarlier' : 'issue.activity.assignmentsShiftedLater', { count, unit }));
+    }
     case 'comment_created':
       return sentence(t('issue.activity.commented'));
     case 'comment_updated':

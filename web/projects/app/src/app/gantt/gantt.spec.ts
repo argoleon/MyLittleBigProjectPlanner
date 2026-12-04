@@ -5,16 +5,21 @@
  * translations: the query of the address run, projects and tickets in the
  * table beside the timeline, milestones, the scale in the address, the last
  * query remembered, a refused query, an empty, a failed and a truncated
- * Gantt, and accessibility.
+ * Gantt, and accessibility. Rescheduling (L12-US03): the dates a drag
+ * gives, the chart patched after a save, a bar dropped saved with the
+ * version read, the dialog of a ticket with assignments (calendar or
+ * working days, the overload by resource, forcing it, cancelling), and a
+ * refusal putting the bar back.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Gantt, GanttTicket, dayOf, provideApi, provideMaterialDefaults } from 'ui';
+import { Gantt, GanttDrag, GanttTicket, GanttTimeline, dayOf, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
-import { LAST_QUERY_KEY, ganttChart, ganttQueryOf, openingDay, scaleOf } from './gantt-lines';
+import { LAST_QUERY_KEY, datesOf, ganttChart, ganttQueryOf, openingDay, scaleOf, withTicket } from './gantt-lines';
 import { GanttPage } from './gantt-page';
 
 const TASK_TYPE = {
@@ -43,6 +48,8 @@ function ticket(id: string, key: string, projectId: string, dates: [string | nul
     dueDate: dates[1],
     progress: 0,
     milestone: false,
+    version: 1,
+    assignmentCount: 0,
     ...more,
   };
 }
@@ -50,8 +57,8 @@ function ticket(id: string, key: string, projectId: string, dates: [string | nul
 /** Two projects, PLAT (a task, a milestone, an undated task) and CRM (a task), PLAT-142 before CRM-224. */
 const GANTT: Gantt = {
   projects: [
-    { id: 'p-plat', key: 'PLAT', name: 'Identity platform', start: '2026-11-02', end: '2026-12-18', progress: 33 },
-    { id: 'p-crm', key: 'CRM', name: 'Customer portal', start: '2026-11-16', end: '2027-01-22', progress: 0 },
+    { id: 'p-plat', key: 'PLAT', name: 'Identity platform', start: '2026-11-02', end: '2026-12-18', progress: 33, canEdit: true },
+    { id: 'p-crm', key: 'CRM', name: 'Customer portal', start: '2026-11-16', end: '2027-01-22', progress: 0, canEdit: false },
   ],
   rows: [
     ticket('i1', 'PLAT-142', 'p-plat', ['2026-11-09', '2026-12-04'], { progress: 50, summary: 'Migrate the authentication' }),
@@ -78,13 +85,14 @@ describe('the Gantt rules', () => {
       ['group', 'CRM'],
       ['task', 'CRM-224'],
     ]);
+    // Tickets of a project the reader may edit move; summaries never.
     expect(chart.rows).toEqual([
       { kind: 'group', start: dayOf('2026-11-02'), end: dayOf('2026-12-18'), progress: 0.33 },
-      { kind: 'task', start: dayOf('2026-11-09'), end: dayOf('2026-12-04'), progress: 0.5 },
-      { kind: 'milestone', start: dayOf('2026-12-09'), end: dayOf('2026-12-09') },
-      { kind: 'task', start: null, end: null, progress: 0 },
+      { kind: 'task', start: dayOf('2026-11-09'), end: dayOf('2026-12-04'), progress: 0.5, editable: true },
+      { kind: 'milestone', start: dayOf('2026-12-09'), end: dayOf('2026-12-09'), editable: true },
+      { kind: 'task', start: null, end: null, progress: 0, editable: true },
       { kind: 'group', start: dayOf('2026-11-16'), end: dayOf('2027-01-22'), progress: 0 },
-      { kind: 'task', start: dayOf('2026-12-14'), end: dayOf('2027-01-22'), progress: 0 },
+      { kind: 'task', start: dayOf('2026-12-14'), end: dayOf('2027-01-22'), progress: 0, editable: false },
     ]);
     // By row: PLAT-142 (1) → PLAT-150 (2) → CRM-224 (5).
     expect(chart.links).toEqual([
@@ -110,6 +118,28 @@ describe('the Gantt rules', () => {
     expect(openingDay(rows, dayOf('2026-10-15'))).toBe(dayOf('2026-11-02'));
     expect(openingDay(rows, dayOf('2027-06-01'))).toBe(dayOf('2026-11-02'));
     expect(openingDay([{ kind: 'task', start: null, end: null }], dayOf('2026-12-01'))).toBeNull();
+  });
+
+  it('gives a drag’s dates: a ticket’s it had, a milestone’s one day', () => {
+    const [, task, milestone] = ganttChart(GANTT).lines;
+    const drag = (start: string | null, end: string | null): GanttDrag => ({
+      row: 1,
+      mode: 'move',
+      from: { start: null, end: null },
+      to: { start: start === null ? null : dayOf(start), end: end === null ? null : dayOf(end) },
+      days: 7,
+    });
+    expect(datesOf(task, drag('2026-11-16', '2026-12-11'))).toEqual({ startDate: '2026-11-16', dueDate: '2026-12-11' });
+    // PLAT-150 has a due date only: it keeps having one.
+    expect(datesOf(milestone, drag('2026-12-16', '2026-12-16'))).toEqual({ startDate: null, dueDate: '2026-12-16' });
+  });
+
+  it('patches a ticket saved and its project’s span, without loading again', () => {
+    const patched = withTicket(GANTT, 'i1', { startDate: '2026-10-26', dueDate: '2026-12-25' }, 4);
+    expect(patched.rows[0]).toMatchObject({ startDate: '2026-10-26', dueDate: '2026-12-25', version: 4 });
+    expect(patched.projects[0]).toMatchObject({ start: '2026-10-26', end: '2026-12-25' });
+    expect(patched.projects[1]).toBe(GANTT.projects[1]);
+    expect(withTicket(GANTT, 'nowhere', { startDate: null, dueDate: null }, 1)).toBe(GANTT);
   });
 
   it('reads the scale of the address, the week otherwise', () => {
@@ -165,7 +195,23 @@ describe('the Gantt screen', () => {
       (element as HTMLElement).click();
       await settle();
     };
-    return { http, settle, answered, page, text, texts, field, click };
+    /** Drops a bar as the timeline would. */
+    const drop = async (drag: GanttDrag) => {
+      const timeline = harness.routeDebugElement!.query(By.directive(GanttTimeline)).componentInstance as GanttTimeline;
+      timeline.rescheduled.emit(drag);
+      await settle();
+    };
+    /** The request to `url` and `method`, waited for. */
+    const asked = async (url: string, method = 'POST'): Promise<TestRequest> => {
+      let request: TestRequest | undefined;
+      for (let i = 0; i < 50 && !request; i++) {
+        [request] = http.match((r) => r.url === url && r.method === method);
+        if (!request) await new Promise((resolve) => setTimeout(resolve, 20));
+      }
+      if (!request) throw new Error(`no request to ${url}`);
+      return request;
+    };
+    return { http, settle, answered, page, text, texts, field, click, drop, asked };
   }
 
   const PROGRAM = 'project IN descendantsOf("PROG-MODSI") ORDER BY start';
@@ -279,5 +325,135 @@ describe('the Gantt screen', () => {
     expect(truncated.text(truncated.page().querySelector('.truncated[role="status"]'))).toBe(
       'warning Only the first 5,000 tickets are shown: refine the query to see the others.',
     );
+  });
+
+  /** PLAT-142 (row 1, 9 Nov – 4 Dec) moved a week later. */
+  const MOVED: GanttDrag = {
+    row: 1,
+    mode: 'move',
+    from: { start: dayOf('2026-11-09'), end: dayOf('2026-12-04') },
+    to: { start: dayOf('2026-11-16'), end: dayOf('2026-12-11') },
+    days: 7,
+  };
+  const RESCHEDULE = '/api/v1/issues/i1/reschedule';
+  const PREVIEW = '/api/v1/issues/i1/reschedule-preview';
+  const dialog = () => document.body.querySelector('app-reschedule-dialog');
+
+  it('saves a bar dropped with the version read, and follows it without loading again', async () => {
+    const { answered, page, text, drop, asked, http } = await open(url(PROGRAM));
+    await answered(GANTT);
+    await drop(MOVED);
+    expect(dialog()).toBeNull();
+    const request = await asked(RESCHEDULE);
+    expect(request.request.headers.get('If-Match')).toBe('"1"');
+    expect(request.request.body).toEqual({ startDate: '2026-11-16', dueDate: '2026-12-11', shift: 'none', force: false });
+    request.flush({ id: 'i1', startDate: '2026-11-16', dueDate: '2026-12-11', version: 2 });
+    await answered(null).catch(() => undefined);
+    const line = page().querySelectorAll('.body [role="row"]')[1];
+    expect(Array.from(line.querySelectorAll('.date')).map((cell) => text(cell))).toEqual(['Nov 16', 'Dec 11']);
+    expect(text(page().querySelector('.notice[role="status"]'))).toBe('PLAT-142 rescheduled.');
+    expect(http.match((r) => r.url === '/api/v1/gantt')).toEqual([]);
+
+    // The next drop sends the new version.
+    await drop({ ...MOVED, from: MOVED.to, to: { start: dayOf('2026-11-17'), end: dayOf('2026-12-11') }, mode: 'start', days: 0 });
+    const next = await asked(RESCHEDULE);
+    expect(next.request.headers.get('If-Match')).toBe('"2"');
+    expect(next.request.body).toMatchObject({ startDate: '2026-11-17', shift: 'none' });
+    next.flush({ id: 'i1', startDate: '2026-11-17', dueDate: '2026-12-11', version: 3 });
+  });
+
+  it('puts the bar back when the save is refused, and loads a ticket changed meanwhile', async () => {
+    const { answered, page, text, drop, asked } = await open(url(PROGRAM));
+    await answered(GANTT);
+    await drop(MOVED);
+    (await asked(RESCHEDULE)).flush(
+      { type: 'urn:mlbpp:problem:precondition_failed', status: 412, code: 'precondition_failed' },
+      { status: 412, statusText: 'Precondition Failed' },
+    );
+    await answered(GANTT);
+    expect(text(page().querySelector('.notice.error[role="status"]'))).toBe(
+      'PLAT-142 was not rescheduled: Someone changed this item in the meantime. Reload it before trying again.',
+    );
+    const line = page().querySelectorAll('.body [role="row"]')[1];
+    expect(Array.from(line.querySelectorAll('.date')).map((cell) => text(cell))).toEqual(['Nov 9', 'Dec 4']);
+  });
+
+  it('asks how the assignments follow a ticket moved, previews them and saves the choice', async () => {
+    const { answered, drop, asked, text, settle } = await open(url(PROGRAM));
+    await answered({ ...GANTT, rows: [{ ...GANTT.rows[0], assignmentCount: 2 }, ...GANTT.rows.slice(1)] });
+    await drop(MOVED);
+    expect(dialog()).not.toBeNull();
+    const first = await asked(PREVIEW);
+    expect(first.request.body).toEqual({ startDate: '2026-11-16', dueDate: '2026-12-11', shift: 'calendar_days' });
+    first.flush({
+      offsetDays: 7,
+      assignmentCount: 2,
+      canShift: true,
+      assignments: [
+        { assignmentId: 'a1', resourceId: 'r1', resourceName: 'Nathan Roux', start: '2026-11-09', end: '2026-11-13', newStart: '2026-11-16', newEnd: '2026-11-20' },
+      ],
+      overloads: [],
+      mode: 'blocking',
+      blocked: false,
+      forceable: false,
+    });
+    await settle();
+    expect(text(dialog()?.querySelector('h2'))).toBe('Move PLAT-142');
+    expect(text(dialog()?.querySelector('.moved li'))).toBe('Nathan Roux: Nov 9 – Nov 13 → Nov 16 – Nov 20');
+    expect(await axeViolations(dialog()!)).toEqual([]);
+
+    // Working days: previewed again, then saved with them.
+    (dialog()?.querySelectorAll('mat-button-toggle button')[1] as HTMLElement).click();
+    await settle();
+    const second = await asked(PREVIEW);
+    expect(second.request.body).toMatchObject({ shift: 'working_days' });
+    second.flush({ offsetDays: 7, assignmentCount: 2, canShift: true, assignments: [], overloads: [], mode: 'blocking', blocked: false, forceable: false });
+    await settle();
+    (dialog()?.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    const saved = await asked(RESCHEDULE);
+    expect(saved.request.body).toEqual({ startDate: '2026-11-16', dueDate: '2026-12-11', shift: 'working_days', force: false });
+    saved.flush({ id: 'i1', startDate: '2026-11-16', dueDate: '2026-12-11', version: 2 });
+    await settle();
+    expect(dialog()).toBeNull();
+  });
+
+  it('shows the overload by resource, forces it when allowed, and saves nothing when cancelled', async () => {
+    const { answered, drop, asked, text, settle, http } = await open(url(PROGRAM));
+    await answered({ ...GANTT, rows: [{ ...GANTT.rows[0], assignmentCount: 1 }, ...GANTT.rows.slice(1)] });
+    await drop(MOVED);
+    (await asked(PREVIEW)).flush({
+      offsetDays: 7,
+      assignmentCount: 1,
+      canShift: true,
+      assignments: [],
+      overloads: [
+        { date: '2026-11-18', plannedMinutes: 480, availableMinutes: 420, limitMinutes: 420, resourceId: 'r1', resourceName: 'Nathan Roux' },
+      ],
+      mode: 'blocking',
+      blocked: true,
+      forceable: true,
+    });
+    await settle();
+    expect(text(dialog()?.querySelector('.message.error[role="alert"] .overloads li'))).toBe(
+      'Nathan Roux — Wed, Nov 18: 8 h planned for 7 h available (+1 h)',
+    );
+    expect((dialog()?.querySelector('button.save') as HTMLButtonElement).disabled).toBe(true);
+    (dialog()?.querySelector('button.force') as HTMLElement).click();
+    await settle();
+    const forced = await asked(RESCHEDULE);
+    expect(forced.request.body).toMatchObject({ shift: 'calendar_days', force: true });
+    forced.flush({ id: 'i1', startDate: '2026-11-16', dueDate: '2026-12-11', version: 2 });
+    await settle();
+
+    // Cancelled: nothing sent.
+    await drop({ ...MOVED, from: MOVED.to, to: { start: dayOf('2026-11-23'), end: dayOf('2026-12-18') } });
+    (await asked(PREVIEW)).flush({ offsetDays: 7, assignmentCount: 1, canShift: false, assignments: [], overloads: [], mode: 'blocking', blocked: false, forceable: false });
+    await settle();
+    expect(text(dialog()?.querySelector('.cannot-shift'))).toContain('only the dates will change');
+    (dialog()?.querySelector('button.cancel') as HTMLElement).click();
+    await settle();
+    expect(dialog()).toBeNull();
+    expect(http.match((r) => r.url === RESCHEDULE)).toEqual([]);
   });
 });

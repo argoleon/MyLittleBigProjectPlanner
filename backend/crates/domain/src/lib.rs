@@ -49,6 +49,7 @@ pub mod rank;
 pub mod recurrence;
 pub mod recurring_load;
 pub mod reference_item;
+pub mod reschedule;
 pub mod resources;
 pub mod rich_text;
 pub mod saved_filters;

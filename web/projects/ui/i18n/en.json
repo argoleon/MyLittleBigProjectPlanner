@@ -1766,7 +1766,13 @@
       "resourceReplaced": "replaced {{ old }} with {{ new }}",
       "timeLogged": "logged {{ duration }}",
       "seriesDetached": "detached this occurrence from “{{ name }}”",
-      "closedNotDone": "closed this missed occurrence automatically: not done"
+      "closedNotDone": "closed this missed occurrence automatically: not done",
+      "assignmentsShiftedLater": "moved its assignments {{ count }} days later ({{ unit }})",
+      "assignmentsShiftedEarlier": "moved its assignments {{ count }} days earlier ({{ unit }})",
+      "shiftUnits": {
+        "calendar_days": "same weekdays",
+        "working_days": "in each resource's working days"
+      }
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -3470,6 +3476,32 @@
       "start": "Start",
       "end": "End",
       "assignee": "Assignee"
+    },
+    "reschedule": {
+      "title": "Move {{ key }}",
+      "dates": "From {{ from }} to {{ to }}.",
+      "choiceLabel": "What moves",
+      "withAssignments": "The dates and its assignments ({{ count }})",
+      "datesOnly": "The dates only: its assignments ({{ count }}) stay",
+      "cannotShift": "Moving assignments is reserved for roles that assign resources: only the dates will change.",
+      "unitLabel": "How the assignments move",
+      "units": {
+        "calendar_days": "Calendar days",
+        "working_days": "Working days"
+      },
+      "unitHints": {
+        "calendar_days": "Each segment moves as many days as the ticket: same weekdays.",
+        "working_days": "Each segment moves as many working days of its resource as the ticket's start: weekends, holidays and days off skipped."
+      },
+      "movedLabel": "Assignments moved",
+      "span": ": {{ start }} – {{ end }} → {{ newStart }} – {{ newEnd }}",
+      "blocked": "Capacity exceeded: the move cannot be saved with its assignments. Move the dates only, or choose other dates.",
+      "blockedForceable": "Capacity exceeded: the move cannot be saved with its assignments as it is. Move the dates only, choose other dates, or force the overload.",
+      "warning": "Capacity exceeded: the move will be saved and the overload flagged.",
+      "save": "Move",
+      "saved": "{{ ticket }} rescheduled.",
+      "savedWithAssignments": "{{ ticket }} rescheduled with its assignments.",
+      "refused": "{{ ticket }} was not rescheduled: {{ reason }}"
     }
   }
 }
