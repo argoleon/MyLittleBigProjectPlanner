@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
+import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
@@ -24,6 +25,7 @@ import {
   EmptyState,
   ErrorState,
   GANTT_SCALES,
+  GanttDrag,
   GanttScale,
   GanttTimeline,
   LocalDatePipe,
@@ -33,12 +35,25 @@ import {
   ganttFormat,
   ganttOfQuery,
   isApiProblem,
+  rescheduleIssue,
   todayIn,
 } from 'ui';
+import { firstValueFrom } from 'rxjs';
 
 import { QueryEditor } from '../search/query-editor';
 import { QueryErrorMessage, queryErrorMessage } from '../search/query-error';
-import { GanttLine, ganttChart, lastQuery, openingDay, rememberQuery, scaleOf } from './gantt-lines';
+import {
+  GanttLine,
+  NewDates,
+  datesOf,
+  ganttChart,
+  lastQuery,
+  openingDay,
+  rememberQuery,
+  scaleOf,
+  withTicket,
+} from './gantt-lines';
+import { RescheduleChoice, RescheduleDialog, RescheduleDialogData } from './reschedule-dialog';
 
 /** Lines drawn above and below those in view, so that scrolling shows no gap. */
 const OVERSCAN = 8;
@@ -55,6 +70,12 @@ const DEFAULT_ROW_HEIGHT = 36;
  * Two parts scroll together: the table (key, title, dates, assignee), of
  * which only the lines in view are in the page, and the timeline drawn by
  * `ui-gantt-timeline`.
+ *
+ * Members who may edit a project's tickets move their bars and resize
+ * them (L12-US03). A ticket moved with assignments asks first whether
+ * they follow (`RescheduleDialog`); the save is one request, with the
+ * version read: refused, the bar goes back and the reason shows; a ticket
+ * changed meanwhile is loaded again.
  */
 @Component({
   selector: 'app-gantt-page',
@@ -83,6 +104,7 @@ export class GanttPage {
   readonly scale = input<string>();
 
   private readonly api = inject(Api);
+  private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
   private readonly locale = inject(LocaleService);
@@ -99,16 +121,25 @@ export class GanttPage {
   protected readonly currentScale = computed<GanttScale>(() => scaleOf(this.scale()));
   /** Bumped to run the same query again. */
   private readonly runs = signal(0);
+  /** Charts loaded so far: a save patches the chart without counting as one. */
+  private loads = 0;
 
   protected readonly gantt = resource({
     params: () => (this.ran() ? { query: this.ran(), run: this.runs() } : undefined),
     loader: async ({ params }) => {
       const gantt = await this.api.invoke(ganttOfQuery, { body: { query: params.query } });
       rememberQuery(params.query);
-      return gantt;
+      return { gantt, load: ++this.loads };
     },
   });
-  protected readonly chart = computed(() => (this.gantt.hasValue() ? ganttChart(this.gantt.value()) : null));
+  /** The Gantt shown. */
+  protected readonly data = computed(() => (this.gantt.hasValue() ? this.gantt.value().gantt : null));
+  /** Which load it comes from: a new one goes back to the top and to its opening day. */
+  private readonly load = computed(() => (this.gantt.hasValue() ? this.gantt.value().load : 0));
+  protected readonly chart = computed(() => {
+    const data = this.data();
+    return data ? ganttChart(data) : null;
+  });
   protected readonly lines = computed(() => this.chart()?.lines ?? []);
 
   /** Why the query was refused, when the API says so. */
@@ -165,9 +196,9 @@ export class GanttPage {
       if (!error) return;
       this.editor()?.focusRange(error.start, Math.max(error.start, error.end));
     });
-    // New lines: back to the top, both parts.
+    // A new chart: back to the top, both parts; a ticket saved keeps the place.
     effect(() => {
-      this.lines();
+      this.load();
       untracked(() => this.scrolled(0));
     });
     // The table part's height follows the window; the room for the timeline's scrollbar too.
@@ -188,7 +219,8 @@ export class GanttPage {
     afterNextRender(() => this.rowHeight.set(this.readRowHeight()));
     // A new chart, once drawn: today when its tickets span it, else their first day.
     afterRenderEffect(() => {
-      const chart = this.chart();
+      this.load();
+      const chart = untracked(() => this.chart());
       const timeline = this.timeline();
       if (!chart || !timeline) return;
       const day = openingDay(chart.rows, untracked(() => this.today()));
@@ -249,4 +281,67 @@ export class GanttPage {
   }
 
   protected readonly trackLine = (line: GanttLine) => line.id;
+
+  /** The last reschedule: saved, or why not. */
+  protected readonly notice = signal<{ readonly error: boolean; readonly text: string } | null>(null);
+  /** A save in progress: no other drop meanwhile. */
+  protected readonly saving = signal(false);
+
+  /**
+   * A bar dropped at other dates: asks how the assignments follow when it
+   * has some and was moved, then saves; cancelled or refused, it goes back.
+   */
+  protected async reschedule(drag: GanttDrag): Promise<void> {
+    const line = this.lines()[drag.row];
+    if (!line || line.kind === 'group' || this.saving()) {
+      this.timeline()?.clearDrag();
+      return;
+    }
+    const from: NewDates = { startDate: line.start, dueDate: line.end };
+    const to = datesOf(line, drag);
+    let choice: RescheduleChoice = { shift: 'none', force: false };
+    if (drag.mode === 'move' && line.assignmentCount > 0) {
+      const data: RescheduleDialogData = {
+        id: line.id,
+        key: line.key,
+        from,
+        to,
+        assignmentCount: line.assignmentCount,
+      };
+      const chosen = await firstValueFrom(
+        this.dialog
+          .open<RescheduleDialog, RescheduleDialogData, RescheduleChoice>(RescheduleDialog, { data })
+          .afterClosed(),
+      );
+      if (!chosen) {
+        this.timeline()?.clearDrag();
+        return;
+      }
+      choice = chosen;
+    }
+    this.saving.set(true);
+    this.notice.set(null);
+    const ticket = line.key;
+    try {
+      const saved = await this.api.invoke(rescheduleIssue, {
+        idOrKey: line.id,
+        'If-Match': `"${line.version}"`,
+        body: { ...to, shift: choice.shift, force: choice.force },
+      });
+      const dates: NewDates = { startDate: saved.startDate, dueDate: saved.dueDate };
+      this.gantt.update((value) =>
+        value ? { ...value, gantt: withTicket(value.gantt, line.id, dates, saved.version) } : value,
+      );
+      const saidKey = choice.shift === 'none' ? 'gantt.reschedule.saved' : 'gantt.reschedule.savedWithAssignments';
+      this.notice.set({ error: false, text: this.transloco.translate(saidKey, { ticket }) });
+    } catch (error) {
+      this.timeline()?.clearDrag();
+      const reason = this.transloco.translate(isApiProblem(error) ? error.translationKey : 'errors.unknown');
+      this.notice.set({ error: true, text: this.transloco.translate('gantt.reschedule.refused', { ticket, reason }) });
+      // Changed meanwhile: the chart as it is now.
+      if (isApiProblem(error) && error.status === 412) this.retry();
+    } finally {
+      this.saving.set(false);
+    }
+  }
 }

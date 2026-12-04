@@ -1,4 +1,17 @@
-import { GANTT_SCALES, Gantt, GanttLink, GanttRow, GanttScale, GanttTicket, IssuePerson, IssueStatusRef, IssueTypeRef, dayOf } from 'ui';
+import {
+  GANTT_SCALES,
+  Gantt,
+  GanttDrag,
+  GanttLink,
+  GanttRow,
+  GanttScale,
+  GanttTicket,
+  IssuePerson,
+  IssueStatusRef,
+  IssueTypeRef,
+  dayOf,
+  isoOf,
+} from 'ui';
 
 /** A line of the Gantt's table part, beside its row of the timeline. */
 export interface GanttLine {
@@ -16,6 +29,12 @@ export interface GanttLine {
   readonly assignee: IssuePerson | null;
   readonly type: IssueTypeRef | null;
   readonly status: IssueStatusRef | null;
+  /** A ticket's version, for `If-Match` (0 for a project). */
+  readonly version: number;
+  /** A ticket's assignments: a move may take them along. */
+  readonly assignmentCount: number;
+  /** The reader may reschedule it (L12-US03). */
+  readonly editable: boolean;
 }
 
 /** The Gantt's lines, the timeline's rows (one each) and the dependencies between them. */
@@ -53,6 +72,9 @@ export function ganttChart(gantt: Gantt): GanttChart {
       assignee: null,
       type: null,
       status: null,
+      version: 0,
+      assignmentCount: 0,
+      editable: false,
     });
     rows.push({ kind: 'group', start: day(project.start), end: day(project.end), progress: project.progress / 100 });
     for (const ticket of tickets.get(project.id) ?? []) {
@@ -69,13 +91,17 @@ export function ganttChart(gantt: Gantt): GanttChart {
         assignee: ticket.assignee,
         type: ticket.type,
         status: ticket.status,
+        version: ticket.version,
+        assignmentCount: ticket.assignmentCount,
+        editable: project.canEdit,
       });
+      const editable = project.canEdit;
       if (kind === 'milestone') {
         // One day: either of its dates.
         const on = day(ticket.dueDate ?? ticket.startDate);
-        rows.push({ kind, start: on, end: on });
+        rows.push({ kind, start: on, end: on, editable });
       } else {
-        rows.push({ kind, start: day(ticket.startDate), end: day(ticket.dueDate), progress: ticket.progress / 100 });
+        rows.push({ kind, start: day(ticket.startDate), end: day(ticket.dueDate), progress: ticket.progress / 100, editable });
       }
     }
   }
@@ -86,6 +112,45 @@ export function ganttChart(gantt: Gantt): GanttChart {
     if (from !== undefined && to !== undefined) links.push({ from, to });
   }
   return { lines, rows, links };
+}
+
+/** A ticket's new dates, as the API takes them, from a drag on the timeline. */
+export interface NewDates {
+  readonly startDate: string | null;
+  readonly dueDate: string | null;
+}
+
+/**
+ * The dates `drag` gives `line`: a milestone keeps one day, both its
+ * dates on it; a ticket's dates it had, moved or resized.
+ */
+export function datesOf(line: GanttLine, drag: GanttDrag): NewDates {
+  const iso = (value: number | null) => (value === null ? null : isoOf(value));
+  if (line.kind === 'milestone') {
+    const on = iso(drag.to.start ?? drag.to.end);
+    return { startDate: line.start === null ? null : on, dueDate: line.end === null ? null : on };
+  }
+  return { startDate: iso(drag.to.start), dueDate: iso(drag.to.end) };
+}
+
+/**
+ * `gantt` with the ticket `id` at its new dates and version, its project's
+ * summary spanning its tickets again: the chart follows a save without
+ * loading again.
+ */
+export function withTicket(gantt: Gantt, id: string, dates: NewDates, version: number): Gantt {
+  const ticket = gantt.rows.find((row) => row.id === id);
+  if (!ticket) return gantt;
+  const rows = gantt.rows.map((row) => (row.id === id ? { ...row, ...dates, version } : row));
+  const own = rows.filter((row) => row.projectId === ticket.projectId);
+  const starts = own.map((row) => row.startDate ?? row.dueDate).filter((d): d is string => d !== null);
+  const ends = own.map((row) => row.dueDate ?? row.startDate).filter((d): d is string => d !== null);
+  const projects = gantt.projects.map((project) =>
+    project.id === ticket.projectId
+      ? { ...project, start: starts.length ? starts.reduce((a, b) => (b < a ? b : a)) : null, end: ends.length ? ends.reduce((a, b) => (b > a ? b : a)) : null }
+      : project,
+  );
+  return { ...gantt, rows, projects };
 }
 
 /** The query of a node's Gantt: a project's tickets, or those of the projects under a program or a portfolio. */

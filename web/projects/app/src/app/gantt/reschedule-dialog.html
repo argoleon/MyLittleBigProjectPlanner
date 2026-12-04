@@ -1,0 +1,98 @@
+<h2 mat-dialog-title>{{ 'gantt.reschedule.title' | transloco: { key: data.key } }}</h2>
+<mat-dialog-content>
+  <p class="dates">
+    {{
+      'gantt.reschedule.dates'
+        | transloco
+          : {
+              from: (data.from.startDate ?? data.from.dueDate | localDate: { day: 'numeric', month: 'short' }),
+              to: (data.to.startDate ?? data.to.dueDate | localDate: { day: 'numeric', month: 'short' }),
+            }
+    }}
+  </p>
+
+  <mat-radio-group
+    class="choices"
+    [attr.aria-label]="'gantt.reschedule.choiceLabel' | transloco"
+    [value]="choice()"
+    (change)="choice.set($event.value)"
+  >
+    <mat-radio-button value="shift" class="choice-shift" [disabled]="!canShift()">
+      {{ 'gantt.reschedule.withAssignments' | transloco: { count: data.assignmentCount } }}
+    </mat-radio-button>
+    <mat-radio-button value="dates" class="choice-dates">
+      {{ 'gantt.reschedule.datesOnly' | transloco: { count: data.assignmentCount } }}
+    </mat-radio-button>
+  </mat-radio-group>
+
+  @if (!canShift()) {
+    <p class="note cannot-shift">{{ 'gantt.reschedule.cannotShift' | transloco }}</p>
+  } @else if (choice() === 'shift') {
+    <mat-button-toggle-group
+      class="units"
+      [attr.aria-label]="'gantt.reschedule.unitLabel' | transloco"
+      [value]="unit()"
+      (change)="setUnit($event.value)"
+    >
+      <mat-button-toggle value="calendar_days">{{ 'gantt.reschedule.units.calendar_days' | transloco }}</mat-button-toggle>
+      <mat-button-toggle value="working_days">{{ 'gantt.reschedule.units.working_days' | transloco }}</mat-button-toggle>
+    </mat-button-toggle-group>
+    <p class="note">{{ 'gantt.reschedule.unitHints.' + unit() | transloco }}</p>
+  }
+
+  @if (preview.isLoading()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  }
+  @if (errorKey(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+  }
+
+  @if (moved().length > 0) {
+    <ul class="moved" [attr.aria-label]="'gantt.reschedule.movedLabel' | transloco">
+      @for (assignment of moved(); track assignment.assignmentId) {
+        @let span = { start: (assignment.start | localDate: short), end: (assignment.end | localDate: short), newStart: (assignment.newStart | localDate: short), newEnd: (assignment.newEnd | localDate: short) };
+        <li><span class="name">{{ assignment.resourceName }}</span>{{ 'gantt.reschedule.span' | transloco: span }}</li>
+      }
+    </ul>
+  }
+
+  @if (overloads().length > 0) {
+    <div class="message overload" [class.error]="blocked()" [class.warning]="warning()" [attr.role]="blocked() ? 'alert' : 'status'">
+      <mat-icon aria-hidden="true">{{ blocked() ? 'block' : 'warning' }}</mat-icon>
+      <div>
+        <p>
+          {{
+            (blocked() ? (forceable() ? 'gantt.reschedule.blockedForceable' : 'gantt.reschedule.blocked') : 'gantt.reschedule.warning')
+              | transloco
+          }}
+        </p>
+        <ul class="overloads">
+          @for (overload of overloads(); track overload.name) {
+            <li><span class="name">{{ overload.name }}</span> — {{ overload.text }}</li>
+          }
+        </ul>
+        @if (blocked() && forceable()) {
+          <p class="note">{{ 'assignments.overload.forceNote' | transloco }}</p>
+        }
+      </div>
+    </div>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton type="button" mat-dialog-close class="cancel">{{ 'dialog.cancel' | transloco }}</button>
+  @if (blocked() && forceable()) {
+    <button matButton="outlined" type="button" class="force" (click)="save(true)">
+      <mat-icon aria-hidden="true">warning</mat-icon>
+      {{ 'assignments.overload.force' | transloco }}
+    </button>
+  }
+  <button
+    matButton="filled"
+    type="button"
+    class="save"
+    [disabled]="blocked() || preview.isLoading() || !!errorKey()"
+    (click)="save(false)"
+  >
+    {{ 'gantt.reschedule.save' | transloco }}
+  </button>
+</mat-dialog-actions>

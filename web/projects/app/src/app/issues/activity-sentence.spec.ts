@@ -150,6 +150,20 @@ describe('sentences of the Activity tab', () => {
     expect(say(closed, context('fr'))).toBe('Le système a fermé automatiquement cette occurrence manquée : non faite');
   });
 
+  it('says assignments moved with their ticket on the Gantt, later or earlier, and how (L12-US03)', () => {
+    const later = entry({ action: 'assignments_shifted', old: value('text', 'calendar_days'), new: value('number', '7') });
+    expect(say(later, context('en'))).toBe('Lucas Bernard moved its assignments 7 days later (same weekdays)');
+    TestBed.resetTestingModule();
+    const earlier = entry({ action: 'assignments_shifted', old: value('text', 'working_days'), new: value('number', '-14') });
+    expect(say(earlier, context('en'))).toBe(
+      "Lucas Bernard moved its assignments 14 days earlier (in each resource's working days)",
+    );
+    TestBed.resetTestingModule();
+    expect(say(earlier, context('fr'))).toBe(
+      'Lucas Bernard a décalé ses affectations de 14 jours plus tôt (en jours ouvrés de chaque ressource)',
+    );
+  });
+
   it('says an overload forced, in English and in French', () => {
     const forced = entry({ action: 'overload_forced', new: value('text', 'Nathan Roux') });
     expect(say(forced, context('en'))).toBe('Lucas Bernard forced an overload of Nathan Roux');

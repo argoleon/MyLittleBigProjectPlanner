@@ -77,10 +77,13 @@ pub enum Action {
     SeriesDetached,
     /// A missed occurrence closed automatically, as not done (L11-US05).
     ClosedNotDone,
+    /// Moved on the Gantt, its assignments followed (L12-US03; new value:
+    /// the offset, its unit and how many assignments).
+    AssignmentsShifted,
 }
 
 impl Action {
-    pub const ALL: [Self; 15] = [
+    pub const ALL: [Self; 16] = [
         Self::Created,
         Self::Updated,
         Self::Moved,
@@ -96,6 +99,7 @@ impl Action {
         Self::TimeLogged,
         Self::SeriesDetached,
         Self::ClosedNotDone,
+        Self::AssignmentsShifted,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -115,6 +119,7 @@ impl Action {
             Self::TimeLogged => "time_logged",
             Self::SeriesDetached => "series_detached",
             Self::ClosedNotDone => "closed_not_done",
+            Self::AssignmentsShifted => "assignments_shifted",
         }
     }
 

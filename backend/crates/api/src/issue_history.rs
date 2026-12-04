@@ -78,6 +78,9 @@ pub enum ActionView {
     SeriesDetached,
     /// A missed recurring occurrence closed automatically, as not done.
     ClosedNotDone,
+    /// Moved on the Gantt, its assignments followed: `new` is the offset in
+    /// days (a number), `old` its unit (`calendar_days`, `working_days`).
+    AssignmentsShifted,
 }
 
 impl From<Action> for ActionView {
@@ -98,6 +101,7 @@ impl From<Action> for ActionView {
             Action::TimeLogged => Self::TimeLogged,
             Action::SeriesDetached => Self::SeriesDetached,
             Action::ClosedNotDone => Self::ClosedNotDone,
+            Action::AssignmentsShifted => Self::AssignmentsShifted,
         }
     }
 }
@@ -439,6 +443,20 @@ impl Reading<'_> {
                     .and_then(|j| j.get("summary"))
                     .and_then(plain)
                     .map(|summary| ValueView::text(ValueKind::Text, Some(summary)));
+            }
+            Action::AssignmentsShifted => {
+                new = entry
+                    .new
+                    .as_ref()
+                    .and_then(|j| j.get("days"))
+                    .and_then(plain)
+                    .map(|days| ValueView::text(ValueKind::Number, Some(days)));
+                old = entry
+                    .new
+                    .as_ref()
+                    .and_then(|j| j.get("unit"))
+                    .and_then(plain)
+                    .map(|unit| ValueView::text(ValueKind::Text, Some(unit)));
             }
             Action::Created
             | Action::ClosedNotDone

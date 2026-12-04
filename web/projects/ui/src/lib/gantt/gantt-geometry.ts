@@ -12,6 +12,8 @@ export interface GanttRow extends GanttDates {
   readonly kind: 'group' | 'task' | 'milestone';
   /** How much of a task is done, from 0 to 1. */
   readonly progress?: number;
+  /** The reader may move or resize it (L12-US03). */
+  readonly editable?: boolean;
 }
 
 /** A finish-to-start dependency, by the indexes of its rows: `to` starts after `from` ends. */
