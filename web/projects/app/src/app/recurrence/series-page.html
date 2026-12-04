@@ -1,0 +1,118 @@
+@if (series.error()) {
+  <ui-error-state [error]="series.error()" [headingLevel]="1" (retry)="series.reload()" />
+} @else if (!series.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else {
+  @let current = series.value();
+  <nav class="eyebrow" [attr.aria-label]="'recurrence.page.breadcrumb' | transloco">
+    <a [routerLink]="['/nodes', current.project.id]">{{ current.project.name }}</a>
+    › {{ 'recurrence.card.title' | transloco }}
+  </nav>
+  <div class="head">
+    <h1 class="title">
+      <mat-icon aria-hidden="true">event_repeat</mat-icon>
+      {{ current.summary }}
+    </h1>
+    @if (current.canChange) {
+      <div class="actions">
+        <button matButton="outlined" type="button" class="change" (click)="change(current)">
+          <mat-icon aria-hidden="true">edit_calendar</mat-icon>
+          {{ 'recurrence.page.change' | transloco }}
+        </button>
+        <button matButton type="button" class="delete" (click)="remove(current)">
+          <mat-icon aria-hidden="true">event_busy</mat-icon>
+          {{ 'recurrence.page.delete' | transloco }}
+        </button>
+      </div>
+    }
+  </div>
+  @if (errorKey(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+  }
+  <dl class="details">
+    <dt>{{ 'recurrence.page.repeats' | transloco }}</dt>
+    <dd><app-series-sentence [series]="current" /></dd>
+    <dt>{{ 'recurrence.page.period' | transloco }}</dt>
+    <dd>
+      {{ 'recurrence.card.from' | transloco: { date: (current.startsOn | localDate) } }}
+      @if (current.endsOn) {
+        {{ 'recurrence.card.until' | transloco: { date: (current.endsOn | localDate) } }}
+      } @else if (current.count) {
+        · {{ 'recurrence.card.times' | transloco: { count: current.count } }}
+      } @else {
+        · {{ 'recurrence.page.endless' | transloco }}
+      }
+    </dd>
+    @if (current.fixedTime; as slots) {
+      <dt>{{ 'recurrence.dialog.fixedTime' | transloco }}</dt>
+      <dd class="fixed-time">
+        @for (slot of slots; track $index) {
+          <span class="slot"
+            >{{ slot.weekday ? (weekdayDate(slot.weekday) | localDate: { weekday: 'long' }) : ('recurrence.dialog.everyOccurrence' | transloco) }}
+            {{ 'recurrence.dialog.slotTime' | transloco: { start: slot.start, end: slot.end } }}</span
+          >
+        }
+      </dd>
+    } @else {
+      <dt>{{ 'recurrence.dialog.duration' | transloco }}</dt>
+      <dd>{{ current.durationMinutes | duration }}</dd>
+    }
+    <dt>{{ 'recurrence.dialog.nonWorkingDay' | transloco }}</dt>
+    <dd>{{ 'recurrence.policy.' + current.nonWorkingDay | transloco }}</dd>
+    <dt>{{ 'recurrence.dialog.missed' | transloco }}</dt>
+    <dd>{{ 'recurrence.missed.' + current.missed | transloco }}</dd>
+    <dt>{{ 'recurrence.dialog.resources' | transloco }}</dt>
+    <dd>{{ current.resources.length > 0 ? resourceNames(current) : '—' }}</dd>
+    <dt>{{ 'recurrence.page.timeZone' | transloco }}</dt>
+    <dd>{{ current.timeZone }}</dd>
+  </dl>
+
+  @for (section of [{ which: 'upcoming', list: upcoming }, { which: 'past', list: past }]; track section.which) {
+    <section class="occurrences" [attr.aria-labelledby]="'occurrences-' + section.which">
+      <h2 class="section-title" [id]="'occurrences-' + section.which">{{ 'recurrence.page.' + section.which | transloco }}</h2>
+      @if (section.list.error()) {
+        <ui-error-state [error]="section.list.error()" [headingLevel]="3" (retry)="section.list.reload()" />
+      } @else if (!section.list.hasValue()) {
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+      } @else if (section.list.value().items.length === 0) {
+        <p class="empty">{{ 'recurrence.page.' + section.which + 'Empty' | transloco }}</p>
+      } @else {
+        <div class="table-card">
+          <table mat-table [dataSource]="section.list.value().items" class="table">
+            <caption class="cdk-visually-hidden">{{ 'recurrence.page.' + section.which | transloco }}</caption>
+            <ng-container matColumnDef="date">
+              <th mat-header-cell *matHeaderCellDef scope="col">{{ 'recurrence.page.date' | transloco }}</th>
+              <td mat-cell *matCellDef="let row" class="date">{{ (row.date ?? row.occurrenceDate) | localDate: { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' } }}</td>
+            </ng-container>
+            <ng-container matColumnDef="ticket">
+              <th mat-header-cell *matHeaderCellDef scope="col">{{ 'recurrence.page.ticket' | transloco }}</th>
+              <td mat-cell *matCellDef="let row">
+                <a [routerLink]="['/issues', row.key]">{{ row.key }}</a>
+                @if (row.detached) {
+                  <span class="detached">{{ 'recurrence.page.detached' | transloco }}</span>
+                }
+                @if (row.late) {
+                  <ui-status-chip category="late" class="late" />
+                } @else if (row.notDone) {
+                  <ui-status-chip category="not_done" class="not-done" />
+                }
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="status">
+              <th mat-header-cell *matHeaderCellDef scope="col">{{ 'recurrence.page.status' | transloco }}</th>
+              <td mat-cell *matCellDef="let row">
+                <ui-status-chip [category]="chipCategory(row.status.category)" [label]="row.status.label ?? row.status.key" />
+              </td>
+            </ng-container>
+            <ng-container matColumnDef="assignee">
+              <th mat-header-cell *matHeaderCellDef scope="col">{{ 'recurrence.page.assignee' | transloco }}</th>
+              <td mat-cell *matCellDef="let row">{{ row.assignee?.name ?? '—' }}</td>
+            </ng-container>
+            <tr mat-header-row *matHeaderRowDef="columns"></tr>
+            <tr mat-row *matRowDef="let row; columns: columns"></tr>
+          </table>
+        </div>
+      }
+    </section>
+  }
+}

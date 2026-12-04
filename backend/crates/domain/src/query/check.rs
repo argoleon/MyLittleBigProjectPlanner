@@ -50,6 +50,8 @@ enum Values {
     Versions,
     /// Text only (`~`).
     Text,
+    /// `true` or `false`.
+    Booleans,
     /// Anything but the hierarchy and sprint functions: the kind of a
     /// custom field decides when the query runs.
     Any,
@@ -135,6 +137,14 @@ const fn rule(field: SystemField) -> Rule {
             empty: true,
             ..instants
         },
+        SystemField::Late => Rule {
+            compare: EQUALITY,
+            list: false,
+            contains: false,
+            empty: false,
+            values: Values::Booleans,
+            sortable: false,
+        },
     }
 }
 
@@ -215,6 +225,9 @@ fn check_value(values: Values, value: &Value, in_list: bool, field: &str) -> Res
         (Values::Instants, Value::Text(text)) if !super::is_date_literal(text) => {
             return Err(QueryErrorKind::InvalidDate(text.clone()));
         }
+        (Values::Booleans, Value::Text(text)) => {
+            return super::boolean_of(text).map(|_| ()).ok_or_else(not_allowed);
+        }
         _ => {}
     }
     let hierarchy_or_sprints =
@@ -226,7 +239,9 @@ fn check_value(values: Values, value: &Value, in_list: bool, field: &str) -> Res
             Values::Projects => in_list && matches!(function, Function::DescendantsOf(_)),
             Values::Sprints => in_list && *function == Function::OpenSprints,
             Values::Any => !hierarchy_or_sprints(function),
-            Values::Identifiers | Values::Priorities | Values::Versions | Values::Text => false,
+            Values::Identifiers | Values::Priorities | Values::Versions | Values::Text | Values::Booleans => {
+                false
+            }
         },
         Value::Text(_) => !matches!(values, Values::Text),
         Value::Number(_) => matches!(values, Values::Sprints | Values::Versions | Values::Any),
@@ -286,6 +301,8 @@ mod tests {
             "parent = PLAT-12 OR parent IS EMPTY",
             "labels ~ urgent AND points IS NOT EMPTY AND points IN (1, 2, 3)",
             "description IS EMPTY ORDER BY summary, key DESC",
+            "late = true AND assignee = currentUser()",
+            "late != TRUE OR late = false",
         ] {
             assert!(parse(query).is_ok(), "{query}: {:?}", parse(query));
         }
@@ -318,6 +335,10 @@ mod tests {
             "summary = x",
             "key ~ PLAT",
             "due IN (\"2026-11-20\")",
+            "late IN (true)",
+            "late IS EMPTY",
+            "late > false",
+            "late ~ true",
         ] {
             assert!(
                 matches!(refusal(query), QueryErrorKind::OperatorNotAllowed { .. }),

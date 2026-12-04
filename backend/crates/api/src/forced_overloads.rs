@@ -71,6 +71,8 @@ impl From<ForcedOverload> for ForcedOverloadView {
                         planned_minutes: d.planned,
                         available_minutes: d.available,
                         limit_minutes: d.limit,
+                        resource_id: None,
+                        resource_name: None,
                     })
                 })
                 .collect(),

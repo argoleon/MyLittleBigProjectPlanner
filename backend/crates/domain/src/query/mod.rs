@@ -331,10 +331,12 @@ pub enum SystemField {
     Sprint,
     /// Versions (L09).
     FixVersion,
+    /// Recurring occurrences whose day passed while open (L11-US05).
+    Late,
 }
 
 impl SystemField {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::Key,
         Self::Project,
         Self::Type,
@@ -352,6 +354,7 @@ impl SystemField {
         Self::Parent,
         Self::Sprint,
         Self::FixVersion,
+        Self::Late,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -373,6 +376,7 @@ impl SystemField {
             Self::Parent => "parent",
             Self::Sprint => "sprint",
             Self::FixVersion => "fixVersion",
+            Self::Late => "late",
         }
     }
 }
@@ -550,6 +554,15 @@ pub fn is_date_literal(date: &str) -> bool {
             }
             _ => false,
         },
+    }
+}
+
+/// The boolean a value of the language spells (`true`, `false`, any case).
+pub fn boolean_of(text: &str) -> Option<bool> {
+    match text.to_ascii_lowercase().as_str() {
+        "true" => Some(true),
+        "false" => Some(false),
+        _ => None,
     }
 }
 

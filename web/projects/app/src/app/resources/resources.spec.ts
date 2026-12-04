@@ -428,23 +428,31 @@ describe('ResourcePage', () => {
     expect(text(root().querySelector('.details .teams'))).toBe('No team');
   });
 
-  it('opens on the capacity tab, and lists the assignments on the other one', async () => {
+  it('opens on the capacity tab, and lists the assignments and the recurring tasks on the others', async () => {
     const { root, text, reply, fixture, settle, http } = await open('member', { body: CAMILLE });
     const tabs = () => Array.from(root().querySelectorAll('a[mat-tab-link]'));
-    expect(tabs().map((tab) => text(tab))).toEqual(['Capacity and calendar', 'Assignments']);
-    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false']);
+    expect(tabs().map((tab) => text(tab))).toEqual(['Capacity and calendar', 'Assignments', 'Recurring tasks']);
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['true', 'false', 'false']);
     expect(root().querySelector('app-capacity-card')).not.toBeNull();
     expect(tabs()[1].getAttribute('href')).toBe('/?tab=assignments');
 
     fixture.componentRef.setInput('tab', 'assignments');
     await settle();
-    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true']);
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
     expect(root().querySelector('app-capacity-card')).toBeNull();
     // The capacity cards' requests, left unanswered, are not this tab's.
     http.match((r) => !r.urlWithParams.includes('/assignments')).forEach((r) => r.flush(null, { status: 404, statusText: 'Not found' }));
     const list = await reply((url) => url.startsWith(`/api/v1/resources/${CAMILLE.id}/assignments?`), { items: [], nextCursor: null });
     expect(list.request.params.get('expand')).toBe('issue');
     expect(text(root().querySelector('app-resource-assignments .empty'))).toBe('No ongoing or upcoming assignment.');
+
+    // The series it takes part in (L11-US02).
+    expect(tabs()[2].getAttribute('href')).toBe('/?tab=recurring');
+    fixture.componentRef.setInput('tab', 'recurring');
+    await settle();
+    expect(tabs().map((tab) => tab.getAttribute('aria-selected'))).toEqual(['false', 'false', 'true']);
+    await reply((url) => url === `/api/v1/resources/${CAMILLE.id}/recurring-series`, { items: [] });
+    expect(text(root().querySelector('app-resource-series ui-empty-state'))).toContain('No recurring task');
   });
 
   it('tells when the resource cannot be found', async () => {

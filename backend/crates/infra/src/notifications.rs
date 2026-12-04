@@ -115,6 +115,10 @@ pub fn change_of(kind: &str, payload: &serde_json::Value) -> Option<Change> {
             absence_conflict: true,
             ..Change::default()
         },
+        crate::missed::OCCURRENCE_LATE => Change {
+            occurrence_late: true,
+            ..Change::default()
+        },
         _ => return None,
     };
     Some(change)
@@ -342,6 +346,7 @@ pub async fn dispatch(
         || pending.kind.starts_with("comment.")
         || pending.kind.starts_with("attachment.")
         || pending.kind == crate::conflicts::CONFLICTS_OPENED
+        || pending.kind == crate::missed::OCCURRENCE_LATE
     {
         for id in issues_of(&pending.kind, pending.aggregate_id, &pending.payload) {
             if let Some(issue) = crate::issues::find(conn, id).await? {
@@ -756,7 +761,8 @@ impl Pending {
     fn aggregate_type_is_not_issue(&self) -> bool {
         !(self.kind.starts_with("issue.")
             || self.kind.starts_with("comment.")
-            || self.kind == crate::conflicts::CONFLICTS_OPENED)
+            || self.kind == crate::conflicts::CONFLICTS_OPENED
+            || self.kind == crate::missed::OCCURRENCE_LATE)
     }
 }
 

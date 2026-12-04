@@ -49,7 +49,9 @@
     "label": "Status:",
     "todo": "To do",
     "progress": "In progress",
-    "done": "Done"
+    "done": "Done",
+    "late": "Late",
+    "not_done": "Not done"
   },
   "type": {
     "label": "Type:",
@@ -357,7 +359,12 @@
       "save": "Save",
       "saved": "The workload settings were saved.",
       "countsProvisional": "Count provisional assignments in the overload check",
-      "countsProvisionalHint": "Off, a provisional assignment never blocks anyone and is never blocked."
+      "countsProvisionalHint": "Off, a provisional assignment never blocks anyone and is never blocked.",
+      "recurrence": "Recurring tasks",
+      "window": "Occurrences created ahead",
+      "windowUnit": "days",
+      "windowHint": "Each occurrence becomes a ticket this many days ahead; beyond, the load is computed from the series.",
+      "windowRange": "From 7 to 365 days."
     },
     "forcedOverloads": {
       "intro": "Every assignment saved beyond a resource’s capacity plus tolerance by a member allowed to force overloads. It is also in the ticket’s history.",
@@ -491,7 +498,8 @@
       "outside_issue_dates": "Outside the ticket’s dates.",
       "same_issue": "A ticket cannot be placed next to itself.",
       "day_limit": "Your time on this day would exceed 24 h.",
-      "in_future": "Time is logged up to today, not ahead."
+      "in_future": "Time is logged up to today, not ahead.",
+      "unknown_resource": "This resource does not exist or is inactive."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -620,6 +628,9 @@
     },
     "workload": {
       "overload": "The assignment exceeds the resource’s capacity."
+    },
+    "time_slot": {
+      "conflict": "The time slot overlaps another booking of the resource."
     },
     "sprint": {
       "closed": "This sprint is closed.",
@@ -1491,7 +1502,8 @@
         "status_changed": "Status changed",
         "commented": "Comment added",
         "mentioned": "Someone mentioned",
-        "absence_conflict": "Absence conflict"
+        "absence_conflict": "Absence conflict",
+        "occurrence_late": "Late recurring occurrence"
       },
       "kinds": {
         "reporter": "Reporter",
@@ -1747,7 +1759,9 @@
       "fileRemoved": "removed the file {{ name }}",
       "overloadForced": "forced an overload of {{ name }}",
       "resourceReplaced": "replaced {{ old }} with {{ new }}",
-      "timeLogged": "logged {{ duration }}"
+      "timeLogged": "logged {{ duration }}",
+      "seriesDetached": "detached this occurrence from “{{ name }}”",
+      "closedNotDone": "closed this missed occurrence automatically: not done"
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -1810,7 +1824,8 @@
       "created": "New tickets",
       "export_ready": "Exports",
       "bulk_done": "Bulk actions",
-      "absence_conflict": "Absence conflicts"
+      "absence_conflict": "Absence conflicts",
+      "occurrence_late": "Late occurrences"
     },
     "empty": "No notification.",
     "more": "Show older notifications",
@@ -1830,7 +1845,8 @@
       "created": "{{ actor }} created {{ key }}",
       "export_ready": "Your export {{ file }} is ready",
       "bulk_done": "Your bulk {{ action }} is done",
-      "absence_conflict": "{{ hours }} to reschedule on {{ key }} (absence of {{ resource }})"
+      "absence_conflict": "{{ hours }} to reschedule on {{ key }} (absence of {{ resource }})",
+      "occurrence_late": "{{ key }} is late: its day has passed"
     },
     "preferences": {
       "title": "Notification preferences",
@@ -1848,7 +1864,8 @@
         "mentioned": "Mentions",
         "export_ready": "Export ready",
         "bulk_done": "Bulk action done",
-        "absence_conflict": "Absence conflict"
+        "absence_conflict": "Absence conflict",
+        "occurrence_late": "Late recurring occurrence"
       },
       "digest": "Daily email digest",
       "digestHint": "Each working day at 8:00, instead of one email per event."
@@ -2523,6 +2540,8 @@
       "forced": "Overload forced on {{ key }} by {{ name }} on {{ date }}.",
       "busy": "Busy (confidential)",
       "busyHint": "Time on tickets you do not see.",
+      "series": "Recurring task",
+      "seriesHint": "Upcoming occurrences, not created yet · {{ project }}",
       "percentage": "{{ percent }} of the capacity",
       "inNode": "In the filter",
       "empty": "Nothing planned in this period."
@@ -3224,6 +3243,193 @@
       "billableYes": "Billable",
       "editOf": "Change the time logged on {{ key }} on {{ date }}",
       "removeOf": "Delete the time logged on {{ key }} on {{ date }}"
+    }
+  },
+  "recurrence": {
+    "dialog": {
+      "title": "New recurring task",
+      "editTitle": "Change the recurring task",
+      "project": "Project: {{ name }}",
+      "summary": "Title",
+      "type": "Type",
+      "frequency": "Frequency",
+      "interval": "Every",
+      "intervalRange": "From 1 to 99.",
+      "start": "Start",
+      "days": "Days",
+      "monthly": "Day of the month",
+      "onDay": "On day {{ day }}",
+      "onWeekday": "On the {{ week }} {{ weekday }}",
+      "end": "End",
+      "endsOn": "Last day",
+      "count": "After",
+      "occurrences": "occurrences",
+      "countRange": "From 1 to 1,000.",
+      "nonWorkingDay": "If the day is not a working day",
+      "missed": "If an occurrence is missed",
+      "duration": "Duration of an occurrence",
+      "durationHint": "Such as 3h, 1h30 or 90m",
+      "fixedTime": "Fixed time",
+      "fixedTimeHint": "Books a slot; overlapping another slot of the resource is a conflict",
+      "everyOccurrence": "Every occurrence",
+      "slotFrom": "From",
+      "slotTo": "To",
+      "slotEnd": "Ends after it starts",
+      "slotTime": "{{ start }} → {{ end }}",
+      "resources": "Resources",
+      "resourcesHint": "The first one's calendar decides the working days; the organization's without any.",
+      "addResource": "Add…",
+      "calendarOf": "(calendar)",
+      "removeResource": "Remove {{ name }}",
+      "next": "Next occurrences",
+      "rule": "Generated rule: ",
+      "previewError": "Complete the recurrence to see its occurrences.",
+      "none": "No occurrence: no working day matches the rule.",
+      "movedFrom": "Moved from {{ date }}",
+      "removeOccurrence": "Remove the occurrence of {{ date }}",
+      "removed": "Removed:",
+      "restore": "Restore {{ date }}",
+      "save": "Create the series",
+      "saveChanges": "Save the changes…"
+    },
+    "frequency": {
+      "daily": "Every day",
+      "weekly": "Every week",
+      "monthly": "Every month",
+      "yearly": "Every year"
+    },
+    "unit": {
+      "daily": "day(s)",
+      "weekly": "week(s)",
+      "monthly": "month(s)",
+      "yearly": "year(s)"
+    },
+    "week": {
+      "1": "first",
+      "2": "second",
+      "3": "third",
+      "4": "fourth",
+      "5": "fifth",
+      "-1": "last"
+    },
+    "end": {
+      "never": "Never",
+      "on": "On a date",
+      "after": "After a number of occurrences"
+    },
+    "policy": {
+      "next": "Move to the next working day",
+      "previous": "Move to the previous working day",
+      "skip": "Skip the occurrence"
+    },
+    "missed": {
+      "stay_open": "Keep it open, marked late, and alert its assignee",
+      "close": "Close it as not done when the next one comes"
+    },
+    "every": {
+      "daily": {
+        "one": "Every day",
+        "many": "Every {{ n }} days"
+      },
+      "weekly": {
+        "one": "Every week on",
+        "many": "Every {{ n }} weeks on"
+      },
+      "monthly": {
+        "oneDay": "Every month on day {{ day }}",
+        "manyDay": "Every {{ n }} months on day {{ day }}",
+        "oneWeekday": "Every month on the {{ week }}",
+        "manyWeekday": "Every {{ n }} months on the {{ week }}"
+      },
+      "yearly": {
+        "one": "Every year",
+        "many": "Every {{ n }} years"
+      }
+    },
+    "card": {
+      "title": "Recurring tasks",
+      "create": "New recurring task",
+      "empty": "No recurring task in this project.",
+      "from": "From {{ date }}",
+      "until": "until {{ date }}",
+      "times": "{{ count }} occurrences"
+    },
+    "badge": "Occurrence of “{{ summary }}” · {{ date }}",
+    "badgeDetached": "Detached from “{{ summary }}” · {{ date }}",
+    "actions": {
+      "label": "Actions on the recurring series",
+      "change": "Change the series…",
+      "delete": "Delete occurrences…"
+    },
+    "resourceTab": "Recurring tasks",
+    "resource": {
+      "empty": "No recurring task",
+      "emptyHint": "This resource takes part in no recurring series of the projects you see."
+    },
+    "page": {
+      "breadcrumb": "Where this series belongs",
+      "repeats": "Repeats",
+      "period": "Period",
+      "endless": "no end",
+      "timeZone": "Time zone",
+      "upcoming": "Upcoming occurrences",
+      "past": "Past occurrences",
+      "upcomingEmpty": "No upcoming occurrence in the window: they are created ahead as days pass.",
+      "pastEmpty": "No past occurrence yet.",
+      "date": "Date",
+      "ticket": "Ticket",
+      "status": "Status",
+      "assignee": "Assignee",
+      "change": "Change",
+      "delete": "Delete…",
+      "detached": "Detached"
+    },
+    "capacity": {
+      "year": {
+        "none": "Capacity checked over 12 months: no conflict.",
+        "one": "Capacity checked over 12 months: 1 conflict.",
+        "many": "Capacity checked over 12 months: {{ count }} conflicts."
+      },
+      "until": {
+        "none": "Capacity checked until {{ date }}: no conflict.",
+        "one": "Capacity checked until {{ date }}: 1 conflict.",
+        "many": "Capacity checked until {{ date }}: {{ count }} conflicts."
+      },
+      "conflicts": "Conflicting days",
+      "over": "Over capacity",
+      "blocking": "Creating the series will be refused unless the overload is forced.",
+      "warning": "The series will be created anyway, the overloaded days counted in the workload.",
+      "refused": "The series takes a resource beyond its capacity on these days: change its resources, days or duration.",
+      "refusedForceable": "The series takes a resource beyond its capacity on these days: change its resources, days or duration, or force the overload.",
+      "force": "Create anyway"
+    },
+    "slots": {
+      "none": "Time slots checked: no overlap.",
+      "one": "Time slots checked: 1 conflict.",
+      "many": "Time slots checked: {{ count }} conflicts.",
+      "conflicts": "Overlapping slots",
+      "line": "On {{ date }}, the slot {{ start }}–{{ end }} overlaps “{{ summary }}” ({{ withStart }}–{{ withEnd }}) of {{ resource }}.",
+      "overlaps": "Overlaps “{{ summary }}”",
+      "blocking": "A slot overlapping another booking cannot be saved: change the time or the resources, or remove the occurrence.",
+      "refused": "The series was not saved: these slots overlap another booking."
+    },
+    "scope": {
+      "change": {
+        "title": "Which occurrences does the change apply to?",
+        "confirm": "Apply"
+      },
+      "delete": {
+        "title": "Which occurrences do you delete?",
+        "confirm": "Delete"
+      },
+      "this": "This occurrence only ({{ date }})",
+      "followingFrom": "This one and the following ones, from {{ date }}",
+      "following": "The occurrences from a day on",
+      "all": "All occurrences",
+      "from": "From",
+      "kept": "Past and completed occurrences are kept, as are those edited on their own.",
+      "changeNote": "An occurrence changed on its own is detached from the series; one the new rule no longer holds is deleted, unless someone worked on it.",
+      "deleteNote": "Open occurrences nobody worked on are deleted; the others are kept, detached from the series."
     }
   }
 }

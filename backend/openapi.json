@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.10.0"
+    "version": "0.11.0"
   },
   "paths": {
     "/api/v1/account/mfa": {
@@ -10121,6 +10121,166 @@
         }
       }
     },
+    "/api/v1/nodes/{id}/recurring-series": {
+      "get": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "The recurring series of a project",
+        "description": "Members who see the project: its series, oldest first, with their resources.",
+        "operationId": "listRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSeriesList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "Create a recurring series in a project",
+        "description": "Members with `create_ticket` and `assign_resources` on the project (tenant admins always). The form is stored as the RRULE it generates; the series' time zone is the member's unless given. The capacity of its resources is checked over its horizon (its end, 12 months for an endless series) with the tenant's overload policy: in blocking mode a conflict refuses it (`workload.overload`, the days listed with their resource) unless `force` (`force_overload`, traced). Writes `series.created` to the event outbox, keeps its future load in the workload and queues the creation of its occurrences in the tenant's window as tickets.",
+        "operationId": "createRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the project",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringSeriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The series, with its next occurrences",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the series"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL of the series"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSeries"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: those of the preview, and `summary` (`required`, `too_long`), `typeId` (`required`, `not_found`, `not_allowed`), `duration` (`required`, `invalid`, `out_of_range`, `not_allowed` at a fixed time), `durationMinutes` (`not_allowed`, `out_of_range`), `timeZone` `invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`; `workload.overload` (blocking mode): the days a resource would be beyond its capacity plus tolerance, 100 at most, each with `resourceId` and `resourceName`; `time_slot.conflict`: at a fixed time, the slots overlapping another booking of their resource (`slots`), never forced",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/nodes/{id}/versions": {
       "get": {
         "tags": [
@@ -16128,6 +16288,533 @@
         }
       }
     },
+    "/api/v1/recurring-series/preview": {
+      "post": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "The occurrences a recurrence gives",
+        "description": "Any member: the RRULE the form generates and its first occurrences from its start, on the working days of its first resource (the tenant's calendar without any), with its non-working day policy and exceptions. With a duration and resources, the capacity check over the series' horizon (its end, 12 months for an endless series): the days a resource would be beyond its capacity plus the tolerance, its occurrences marked. At a fixed time, each occurrence's slot and the slots overlapping another booking of their resource (`slots`), booked or to come from another series. Changing a series (`seriesId`), its own load and slots are left out. The summary and type are not read.",
+        "operationId": "previewRecurringSeries",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Occurrences to show: 1 to 50, 10 by default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "seriesId",
+            "in": "query",
+            "description": "The series being changed, if any (L11-US04): its own load and slots\nto come, and the slots of its occurrence tickets, are left out of\nthe checks.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringSeriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The occurrences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `interval`, `monthDay`, `monthWeek`, `count`, `exceptions` `out_of_range`; `weekdays`, `monthDay`, `monthWeek`, `count` `not_allowed`; `monthWeek`, `monthWeekday` `required`; `endsOn` `before_start`; `resourceIds` (`too_many`, `duplicate`, `unknown_resource`); `fixedTime` (`required`, `not_allowed`), `fixedTime[i].start` `invalid`, `fixedTime[i].end` (`invalid`, `before_start`); or `invalid_query`: `limit`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-series/{id}": {
+      "get": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "Read a recurring series",
+        "description": "Members who see its project: the series with its next occurrences from today.",
+        "operationId": "getRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the series",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The series",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the series"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSeries"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such series visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "Delete a recurring series: this occurrence, this and the following ones, or all",
+        "description": "Members with `create_ticket` and `assign_resources` on its project. `this`: the date of `occurrenceDate` leaves the series. `following`: the series ends the day before `occurrenceDate`. `all`: the series is deleted, its past tickets kept without it. Each open occurrence concerned, neither past nor detached, is deleted if nobody worked on it, detached otherwise. Writes `series.deleted`.",
+        "operationId": "deleteRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the series",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Which occurrences a change or a deletion applies to.",
+              "enum": [
+                "this",
+                "following",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "occurrenceDate",
+            "in": "query",
+            "description": "`this`: the rule's date of the occurrence; `following`: the first\nday concerned, today or later.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version being deleted, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Deleted"
+          },
+          "400": {
+            "description": "`validation_failed`: `occurrenceDate` (`required`, `in_the_past`, `not_changeable`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such series visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The series changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "Change a recurring series: this occurrence, this and the following ones, or all",
+        "description": "Members with `create_ticket` and `assign_resources` on its project. The body is the whole series, as on creation. `this`: the ticket of `occurrenceDate` takes its title, type, priority, assignee and assignments, and is detached from the series. `following`: the series ends the day before `occurrenceDate` and a new series takes the values from there (its first date from then on). `all`: the series takes the values. Then each open occurrence from then on, neither past nor detached, takes them (moved to its new day), or, when the rule no longer holds it, is deleted if nobody worked on it (comment, time, attachment, link, sub-task, sprint, status) and detached otherwise. The capacity is checked over the new horizon as on creation. Writes `series.updated`; the missing occurrences are created by the worker.",
+        "operationId": "updateRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the series",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "description": "Which occurrences a change or a deletion applies to.",
+              "enum": [
+                "this",
+                "following",
+                "all"
+              ]
+            }
+          },
+          {
+            "name": "occurrenceDate",
+            "in": "query",
+            "description": "`this`: the rule's date of the occurrence; `following`: the first\nday concerned, today or later.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version being replaced, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecurringSeriesBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The series as it now is: the new one for `following`, the same otherwise",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the series"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecurringSeries"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: those of a creation, and `occurrenceDate` (`required`, `in_the_past`, `not_found`, `not_changeable`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such series visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`; `workload.overload` and `time_slot.conflict` as on creation",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The series changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/recurring-series/{id}/occurrences": {
+      "get": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "The occurrence tickets of a recurring series",
+        "description": "Members who see its project: its tickets from today on (in the series' time zone), soonest first, or before today, latest first, with their status.",
+        "operationId": "listSeriesOccurrences",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the series",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "when",
+            "in": "query",
+            "description": "`upcoming` (default) or `past`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "Which occurrences to list.",
+              "enum": [
+                "upcoming",
+                "past"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "1 to 200, 50 by default.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The occurrences",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SeriesOccurrenceList"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: `when` or `limit`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such series visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/reference-items": {
       "get": {
         "tags": [
@@ -18779,6 +19466,60 @@
           },
           "428": {
             "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/resources/{id}/recurring-series": {
+      "get": {
+        "tags": [
+          "recurring-series"
+        ],
+        "summary": "The recurring series of a resource",
+        "description": "Members: the series the resource is one of the resources of, on the projects the member sees, oldest first.",
+        "operationId": "listResourceRecurringSeries",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the resource",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The series",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceRecurringSeriesList"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such resource",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -23982,7 +24723,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed` (`defaultCapacityMinutes`: `length`; `defaultCapacityMinutes.<day>`, `overloadTolerancePercent`: `out_of_range`; `overloadMode`: `format`)",
+            "description": "`validation_failed` (`defaultCapacityMinutes`: `length`; `defaultCapacityMinutes.<day>`, `overloadTolerancePercent`, `occurrenceWindowDays`: `out_of_range`; `overloadMode`: `format`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -24923,7 +25664,7 @@
           "resources"
         ],
         "summary": "What is behind a cell of the heatmap",
-        "description": "Internal members: a resource's capacity and load over a period, the tickets behind it with their hours (those the member does not see as one busy entry, without name), and the overloads forced there.",
+        "description": "Internal members: a resource's capacity and load over a period, the tickets behind it with their hours, then the recurring series whose occurrences are not tickets yet (those the member does not see as one busy entry, without name), and the overloads forced there.",
         "operationId": "getWorkloadCell",
         "parameters": [
           {
@@ -25594,7 +26335,9 @@
           "attachment_removed",
           "overload_forced",
           "resource_replaced",
-          "time_logged"
+          "time_logged",
+          "series_detached",
+          "closed_not_done"
         ]
       },
       "ActivityEntry": {
@@ -28866,7 +29609,7 @@
       },
       "ErrorCode": {
         "type": "string",
-        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n",
+        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n",
         "enum": [
           "bad_request",
           "validation_failed",
@@ -28922,6 +29665,7 @@
           "assignment.segments_overlap",
           "assignment.outside_issue_dates",
           "workload.overload",
+          "time_slot.conflict",
           "calendar.tenant",
           "calendar.name_taken",
           "board.name_taken",
@@ -29757,7 +30501,7 @@
             "items": {
               "$ref": "#/components/schemas/HeatmapCellItem"
             },
-            "description": "The most loaded first; busy time last."
+            "description": "The tickets, the most loaded first; then the recurring series; busy\ntime last."
           },
           "loadMinutes": {
             "type": "integer",
@@ -29812,9 +30556,10 @@
       },
       "HeatmapCellItem": {
         "type": "object",
-        "description": "What a cell's load is made of: a ticket, or busy time on tickets the\nmember does not see.",
+        "description": "What a cell's load is made of: a ticket, the upcoming occurrences of a\nrecurring series, or busy time on what the member does not see.",
         "required": [
           "issue",
+          "series",
           "minutes",
           "provisional",
           "segments",
@@ -29829,7 +30574,7 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/HeatmapCellIssue",
-                "description": "`null` for busy time."
+                "description": "`null` for a series or busy time."
               },
               {
                 "type": "null"
@@ -29851,6 +30596,17 @@
               "$ref": "#/components/schemas/HeatmapCellSegment"
             },
             "description": "The segments meeting the period: how the ticket loads it."
+          },
+          "series": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HeatmapCellSeries",
+                "description": "A recurring series whose occurrences are not tickets yet; `null`\nfor a ticket or busy time."
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       },
@@ -29869,6 +30625,27 @@
             "type": "integer",
             "format": "int32",
             "minimum": 0
+          }
+        }
+      },
+      "HeatmapCellSeries": {
+        "type": "object",
+        "description": "The recurring series of a cell item: the load of its occurrences not\nyet tickets (L11-US03).",
+        "required": [
+          "id",
+          "summary",
+          "project"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "project": {
+            "$ref": "#/components/schemas/AssignedProject"
+          },
+          "summary": {
+            "type": "string"
           }
         }
       },
@@ -30442,6 +31219,17 @@
             "oneOf": [
               {
                 "$ref": "#/components/schemas/IssuePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "series": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssueSeries",
+                "description": "The recurring series it is an occurrence of (L11-US02); absent for\nother tickets."
               },
               {
                 "type": "null"
@@ -31404,6 +32192,44 @@
           "relates_to"
         ]
       },
+      "IssueSeries": {
+        "type": "object",
+        "description": "The recurring series a ticket is an occurrence of.",
+        "required": [
+          "id",
+          "summary",
+          "occurrenceDate",
+          "detached",
+          "late",
+          "notDone"
+        ],
+        "properties": {
+          "detached": {
+            "type": "boolean",
+            "description": "Edited on its own: changes of the series no longer touch it."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Still open while its day has passed (L11-US05)."
+          },
+          "notDone": {
+            "type": "boolean",
+            "description": "Closed automatically as not done, missed (L11-US05)."
+          },
+          "occurrenceDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The rule's date the ticket is the occurrence of."
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
       "IssueStatusRef": {
         "type": "object",
         "description": "The status of a ticket.",
@@ -31444,7 +32270,8 @@
           "status",
           "priority",
           "assignee",
-          "updatedAt"
+          "updatedAt",
+          "late"
         ],
         "properties": {
           "assignee": {
@@ -31463,6 +32290,10 @@
           },
           "key": {
             "type": "string"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "A recurring occurrence still open while its day has passed (L11-US05)."
           },
           "priority": {
             "$ref": "#/components/schemas/IssuePriority"
@@ -32261,6 +33092,7 @@
           "commented",
           "mentioned",
           "absence_conflict",
+          "occurrence_late",
           "export_ready",
           "bulk_done"
         ]
@@ -34013,6 +34845,15 @@
           "project"
         ]
       },
+      "NonWorkingDayPolicy": {
+        "type": "string",
+        "description": "What a non-working day does to an occurrence.",
+        "enum": [
+          "next",
+          "previous",
+          "skip"
+        ]
+      },
       "NotificationBulk": {
         "type": "object",
         "description": "A bulk action a notification is about.",
@@ -34102,7 +34943,8 @@
           "status_changed",
           "commented",
           "mentioned",
-          "absence_conflict"
+          "absence_conflict",
+          "occurrence_late"
         ]
       },
       "NotificationExport": {
@@ -34453,6 +35295,20 @@
             "description": "Minutes planned that day: the other assignments and this one.",
             "example": 480,
             "minimum": 0
+          },
+          "resourceId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The resource, when the write loads several (a recurring series,\nL11-US03); absent for an assignment."
+          },
+          "resourceName": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         }
       },
@@ -34828,6 +35684,17 @@
               {
                 "$ref": "#/components/schemas/QueryProblem",
                 "description": "For `query.invalid`: where and why."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "slots": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlotProblem",
+                "description": "For `time_slot.conflict`: the slots overlapping."
               },
               {
                 "type": "null"
@@ -35318,6 +36185,379 @@
           "topic": {
             "type": "string",
             "description": "`issue` or `notifications`."
+          }
+        }
+      },
+      "RecurringSeries": {
+        "type": "object",
+        "description": "A recurring series.",
+        "required": [
+          "id",
+          "projectId",
+          "project",
+          "summary",
+          "typeId",
+          "priority",
+          "durationMinutes",
+          "frequency",
+          "interval",
+          "weekdays",
+          "monthDay",
+          "monthWeek",
+          "monthWeekday",
+          "startsOn",
+          "endsOn",
+          "count",
+          "exceptions",
+          "nonWorkingDay",
+          "missed",
+          "fixedTime",
+          "timeZone",
+          "rule",
+          "resources",
+          "nextOccurrences",
+          "createdAt",
+          "version",
+          "canChange"
+        ],
+        "properties": {
+          "canChange": {
+            "type": "boolean",
+            "description": "The member may change or delete it (with the series read alone or\nin its project's list)."
+          },
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "durationMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "endsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "fixedTime": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SeriesSlot"
+            },
+            "description": "Its fixed time, if any (L11-US06)."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/SeriesFrequency"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "interval": {
+            "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "missed": {
+            "$ref": "#/components/schemas/SeriesMissedPolicy",
+            "description": "What happens to a missed occurrence."
+          },
+          "monthDay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "minimum": 0
+          },
+          "monthWeek": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32"
+          },
+          "monthWeekday": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesWeekday"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nextOccurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesOccurrence"
+            },
+            "description": "The next occurrences from today in the series' time zone (with the\nseries read alone; empty in lists)."
+          },
+          "nonWorkingDay": {
+            "$ref": "#/components/schemas/NonWorkingDayPolicy"
+          },
+          "priority": {
+            "$ref": "#/components/schemas/IssuePriority"
+          },
+          "project": {
+            "$ref": "#/components/schemas/IssueProject"
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesResource"
+            },
+            "description": "In order: the first one's calendar decides the working days."
+          },
+          "rule": {
+            "type": "string",
+            "description": "The RRULE stored (RFC 5545), without its start."
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "typeId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesWeekday"
+            }
+          }
+        }
+      },
+      "RecurringSeriesBody": {
+        "type": "object",
+        "description": "A series as the form fills it; previewing takes the recurrence alone.",
+        "required": [
+          "frequency",
+          "startsOn"
+        ],
+        "properties": {
+          "count": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The number of the rule's occurrences (1 to 1000), exceptions\nincluded.",
+            "minimum": 0
+          },
+          "duration": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The duration of an occurrence as typed (`3h`, `1h30`, `90m`), or in\n`durationMinutes`; up to 24 h; required to create."
+          },
+          "durationMinutes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64"
+          },
+          "endsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Its last day, included; or `count`; neither: never ends."
+          },
+          "exceptions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The rule's dates removed one by one (500 at most)."
+          },
+          "fixedTime": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/SeriesSlot"
+            },
+            "description": "A fixed time (L11-US06): weekly, one slot per day the series repeats\non, each with its `weekday`; otherwise one slot without. Each\noccurrence then books its slot for each resource and loads it with\nthe slot's length: no `duration` then."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Creates it even when it takes a resource beyond its capacity plus\ntolerance within its horizon, in blocking mode: members with\n`force_overload` on the project (tenant admins always). Traced."
+          },
+          "frequency": {
+            "$ref": "#/components/schemas/SeriesFrequency"
+          },
+          "interval": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Every `interval` days, weeks, months or years: 1 (default) to 99.",
+            "minimum": 0
+          },
+          "missed": {
+            "$ref": "#/components/schemas/SeriesMissedPolicy",
+            "description": "What happens to a missed occurrence (default `stay_open`)."
+          },
+          "monthDay": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Monthly only: on this day (1 to 31), months without it skipped…",
+            "minimum": 0
+          },
+          "monthWeek": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "…or on this week of the month (1 to 5, -1 the last one)…"
+          },
+          "monthWeekday": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesWeekday",
+                "description": "…on this day of the week. Neither: the start's day of the month."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "nonWorkingDay": {
+            "$ref": "#/components/schemas/NonWorkingDayPolicy",
+            "description": "What a non-working day does to an occurrence (default `next`)."
+          },
+          "priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePriority"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resourceIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The resources, in order (20 at most): the first one's calendar\ndecides the working days, the tenant's without any."
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day of the series, a local date."
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The occurrences' summary; required to create."
+          },
+          "timeZone": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "An IANA time zone; the member's by default."
+          },
+          "typeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The occurrences' type (`item_id` of the project's configuration), a\nstandard one: neither a sub-task nor an epic; required to create."
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesWeekday"
+            },
+            "description": "Weekly only: the days; the start's day when empty."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "duration": "3h",
+          "frequency": "weekly",
+          "nonWorkingDay": "next",
+          "resourceIds": [
+            "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"
+          ],
+          "startsOn": "2026-11-09",
+          "summary": "Weekly on-call duty",
+          "typeId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e70",
+          "weekdays": [
+            "mo",
+            "th"
+          ]
+        }
+      },
+      "RecurringSeriesList": {
+        "type": "object",
+        "description": "The series of a project.",
+        "required": [
+          "items",
+          "canCreate"
+        ],
+        "properties": {
+          "canCreate": {
+            "type": "boolean",
+            "description": "The member may create series there."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringSeries"
+            },
+            "description": "Oldest first."
           }
         }
       },
@@ -36113,6 +37353,22 @@
           }
         }
       },
+      "ResourceRecurringSeriesList": {
+        "type": "object",
+        "description": "The recurring series of a resource.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RecurringSeries"
+            },
+            "description": "Those of projects the member sees, oldest first."
+          }
+        }
+      },
       "ResourceReplacement": {
         "type": "object",
         "description": "What a replacement does, or would do.",
@@ -36755,7 +38011,8 @@
           "dueDate",
           "parentId",
           "createdAt",
-          "updatedAt"
+          "updatedAt",
+          "late"
         ],
         "properties": {
           "assignee": {
@@ -36786,6 +38043,10 @@
           "key": {
             "type": "string",
             "example": "PLAT-142"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "A recurring occurrence still open while its day has passed\n(L11-US05; the query language's `late`)."
           },
           "parent": {
             "oneOf": [
@@ -36867,6 +38128,366 @@
           }
         },
         "additionalProperties": false
+      },
+      "SeriesCapacityCheck": {
+        "type": "object",
+        "description": "The capacity of a series' resources checked over its horizon.",
+        "required": [
+          "from",
+          "through",
+          "endless",
+          "occurrences",
+          "mode",
+          "conflicts",
+          "conflictCount"
+        ],
+        "properties": {
+          "conflictCount": {
+            "type": "integer",
+            "description": "All of them.",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverloadDay"
+            },
+            "description": "The days a resource would be beyond its capacity plus the tolerance,\nby date, each with its resource; 100 at most."
+          },
+          "endless": {
+            "type": "boolean",
+            "description": "The series never ends: checked over 12 months."
+          },
+          "from": {
+            "type": "string",
+            "format": "date",
+            "description": "The first day checked: today in the series' time zone, or its start."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OverloadMode",
+            "description": "What saving does with a conflict: refused unless forced\n(`blocking`), or saved (`warning`)."
+          },
+          "occurrences": {
+            "type": "integer",
+            "description": "The occurrences checked.",
+            "minimum": 0
+          },
+          "through": {
+            "type": "string",
+            "format": "date",
+            "description": "The last day checked: the series' end (an occurrence moved past it\nincluded), 12 months on for an endless series; ten years at most."
+          }
+        }
+      },
+      "SeriesFrequency": {
+        "type": "string",
+        "description": "How often a series repeats.",
+        "enum": [
+          "daily",
+          "weekly",
+          "monthly",
+          "yearly"
+        ]
+      },
+      "SeriesMissedPolicy": {
+        "type": "string",
+        "description": "What happens to a missed occurrence (L11-US05).",
+        "enum": [
+          "stay_open",
+          "close"
+        ]
+      },
+      "SeriesOccurrence": {
+        "type": "object",
+        "description": "An occurrence of a series.",
+        "required": [
+          "date",
+          "plannedDate"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it takes place."
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The rule's date it comes from: another day when moved off a\nnon-working day. Removing an occurrence removes this date."
+          }
+        }
+      },
+      "SeriesOccurrenceList": {
+        "type": "object",
+        "description": "Occurrences of a series.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesOccurrenceTicket"
+            }
+          }
+        }
+      },
+      "SeriesOccurrenceTicket": {
+        "type": "object",
+        "description": "An occurrence of a series: its ticket.",
+        "required": [
+          "id",
+          "key",
+          "summary",
+          "status",
+          "date",
+          "occurrenceDate",
+          "assignee",
+          "detached",
+          "late",
+          "notDone"
+        ],
+        "properties": {
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The day it takes place (its start date)."
+          },
+          "detached": {
+            "type": "boolean",
+            "description": "Edited on its own: changes of the series no longer touch it."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "RUN-12"
+          },
+          "late": {
+            "type": "boolean",
+            "description": "Still open while its day has passed (L11-US05)."
+          },
+          "notDone": {
+            "type": "boolean",
+            "description": "Closed automatically as not done, missed (L11-US05)."
+          },
+          "occurrenceDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The rule's date it is the occurrence of."
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssueStatusRef"
+          },
+          "summary": {
+            "type": "string"
+          }
+        }
+      },
+      "SeriesPreview": {
+        "type": "object",
+        "description": "The occurrences a form gives.",
+        "required": [
+          "rule",
+          "occurrences",
+          "more",
+          "capacity",
+          "slots"
+        ],
+        "properties": {
+          "capacity": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesCapacityCheck",
+                "description": "The capacity check over the series' horizon; `null` without a valid\nduration (or fixed time) or any resource."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "more": {
+            "type": "boolean",
+            "description": "There are more of them."
+          },
+          "occurrences": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SeriesPreviewOccurrence"
+            },
+            "description": "The first occurrences, from the start."
+          },
+          "rule": {
+            "type": "string",
+            "description": "The RRULE generated (RFC 5545), without its start."
+          },
+          "slots": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesSlotCheck",
+                "description": "At a fixed time, with resources: the slots checked."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        }
+      },
+      "SeriesPreviewOccurrence": {
+        "type": "object",
+        "description": "An occurrence of a previewed series.",
+        "required": [
+          "date",
+          "plannedDate",
+          "conflict",
+          "start",
+          "end",
+          "overlaps"
+        ],
+        "properties": {
+          "conflict": {
+            "type": "boolean",
+            "description": "It would take a resource beyond its capacity plus the tolerance."
+          },
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The day it takes place."
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "overlaps": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SlotConflict",
+                "description": "At a fixed time: the first booking its slot overlaps, if any."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "plannedDate": {
+            "type": "string",
+            "format": "date",
+            "description": "The rule's date it comes from."
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "At a fixed time: its slot, local to the series (`HH:MM`)."
+          }
+        }
+      },
+      "SeriesResource": {
+        "type": "object",
+        "description": "A resource of a series.",
+        "required": [
+          "id",
+          "name",
+          "active"
+        ],
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "SeriesSlot": {
+        "type": "object",
+        "description": "A fixed time slot of a series (L11-US06): local to its time zone,\nwithin a day.",
+        "required": [
+          "start",
+          "end"
+        ],
+        "properties": {
+          "end": {
+            "type": "string",
+            "description": "`HH:MM`, after the start (excluded).",
+            "example": "12:00"
+          },
+          "start": {
+            "type": "string",
+            "description": "`HH:MM`, 00:00 to 23:59.",
+            "example": "09:00"
+          },
+          "weekday": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/SeriesWeekday",
+                "description": "Weekly: the day of the week it is for; absent or `null` otherwise\n(every occurrence)."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "SeriesSlotCheck": {
+        "type": "object",
+        "description": "The fixed time slots of a series checked over its horizon (L11-US06).",
+        "required": [
+          "conflicts",
+          "conflictCount"
+        ],
+        "properties": {
+          "conflictCount": {
+            "type": "integer",
+            "description": "All of them.",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotConflict"
+            },
+            "description": "The slots overlapping another booking of their resource (a ticket's\nslot, or one to come of another series), by date; 100 at most.\nSaving is refused while there is one."
+          }
+        }
+      },
+      "SeriesWeekday": {
+        "type": "string",
+        "description": "A day of the week, by its RFC 5545 code.",
+        "enum": [
+          "mo",
+          "tu",
+          "we",
+          "th",
+          "fr",
+          "sa",
+          "su"
+        ]
       },
       "Session": {
         "type": "object",
@@ -36992,6 +38613,104 @@
               "null"
             ],
             "example": "Paris"
+          }
+        }
+      },
+      "SlotConflict": {
+        "type": "object",
+        "description": "A fixed time slot of a series overlapping another booking of its\nresource (L11-US06).",
+        "required": [
+          "date",
+          "start",
+          "end",
+          "resourceId",
+          "resourceName",
+          "withSummary",
+          "withStartsAt",
+          "withEndsAt"
+        ],
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "description": "The occurrence's day, local to the series.",
+            "example": "2026-11-19"
+          },
+          "end": {
+            "type": "string",
+            "example": "18:00"
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resourceName": {
+            "type": "string",
+            "example": "Camille Martin"
+          },
+          "start": {
+            "type": "string",
+            "description": "Its slot, local to the series (`HH:MM`).",
+            "example": "14:00"
+          },
+          "withEndsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "withIssueId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ticket booked, if it is one…"
+          },
+          "withIssueKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "RUN-42"
+          },
+          "withSeriesId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "…and the series it comes from, if any (an occurrence to come has\nno ticket yet)."
+          },
+          "withStartsAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When the booking overlapped starts and ends."
+          },
+          "withSummary": {
+            "type": "string",
+            "description": "What it overlaps: a ticket's or another series' summary.",
+            "example": "Architecture review"
+          }
+        }
+      },
+      "SlotProblem": {
+        "type": "object",
+        "description": "Why a series was refused (`time_slot.conflict`).",
+        "required": [
+          "conflicts",
+          "conflictCount"
+        ],
+        "properties": {
+          "conflictCount": {
+            "type": "integer",
+            "description": "All of them.",
+            "minimum": 0
+          },
+          "conflicts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlotConflict"
+            },
+            "description": "The slots overlapping, by date; 100 at most."
           }
         }
       },
@@ -39226,6 +40945,7 @@
           "overloadTolerancePercent",
           "overloadMode",
           "overloadCountsProvisional",
+          "occurrenceWindowDays",
           "version"
         ],
         "properties": {
@@ -39246,6 +40966,12 @@
               0,
               0
             ]
+          },
+          "occurrenceWindowDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far ahead the occurrences of recurring series become tickets,\nin days (L11-US02).",
+            "example": 90
           },
           "overloadCountsProvisional": {
             "type": "boolean",
@@ -39287,6 +41013,14 @@
               "format": "int64"
             },
             "description": "Seven values, Monday first, from 0 to 1,440 minutes."
+          },
+          "occurrenceWindowDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "How far ahead the occurrences of recurring series become tickets:\n7 to 365 days; left out: unchanged. A new window queues their\ncreation."
           },
           "overloadCountsProvisional": {
             "type": [
@@ -39388,6 +41122,10 @@
     {
       "name": "versions",
       "description": "Versions and releases of projects, their release notes, and the versions tickets are delivered in"
+    },
+    {
+      "name": "recurring-series",
+      "description": "Recurring tasks: series of a project, their recurrence and occurrences"
     },
     {
       "name": "resources",

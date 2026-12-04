@@ -52,6 +52,7 @@ pub mod permissions;
 pub mod platform;
 pub mod problem;
 pub mod query_assist;
+pub mod recurring_series;
 pub mod reference_items;
 pub mod remaining_work;
 pub mod resource_replacement;

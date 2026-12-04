@@ -36,6 +36,8 @@ pub struct Change {
     pub mentioned: BTreeSet<u128>,
     /// Hours of the ticket newly fall on an absence (L08-US04).
     pub absence_conflict: bool,
+    /// The recurring occurrence is newly late (L11-US05).
+    pub occurrence_late: bool,
 }
 
 /// The events of `change`, most specific first.
@@ -59,6 +61,9 @@ pub fn events_of(change: &Change) -> Vec<Event> {
     if change.absence_conflict {
         events.push(Event::AbsenceConflict);
     }
+    if change.occurrence_late {
+        events.push(Event::OccurrenceLate);
+    }
     events
 }
 
@@ -72,6 +77,7 @@ const fn priority(event: Event) -> u8 {
         Event::StatusChanged => 3,
         Event::Commented => 4,
         Event::AbsenceConflict => 5,
+        Event::OccurrenceLate => 6,
     }
 }
 
@@ -107,13 +113,14 @@ pub enum Notice {
 
 impl Notice {
     /// Every notice, in display order: the ticket events, then the others.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::Ticket(Event::Created),
         Self::Ticket(Event::Assigned),
         Self::Ticket(Event::StatusChanged),
         Self::Ticket(Event::Commented),
         Self::Ticket(Event::Mentioned),
         Self::Ticket(Event::AbsenceConflict),
+        Self::Ticket(Event::OccurrenceLate),
         Self::ExportReady,
         Self::BulkDone,
     ];
@@ -163,7 +170,7 @@ impl Default for Preferences {
     /// application; by email, what is addressed to them (mentions,
     /// assignments, new tickets), not status changes nor comments, nor their
     /// exports (they asked for them, in the application); absence
-    /// conflicts by email too, work to reschedule; no digest.
+    /// conflicts and late occurrences by email too, work to do; no digest.
     fn default() -> Self {
         let choices = Notice::ALL
             .into_iter()
@@ -171,7 +178,11 @@ impl Default for Preferences {
                 let email = matches!(
                     notice,
                     Notice::Ticket(
-                        Event::Mentioned | Event::Assigned | Event::Created | Event::AbsenceConflict
+                        Event::Mentioned
+                            | Event::Assigned
+                            | Event::Created
+                            | Event::AbsenceConflict
+                            | Event::OccurrenceLate
                     )
                 );
                 (notice, Choice { in_app: true, email })
@@ -286,6 +297,13 @@ mod tests {
             }),
             [Event::AbsenceConflict]
         );
+        assert_eq!(
+            events_of(&Change {
+                occurrence_late: true,
+                ..Change::default()
+            }),
+            [Event::OccurrenceLate]
+        );
         assert!(events_of(&Change::default()).is_empty());
     }
 
@@ -319,6 +337,10 @@ mod tests {
         assert!(
             defaults.wants(Event::AbsenceConflict, Channel::Email),
             "work to reschedule"
+        );
+        assert!(
+            defaults.wants(Event::OccurrenceLate, Channel::Email),
+            "a duty missed"
         );
         assert!(!defaults.wants(Event::StatusChanged, Channel::Email));
         assert!(!defaults.wants(Event::Commented, Channel::Email));
@@ -437,6 +459,7 @@ mod tests {
                 "commented",
                 "mentioned",
                 "absence_conflict",
+                "occurrence_late",
                 "export_ready",
                 "bulk_done"
             ]

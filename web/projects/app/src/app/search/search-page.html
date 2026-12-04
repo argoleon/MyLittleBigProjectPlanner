@@ -167,6 +167,9 @@
               <th mat-header-cell *matHeaderCellDef mat-sort-header scope="col">{{ 'search.columns.key' | transloco }}</th>
               <td mat-cell *matCellDef="let row" class="key">
                 <a [routerLink]="['/issues', row.key]">{{ row.key }}</a>
+                @if (row.late) {
+                  <ui-status-chip category="late" class="late" />
+                }
               </td>
             </ng-container>
 

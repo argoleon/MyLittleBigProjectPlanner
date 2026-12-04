@@ -44,6 +44,12 @@
   --app-status-progress-on: var(--mat-sys-on-primary-container);
   --app-status-done-container: var(--app-success-container);
   --app-status-done-on: var(--app-on-success-container);
+  // A recurring occurrence missed (L11-US05): late while open, closed as
+  // not done.
+  --app-status-late-container: var(--mat-sys-error-container);
+  --app-status-late-on: var(--mat-sys-on-error-container);
+  --app-status-not-done-container: var(--mat-sys-tertiary-container);
+  --app-status-not-done-on: var(--mat-sys-on-tertiary-container);
   // Segments of a progress bar by category (L09-US07): strong enough
   // against the surface for a graphic (WCAG 1.4.11), to do the lightest.
   --app-status-todo-bar: var(--mat-sys-outline-variant);

@@ -18,7 +18,8 @@ export interface HeatmapCell {
   from: string;
 
   /**
-   * The most loaded first; busy time last.
+   * The tickets, the most loaded first; then the recurring series; busy
+   * time last.
    */
   items: Array<HeatmapCellItem>;
 

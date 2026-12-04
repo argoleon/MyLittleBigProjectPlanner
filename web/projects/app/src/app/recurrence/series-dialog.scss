@@ -1,0 +1,275 @@
+// The "New recurring task" dialog (mockup 22, L11-US01).
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.project {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: var(--app-space-3);
+}
+
+.wide-first {
+  grid-template-columns: 2fr 1fr;
+
+  @media (width <= 600px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.group-label {
+  font: var(--mat-sys-title-small);
+}
+
+.day-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.day {
+  inline-size: 40px;
+  block-size: 40px;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-full);
+  background: transparent;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-label-large);
+  cursor: pointer;
+
+  &.on {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary);
+    color: var(--mat-sys-on-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: 2px;
+  }
+}
+
+.monthly {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-3);
+}
+
+.resources-field {
+  grid-column: span 2;
+
+  @media (width <= 600px) {
+    grid-column: auto;
+  }
+}
+
+.calendar-note {
+  margin-left: var(--app-space-1);
+  font: var(--mat-sys-label-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.job {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.preview-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--app-space-2);
+}
+
+.preview-title {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+}
+
+.rule code {
+  font: var(--mat-sys-body-small);
+  font-family: var(--app-font-mono);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.preview-note {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.occurrences {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.occurrence {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  padding: var(--app-space-1) 0;
+  border-top: 1px solid var(--mat-sys-outline-variant);
+
+  mat-icon {
+    color: var(--mat-sys-primary);
+  }
+}
+
+.date {
+  font: var(--mat-sys-label-large);
+}
+
+.moved {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.remove-occurrence {
+  margin-left: auto;
+}
+
+.removed {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.removed-label {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.occurrence.conflict mat-icon {
+  color: var(--mat-sys-error);
+}
+
+.over {
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-error);
+}
+
+.capacity {
+  display: grid;
+  gap: var(--app-space-1);
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--mat-sys-corner-small);
+  background: var(--mat-sys-surface-container);
+  color: var(--mat-sys-on-surface);
+
+  &.conflicts {
+    background: var(--mat-sys-tertiary-container);
+    color: var(--mat-sys-on-tertiary-container);
+  }
+}
+
+.capacity-line,
+.refusal-line {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+}
+
+.conflicts {
+  margin: 0;
+  padding-left: var(--app-space-6);
+  font: var(--mat-sys-body-small);
+}
+
+.capacity-note {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+}
+
+.refusal {
+  display: grid;
+  gap: var(--app-space-1);
+}
+
+.force-note {
+  margin: 0 var(--app-space-6) var(--app-space-3);
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+  text-align: end;
+}
+
+.message.error {
+  margin: 0;
+  padding: var(--app-space-2) var(--app-space-3);
+  border-radius: var(--mat-sys-corner-small);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+}
+
+// Fixed time (L11-US06): the switch with its hint, then a start and an end per day.
+.fixed-time {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.fixed-toggle {
+  font: var(--mat-sys-body-large);
+}
+
+.fixed-hint {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--app-space-2) var(--app-space-4);
+}
+
+.slot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--app-space-2);
+  margin: 0;
+  padding: 0;
+  border: 0;
+
+  mat-form-field {
+    flex: 1 1 120px;
+  }
+}
+
+.slot-day {
+  width: 100%;
+  padding: 0;
+  font: var(--mat-sys-label-large);
+}
+
+.slot-length,
+.slot-time {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}

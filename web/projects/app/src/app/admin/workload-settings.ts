@@ -56,6 +56,7 @@ export class WorkloadSettingsTab {
     tolerance: new FormControl(0, { nonNullable: true, validators: [Validators.required, Validators.min(0), Validators.max(100)] }),
     mode: new FormControl<OverloadMode>('blocking', { nonNullable: true }),
     countsProvisional: new FormControl(true, { nonNullable: true }),
+    window: new FormControl(90, { nonNullable: true, validators: [Validators.required, Validators.min(7), Validators.max(365)] }),
   });
   /** The version the form was filled from. */
   private readonly version = signal(0);
@@ -74,6 +75,7 @@ export class WorkloadSettingsTab {
     this.form.controls.tolerance.setValue(settings.overloadTolerancePercent);
     this.form.controls.mode.setValue(settings.overloadMode as OverloadMode);
     this.form.controls.countsProvisional.setValue(settings.overloadCountsProvisional);
+    this.form.controls.window.setValue(settings.occurrenceWindowDays);
     this.form.markAsPristine();
   }
 
@@ -84,7 +86,7 @@ export class WorkloadSettingsTab {
     }
     this.saving.set(true);
     this.notice.set(null);
-    const { tolerance, mode, countsProvisional } = this.form.getRawValue();
+    const { tolerance, mode, countsProvisional, window } = this.form.getRawValue();
     try {
       const saved = await this.api.invoke(updateWorkloadSettings, {
         'If-Match': `"${this.version()}"`,
@@ -93,6 +95,7 @@ export class WorkloadSettingsTab {
           overloadTolerancePercent: tolerance,
           overloadMode: mode,
           overloadCountsProvisional: countsProvisional,
+          occurrenceWindowDays: window,
         },
       });
       this.fill(saved);
@@ -111,7 +114,9 @@ export class WorkloadSettingsTab {
       const day = /^defaultCapacityMinutes\.(\d)$/.exec(fieldError.field);
       const control = day
         ? this.form.controls.week.at(Number(day[1]))
-        : fieldError.field === 'overloadTolerancePercent'
+        : fieldError.field === 'occurrenceWindowDays'
+          ? this.form.controls.window
+          : fieldError.field === 'overloadTolerancePercent'
           ? this.form.controls.tolerance
           : null;
       control?.setErrors({ api: fieldErrorTranslationKey(fieldError.code) });
