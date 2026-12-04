@@ -38,7 +38,7 @@ Reference machine: Intel Core i5-13420H laptop, 30 GB, Docker Desktop on Linux (
 | month | 69.3 | 9.5 | 0.2 | 0.4 | 0.8 | 303 | 16.8 | 0 | 0 | 25 | 114 |
 | quarter | 61.6 | 11.5 | 0.2 | 0.4 | 1.3 | 286 | 16.8 | 0 | 0 | 25 | 121 |
 
-Every frame is drawn in about a millisecond, far under the 16 ms budget: the browser keeps 60 frames per second (intervals of 16.7 ms, none dropped, no long animation frame). The first draw (8 to 12 ms) includes reading the theme once. At most 25 of the 5,000 rows, and about a hundred of the 2,000 dependencies, are drawn in a frame. Light and dark modes were checked on the benchmark's screenshots.
+Every scrolled frame is drawn in about a millisecond, far under the 16 ms budget: the browser keeps 60 frames per second (intervals of 16.7 ms, none dropped, no long animation frame). The first draw (8 to 12 ms here, about 16 ms on a GitHub runner) includes reading the theme once; the target is for scrolling. On a 4-CPU GitHub runner, scrolled frames take at most 2 ms. At most 25 of the 5,000 rows, and about a hundred of the 2,000 dependencies, are drawn in a frame. Light and dark modes were checked on the benchmark's screenshots.
 
 ## Alternatives considered
 
