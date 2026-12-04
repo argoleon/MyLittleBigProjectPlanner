@@ -501,7 +501,8 @@
       "same_issue": "Un ticket ne peut pas être placé à côté de lui-même.",
       "day_limit": "Votre temps sur ce jour dépasserait 24 h.",
       "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance.",
-      "unknown_resource": "Cette ressource n’existe pas ou est inactive."
+      "unknown_resource": "Cette ressource n’existe pas ou est inactive.",
+      "not_a_dependency": "Seule une dépendance (bloque, dépend de) a un décalage."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -587,7 +588,8 @@
       "subtask_moves_with_parent": "Une sous-tâche se déplace avec son parent : déplacez plutôt le parent."
     },
     "issue_link": {
-      "exists": "Les deux tickets ont déjà ce lien."
+      "exists": "Les deux tickets ont déjà ce lien.",
+      "cycle": "Cette dépendance fermerait un cycle : un ticket finirait par s’attendre lui-même."
     },
     "attachment": {
       "too_large": "Le fichier dépasse la taille maximale autorisée.",
@@ -1671,6 +1673,18 @@
         "duplicates": "Duplique",
         "duplicated_by": "Dupliqué par",
         "relates_to": "Lié à"
+      },
+      "lagOne": "Décalage : {{ lag }} jour ouvré",
+      "lagMany": "Décalage : {{ lag }} jours ouvrés",
+      "changeLagOf": "Modifier le décalage du lien avec {{ key }}",
+      "lagDialog": {
+        "newTitle": "Nouvelle dépendance",
+        "changeTitle": "Modifier le décalage",
+        "rule": "{{ successor }} commence une fois {{ predecessor }} terminé, après le décalage.",
+        "lag": "Décalage (jours ouvrés)",
+        "hint": "Jours ouvrés du calendrier de l’organisation après la fin du prédécesseur ; négatif pour les faire se chevaucher.",
+        "add": "Ajouter",
+        "save": "Enregistrer"
       }
     },
     "picker": {
@@ -3502,6 +3516,13 @@
       "saved": "{{ ticket }} replanifié.",
       "savedWithAssignments": "{{ ticket }} replanifié avec ses affectations.",
       "refused": "{{ ticket }} n'a pas été replanifié : {{ reason }}"
+    },
+    "dependencies": {
+      "violationsOne": "{{ count }} dépendance non respectée",
+      "violationsMany": "{{ count }} dépendances non respectées",
+      "violation": "commence le {{ start }}, avant le {{ earliest }} : au plus tôt après {{ predecessor }} (décalage {{ lag }}).",
+      "more": "Et {{ count }} de plus, non listées.",
+      "saved": "Dépendance {{ predecessor }} → {{ successor }} ajoutée."
     }
   }
 }

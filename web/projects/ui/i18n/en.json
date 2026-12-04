@@ -501,7 +501,8 @@
       "same_issue": "A ticket cannot be placed next to itself.",
       "day_limit": "Your time on this day would exceed 24 h.",
       "in_future": "Time is logged up to today, not ahead.",
-      "unknown_resource": "This resource does not exist or is inactive."
+      "unknown_resource": "This resource does not exist or is inactive.",
+      "not_a_dependency": "Only a dependency (blocks, depends on) has a lag."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -587,7 +588,8 @@
       "subtask_moves_with_parent": "A sub-task moves with its parent: move the parent instead."
     },
     "issue_link": {
-      "exists": "The two tickets already have this link."
+      "exists": "The two tickets already have this link.",
+      "cycle": "This dependency would close a cycle: a ticket would end up waiting for itself."
     },
     "attachment": {
       "too_large": "The file is larger than the maximum allowed.",
@@ -1671,6 +1673,18 @@
         "duplicates": "Duplicates",
         "duplicated_by": "Duplicated by",
         "relates_to": "Relates to"
+      },
+      "lagOne": "Lag: {{ lag }} working day",
+      "lagMany": "Lag: {{ lag }} working days",
+      "changeLagOf": "Change the lag of the link with {{ key }}",
+      "lagDialog": {
+        "newTitle": "New dependency",
+        "changeTitle": "Change the lag",
+        "rule": "{{ successor }} starts once {{ predecessor }} is finished, after the lag.",
+        "lag": "Lag (working days)",
+        "hint": "Working days of the organization’s calendar after the predecessor ends; negative to let them overlap.",
+        "add": "Add",
+        "save": "Save"
       }
     },
     "picker": {
@@ -3502,6 +3516,13 @@
       "saved": "{{ ticket }} rescheduled.",
       "savedWithAssignments": "{{ ticket }} rescheduled with its assignments.",
       "refused": "{{ ticket }} was not rescheduled: {{ reason }}"
+    },
+    "dependencies": {
+      "violationsOne": "{{ count }} dependency not met",
+      "violationsMany": "{{ count }} dependencies not met",
+      "violation": "starts on {{ start }}, before {{ earliest }}: the earliest after {{ predecessor }} (lag {{ lag }}).",
+      "more": "And {{ count }} more, not listed.",
+      "saved": "Dependency {{ predecessor }} → {{ successor }} added."
     }
   }
 }

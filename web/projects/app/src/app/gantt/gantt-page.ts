@@ -26,11 +26,13 @@ import {
   ErrorState,
   GANTT_SCALES,
   GanttDrag,
+  GanttLink,
   GanttScale,
   GanttTimeline,
   LocalDatePipe,
   LocalNumberPipe,
   LocaleService,
+  createIssueLink,
   dayOf,
   ganttFormat,
   ganttOfQuery,
@@ -40,6 +42,7 @@ import {
 } from 'ui';
 import { firstValueFrom } from 'rxjs';
 
+import { DependencyLagDialog, DependencyLagDialogData, lagText } from '../issues/dependency-lag-dialog';
 import { QueryEditor } from '../search/query-editor';
 import { QueryErrorMessage, queryErrorMessage } from '../search/query-error';
 import {
@@ -57,6 +60,8 @@ import { RescheduleChoice, RescheduleDialog, RescheduleDialogData } from './resc
 
 /** Lines drawn above and below those in view, so that scrolling shows no gap. */
 const OVERSCAN = 8;
+/** The violated dependencies listed above the chart, at most. */
+const VIOLATIONS_LISTED = 50;
 /** The row height when the theme's token cannot be read. */
 const DEFAULT_ROW_HEIGHT = 36;
 
@@ -76,6 +81,11 @@ const DEFAULT_ROW_HEIGHT = 36;
  * they follow (`RescheduleDialog`); the save is one request, with the
  * version read: refused, the bar goes back and the reason shows; a ticket
  * changed meanwhile is loaded again.
+ *
+ * They also draw a dependency from a bar's handle onto another
+ * (L12-US04): its lag asked in `DependencyLagDialog`, it is saved as a
+ * "blocks" link. Dependencies not met show in their color and are listed
+ * above the chart; the chart is read again after each change, in place.
  */
 @Component({
   selector: 'app-gantt-page',
@@ -121,15 +131,19 @@ export class GanttPage {
   protected readonly currentScale = computed<GanttScale>(() => scaleOf(this.scale()));
   /** Bumped to run the same query again. */
   private readonly runs = signal(0);
-  /** Charts loaded so far: a save patches the chart without counting as one. */
+  /** Charts loaded so far: a save, or the chart read again after one, does not count as one. */
   private loads = 0;
+  /** The next load reads the chart again in place: same scroll, same days. */
+  private inPlace = false;
 
   protected readonly gantt = resource({
     params: () => (this.ran() ? { query: this.ran(), run: this.runs() } : undefined),
     loader: async ({ params }) => {
+      const inPlace = this.inPlace;
+      this.inPlace = false;
       const gantt = await this.api.invoke(ganttOfQuery, { body: { query: params.query } });
       rememberQuery(params.query);
-      return { gantt, load: ++this.loads };
+      return { gantt, load: inPlace ? this.loads : ++this.loads };
     },
   });
   /** The Gantt shown. */
@@ -141,6 +155,10 @@ export class GanttPage {
     return data ? ganttChart(data) : null;
   });
   protected readonly lines = computed(() => this.chart()?.lines ?? []);
+  /** The dependencies not met: all counted, the first listed. */
+  protected readonly violations = computed(() => this.chart()?.violations ?? []);
+  protected readonly listedViolations = computed(() => this.violations().slice(0, VIOLATIONS_LISTED));
+  protected readonly lagText = lagText;
 
   /** Why the query was refused, when the API says so. */
   protected readonly queryError = computed<QueryErrorMessage | null>(() => {
@@ -248,6 +266,12 @@ export class GanttPage {
     this.runs.update((n) => n + 1);
   }
 
+  /** Reads the chart again in place, its value kept meanwhile: a change may have broken or met dependencies. */
+  private refresh(): void {
+    this.inPlace = true;
+    this.gantt.reload();
+  }
+
   protected setScale(scale: GanttScale): void {
     void this.router.navigate([], {
       queryParams: { scale: scale === 'week' ? null : scale },
@@ -334,12 +358,53 @@ export class GanttPage {
       );
       const saidKey = choice.shift === 'none' ? 'gantt.reschedule.saved' : 'gantt.reschedule.savedWithAssignments';
       this.notice.set({ error: false, text: this.transloco.translate(saidKey, { ticket }) });
+      // Its dependencies may be met, or not, now.
+      if (this.chart()?.links.some((link) => link.from === drag.row || link.to === drag.row)) this.refresh();
     } catch (error) {
       this.timeline()?.clearDrag();
       const reason = this.transloco.translate(isApiProblem(error) ? error.translationKey : 'errors.unknown');
       this.notice.set({ error: true, text: this.transloco.translate('gantt.reschedule.refused', { ticket, reason }) });
       // Changed meanwhile: the chart as it is now.
       if (isApiProblem(error) && error.status === 412) this.retry();
+    } finally {
+      this.saving.set(false);
+    }
+  }
+
+  /**
+   * A dependency drawn from one ticket onto another: its lag asked, then
+   * saved as "the first blocks the second"; the chart read again.
+   */
+  protected async link(drawn: GanttLink): Promise<void> {
+    const lines = this.lines();
+    const predecessor = lines[drawn.from];
+    const successor = lines[drawn.to];
+    if (!predecessor || !successor || predecessor.kind === 'group' || successor.kind === 'group' || this.saving()) return;
+    const data: DependencyLagDialogData = {
+      mode: 'new',
+      predecessor: { key: predecessor.key, summary: predecessor.title },
+      successor: { key: successor.key, summary: successor.title },
+      lag: 0,
+      save: async (lagDays) => {
+        await this.api.invoke(createIssueLink, {
+          idOrKey: predecessor.id,
+          body: { relation: 'blocks', issue: successor.id, lagDays },
+        });
+      },
+    };
+    this.saving.set(true);
+    this.notice.set(null);
+    try {
+      const lag = await firstValueFrom(
+        this.dialog
+          .open<DependencyLagDialog, DependencyLagDialogData, number>(DependencyLagDialog, { data, width: 'min(480px, 100vw)' })
+          .afterClosed(),
+      );
+      // Cancelled (closed without a lag): nothing saved.
+      if (typeof lag !== 'number') return;
+      const params = { predecessor: predecessor.key, successor: successor.key };
+      this.notice.set({ error: false, text: this.transloco.translate('gantt.dependencies.saved', params) });
+      this.refresh();
     } finally {
       this.saving.set(false);
     }

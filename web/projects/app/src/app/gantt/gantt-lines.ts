@@ -37,18 +37,32 @@ export interface GanttLine {
   readonly editable: boolean;
 }
 
-/** The Gantt's lines, the timeline's rows (one each) and the dependencies between them. */
+/** A dependency not met (L12-US04): its successor starts before the predecessor and the lag let it. */
+export interface GanttViolation {
+  readonly id: string;
+  readonly predecessor: GanttLine;
+  readonly successor: GanttLine;
+  /** The lag, in working days. */
+  readonly lag: number;
+  /** The successor's start, and the first day it may start. */
+  readonly start: string;
+  readonly earliest: string;
+}
+
+/** The Gantt's lines, the timeline's rows (one each), the dependencies between them and those not met. */
 export interface GanttChart {
   readonly lines: readonly GanttLine[];
   readonly rows: readonly GanttRow[];
   readonly links: readonly GanttLink[];
+  readonly violations: readonly GanttViolation[];
 }
 
 const day = (iso: string | null) => (iso ? dayOf(iso) : null);
 
 /**
  * The chart of `gantt`: each project's summary, then its tickets (a
- * milestone on its one day), and the dependencies between rows shown.
+ * milestone on its one day), the dependencies between rows shown, the
+ * violated ones in their color and listed.
  */
 export function ganttChart(gantt: Gantt): GanttChart {
   const lines: GanttLine[] = [];
@@ -106,12 +120,26 @@ export function ganttChart(gantt: Gantt): GanttChart {
     }
   }
   const links: GanttLink[] = [];
+  const violations: GanttViolation[] = [];
   for (const dependency of gantt.dependencies) {
     const from = index.get(dependency.predecessorId);
     const to = index.get(dependency.successorId);
-    if (from !== undefined && to !== undefined) links.push({ from, to });
+    if (from === undefined || to === undefined) continue;
+    links.push({ from, to, violated: dependency.violated });
+    const successor = lines[to];
+    const start = successor.start ?? successor.end;
+    if (dependency.violated && start && dependency.earliestStart) {
+      violations.push({
+        id: dependency.id,
+        predecessor: lines[from],
+        successor,
+        lag: dependency.lagDays,
+        start,
+        earliest: dependency.earliestStart,
+      });
+    }
   }
-  return { lines, rows, links };
+  return { lines, rows, links, violations };
 }
 
 /** A ticket's new dates, as the API takes them, from a drag on the timeline. */

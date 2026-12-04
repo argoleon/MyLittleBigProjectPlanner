@@ -7,16 +7,22 @@
 //! a project twice still shows it once), with how far each ticket is, and
 //! the finish-to-start dependencies between them: the "blocks" and
 //! "depends on" links. 5,000 tickets at most; beyond, `truncated`.
+//!
+//! Each dependency carries its lag in working days and, on the
+//! organization's calendar, the first day its successor may start and
+//! whether it starts earlier (violated, L12-US04): shown, never moved.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
+use domain::dependencies::{MAX_LAG_DAYS, earliest_start, violated};
 use domain::gantt::{
     MAX_ROWS, finish_to_start, group_by_project, project_progress, summary_span, ticket_progress,
 };
 use domain::links::LinkType;
 use domain::workflows::Category;
+use infra::capacity::{local_date, sql_date};
 use infra::full_text::Audience;
 use infra::search::Context;
 use infra::uuid::Uuid;
@@ -114,6 +120,16 @@ pub struct DependencyView {
     id: Uuid,
     predecessor_id: Uuid,
     successor_id: Uuid,
+    /// Working days the successor waits after the predecessor ends
+    /// (negative: it may overlap).
+    #[schema(example = 2)]
+    lag_days: i32,
+    /// The first day the successor may start; none while the predecessor
+    /// has no date.
+    #[schema(value_type = Option<String>, format = Date, required = true)]
+    earliest_start: Option<Date>,
+    /// The successor starts before `earliestStart`.
+    violated: bool,
 }
 
 /// The Gantt of a query.
@@ -154,6 +170,74 @@ async fn can_edit(state: &AppState, tx: &mut TenantTx, project: Uuid) -> Result<
         return Ok(false);
     }
     Ok(require_edit(state, tx, project).await.is_ok())
+}
+
+/// The finish-to-start dependencies of `links` between tickets of `dates`,
+/// each with its earliest start and whether it is violated, on the
+/// organization's calendar.
+async fn dependency_views(
+    tx: &mut TenantTx,
+    links: Vec<infra::links::StoredLink>,
+    dates: &HashMap<Uuid, (Option<Date>, Option<Date>)>,
+) -> Result<Vec<DependencyView>, Problem> {
+    let local = |date: Option<Date>| date.and_then(local_date);
+    let found: Vec<(infra::links::StoredLink, Uuid, Uuid)> = links
+        .into_iter()
+        .filter_map(|link| {
+            let (predecessor, successor) = finish_to_start(link.link_type, link.source_id, link.target_id)?;
+            Some((link, predecessor, successor))
+        })
+        .collect();
+    // The organization's calendar over every date involved, and as far as
+    // the longest lag reaches.
+    let involved: Vec<domain::dates::Date> = found
+        .iter()
+        .flat_map(|(_, p, s)| [dates.get(p), dates.get(s)])
+        .flatten()
+        .flat_map(|(start, due)| [local(*start), local(*due)])
+        .flatten()
+        .collect();
+    let calendar_inputs = match (involved.iter().min(), involved.iter().max()) {
+        (Some(first), Some(last)) => {
+            let reach = MAX_LAG_DAYS * 2 + 30;
+            match (sql_date(first.add_days(-reach)), sql_date(last.add_days(reach))) {
+                (Some(from), Some(to)) => Some(infra::day_capacity::load(tx, &[], from, to).await?),
+                _ => None,
+            }
+        }
+        _ => None,
+    };
+    let levels = calendar_inputs
+        .as_ref()
+        .map(infra::day_capacity::CapacityInputs::tenant_levels)
+        .unwrap_or_default();
+    let calendar = calendar_inputs
+        .as_ref()
+        .map(|inputs| inputs.default_calendar(&levels));
+    let working = |day: domain::dates::Date| calendar.as_ref().is_some_and(|c| c.day(day).scheduled > 0);
+    Ok(found
+        .into_iter()
+        .map(|(link, predecessor_id, successor_id)| {
+            let before = dates.get(&predecessor_id).copied().unwrap_or((None, None));
+            let after = dates.get(&successor_id).copied().unwrap_or((None, None));
+            let end = local(before.1.or(before.0));
+            let earliest = end.and_then(|end| earliest_start(end, link.lag_days, working));
+            let violated = violated(
+                (local(before.0), local(before.1)),
+                (local(after.0), local(after.1)),
+                link.lag_days,
+                working,
+            );
+            DependencyView {
+                id: link.id,
+                predecessor_id,
+                successor_id,
+                lag_days: link.lag_days,
+                earliest_start: earliest.and_then(sql_date),
+                violated,
+            }
+        })
+        .collect())
 }
 
 /// `POST /api/v1/gantt`.
@@ -230,6 +314,11 @@ pub async fn gantt(
     };
 
     let ids: Vec<Uuid> = page.items.iter().map(|i| i.id).collect();
+    let dates: HashMap<Uuid, (Option<Date>, Option<Date>)> = page
+        .items
+        .iter()
+        .map(|i| (i.id, (i.start_date, i.due_date)))
+        .collect();
     let mut children: HashMap<Uuid, Vec<Uuid>> = HashMap::new();
     for child in infra::gantt::children_of(&mut tx, &ids).await? {
         children.entry(child.parent_id).or_default().push(child.status_id);
@@ -295,18 +384,7 @@ pub async fn gantt(
             });
         }
     }
-    let dependencies = links
-        .into_iter()
-        .filter_map(|link| {
-            let (predecessor_id, successor_id) =
-                finish_to_start(link.link_type, link.source_id, link.target_id)?;
-            Some(DependencyView {
-                id: link.id,
-                predecessor_id,
-                successor_id,
-            })
-        })
-        .collect();
+    let dependencies = dependency_views(&mut tx, links, &dates).await?;
     tx.commit().await?;
     let mut response = ApiJson(GanttView {
         projects: project_views,
