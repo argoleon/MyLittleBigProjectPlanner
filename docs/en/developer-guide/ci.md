@@ -25,10 +25,16 @@ Keep `just ci` and the `ci-*` recipes to reproduce a failing job locally.
 | --- | --- | --- |
 | Secrets (gitleaks) | `just ci-security` | No secret in the whole git history (`just gitleaks`), with a self-test proving that a committed private key fails the scan |
 | Backend | `just ci-backend` | `cargo fmt`, clippy (warnings are errors), domain purity, `.sqlx` up to date, unit tests (among them, `backend/openapi.json` up to date with the code), integration tests on a real PostgreSQL with RLS (`just check`); licenses, RustSec advisories and crate sources with cargo-deny, plus a fixture proving that a GPL dependency is rejected (`just deny`) |
-| Front end | `just ci-web` | ESLint (accessibility rules included) and stylelint, translation keys, generated client up to date with `backend/openapi.json` (no Rust in this job), npm licenses (with fixture tests), Vitest, Playwright with axe-core (`just web-check`); `npm audit` (`just web-audit`) |
+| Front end | `just ci-web` | ESLint (accessibility rules included) and stylelint, translation keys, generated client up to date with `backend/openapi.json` (no Rust in this job), npm licenses (with fixture tests), Vitest, Playwright with axe-core (`just web-check`); `npm audit` (`just web-audit`); the Gantt rendering benchmark, reported only (`just gantt-bench`, see below) |
 | Deployment | `just ci-deploy` | shellcheck, actionlint and compose validation (`just deploy-lint`); production images: health, non-root, no secret, SBOM (`just images-test`); the compose stack: smoke, backups, scaling, profiles, Playwright on the production build behind nginx and Traefik (`just compose-test`, see below) |
 
 Artifacts: the SBOM of each image (`sbom`, every run), and the Playwright traces and screenshots when an end-to-end test fails (`e2e-results`, kept 14 days).
+
+### Gantt rendering benchmark
+
+`just gantt-bench` (L12-US01, ADR [0001](../adr/0001-gantt-rendering.md)) serves the benchmark page `web/projects/gantt-bench` (synthetic data, never shipped) built for production, and measures with Playwright, at each scale, 5,000 rows and 2,000 dependencies: the first frame, then the drawing time of every frame and the interval between animation frames while scrolling (wheel input, frame by frame, jumps), plus Chromium's long animation frames. It writes `web/dist/bench/` (`gantt.json`, `gantt.md`, a screenshot per scale and a Chromium trace of the week scale), prints the table and adds it to the job's summary; the `gantt-bench` artifact keeps the folder 30 days.
+
+It only reports: the target, every scrolled frame drawn in under 16 ms, is measured on the reference machine, and a slower runner never fails the job; its one check, that only the rows in view are drawn, shows in its output. The end-to-end story of the Gantt (#348) turns it into a gate.
 
 `.github/workflows/release.yml` runs on a version tag (`vX.Y.Z`, set on `main` when a release is finished): it tests the images, publishes them to GitHub Container Registry (`ghcr.io/argoleon/mlbpp-*:vX.Y.Z` and `latest`) and keeps their SBOMs for a year.
 

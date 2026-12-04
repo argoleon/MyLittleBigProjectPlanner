@@ -1,0 +1,556 @@
+/**
+ * The Gantt's rendering engine (specification §7, L12-US01; ADR 0001):
+ * framework-agnostic, it draws a timeline on four stacked canvases over a
+ * native scroller, and only what is in view.
+ *
+ * - The scroller holds an empty spacer as large as the whole timeline, so
+ *   that the browser scrolls it (wheel, touch, keyboard, scrollbars);
+ *   the canvases stay over its visible part and are redrawn on scroll.
+ * - Layers, bottom to top: `grid` (row bands, lines, the header of the
+ *   scale), `links` (dependencies), `bars` (summaries, bars, milestones)
+ *   and `overlay` (today, and later the focus, hover and dragging): a
+ *   change redraws only the layers it touches.
+ * - Only the rows and days in view are drawn, shapes batched in a few
+ *   paths; dependencies are kept when they may cross the rows in view.
+ * - Colors and fonts come from the theme's tokens (`--mat-sys-*`,
+ *   `--app-gantt-*`), read at runtime through a hidden probe so that
+ *   `light-dark()` and nested variables resolve; they are read again
+ *   when the color scheme or the application's theme changes.
+ * - Canvases are sized in device pixels for a sharp rendering.
+ */
+import {
+  GanttBox,
+  GanttLink,
+  GanttMetrics,
+  GanttRow,
+  GanttSpan,
+  linkInRows,
+  linkRoute,
+  shapeBox,
+  visibleDays,
+  visibleRows,
+  xOf,
+} from './gantt-geometry';
+import {
+  Day,
+  GanttFormat,
+  GanttScale,
+  GanttTick,
+  SCALE_UNITS,
+  dayWidth,
+  tickLabel,
+  ganttTicks,
+  timelineRange,
+} from './gantt-time';
+
+/** The canvases, bottom to top. */
+export type GanttLayer = 'grid' | 'links' | 'bars' | 'overlay';
+
+export const GANTT_LAYERS: readonly GanttLayer[] = ['grid', 'links', 'bars', 'overlay'];
+
+/** The height of the scale's header: two rows. */
+export const GANTT_HEADER_HEIGHT = 48;
+
+/** What a frame drew, for the benchmark. */
+export interface GanttFrame {
+  /** How long drawing took, in milliseconds. */
+  readonly ms: number;
+  readonly layers: readonly GanttLayer[];
+  /** The rows in view, and the dependencies drawn. */
+  readonly rows: number;
+  readonly links: number;
+}
+
+/** The theme's custom properties of the timeline's colors (`--mat-sys-*` and `--app-gantt-*` only). */
+export const GANTT_COLORS = {
+  surface: '--mat-sys-surface',
+  groupBand: '--mat-sys-surface-container-low',
+  grid: '--app-gantt-grid',
+  text: '--mat-sys-on-surface',
+  textVariant: '--mat-sys-on-surface-variant',
+  bar: '--app-gantt-bar',
+  progress: '--app-gantt-bar-progress',
+  summary: '--app-gantt-summary',
+  milestone: '--app-gantt-milestone',
+  link: '--app-gantt-dependency',
+  violation: '--app-gantt-violation',
+  violationContainer: '--app-gantt-violation-container',
+  today: '--app-gantt-today',
+} as const;
+
+/** The theme's custom properties of the header's fonts: the upper row, the lower one. */
+export const GANTT_FONTS = {
+  upperFont: '--mat-sys-label-large',
+  lowerFont: '--mat-sys-label-small',
+} as const;
+
+/** The colors and fonts of the timeline, resolved from the theme. */
+export type GanttTheme = Readonly<
+  Record<keyof typeof GANTT_COLORS | keyof typeof GANTT_FONTS, string>
+>;
+
+/** The theme, read through `probe`: a hidden element of the page. */
+export function readGanttTheme(probe: HTMLElement): GanttTheme {
+  const theme: Record<string, string> = {};
+  for (const [name, property] of Object.entries(GANTT_COLORS)) {
+    probe.style.color = `var(${property})`;
+    theme[name] = getComputedStyle(probe).color;
+  }
+  for (const [name, property] of Object.entries(GANTT_FONTS)) {
+    probe.style.font = `var(${property})`;
+    theme[name] = getComputedStyle(probe).font;
+  }
+  return theme as GanttTheme;
+}
+
+/** A size token of the theme, in pixels (`fallback` if it is missing). */
+function sizeToken(element: HTMLElement, name: string, fallback: number): number {
+  const value = parseFloat(getComputedStyle(element).getPropertyValue(name));
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+/** The elements an engine draws in. */
+export interface GanttElements {
+  /** Scrolls the timeline; its size is the viewport. */
+  readonly scroller: HTMLElement;
+  /** Sized as the whole timeline, inside the scroller. */
+  readonly spacer: HTMLElement;
+  /** Over the scroller's visible part: receives the canvases. */
+  readonly stage: HTMLElement;
+}
+
+/** What a frame needs to know of the viewport. */
+interface View {
+  readonly width: number;
+  readonly height: number;
+  readonly scrollTop: number;
+  readonly scrollLeft: number;
+  readonly rows: GanttSpan;
+  readonly days: GanttSpan;
+}
+
+export class GanttEngine {
+  private rows: readonly GanttRow[] = [];
+  private links: readonly GanttLink[] = [];
+  /** The rows a violated dependency leads to. */
+  private violatedRows = new Set<number>();
+  private scale: GanttScale = 'week';
+  private today: Day | null = null;
+  private format: GanttFormat | null = null;
+  private rowHeight = 36;
+  private weekWidth = 48;
+  private metrics: GanttMetrics = { rowHeight: 36, dayWidth: 48 / 7, origin: 0 };
+  private theme: GanttTheme | null = null;
+  private readonly canvases = new Map<GanttLayer, HTMLCanvasElement>();
+  private readonly probe: HTMLElement;
+  private readonly dirty = new Set<GanttLayer>();
+  private readonly labels = new Map<string, string>();
+  private size = { width: 0, height: 0, ratio: 0 };
+  private frame = 0;
+  private readonly cleanups: (() => void)[] = [];
+
+  /** Called after every frame drawn: the benchmark's probe. */
+  onFrame: ((frame: GanttFrame) => void) | null = null;
+
+  constructor(private readonly elements: GanttElements) {
+    const { scroller, stage } = elements;
+    for (const layer of GANTT_LAYERS) {
+      const canvas = document.createElement('canvas');
+      canvas.dataset['layer'] = layer;
+      canvas.style.position = 'absolute';
+      canvas.style.inset = '0 auto auto 0';
+      canvas.style.pointerEvents = 'none';
+      stage.appendChild(canvas);
+      this.canvases.set(layer, canvas);
+    }
+    this.probe = document.createElement('span');
+    this.probe.style.position = 'absolute';
+    this.probe.style.visibility = 'hidden';
+    stage.appendChild(this.probe);
+    this.readSizes();
+
+    const scroll = () => this.schedule();
+    scroller.addEventListener('scroll', scroll, { passive: true });
+    this.cleanups.push(() => scroller.removeEventListener('scroll', scroll));
+    if (typeof ResizeObserver !== 'undefined') {
+      const resize = new ResizeObserver(() => this.schedule());
+      resize.observe(scroller);
+      this.cleanups.push(() => resize.disconnect());
+    }
+    // The theme may switch between light and dark, by the system…
+    const repaint = () => this.refreshTheme();
+    const scheme = window.matchMedia?.('(prefers-color-scheme: dark)');
+    scheme?.addEventListener?.('change', repaint);
+    this.cleanups.push(() => scheme?.removeEventListener?.('change', repaint));
+    // …or by the application's setting.
+    if (typeof MutationObserver !== 'undefined') {
+      const theme = new MutationObserver(repaint);
+      theme.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      });
+      this.cleanups.push(() => theme.disconnect());
+    }
+    // Header labels are measured with the theme's font, once loaded.
+    document.fonts?.ready.then(() => this.refreshTheme());
+  }
+
+  /** The rows, top to bottom, their dependencies, and today (none: no today line). */
+  setData(rows: readonly GanttRow[], links: readonly GanttLink[], today: Day | null): void {
+    this.rows = rows;
+    this.links = links;
+    this.today = today;
+    this.violatedRows = new Set(links.filter((link) => link.violated).map((link) => link.to));
+    this.layout();
+  }
+
+  /** Changes the scale, the day at the middle of the view kept there. */
+  setScale(scale: GanttScale): void {
+    if (scale === this.scale) return;
+    const scroller = this.elements.scroller;
+    const middle =
+      this.metrics.origin +
+      (scroller.scrollLeft + scroller.clientWidth / 2) / this.metrics.dayWidth;
+    this.scale = scale;
+    this.labels.clear();
+    this.layout();
+    scroller.scrollLeft = Math.max(
+      0,
+      (middle - this.metrics.origin) * this.metrics.dayWidth - scroller.clientWidth / 2,
+    );
+  }
+
+  /** How header labels read. */
+  setFormat(format: GanttFormat): void {
+    this.format = format;
+    this.labels.clear();
+    this.schedule(['grid']);
+  }
+
+  /** Scrolls so that `day` shows a third into the view. */
+  scrollToDay(day: Day): void {
+    const scroller = this.elements.scroller;
+    scroller.scrollLeft = Math.max(0, xOf(day, this.metrics) - scroller.clientWidth / 3);
+  }
+
+  /** The geometry in use. */
+  get geometry(): GanttMetrics {
+    return this.metrics;
+  }
+
+  /** Reads the theme's colors and fonts again, and redraws. */
+  refreshTheme(): void {
+    this.theme = null;
+    this.readSizes();
+    this.layout();
+  }
+
+  /** Draws the `layers` on the next frame. */
+  schedule(layers: readonly GanttLayer[] = GANTT_LAYERS): void {
+    for (const layer of layers) this.dirty.add(layer);
+    if (this.frame) return;
+    this.frame = requestAnimationFrame(() => {
+      this.frame = 0;
+      this.draw();
+    });
+  }
+
+  /** Draws the layers waiting, now. */
+  draw(): void {
+    const started = performance.now();
+    const { scroller } = this.elements;
+    const width = scroller.clientWidth;
+    const height = scroller.clientHeight;
+    if (width === 0 || height === 0 || this.dirty.size === 0) return;
+    const ratio = window.devicePixelRatio || 1;
+    if (width !== this.size.width || height !== this.size.height || ratio !== this.size.ratio) {
+      this.size = { width, height, ratio };
+      for (const canvas of this.canvases.values()) {
+        canvas.width = Math.round(width * ratio);
+        canvas.height = Math.round(height * ratio);
+        canvas.style.width = `${width}px`;
+        canvas.style.height = `${height}px`;
+      }
+      for (const layer of GANTT_LAYERS) this.dirty.add(layer);
+    }
+    this.theme ??= readGanttTheme(this.probe);
+    const view: View = {
+      width,
+      height,
+      scrollTop: scroller.scrollTop,
+      scrollLeft: scroller.scrollLeft,
+      rows: visibleRows(
+        scroller.scrollTop,
+        height - GANTT_HEADER_HEIGHT,
+        this.rowHeight,
+        this.rows.length,
+      ),
+      days: visibleDays(scroller.scrollLeft, width, this.metrics),
+    };
+    const layers = GANTT_LAYERS.filter((layer) => this.dirty.has(layer));
+    this.dirty.clear();
+    let links = 0;
+    for (const layer of layers) {
+      const context = this.canvases.get(layer)?.getContext('2d');
+      if (!context) continue;
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.clearRect(0, 0, width, height);
+      if (layer === 'grid') this.drawGrid(context, view, this.theme);
+      else if (layer === 'links') links = this.drawLinks(context, view, this.theme);
+      else if (layer === 'bars') this.drawBars(context, view, this.theme);
+      else this.drawOverlay(context, view, this.theme);
+    }
+    this.onFrame?.({
+      ms: performance.now() - started,
+      layers,
+      rows: Math.max(0, view.rows.last - view.rows.first + 1),
+      links,
+    });
+  }
+
+  /** Stops listening and removes the canvases. */
+  destroy(): void {
+    cancelAnimationFrame(this.frame);
+    for (const cleanup of this.cleanups) cleanup();
+    for (const canvas of this.canvases.values()) canvas.remove();
+    this.probe.remove();
+  }
+
+  private readSizes(): void {
+    this.rowHeight = sizeToken(this.elements.scroller, '--app-gantt-row-height', 36);
+    this.weekWidth = sizeToken(this.elements.scroller, '--app-gantt-week-width', 48);
+  }
+
+  /** The metrics and the size of the timeline, from the rows and the scale. */
+  private layout(): void {
+    const today = this.today ?? this.rows.find((row) => row.start !== null)?.start ?? 0;
+    const range = timelineRange(this.rows, today, this.scale);
+    this.metrics = {
+      rowHeight: this.rowHeight,
+      dayWidth: dayWidth(this.scale, this.weekWidth),
+      origin: range.start,
+    };
+    this.elements.spacer.style.width = `${xOf(range.end, this.metrics)}px`;
+    this.elements.spacer.style.height = `${GANTT_HEADER_HEIGHT + this.rows.length * this.rowHeight}px`;
+    this.schedule();
+  }
+
+  /** The y on screen of the top of row `index`. */
+  private rowY(index: number, view: View): number {
+    return GANTT_HEADER_HEIGHT + index * this.rowHeight - view.scrollTop;
+  }
+
+  private label(tick: GanttTick, upper: boolean): string {
+    const key = `${upper ? 'u' : 'l'}${tick.unit}${tick.start}`;
+    let label = this.labels.get(key);
+    if (label === undefined) {
+      label = this.format ? tickLabel(tick, this.format, upper) : '';
+      this.labels.set(key, label);
+    }
+    return label;
+  }
+
+  private drawGrid(context: CanvasRenderingContext2D, view: View, theme: GanttTheme): void {
+    const { width, height, rows, days, scrollLeft } = view;
+    context.fillStyle = theme.surface;
+    context.fillRect(0, 0, width, height);
+
+    // The bands of the projects' summary rows, and the row lines.
+    context.fillStyle = theme.groupBand;
+    for (let r = rows.first; r <= rows.last; r++) {
+      if (this.rows[r].kind === 'group')
+        context.fillRect(0, this.rowY(r, view), width, this.rowHeight);
+    }
+    context.strokeStyle = theme.grid;
+    context.lineWidth = 1;
+    context.beginPath();
+    for (let r = rows.first; r <= rows.last; r++) {
+      const y = Math.round(this.rowY(r + 1, view)) - 0.5;
+      context.moveTo(0, y);
+      context.lineTo(width, y);
+    }
+    // A line at the start of every column of the lower header row.
+    const { lower, upper } = SCALE_UNITS[this.scale];
+    const lowerTicks = ganttTicks(lower, days.first, days.last);
+    for (const tick of lowerTicks) {
+      const x = Math.round(xOf(tick.start, this.metrics) - scrollLeft) + 0.5;
+      context.moveTo(x, GANTT_HEADER_HEIGHT / 2);
+      context.lineTo(x, height);
+    }
+    context.stroke();
+
+    // The header, over the rows.
+    const half = GANTT_HEADER_HEIGHT / 2;
+    context.fillStyle = theme.surface;
+    context.fillRect(0, 0, width, GANTT_HEADER_HEIGHT);
+    context.textBaseline = 'middle';
+    context.font = theme.upperFont;
+    context.fillStyle = theme.text;
+    context.textAlign = 'left';
+    context.beginPath();
+    for (const tick of ganttTicks(upper, days.first, days.last)) {
+      const start = xOf(tick.start, this.metrics) - scrollLeft;
+      const end = xOf(tick.end, this.metrics) - scrollLeft;
+      const x = Math.round(start) + 0.5;
+      context.moveTo(x, 0);
+      context.lineTo(x, half);
+      // The label stays in view while its month or year is.
+      const text = this.label(tick, true);
+      const textWidth = context.measureText(text).width;
+      const left = Math.min(Math.max(start, 0) + 8, end - textWidth - 8);
+      if (left >= start + 4) context.fillText(text, left, half / 2);
+    }
+    context.font = theme.lowerFont;
+    context.fillStyle = theme.textVariant;
+    context.textAlign = 'center';
+    for (const tick of lowerTicks) {
+      const start = xOf(tick.start, this.metrics) - scrollLeft;
+      const columnWidth = xOf(tick.end, this.metrics) - xOf(tick.start, this.metrics);
+      const text = this.label(tick, false);
+      if (context.measureText(text).width <= columnWidth - 4)
+        context.fillText(text, start + columnWidth / 2, half + half / 2);
+    }
+    context.moveTo(0, Math.round(half) + 0.5);
+    context.lineTo(width, Math.round(half) + 0.5);
+    context.moveTo(0, GANTT_HEADER_HEIGHT - 0.5);
+    context.lineTo(width, GANTT_HEADER_HEIGHT - 0.5);
+    context.stroke();
+  }
+
+  /** Clips to the rows, under the header. */
+  private clipBody(context: CanvasRenderingContext2D, view: View): void {
+    context.beginPath();
+    context.rect(0, GANTT_HEADER_HEIGHT, view.width, view.height - GANTT_HEADER_HEIGHT);
+    context.clip();
+  }
+
+  /** The box of row `index` on screen, or null without one. */
+  private screenBox(index: number, view: View): GanttBox | null {
+    const box = shapeBox(this.rows[index], index, this.metrics);
+    if (!box) return null;
+    return {
+      x: box.x - view.scrollLeft,
+      y: box.y + GANTT_HEADER_HEIGHT - view.scrollTop,
+      width: box.width,
+      height: box.height,
+    };
+  }
+
+  private drawLinks(context: CanvasRenderingContext2D, view: View, theme: GanttTheme): number {
+    context.save();
+    this.clipBody(context, view);
+    const lines = new Path2D();
+    const heads = new Path2D();
+    const violatedLines = new Path2D();
+    const violatedHeads = new Path2D();
+    let drawn = 0;
+    for (const link of this.links) {
+      if (!linkInRows(link, view.rows)) continue;
+      const from = this.screenBox(link.from, view);
+      const to = this.screenBox(link.to, view);
+      if (!from || !to) continue;
+      const route = linkRoute(from, to);
+      let left = Infinity;
+      let right = -Infinity;
+      for (let i = 0; i < route.length; i += 2) {
+        left = Math.min(left, route[i]);
+        right = Math.max(right, route[i]);
+      }
+      if (right < 0 || left > view.width) continue;
+      const line = link.violated ? violatedLines : lines;
+      line.moveTo(Math.round(route[0]) + 0.5, Math.round(route[1]) + 0.5);
+      for (let i = 2; i < route.length; i += 2)
+        line.lineTo(Math.round(route[i]) + 0.5, Math.round(route[i + 1]) + 0.5);
+      const tipX = route[route.length - 2];
+      const tipY = Math.round(route[route.length - 1]) + 0.5;
+      const head = link.violated ? violatedHeads : heads;
+      head.moveTo(tipX, tipY);
+      head.lineTo(tipX - 6, tipY - 4);
+      head.lineTo(tipX - 6, tipY + 4);
+      head.closePath();
+      drawn++;
+    }
+    context.lineWidth = 1;
+    context.strokeStyle = theme.link;
+    context.fillStyle = theme.link;
+    context.stroke(lines);
+    context.fill(heads);
+    // Violated ones over the others, thicker.
+    context.lineWidth = 2;
+    context.strokeStyle = theme.violation;
+    context.fillStyle = theme.violation;
+    context.stroke(violatedLines);
+    context.fill(violatedHeads);
+    context.restore();
+    return drawn;
+  }
+
+  private drawBars(context: CanvasRenderingContext2D, view: View, theme: GanttTheme): void {
+    context.save();
+    this.clipBody(context, view);
+    const summaries = new Path2D();
+    const bars = new Path2D();
+    const done = new Path2D();
+    const violated = new Path2D();
+    const milestones = new Path2D();
+    for (let r = view.rows.first; r <= view.rows.last; r++) {
+      const row = this.rows[r];
+      const box = this.screenBox(r, view);
+      if (!box || box.x + box.width < 0 || box.x > view.width) continue;
+      const radius = Math.min(box.height / 2, 6);
+      if (row.kind === 'group') {
+        summaries.roundRect(box.x, box.y, box.width, box.height, box.height / 2);
+      } else if (row.kind === 'milestone') {
+        const cx = box.x + box.width / 2;
+        const cy = box.y + box.height / 2;
+        milestones.moveTo(cx, box.y);
+        milestones.lineTo(box.x + box.width, cy);
+        milestones.lineTo(cx, box.y + box.height);
+        milestones.lineTo(box.x, cy);
+        milestones.closePath();
+      } else {
+        (this.violatedRows.has(r) ? violated : bars).roundRect(
+          box.x,
+          box.y,
+          box.width,
+          box.height,
+          radius,
+        );
+        const progress = Math.min(Math.max(row.progress ?? 0, 0), 1);
+        if (progress > 0) {
+          const width = box.width * progress;
+          done.roundRect(
+            box.x,
+            box.y,
+            width,
+            box.height,
+            progress < 1 ? [radius, 0, 0, radius] : radius,
+          );
+        }
+      }
+    }
+    context.fillStyle = theme.summary;
+    context.fill(summaries);
+    context.fillStyle = theme.bar;
+    context.fill(bars);
+    context.fillStyle = theme.violationContainer;
+    context.fill(violated);
+    context.fillStyle = theme.progress;
+    context.fill(done);
+    context.lineWidth = 2;
+    context.strokeStyle = theme.violation;
+    context.stroke(violated);
+    context.fillStyle = theme.milestone;
+    context.fill(milestones);
+    context.restore();
+  }
+
+  private drawOverlay(context: CanvasRenderingContext2D, view: View, theme: GanttTheme): void {
+    if (this.today === null || this.today < view.days.first || this.today > view.days.last) return;
+    const x = Math.round(
+      xOf(this.today, this.metrics) + this.metrics.dayWidth / 2 - view.scrollLeft,
+    );
+    context.fillStyle = theme.today;
+    context.fillRect(x - 1, GANTT_HEADER_HEIGHT / 2, 2, view.height - GANTT_HEADER_HEIGHT / 2);
+  }
+}
