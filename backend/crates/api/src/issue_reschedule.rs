@@ -179,7 +179,10 @@ struct Checked {
 
 impl Checked {
     fn all(&self) -> Vec<Overload> {
-        self.overloads.iter().flat_map(|(_, days)| days.iter().cloned()).collect()
+        self.overloads
+            .iter()
+            .flat_map(|(_, days)| days.iter().cloned())
+            .collect()
     }
 }
 
@@ -201,7 +204,10 @@ fn stored(segments: &[Segment], before: &[StoredSegment]) -> Result<Vec<StoredSe
         .zip(before)
         .map(|(s, b)| {
             let (Some(start), Some(end)) = (sql_date(s.start), sql_date(s.end)) else {
-                return Err(Problem::validation(vec![FieldError::new("shift", "out_of_range")]));
+                return Err(Problem::validation(vec![FieldError::new(
+                    "shift",
+                    "out_of_range",
+                )]));
             };
             Ok(StoredSegment {
                 start,
@@ -214,7 +220,10 @@ fn stored(segments: &[Segment], before: &[StoredSegment]) -> Result<Vec<StoredSe
 }
 
 /// The ticket's offset when its dates go from `before` to `after`.
-fn offset_of(before: (Option<Date>, Option<Date>), after: (Option<Date>, Option<Date>)) -> Result<i32, rules::MoveError> {
+fn offset_of(
+    before: (Option<Date>, Option<Date>),
+    after: (Option<Date>, Option<Date>),
+) -> Result<i32, rules::MoveError> {
     rules::offset(local(before), local(after))
 }
 
@@ -227,7 +236,10 @@ async fn moves(
     offset: i32,
     shift: Shift,
 ) -> Result<Vec<Move>, Problem> {
-    let assignments: Vec<Assignment> = assignments.into_iter().filter(|a| !a.segments.is_empty()).collect();
+    let assignments: Vec<Assignment> = assignments
+        .into_iter()
+        .filter(|a| !a.segments.is_empty())
+        .collect();
     match shift {
         Shift::None => Ok(Vec::new()),
         Shift::CalendarDays => assignments
@@ -255,8 +267,12 @@ async fn moves(
             let (Some(first), Some(last)) = (first.and_then(local_date), last.and_then(local_date)) else {
                 return Ok(Vec::new());
             };
-            let (Some(from), Some(to)) = (sql_date(first.add_days(-reach)), sql_date(last.add_days(reach))) else {
-                return Err(Problem::validation(vec![FieldError::new("shift", "out_of_range")]));
+            let (Some(from), Some(to)) = (sql_date(first.add_days(-reach)), sql_date(last.add_days(reach)))
+            else {
+                return Err(Problem::validation(vec![FieldError::new(
+                    "shift",
+                    "out_of_range",
+                )]));
             };
             let inputs = infra::day_capacity::load(tx, &resources, from, to).await?;
             let mut moved = Vec::with_capacity(assignments.len());
@@ -469,7 +485,10 @@ pub async fn reschedule(
             ));
         }
         for moved in &moves {
-            let resource = (moved.assignment.resource.id, moved.assignment.resource.calendar_id);
+            let resource = (
+                moved.assignment.resource.id,
+                moved.assignment.resource.calendar_id,
+            );
             require_placeable(&mut tx, resource, &moved.segments).await?;
         }
         for (i, moved) in moves.iter().enumerate() {
@@ -583,12 +602,18 @@ mod tests {
     #[test]
     fn a_move_has_an_offset_and_a_resize_none() {
         let before = (Some(d("2027-03-01")), Some(d("2027-03-05")));
-        assert_eq!(offset_of(before, (Some(d("2027-03-08")), Some(d("2027-03-12")))), Ok(7));
+        assert_eq!(
+            offset_of(before, (Some(d("2027-03-08")), Some(d("2027-03-12")))),
+            Ok(7)
+        );
         assert_eq!(
             offset_of(before, (Some(d("2027-03-01")), Some(d("2027-03-09")))),
             Err(rules::MoveError::NotAMove)
         );
-        assert_eq!(offset_of((None, None), (None, None)), Err(rules::MoveError::NoDates));
+        assert_eq!(
+            offset_of((None, None), (None, None)),
+            Err(rules::MoveError::NoDates)
+        );
     }
 
     #[test]
@@ -598,7 +623,10 @@ mod tests {
         assert_eq!(body.shift, ShiftView::None);
         assert!(!body.force);
         assert_eq!(body.due_date, None);
-        assert!(serde_json::from_value::<RescheduleBody>(json!({"startDate": null, "dueDate": null, "x": 1})).is_err());
+        assert!(
+            serde_json::from_value::<RescheduleBody>(json!({"startDate": null, "dueDate": null, "x": 1}))
+                .is_err()
+        );
     }
 
     #[test]

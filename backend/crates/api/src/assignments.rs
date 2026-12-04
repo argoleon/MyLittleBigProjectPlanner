@@ -494,7 +494,11 @@ async fn check_overload(
 }
 
 /// Traces `outcome` when it was forced.
-pub(crate) async fn trace_forced(tx: &mut TenantTx, outcome: &Outcome, assignment: &Assignment) -> Result<(), Problem> {
+pub(crate) async fn trace_forced(
+    tx: &mut TenantTx,
+    outcome: &Outcome,
+    assignment: &Assignment,
+) -> Result<(), Problem> {
     let Outcome::Forced(days) = outcome else {
         return Ok(());
     };
