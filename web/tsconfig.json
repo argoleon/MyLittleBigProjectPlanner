@@ -44,6 +44,9 @@
     },
     {
       "path": "./projects/portal/tsconfig.spec.json"
+    },
+    {
+      "path": "./projects/gantt-bench/tsconfig.app.json"
     }
   ]
 }

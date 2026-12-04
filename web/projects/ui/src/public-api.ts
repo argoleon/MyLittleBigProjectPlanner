@@ -58,3 +58,7 @@ export * from './lib/components/avatar';
 export * from './lib/charts/burndown-chart';
 export * from './lib/charts/velocity-chart';
 export * from './lib/heatmap/heatmap';
+export * from './lib/gantt/gantt-time';
+export * from './lib/gantt/gantt-geometry';
+export * from './lib/gantt/gantt-engine';
+export * from './lib/gantt/gantt';
