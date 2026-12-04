@@ -24,6 +24,8 @@ import { Day, GanttFormat, GanttScale } from './gantt-time';
  * part follows `scrolled` and leads with `scrollTo`. Editable rows are
  * dragged and resized (L12-US03): a drop comes out as `rescheduled`, its
  * ghost shown until new rows come in or `clearDrag()` puts the bar back.
+ * A dependency drawn from the handle past an editable row's end onto
+ * another comes out as `linked` (L12-US04).
  */
 @Component({
   selector: 'ui-gantt-timeline',
@@ -51,6 +53,8 @@ export class GanttTimeline implements AfterViewInit {
   readonly scrolled = output<number>();
   /** An editable bar dropped at other dates: the screen saves them, or puts it back. */
   readonly rescheduled = output<GanttDrag>();
+  /** A dependency drawn from an editable row onto another (L12-US04): the screen saves it. */
+  readonly linked = output<GanttLink>();
 
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly spacer = viewChild.required<ElementRef<HTMLElement>>('spacer');
@@ -120,6 +124,7 @@ export class GanttTimeline implements AfterViewInit {
     engine.setScale(this.scale());
     engine.setData(this.rows(), this.links(), this.today());
     engine.onReschedule = (drag) => this.rescheduled.emit(drag);
+    engine.onLink = (link) => this.linked.emit(link);
     this.current = engine;
     this.destroyRef.onDestroy(() => engine.destroy());
   }

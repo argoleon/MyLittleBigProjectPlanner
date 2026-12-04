@@ -309,6 +309,66 @@ describe('GanttEngine', () => {
     gantt.destroy();
   });
 
+  it('draws a dependency from the handle past a row’s end onto another editable row', () => {
+    const { gantt, scroller } = engine();
+    const start = dayOf('2027-03-01');
+    const end = dayOf('2027-03-05');
+    gantt.setScale('day');
+    const rows: GanttRow[] = [
+      { kind: 'task', start, end, editable: true },
+      { kind: 'task', start: end + 3, end: end + 7, editable: true },
+      { kind: 'task', start: end + 3, end: end + 7 },
+      { kind: 'milestone', start: end + 10, end: end + 10, editable: true },
+    ];
+    gantt.setData(rows, [{ from: 0, to: 3 }], null);
+    const links: GanttLink[] = [];
+    gantt.onLink = (link) => links.push(link);
+    const drops: GanttDrag[] = [];
+    gantt.onReschedule = (drag) => drops.push(drag);
+    const left = scroller.scrollLeft;
+    const rowY = (index: number) => GANTT_HEADER_HEIGHT + 36 * index + 18;
+    // The handle: just past the end of the first bar.
+    const handle = xOf(end + 1, gantt.geometry) + 6 - left;
+    const middleOf = (day: number) => xOf(day, gantt.geometry) + 16 - left;
+
+    scroller.dispatchEvent(pointer('pointermove', handle, rowY(0)));
+    expect(scroller.style.cursor).toBe('crosshair');
+    scroller.dispatchEvent(pointer('pointerdown', handle, rowY(0)));
+    expect(gantt.drawnLink).toEqual({ from: 0, to: null });
+    // Over the second bar: its successor; dropped there.
+    scroller.dispatchEvent(pointer('pointermove', middleOf(end + 5), rowY(1)));
+    expect(gantt.drawnLink).toEqual({ from: 0, to: 1 });
+    scroller.dispatchEvent(pointer('pointerup', middleOf(end + 5), rowY(1)));
+    expect(links).toEqual([{ from: 0, to: 1 }]);
+    expect(gantt.drawnLink).toBeNull();
+    expect(drops).toEqual([]);
+
+    // A read-only row, an existing successor, beside any shape, Escape: nothing.
+    for (const [x, y] of [
+      [middleOf(end + 5), rowY(2)],
+      [middleOf(end + 10), rowY(3)],
+      [middleOf(end + 30), rowY(1)],
+    ]) {
+      scroller.dispatchEvent(pointer('pointerdown', handle, rowY(0)));
+      scroller.dispatchEvent(pointer('pointermove', x, y));
+      expect(gantt.drawnLink?.to).toBeNull();
+      scroller.dispatchEvent(pointer('pointerup', x, y));
+    }
+    scroller.dispatchEvent(pointer('pointerdown', handle, rowY(0)));
+    scroller.dispatchEvent(pointer('pointermove', middleOf(end + 5), rowY(1)));
+    scroller.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(gantt.drawnLink).toBeNull();
+    scroller.dispatchEvent(pointer('pointerup', middleOf(end + 5), rowY(1)));
+    expect(links).toHaveLength(1);
+    // A read-only row has no handle: its bar's end is only its end.
+    const readOnlyHandle = xOf(end + 8, gantt.geometry) + 6 - left;
+    scroller.dispatchEvent(pointer('pointermove', readOnlyHandle, rowY(2)));
+    expect(scroller.style.cursor).toBe('');
+    scroller.dispatchEvent(pointer('pointerdown', readOnlyHandle, rowY(2)));
+    expect(gantt.drawnLink).toBeNull();
+    gantt.destroy();
+  });
+
   it('snaps a move to whole weeks at the month scale, and new rows clear the ghost', () => {
     const { gantt, scroller } = engine();
     const start = dayOf('2027-03-01');

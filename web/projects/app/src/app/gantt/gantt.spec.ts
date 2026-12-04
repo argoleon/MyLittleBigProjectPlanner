@@ -9,7 +9,9 @@
  * gives, the chart patched after a save, a bar dropped saved with the
  * version read, the dialog of a ticket with assignments (calendar or
  * working days, the overload by resource, forcing it, cancelling), and a
- * refusal putting the bar back.
+ * refusal putting the bar back. Dependencies (L12-US04): those not met
+ * listed, one drawn saved with its lag and the chart read again in place,
+ * a cycle refused.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -67,8 +69,9 @@ const GANTT: Gantt = {
     ticket('i4', 'CRM-224', 'p-crm', ['2026-12-14', '2027-01-22']),
   ],
   dependencies: [
-    { id: 'l1', predecessorId: 'i1', successorId: 'i2' },
-    { id: 'l2', predecessorId: 'i2', successorId: 'i4' },
+    { id: 'l1', predecessorId: 'i1', successorId: 'i2', lagDays: 0, earliestStart: '2026-12-07', violated: false },
+    // CRM-224 starts on 14 December, five working days after PLAT-150 are needed.
+    { id: 'l2', predecessorId: 'i2', successorId: 'i4', lagDays: 5, earliestStart: '2026-12-17', violated: true },
   ],
   truncated: false,
   maxRows: 5000,
@@ -94,16 +97,23 @@ describe('the Gantt rules', () => {
       { kind: 'group', start: dayOf('2026-11-16'), end: dayOf('2027-01-22'), progress: 0 },
       { kind: 'task', start: dayOf('2026-12-14'), end: dayOf('2027-01-22'), progress: 0, editable: false },
     ]);
-    // By row: PLAT-142 (1) → PLAT-150 (2) → CRM-224 (5).
+    // By row: PLAT-142 (1) → PLAT-150 (2) → CRM-224 (5), the second not met.
     expect(chart.links).toEqual([
-      { from: 1, to: 2 },
-      { from: 2, to: 5 },
+      { from: 1, to: 2, violated: false },
+      { from: 2, to: 5, violated: true },
     ]);
+    expect(
+      chart.violations.map((v) => [v.id, v.predecessor.key, v.successor.key, v.lag, v.start, v.earliest]),
+    ).toEqual([['l2', 'PLAT-150', 'CRM-224', 5, '2026-12-14', '2026-12-17']]);
   });
 
   it('leaves out a dependency on a ticket it does not show', () => {
-    const chart = ganttChart({ ...GANTT, dependencies: [{ id: 'l3', predecessorId: 'elsewhere', successorId: 'i1' }] });
+    const chart = ganttChart({
+      ...GANTT,
+      dependencies: [{ id: 'l3', predecessorId: 'elsewhere', successorId: 'i1', lagDays: 0, earliestStart: null, violated: true }],
+    });
     expect(chart.links).toEqual([]);
+    expect(chart.violations).toEqual([]);
   });
 
   it('plans a project’s tickets, or those of the projects under a program or a portfolio', () => {
@@ -201,6 +211,12 @@ describe('the Gantt screen', () => {
       timeline.rescheduled.emit(drag);
       await settle();
     };
+    /** Draws a dependency as the timeline would. */
+    const drawLink = async (from: number, to: number) => {
+      timeline().linked.emit({ from, to });
+      await settle();
+    };
+    const timeline = () => harness.routeDebugElement!.query(By.directive(GanttTimeline)).componentInstance as GanttTimeline;
     /** The request to `url` and `method`, waited for. */
     const asked = async (url: string, method = 'POST'): Promise<TestRequest> => {
       let request: TestRequest | undefined;
@@ -211,7 +227,7 @@ describe('the Gantt screen', () => {
       if (!request) throw new Error(`no request to ${url}`);
       return request;
     };
-    return { http, settle, answered, page, text, texts, field, click, drop, asked };
+    return { http, settle, answered, page, text, texts, field, click, drop, drawLink, timeline, asked };
   }
 
   const PROGRAM = 'project IN descendantsOf("PROG-MODSI") ORDER BY start';
@@ -339,20 +355,28 @@ describe('the Gantt screen', () => {
   const PREVIEW = '/api/v1/issues/i1/reschedule-preview';
   const dialog = () => document.body.querySelector('app-reschedule-dialog');
 
-  it('saves a bar dropped with the version read, and follows it without loading again', async () => {
-    const { answered, page, text, drop, asked, http } = await open(url(PROGRAM));
+  it('saves a bar dropped with the version read, and follows it at once', async () => {
+    const { answered, page, text, drop, asked, http, settle } = await open(url(PROGRAM));
+    // PLAT-160 has no dependency: nothing to read again.
     await answered(GANTT);
+    await drop({ ...MOVED, row: 3, from: { start: null, end: null }, to: { start: dayOf('2026-11-16'), end: null } });
+    (await asked('/api/v1/issues/i3/reschedule')).flush({ id: 'i3', startDate: '2026-11-16', dueDate: null, version: 2 });
+    await settle();
+    expect(http.match((r) => r.url === '/api/v1/gantt')).toEqual([]);
+
     await drop(MOVED);
     expect(dialog()).toBeNull();
     const request = await asked(RESCHEDULE);
     expect(request.request.headers.get('If-Match')).toBe('"1"');
     expect(request.request.body).toEqual({ startDate: '2026-11-16', dueDate: '2026-12-11', shift: 'none', force: false });
     request.flush({ id: 'i1', startDate: '2026-11-16', dueDate: '2026-12-11', version: 2 });
-    await answered(null).catch(() => undefined);
+    await settle();
     const line = page().querySelectorAll('.body [role="row"]')[1];
     expect(Array.from(line.querySelectorAll('.date')).map((cell) => text(cell))).toEqual(['Nov 16', 'Dec 11']);
     expect(text(page().querySelector('.notice[role="status"]'))).toBe('PLAT-142 rescheduled.');
-    expect(http.match((r) => r.url === '/api/v1/gantt')).toEqual([]);
+    // Its dependencies may be met or not now: the chart read again.
+    const reread = await answered(withTicket(GANTT, 'i1', { startDate: '2026-11-16', dueDate: '2026-12-11' }, 2));
+    expect(reread.request.body).toEqual({ query: PROGRAM });
 
     // The next drop sends the new version.
     await drop({ ...MOVED, from: MOVED.to, to: { start: dayOf('2026-11-17'), end: dayOf('2026-12-11') }, mode: 'start', days: 0 });
@@ -455,5 +479,87 @@ describe('the Gantt screen', () => {
     await settle();
     expect(dialog()).toBeNull();
     expect(http.match((r) => r.url === RESCHEDULE)).toEqual([]);
+  });
+
+  it('lists the dependencies not met above the chart', async () => {
+    const { answered, page, text, texts } = await open(url(PROGRAM));
+    await answered(GANTT);
+    const banner = page().querySelector('section.violations')!;
+    expect(text(banner.querySelector('h2'))).toBe('warning 1 dependency not met');
+    expect(texts('.violation')).toEqual([
+      'CRM-224 Ticket CRM-224 starts on Dec 14, before Dec 17: the earliest after PLAT-150 (lag +5).',
+    ]);
+    expect(banner.querySelector('.violation a')?.getAttribute('href')).toBe('/issues/CRM-224');
+    expect(await axeViolations(banner)).toEqual([]);
+    TestBed.resetTestingModule();
+
+    // Many: the first fifty listed.
+    const many = await open(url(PROGRAM));
+    const dependencies = Array.from({ length: 52 }, (_, i) => ({ ...GANTT.dependencies[1], id: `v${i}` }));
+    await many.answered({ ...GANTT, dependencies });
+    expect(many.text(many.page().querySelector('.violations h2'))).toBe('warning 52 dependencies not met');
+    expect(many.page().querySelectorAll('.violation')).toHaveLength(50);
+    expect(many.text(many.page().querySelector('.violations-more'))).toBe('And 2 more, not listed.');
+    TestBed.resetTestingModule();
+
+    const met = await open(url(PROGRAM));
+    await met.answered({ ...GANTT, dependencies: [GANTT.dependencies[0]] });
+    expect(met.page().querySelector('.violations')).toBeNull();
+  });
+
+  const lagDialog = () => document.body.querySelector('app-dependency-lag-dialog');
+
+  it('saves a dependency drawn with the lag asked, then reads the chart again in place', async () => {
+    const { answered, page, text, drawLink, timeline, asked, settle } = await open(url(PROGRAM));
+    await answered(GANTT);
+    const opened = vi.spyOn(timeline(), 'scrollToDay');
+    // PLAT-142 (row 1) onto PLAT-160 (row 3).
+    await drawLink(1, 3);
+    expect(text(lagDialog()?.querySelector('h2'))).toBe('New dependency');
+    expect(text(lagDialog()?.querySelector('.note'))).toBe(
+      'PLAT-160 Ticket PLAT-160 starts once PLAT-142 Migrate the authentication is finished, after the lag.',
+    );
+    expect(await axeViolations(lagDialog()!)).toEqual([]);
+    const lag = lagDialog()?.querySelector('input.lag') as HTMLInputElement;
+    expect(lag.value).toBe('0');
+    lag.value = '2';
+    lag.dispatchEvent(new Event('input'));
+    (lagDialog()?.querySelector('button.confirm') as HTMLElement).click();
+    await settle();
+    const saved = await asked('/api/v1/issues/i1/links');
+    expect(saved.request.body).toEqual({ relation: 'blocks', issue: 'i3', lagDays: 2 });
+    saved.flush({ id: 'l9', relation: 'blocks', lagDays: 2, issue: {} }, { status: 201, statusText: 'Created' });
+    await settle();
+    expect(lagDialog()).toBeNull();
+    expect(text(page().querySelector('.notice[role="status"]'))).toBe('Dependency PLAT-142 → PLAT-160 added.');
+    // Read again, in place: the timeline stays on its days.
+    const reread = await answered({
+      ...GANTT,
+      dependencies: [...GANTT.dependencies, { id: 'l9', predecessorId: 'i1', successorId: 'i3', lagDays: 2, earliestStart: '2026-12-08', violated: false }],
+    });
+    expect(reread.request.body).toEqual({ query: PROGRAM });
+    expect(timeline().links()).toContainEqual({ from: 1, to: 3, violated: false });
+    expect(opened).not.toHaveBeenCalled();
+  });
+
+  it('says in the dialog why a dependency is refused, and saves nothing when cancelled', async () => {
+    const { answered, page, text, drawLink, asked, settle, http } = await open(url(PROGRAM));
+    await answered(GANTT);
+    await drawLink(2, 1);
+    (lagDialog()?.querySelector('button.confirm') as HTMLElement).click();
+    await settle();
+    (await asked('/api/v1/issues/i2/links')).flush(
+      { type: 'urn:mlbpp:problem:issue_link.cycle', status: 409, code: 'issue_link.cycle' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    expect(text(lagDialog()?.querySelector('[role="alert"]'))).toBe(
+      'This dependency would close a cycle: a ticket would end up waiting for itself.',
+    );
+    (lagDialog()?.querySelector('button[mat-dialog-close]') as HTMLElement).click();
+    await settle();
+    expect(lagDialog()).toBeNull();
+    expect(text(page().querySelector('.notice'))).toBe('');
+    expect(http.match((r) => r.url === '/api/v1/gantt')).toEqual([]);
   });
 });

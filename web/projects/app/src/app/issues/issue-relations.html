@@ -27,6 +27,25 @@
             }
           </span>
           <ui-status-chip [category]="chipCategory(line.issue.status.category)" [label]="line.issue.status.label ?? line.issue.status.key" />
+          @if (line.lag) {
+            @let lag = lagText(line.lag);
+            <span class="lag">{{ lag.key | transloco: lag.params }}</span>
+          } @else {
+            <span></span>
+          }
+          @if (canEdit() && line.lag !== null) {
+            <button
+              matIconButton
+              type="button"
+              class="change-lag"
+              [attr.aria-label]="'issue.links.changeLagOf' | transloco: { key: line.issue.key }"
+              (click)="changeLag(line)"
+            >
+              <mat-icon aria-hidden="true">timer</mat-icon>
+            </button>
+          } @else {
+            <span></span>
+          }
           @if (canEdit() && line.link) {
             <button
               matIconButton
