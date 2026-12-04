@@ -94,6 +94,8 @@ pub enum ErrorCode {
     AssignmentOutsideIssueDates,
     /// The assignment takes a resource beyond its capacity plus tolerance.
     WorkloadOverload,
+    /// A fixed time slot overlaps another booking of the resource (L11-US06).
+    TimeSlotConflict,
     CalendarTenant,
     CalendarNameTaken,
     BoardNameTaken,
@@ -162,7 +164,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 117] = [
+    pub const ALL: [Self; 118] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -217,6 +219,7 @@ impl ErrorCode {
         Self::AssignmentSegmentsOverlap,
         Self::AssignmentOutsideIssueDates,
         Self::WorkloadOverload,
+        Self::TimeSlotConflict,
         Self::CalendarTenant,
         Self::CalendarNameTaken,
         Self::BoardNameTaken,
@@ -338,6 +341,7 @@ impl ErrorCode {
             Self::AssignmentSegmentsOverlap => "assignment.segments_overlap",
             Self::AssignmentOutsideIssueDates => "assignment.outside_issue_dates",
             Self::WorkloadOverload => "workload.overload",
+            Self::TimeSlotConflict => "time_slot.conflict",
             Self::CalendarTenant => "calendar.tenant",
             Self::CalendarNameTaken => "calendar.name_taken",
             Self::BoardNameTaken => "board.name_taken",
@@ -457,6 +461,7 @@ impl ErrorCode {
             | Self::AssignmentSegmentsOverlap
             | Self::AssignmentOutsideIssueDates
             | Self::WorkloadOverload
+            | Self::TimeSlotConflict
             | Self::CalendarTenant
             | Self::CalendarNameTaken
             | Self::BoardNameTaken
@@ -582,6 +587,7 @@ impl ErrorCode {
             Self::AssignmentSegmentsOverlap => "Two segments of the assignment take a same day",
             Self::AssignmentOutsideIssueDates => "Segments must stay within the ticket's dates",
             Self::WorkloadOverload => "The assignment exceeds the resource's capacity",
+            Self::TimeSlotConflict => "A time slot overlaps another booking of the resource",
             Self::CalendarTenant => "The tenant calendar is never deleted and keeps a holiday set",
             Self::CalendarNameTaken => "Another calendar already has this name",
             Self::BoardNameTaken => "This node already has a board with this name",
@@ -696,6 +702,58 @@ pub struct Problem {
     pub query: Option<Box<QueryProblem>>,
     /// The days overloaded, for `workload.overload`.
     pub overload: Option<Box<OverloadProblem>>,
+    /// The slots overlapping, for `time_slot.conflict`.
+    pub slots: Option<Box<SlotProblem>>,
+}
+
+/// A fixed time slot of a series overlapping another booking of its
+/// resource (L11-US06).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = SlotConflict)]
+pub struct SlotConflict {
+    /// The occurrence's day, local to the series.
+    #[schema(value_type = String, format = Date, example = "2026-11-19")]
+    pub date: time::Date,
+    /// Its slot, local to the series (`HH:MM`).
+    #[schema(example = "14:00")]
+    pub start: String,
+    #[schema(example = "18:00")]
+    pub end: String,
+    pub resource_id: infra::uuid::Uuid,
+    #[schema(example = "Camille Martin")]
+    pub resource_name: String,
+    /// What it overlaps: a ticket's or another series' summary.
+    #[schema(example = "Architecture review")]
+    pub with_summary: String,
+    /// The ticket booked, if it is one…
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub with_issue_id: Option<infra::uuid::Uuid>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "RUN-42")]
+    pub with_issue_key: Option<String>,
+    /// …and the series it comes from, if any (an occurrence to come has
+    /// no ticket yet).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub with_series_id: Option<infra::uuid::Uuid>,
+    /// When the booking overlapped starts and ends.
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    pub with_starts_at: time::OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339")]
+    #[schema(value_type = String, format = DateTime)]
+    pub with_ends_at: time::OffsetDateTime,
+}
+
+/// Why a series was refused (`time_slot.conflict`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = SlotProblem)]
+pub struct SlotProblem {
+    /// The slots overlapping, by date; 100 at most.
+    pub conflicts: Vec<SlotConflict>,
+    /// All of them.
+    pub conflict_count: usize,
 }
 
 /// A day over the limit of a resource (L08-US03).
@@ -781,6 +839,7 @@ impl Problem {
             retry_after: None,
             query: None,
             overload: None,
+            slots: None,
         }
     }
 
@@ -797,6 +856,14 @@ impl Problem {
         Self {
             overload: Some(Box::new(overload)),
             ..Self::new(ErrorCode::WorkloadOverload).with_detail(detail)
+        }
+    }
+
+    /// `time_slot.conflict`, listing the slots overlapping.
+    pub fn slots(slots: SlotProblem, detail: impl Into<String>) -> Self {
+        Self {
+            slots: Some(Box::new(slots)),
+            ..Self::new(ErrorCode::TimeSlotConflict).with_detail(detail)
         }
     }
 
@@ -942,6 +1009,9 @@ pub struct ProblemBody<'a> {
     /// For `workload.overload`: the days and whether the member may force it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub overload: Option<&'a OverloadProblem>,
+    /// For `time_slot.conflict`: the slots overlapping.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub slots: Option<&'a SlotProblem>,
 }
 
 /// One invalid field of a request.
@@ -977,6 +1047,7 @@ impl IntoResponse for Problem {
                 .collect(),
             query: self.query.as_deref(),
             overload: self.overload.as_deref(),
+            slots: self.slots.as_deref(),
         };
         let mut response = (code.status(), axum::Json(body)).into_response();
         response
@@ -1026,7 +1097,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 110] = [
+        let expected: [(ErrorCode, u16); 111] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1137,6 +1208,7 @@ mod tests {
             (ErrorCode::AssignmentSegmentsOverlap, 409),
             (ErrorCode::AssignmentOutsideIssueDates, 409),
             (ErrorCode::WorkloadOverload, 409),
+            (ErrorCode::TimeSlotConflict, 409),
         ];
         for (code, status) in expected {
             assert_eq!(code.status().as_u16(), status, "{}", code.as_str());

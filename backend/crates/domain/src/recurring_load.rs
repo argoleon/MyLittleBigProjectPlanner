@@ -85,18 +85,30 @@ pub fn occurrence_load(
     minutes: u32,
     calendar: &ResourceCalendar<'_>,
 ) -> Vec<(Date, u32)> {
-    if minutes == 0 {
-        return Vec::new();
-    }
+    occurrence_load_by(occurrences, |_| minutes, calendar)
+}
+
+/// [`occurrence_load`] with the minutes of each occurrence: those of its
+/// fixed time slot (L11-US06, `crate::time_slot`).
+pub fn occurrence_load_by(
+    occurrences: &[Occurrence],
+    minutes_of: impl Fn(&Occurrence) -> u32,
+    calendar: &ResourceCalendar<'_>,
+) -> Vec<(Date, u32)> {
     let segments: Vec<Segment> = occurrences
         .iter()
-        .map(|o| Segment {
+        .map(|o| (o, minutes_of(o)))
+        .filter(|(_, minutes)| *minutes > 0)
+        .map(|(o, minutes)| Segment {
             start: o.date,
             end: o.date,
             mode: Mode::HoursPerDay,
             value: minutes,
         })
         .collect();
+    if segments.is_empty() {
+        return Vec::new();
+    }
     assignment_load(&segments, calendar)
 }
 
@@ -288,6 +300,44 @@ mod tests {
             ]
         );
         assert_eq!(occurrence_load(&all, 0, &cal), Vec::new());
+    }
+
+    #[test]
+    fn a_fixed_time_series_loads_the_length_of_each_day_slot() {
+        // Monday 9:00–12:00 (3 h), Thursday 14:00–18:00 (4 h), L11-US06.
+        use crate::time_slot::{DaySlot, Slot, slot_of};
+        let slots = [
+            DaySlot {
+                weekday: Some(crate::dates::Weekday::Monday),
+                slot: Slot { start: 540, end: 720 },
+            },
+            DaySlot {
+                weekday: Some(crate::dates::Weekday::Thursday),
+                slot: Slot {
+                    start: 840,
+                    end: 1080,
+                },
+            },
+        ];
+        let rule = weekly("2026-11-09", &[0, 3], End::Never);
+        let cal = calendar(&[], &[]);
+        let all = occurrences(&rule, &cal, date("2026-11-30"));
+        let load = occurrence_load_by(
+            &pending(&all, date("2026-11-09"), date("2026-11-20"), &[]),
+            |o| slot_of(&slots, o.planned).map_or(0, Slot::minutes),
+            &cal,
+        );
+        assert_eq!(
+            load,
+            vec![
+                (date("2026-11-09"), 180),
+                (date("2026-11-12"), 240),
+                (date("2026-11-16"), 180),
+                (date("2026-11-19"), 240),
+            ]
+        );
+        // An occurrence without a slot loads nothing.
+        assert_eq!(occurrence_load_by(&all, |_| 0, &cal), Vec::new());
     }
 
     #[test]

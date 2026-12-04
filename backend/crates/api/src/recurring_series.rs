@@ -25,6 +25,14 @@
 //! following ones (the series is split, or ends the day before), or all.
 //! Past, completed and detached occurrences never change; an open one the
 //! new rule drops is deleted when nobody worked on it, else detached.
+//!
+//! A series may take place at a fixed time (L11-US06, `domain::time_slot`):
+//! one slot per day of the week it repeats on, or one for every occurrence.
+//! Its occurrences then load their resources with the slot's length (no
+//! duration), and book the slot for each of them (`infra::time_slots`): a
+//! slot overlapping another booking of a resource, booked or to come from
+//! another series within the horizon, is shown by the preview and refuses
+//! the save (`time_slot.conflict`), never forced.
 
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -35,6 +43,7 @@ use domain::overload::{self as overload_rules, Outcome, Overload, Policy};
 use domain::permissions::Permission;
 use domain::recurrence::{self as rules, End, Frequency, MonthDay, NonWorkingDay, Occurrence, Rule};
 use domain::series_edit::{self as edits, Action, Scope};
+use domain::time_slot::{self as slot_rules, DaySlot, Period, Slot, format_time, parse_time, slot_of};
 use domain::time_tracking::{DAY_MINUTES, parse_duration};
 use domain::validation::FieldError;
 use infra::day_capacity::CapacityInputs;
@@ -54,7 +63,9 @@ use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::issues::{Content, PersonView, PriorityView, ProjectView, StatusView, person, project_view};
 use crate::nodes::{ensure_changeable, is_tenant_admin, visible_node};
 use crate::permissions;
-use crate::problem::{ErrorCode, OverloadDay, OverloadProblem, PROBLEM_JSON, Problem, ProblemBody};
+use crate::problem::{
+    ErrorCode, OverloadDay, OverloadProblem, PROBLEM_JSON, Problem, ProblemBody, SlotConflict, SlotProblem,
+};
 use crate::roles::Language;
 use crate::tenant::{AppState, TenantTx};
 
@@ -211,6 +222,34 @@ impl From<Missed> for MissedView {
     }
 }
 
+/// A fixed time slot of a series (L11-US06): local to its time zone,
+/// within a day.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = SeriesSlot)]
+pub struct SlotBody {
+    /// Weekly: the day of the week it is for; absent or `null` otherwise
+    /// (every occurrence).
+    #[serde(default)]
+    weekday: Option<WeekdayView>,
+    /// `HH:MM`, 00:00 to 23:59.
+    #[schema(example = "09:00")]
+    start: String,
+    /// `HH:MM`, after the start (excluded).
+    #[schema(example = "12:00")]
+    end: String,
+}
+
+impl SlotBody {
+    fn of(day: &DaySlot) -> Self {
+        Self {
+            weekday: day.weekday.map(Into::into),
+            start: format_time(day.slot.start),
+            end: format_time(day.slot.end),
+        }
+    }
+}
+
 /// A series as the form fills it; previewing takes the recurrence alone.
 #[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -287,6 +326,12 @@ pub struct SeriesBody {
     /// What happens to a missed occurrence (default `stay_open`).
     #[serde(default)]
     missed: MissedView,
+    /// A fixed time (L11-US06): weekly, one slot per day the series repeats
+    /// on, each with its `weekday`; otherwise one slot without. Each
+    /// occurrence then books its slot for each resource and loads it with
+    /// the slot's length: no `duration` then.
+    #[serde(default)]
+    fixed_time: Option<Vec<SlotBody>>,
 }
 
 /// An occurrence of a series.
@@ -316,6 +361,27 @@ pub struct PreviewOccurrenceView {
     planned_date: Date,
     /// It would take a resource beyond its capacity plus the tolerance.
     conflict: bool,
+    /// At a fixed time: its slot, local to the series (`HH:MM`).
+    #[schema(required = true)]
+    start: Option<String>,
+    #[schema(required = true)]
+    end: Option<String>,
+    /// At a fixed time: the first booking its slot overlaps, if any.
+    #[schema(required = true)]
+    overlaps: Option<SlotConflict>,
+}
+
+/// The fixed time slots of a series checked over its horizon (L11-US06).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = SeriesSlotCheck)]
+pub struct SlotCheckView {
+    /// The slots overlapping another booking of their resource (a ticket's
+    /// slot, or one to come of another series), by date; 100 at most.
+    /// Saving is refused while there is one.
+    conflicts: Vec<SlotConflict>,
+    /// All of them.
+    conflict_count: usize,
 }
 
 /// The capacity of a series' resources checked over its horizon.
@@ -356,9 +422,12 @@ pub struct PreviewView {
     /// There are more of them.
     more: bool,
     /// The capacity check over the series' horizon; `null` without a valid
-    /// duration or any resource.
+    /// duration (or fixed time) or any resource.
     #[schema(required = true)]
     capacity: Option<CapacityView>,
+    /// At a fixed time, with resources: the slots checked.
+    #[schema(required = true)]
+    slots: Option<SlotCheckView>,
 }
 
 /// A resource of a series.
@@ -403,6 +472,9 @@ pub struct SeriesView {
     non_working_day: NonWorkingDayView,
     /// What happens to a missed occurrence.
     missed: MissedView,
+    /// Its fixed time, if any (L11-US06).
+    #[schema(required = true)]
+    fixed_time: Option<Vec<SlotBody>>,
     time_zone: String,
     /// The RRULE stored (RFC 5545), without its start.
     rule: String,
@@ -436,6 +508,10 @@ pub struct ListView {
 pub struct PreviewParams {
     /// Occurrences to show: 1 to 50, 10 by default.
     limit: Option<usize>,
+    /// The series being changed, if any (L11-US04): its own load and slots
+    /// to come, and the slots of its occurrence tickets, are left out of
+    /// the checks.
+    series_id: Option<Uuid>,
 }
 
 fn local(date: Date) -> Result<domain::dates::Date, Problem> {
@@ -500,6 +576,47 @@ fn rule_of(body: &SeriesBody) -> Result<(Rule, Vec<domain::dates::Date>), Proble
     exceptions.sort();
     exceptions.dedup();
     Ok((rule, exceptions))
+}
+
+/// The fixed time of `body` for a series following `rule`, if any; the
+/// field errors otherwise.
+fn fixed_of(body: &SeriesBody, rule: &Rule) -> Result<Option<Vec<DaySlot>>, Vec<FieldError>> {
+    let Some(given) = &body.fixed_time else {
+        return Ok(None);
+    };
+    let mut errors = Vec::new();
+    let mut slots = Vec::new();
+    for (index, item) in given.iter().enumerate() {
+        let start = parse_time(&item.start);
+        let end = parse_time(&item.end);
+        if start.is_none() {
+            errors.push(FieldError::new(format!("fixedTime[{index}].start"), "invalid"));
+        }
+        if end.is_none() {
+            errors.push(FieldError::new(format!("fixedTime[{index}].end"), "invalid"));
+        }
+        if let (Some(start), Some(end)) = (start, end) {
+            slots.push(DaySlot {
+                weekday: item.weekday.map(Into::into),
+                slot: Slot { start, end },
+            });
+        }
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    slot_rules::check(rule, &slots)?;
+    Ok(Some(slots))
+}
+
+/// The longest slot of `fixed`, in minutes: the duration a fixed-time
+/// series keeps.
+fn longest(fixed: &[DaySlot]) -> i32 {
+    fixed
+        .iter()
+        .map(|d| i32::try_from(d.slot.minutes()).unwrap_or(0))
+        .max()
+        .unwrap_or(0)
 }
 
 /// The resources of `body`, active, in order, each with its site calendar;
@@ -611,7 +728,8 @@ pub(crate) struct Checked {
 
 /// Checks the capacity of `resources` against the occurrences of `rule`
 /// from today in `time_zone` to the series' horizon, `minutes` each; the
-/// load of the series `except` left out (it is being changed).
+/// load of the series `except` left out (it is being changed), and that of
+/// the tickets `except_issues` (a change previewed: those it rewrites).
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn check_capacity(
     tx: &mut TenantTx,
@@ -622,7 +740,9 @@ pub(crate) async fn check_capacity(
     minutes: i32,
     time_zone: &str,
     except: Option<Uuid>,
+    except_issues: &[Uuid],
     materialized: &[domain::dates::Date],
+    fixed: Option<&[DaySlot]>,
 ) -> Result<Checked, Problem> {
     let today = local(repo::today_in(tx, time_zone).await?)?;
     let planned = series_load::plan(
@@ -633,18 +753,108 @@ pub(crate) async fn check_capacity(
             policy,
             resources,
             minutes: u32::try_from(minutes).unwrap_or(0),
+            fixed,
             today,
             materialized,
         },
     )
     .await?;
     let policy = infra::overload::policy(tx).await?;
-    let conflicts = series_load::conflicts(tx, &planned, &policy, except).await?;
+    let conflicts = series_load::conflicts(tx, &planned, &policy, except, except_issues).await?;
     Ok(Checked {
         planned,
         policy,
         conflicts,
     })
+}
+
+/// The slots of `checked` (a series at the fixed time `fixed` in
+/// `time_zone`) overlapping another booking of their resource, as sent, by
+/// date; the series `except` left out (it is being changed). None without
+/// a fixed time.
+pub(crate) async fn slot_conflicts(
+    tx: &mut TenantTx,
+    checked: &Checked,
+    fixed: Option<&[DaySlot]>,
+    time_zone: &str,
+    except: Option<Uuid>,
+) -> Result<Vec<SlotConflict>, Problem> {
+    let Some(fixed) = fixed else {
+        return Ok(Vec::new());
+    };
+    let found = infra::time_slots::conflicts(tx, &checked.planned, fixed, time_zone, except).await?;
+    let mut sent = Vec::with_capacity(found.len());
+    for conflict in found {
+        sent.push(
+            slot_conflict(
+                tx,
+                conflict.date,
+                conflict.slot,
+                conflict.resource_id,
+                &conflict.with,
+            )
+            .await?,
+        );
+    }
+    Ok(sent)
+}
+
+/// A slot of a resource on `date` overlapping `with`, as sent.
+async fn slot_conflict(
+    tx: &mut TenantTx,
+    date: domain::dates::Date,
+    slot: Slot,
+    resource: Uuid,
+    with: &infra::time_slots::Booking,
+) -> Result<SlotConflict, Problem> {
+    let name = infra::resources::find(tx, resource)
+        .await?
+        .map(|r| r.display_name)
+        .unwrap_or_default();
+    Ok(SlotConflict {
+        date: sql(date)?,
+        start: format_time(slot.start),
+        end: format_time(slot.end),
+        resource_id: resource,
+        resource_name: name,
+        with_summary: with.summary.clone(),
+        with_issue_id: with.issue_id,
+        with_issue_key: with.issue_key.clone(),
+        with_series_id: with.series_id,
+        with_starts_at: with.starts_at(),
+        with_ends_at: with.ends_at(),
+    })
+}
+
+/// `time_slot.conflict`, listing the first of `conflicts`.
+fn slot_problem(mut conflicts: Vec<SlotConflict>) -> Problem {
+    let count = conflicts.len();
+    let first = conflicts.first().map(|c| c.date.to_string()).unwrap_or_default();
+    conflicts.truncate(CONFLICTS_MAX);
+    Problem::slots(
+        SlotProblem {
+            conflicts,
+            conflict_count: count,
+        },
+        format!("{count} slot(s) overlap another booking of their resource, the first on {first}"),
+    )
+}
+
+/// `time_slot.conflict` for the slot of an occurrence on `date` that could
+/// not be booked for `resource` at `period`: what it overlaps, read back.
+async fn overlap_problem(
+    tx: &mut TenantTx,
+    date: domain::dates::Date,
+    slot: Slot,
+    resource: Uuid,
+    period: Period,
+) -> Result<Problem, Problem> {
+    let booked = infra::time_slots::booked(tx, &[resource], period).await?;
+    let mut conflicts = Vec::new();
+    for with in &booked {
+        conflicts.push(slot_conflict(tx, date, slot, resource, with).await?);
+    }
+    Ok(slot_problem(conflicts))
 }
 
 /// `conflicts` as sent, by date (the resources' order within a day).
@@ -673,14 +883,16 @@ async fn conflict_days(
 }
 
 /// The capacity check of a previewed form: `None` without a valid duration
-/// or any resource.
+/// or any resource. `except`: the series being changed.
 async fn preview_capacity(
     tx: &mut TenantTx,
     body: &SeriesBody,
     rule: &Rule,
     exceptions: &[domain::dates::Date],
     resources: &[(Uuid, Option<Uuid>)],
-) -> Result<Option<(CapacityView, Vec<Date>)>, Problem> {
+    fixed: Option<&[DaySlot]>,
+    except: Option<Uuid>,
+) -> Result<Option<(CapacityView, Vec<Date>, Option<Vec<SlotConflict>>)>, Problem> {
     let mut errors = Vec::new();
     let minutes = duration_of(body, &mut errors);
     if !errors.is_empty() || resources.is_empty() {
@@ -694,18 +906,31 @@ async fn preview_capacity(
             repo::time_zone_of(tx, account).await?
         }
     };
+    let policy = body.non_working_day.into();
+    // A change rewrites the series' open tickets: their load is replaced,
+    // those it leaves keep theirs, as the change itself counts them.
+    let (rewritten, kept_dates) = match except {
+        Some(id) => change_of(tx, id, rule, exceptions, policy, resources).await?,
+        None => (Vec::new(), Vec::new()),
+    };
     let checked = check_capacity(
         tx,
         rule,
         exceptions,
-        body.non_working_day.into(),
+        policy,
         resources,
         minutes,
         &time_zone,
-        None,
-        &[],
+        except,
+        &rewritten,
+        &kept_dates,
+        fixed,
     )
     .await?;
+    let slots = match fixed {
+        Some(_) => Some(slot_conflicts(tx, &checked, fixed, &time_zone, except).await?),
+        None => None,
+    };
     let mut days = conflict_days(tx, &checked.conflicts).await?;
     let dates: Vec<Date> = days.iter().map(|d| d.date).collect();
     let conflict_count = days.len();
@@ -721,7 +946,42 @@ async fn preview_capacity(
             conflict_count,
         },
         dates,
+        slots,
     )))
+}
+
+/// What changing the series `id` to `rule` for all its occurrences would
+/// do to its tickets, without doing it (the preview of a change): the
+/// tickets it rewrites, and the rule's dates of those it leaves as they
+/// are. Nothing for a series not found.
+async fn change_of(
+    tx: &mut TenantTx,
+    id: Uuid,
+    rule: &Rule,
+    exceptions: &[domain::dates::Date],
+    policy: NonWorkingDay,
+    resources: &[(Uuid, Option<Uuid>)],
+) -> Result<(Vec<Uuid>, Vec<domain::dates::Date>), Problem> {
+    let Some(series) = repo::find(tx, id).await? else {
+        return Ok((Vec::new(), Vec::new()));
+    };
+    let today = local(repo::today_in(tx, &series.time_zone).await?)?;
+    let content = infra::tickets::Content::of(tx, series.project_id).await?;
+    let found = tickets::tickets_of(tx, id, &content).await?;
+    let schedule = schedule_for(tx, rule, exceptions, policy, resources, &found, today).await?;
+    let actions = edits::plan(
+        &found.iter().map(|t| t.ticket).collect::<Vec<_>>(),
+        today,
+        today,
+        Some(&schedule),
+    );
+    let kept_dates = kept(&found, &actions);
+    let rewritten = found
+        .iter()
+        .filter(|t| !kept_dates.contains(&t.ticket.planned))
+        .map(|t| t.issue.id)
+        .collect();
+    Ok((rewritten, kept_dates))
 }
 
 /// `workload.overload` for a series, listing the first of `days`.
@@ -746,6 +1006,8 @@ pub(crate) struct Valid {
     pub(crate) rule: Rule,
     pub(crate) exceptions: Vec<domain::dates::Date>,
     pub(crate) resources: Vec<(Uuid, Option<Uuid>)>,
+    /// Its fixed time, if any (L11-US06).
+    pub(crate) fixed: Option<Vec<DaySlot>>,
 }
 
 /// Checks `body` as a whole series of the project `node`; the field errors
@@ -783,8 +1045,13 @@ pub(crate) async fn validated(tx: &mut TenantTx, node: &Node, body: &SeriesBody)
         }
     };
     let rule = rule_of(body);
-    if let Err(problem) = &rule {
-        errors.extend(problem.errors.iter().cloned());
+    let mut fixed = None;
+    match &rule {
+        Err(problem) => errors.extend(problem.errors.iter().cloned()),
+        Ok((rule, _)) => match fixed_of(body, rule) {
+            Ok(found) => fixed = found,
+            Err(found) => errors.extend(found),
+        },
     }
     let resources = match resources_of(tx, &body.resource_ids).await {
         Ok(resources) => resources,
@@ -799,11 +1066,12 @@ pub(crate) async fn validated(tx: &mut TenantTx, node: &Node, body: &SeriesBody)
     let (rule, exceptions) = rule?;
     Ok(Valid {
         summary: summary.to_owned(),
-        duration,
+        duration: fixed.as_deref().map_or(duration, longest),
         time_zone,
         rule,
         exceptions,
         resources,
+        fixed,
     })
 }
 
@@ -925,6 +1193,8 @@ fn view_of(
             .unwrap_or(NonWorkingDay::Next)
             .into(),
         missed: Missed::parse(&series.missed).unwrap_or_default().into(),
+        fixed_time: infra::time_slots::fixed_of(series.fixed_time.as_ref())
+            .map(|slots| slots.iter().map(SlotBody::of).collect()),
         time_zone: series.time_zone,
         rule: series.rrule,
         resources: resources
@@ -946,6 +1216,15 @@ fn view_of(
 /// The duration of an occurrence in `body`, in minutes; the field errors
 /// otherwise.
 fn duration_of(body: &SeriesBody, errors: &mut Vec<FieldError>) -> i32 {
+    // At a fixed time, the slots give it.
+    if body.fixed_time.is_some() {
+        if body.duration.is_some() {
+            errors.push(FieldError::new("duration", "not_allowed"));
+        } else if body.duration_minutes.is_some() {
+            errors.push(FieldError::new("durationMinutes", "not_allowed"));
+        }
+        return 0;
+    }
     let (minutes, field) = match (&body.duration, body.duration_minutes) {
         (Some(_), Some(_)) => {
             errors.push(FieldError::new("durationMinutes", "not_allowed"));
@@ -985,12 +1264,15 @@ fn duration_of(body: &SeriesBody, errors: &mut Vec<FieldError>) -> i32 {
                    any), with its non-working day policy and exceptions. With a duration and \
                    resources, the capacity check over the series' horizon (its end, 12 months for \
                    an endless series): the days a resource would be beyond its capacity plus the \
-                   tolerance, its occurrences marked. The summary and type are not read.",
+                   tolerance, its occurrences marked. At a fixed time, each occurrence's slot and the \
+                   slots overlapping another booking of their resource (`slots`), booked or to come \
+                   from another series. Changing a series (`seriesId`), its own load and slots \
+                   are left out. The summary and type are not read.",
     params(PreviewParams),
     request_body = SeriesBody,
     responses(
         (status = 200, description = "The occurrences", body = PreviewView),
-        (status = 400, description = "`validation_failed`: `interval`, `monthDay`, `monthWeek`, `count`, `exceptions` `out_of_range`; `weekdays`, `monthDay`, `monthWeek`, `count` `not_allowed`; `monthWeek`, `monthWeekday` `required`; `endsOn` `before_start`; `resourceIds` (`too_many`, `duplicate`, `unknown_resource`); or `invalid_query`: `limit`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: `interval`, `monthDay`, `monthWeek`, `count`, `exceptions` `out_of_range`; `weekdays`, `monthDay`, `monthWeek`, `count` `not_allowed`; `monthWeek`, `monthWeekday` `required`; `endsOn` `before_start`; `resourceIds` (`too_many`, `duplicate`, `unknown_resource`); `fixedTime` (`required`, `not_allowed`), `fixedTime[i].start` `invalid`, `fixedTime[i].end` (`invalid`, `before_start`); or `invalid_query`: `limit`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -1005,6 +1287,7 @@ pub async fn preview(
         return Err(Problem::new(ErrorCode::InvalidQuery).with_detail("limit must be between 1 and 50"));
     }
     let (rule, exceptions) = rule_of(&body)?;
+    let fixed = fixed_of(&body, &rule).map_err(Problem::validation)?;
     let resources = resources_of(&mut tx, &body.resource_ids).await?;
     let found = occurrences(
         &mut tx,
@@ -1016,21 +1299,37 @@ pub async fn preview(
         limit + 1,
     )
     .await?;
-    let capacity = preview_capacity(&mut tx, &body, &rule, &exceptions, &resources).await?;
+    let capacity = preview_capacity(
+        &mut tx,
+        &body,
+        &rule,
+        &exceptions,
+        &resources,
+        fixed.as_deref(),
+        params.series_id,
+    )
+    .await?;
     tx.commit().await?;
     let more = found.len() > limit;
-    let conflicting: Vec<Date> = capacity
-        .as_ref()
-        .map(|(_, dates)| dates.clone())
-        .unwrap_or_default();
+    let (capacity, conflicting, slots) = match capacity {
+        Some((view, dates, slots)) => (Some(view), dates, slots),
+        None => (None, Vec::new(), None),
+    };
     let occurrences = found[..found.len().min(limit)]
         .iter()
         .map(|o| {
             let date = sql(o.date)?;
+            let slot = fixed.as_deref().and_then(|f| slot_of(f, o.planned));
             Ok(PreviewOccurrenceView {
                 date,
                 planned_date: sql(o.planned)?,
                 conflict: conflicting.contains(&date),
+                start: slot.map(|s| format_time(s.start)),
+                end: slot.map(|s| format_time(s.end)),
+                overlaps: slots
+                    .as_ref()
+                    .and_then(|found| found.iter().find(|c| c.date == date))
+                    .cloned(),
             })
         })
         .collect::<Result<_, Problem>>()?;
@@ -1038,7 +1337,15 @@ pub async fn preview(
         rule: rule.to_rrule(),
         occurrences,
         more,
-        capacity: capacity.map(|(view, _)| view),
+        capacity,
+        slots: slots.map(|mut conflicts| {
+            let conflict_count = conflicts.len();
+            conflicts.truncate(CONFLICTS_MAX);
+            SlotCheckView {
+                conflicts,
+                conflict_count,
+            }
+        }),
     }))
 }
 
@@ -1104,11 +1411,11 @@ pub async fn list(
             ("ETag" = String, description = "Version of the series"),
             ("Location" = String, description = "URL of the series"),
         )),
-        (status = 400, description = "`validation_failed`: those of the preview, and `summary` (`required`, `too_long`), `typeId` (`required`, `not_found`, `not_allowed`), `duration` (`required`, `invalid`, `out_of_range`), `durationMinutes` (`not_allowed`, `out_of_range`), `timeZone` `invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: those of the preview, and `summary` (`required`, `too_long`), `typeId` (`required`, `not_found`, `not_allowed`), `duration` (`required`, `invalid`, `out_of_range`, `not_allowed` at a fixed time), `durationMinutes` (`not_allowed`, `out_of_range`), `timeZone` `invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such project visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`node.archived`; `workload.overload` (blocking mode): the days a resource would be beyond its capacity plus tolerance, 100 at most, each with `resourceId` and `resourceName`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`; `workload.overload` (blocking mode): the days a resource would be beyond its capacity plus tolerance, 100 at most, each with `resourceId` and `resourceName`; `time_slot.conflict`: at a fixed time, the slots overlapping another booking of their resource (`slots`), never forced", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn create(
@@ -1130,6 +1437,7 @@ pub async fn create(
         rule,
         exceptions,
         resources,
+        fixed,
     } = validated(&mut tx, &node, &body).await?;
 
     // The resources' capacity over the series' horizon, under their locks
@@ -1151,8 +1459,15 @@ pub async fn create(
         &time_zone,
         None,
         &[],
+        &[],
+        fixed.as_deref(),
     )
     .await?;
+    // A slot overlapping another booking is never forced (L11-US06).
+    let overlapping = slot_conflicts(&mut tx, &checked, fixed.as_deref(), &time_zone, None).await?;
+    if !overlapping.is_empty() {
+        return Err(slot_problem(overlapping));
+    }
     let forced = decide_capacity(&mut tx, &checked, body.force, forceable).await?;
 
     let priority = body
@@ -1202,6 +1517,12 @@ pub async fn create(
     )
     .await?;
     repo::set_missed(&mut tx, series.id, Missed::from(body.missed).as_str()).await?;
+    repo::set_fixed_time(
+        &mut tx,
+        series.id,
+        fixed.as_deref().map(infra::time_slots::fixed_json).as_ref(),
+    )
+    .await?;
     let series = repo::find(&mut tx, series.id)
         .await?
         .ok_or_else(|| Problem::new(ErrorCode::Internal))?;
@@ -1600,8 +1921,9 @@ async fn assignee_of(tx: &mut TenantTx, resources: &[(Uuid, Option<Uuid>)]) -> R
 }
 
 /// Applies `actions` to `found` (the series' tickets): removed ones are
-/// gone already; updated ones take `values`, moved to `series` when given;
-/// detached ones stay as they are.
+/// gone already; updated ones take `values` (the slot of their rule date at
+/// the fixed time `fixed`), moved to `series` when given; detached ones
+/// stay as they are. A slot that cannot be booked refuses it all.
 #[allow(clippy::too_many_arguments)]
 async fn apply(
     tx: &mut TenantTx,
@@ -1610,6 +1932,7 @@ async fn apply(
     actions: &[Action],
     values: &Values<'_>,
     series: Option<Uuid>,
+    fixed: Option<&[DaySlot]>,
 ) -> Result<(), Problem> {
     let author = tx.author();
     let account = tx.account_id();
@@ -1625,17 +1948,21 @@ async fn apply(
         match action {
             Action::Update { date, .. } => {
                 infra::issues::lock(tx, ticket.issue.id).await?;
-                tickets::update(
+                let slot = fixed.and_then(|f| slot_of(f, planned));
+                let updated = tickets::update(
                     tx,
                     author,
                     account,
                     content,
                     ticket.issue.clone(),
-                    values,
+                    &Values { slot, ..*values },
                     sql(*date)?,
                     series,
                 )
                 .await?;
+                if let (Some((resource, period)), Some(slot)) = (updated.overlapping, slot) {
+                    return Err(overlap_problem(tx, *date, slot, resource, period).await?);
+                }
             }
             Action::Detach { .. } => {
                 tickets::detach(tx, ticket.issue.id, author).await?;
@@ -1754,7 +2081,7 @@ fn kept(found: &[OccurrenceTicket], actions: &[Action]) -> Vec<domain::dates::Da
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such series visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`node.archived`; `workload.overload` as on creation", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`; `workload.overload` and `time_slot.conflict` as on creation", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The series changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -1775,6 +2102,7 @@ pub async fn update(
         rule,
         exceptions,
         resources,
+        fixed,
     } = validated(&mut tx, &node, &body).await?;
     let today = local(repo::today_in(&mut tx, &series.time_zone).await?)?;
     let at = scope_date(&params, today)?;
@@ -1810,6 +2138,8 @@ pub async fn update(
         assignee,
         resources: &stored_resources,
         minutes: duration,
+        slot: None,
+        time_zone: &time_zone,
     };
     let author = tx.account_id();
     let exception_dates = exceptions
@@ -1837,17 +2167,21 @@ pub async fn update(
             }
             infra::issues::lock(&mut tx, ticket.issue.id).await?;
             let actor = tx.author();
-            tickets::update(
+            let slot = fixed.as_deref().and_then(|f| slot_of(f, ticket.ticket.planned));
+            let updated = tickets::update(
                 &mut tx,
                 actor,
                 author,
                 &content,
                 ticket.issue.clone(),
-                &values,
+                &Values { slot, ..values },
                 sql(ticket.ticket.date)?,
                 None,
             )
             .await?;
+            if let (Some((resource, period)), Some(slot)) = (updated.overlapping, slot) {
+                return Err(overlap_problem(&mut tx, ticket.ticket.date, slot, resource, period).await?);
+            }
             tickets::detach(&mut tx, ticket.issue.id, actor).await?;
             (series.clone(), None)
         }
@@ -1870,9 +2204,16 @@ pub async fn update(
                 duration,
                 &time_zone,
                 Some(id),
+                &[],
                 &kept(&found, &actions),
+                fixed.as_deref(),
             )
             .await?;
+            let overlapping =
+                slot_conflicts(&mut tx, &checked, fixed.as_deref(), &time_zone, Some(id)).await?;
+            if !overlapping.is_empty() {
+                return Err(slot_problem(overlapping));
+            }
             let forced = decide_capacity(&mut tx, &checked, body.force, forceable).await?;
             repo::update(
                 &mut tx,
@@ -1895,10 +2236,25 @@ pub async fn update(
             )
             .await?;
             repo::set_missed(&mut tx, id, Missed::from(body.missed).as_str()).await?;
+            repo::set_fixed_time(
+                &mut tx,
+                id,
+                fixed.as_deref().map(infra::time_slots::fixed_json).as_ref(),
+            )
+            .await?;
             let updated = repo::find(&mut tx, id)
                 .await?
                 .ok_or_else(|| Problem::new(ErrorCode::Internal))?;
-            apply(&mut tx, &content, &found, &actions, &values, None).await?;
+            apply(
+                &mut tx,
+                &content,
+                &found,
+                &actions,
+                &values,
+                None,
+                fixed.as_deref(),
+            )
+            .await?;
             series_load::refresh(&mut tx, id).await?;
             infra::occurrences::queue(&mut tx, Some(id)).await?;
             trace_forced(&mut tx, id, forced.as_ref());
@@ -1933,9 +2289,16 @@ pub async fn update(
                 duration,
                 &time_zone,
                 Some(id),
+                &[],
                 &materialized,
+                fixed.as_deref(),
             )
             .await?;
+            let overlapping =
+                slot_conflicts(&mut tx, &checked, fixed.as_deref(), &time_zone, Some(id)).await?;
+            if !overlapping.is_empty() {
+                return Err(slot_problem(overlapping));
+            }
             let forced = decide_capacity(&mut tx, &checked, body.force, forceable).await?;
             // The series ends the day before; its removed dates stay with it.
             let ended = Rule {
@@ -1969,11 +2332,26 @@ pub async fn update(
             .await?;
             repo::set_split_from(&mut tx, created.id, id).await?;
             repo::set_missed(&mut tx, created.id, Missed::from(body.missed).as_str()).await?;
+            repo::set_fixed_time(
+                &mut tx,
+                created.id,
+                fixed.as_deref().map(infra::time_slots::fixed_json).as_ref(),
+            )
+            .await?;
             let values = Values {
                 resources: &series_resources(created.id, &resources),
                 ..values
             };
-            apply(&mut tx, &content, &found, &actions, &values, Some(created.id)).await?;
+            apply(
+                &mut tx,
+                &content,
+                &found,
+                &actions,
+                &values,
+                Some(created.id),
+                fixed.as_deref(),
+            )
+            .await?;
             series_load::refresh(&mut tx, id).await?;
             series_load::refresh(&mut tx, created.id).await?;
             infra::occurrences::queue(&mut tx, Some(created.id)).await?;

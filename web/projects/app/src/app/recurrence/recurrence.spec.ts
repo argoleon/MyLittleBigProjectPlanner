@@ -7,7 +7,8 @@
  * API's refusals on their fields; the page of a series with its upcoming
  * and past occurrence tickets, and a resource's series (L11-US02); a
  * series changed or deleted with a scope, from its page or a ticket's
- * badge (L11-US04); accessibility.
+ * badge (L11-US04); a fixed time, its slots checked and a refused save
+ * listed (L11-US06); accessibility.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -23,7 +24,20 @@ import { ResourceSeries } from './resource-series';
 import { SeriesCard } from './series-card';
 import { SeriesDialog, SeriesDialogData } from './series-dialog';
 import { SeriesPage } from './series-page';
-import { SeriesFormValue, bodyOf, formValueOf, monthWeekOf, recurrenceOf, summaryOf, weekdayDate, weekdayOf } from './series-model';
+import {
+  SeriesFormValue,
+  bodyOf,
+  fixedTimeOf,
+  formValueOf,
+  monthWeekOf,
+  recurrenceOf,
+  slotDaysOf,
+  slotMinutes,
+  slotValid,
+  summaryOf,
+  weekdayDate,
+  weekdayOf,
+} from './series-model';
 import { ScopeDialogData, SeriesScopeDialog } from './series-scope-dialog';
 
 const FORM: SeriesFormValue = {
@@ -40,6 +54,8 @@ const FORM: SeriesFormValue = {
   count: 10,
   nonWorkingDay: 'next',
   missed: 'stay_open',
+  fixedTime: false,
+  slots: {},
   resourceIds: ['r1'],
   exceptions: ['2026-11-19'],
 };
@@ -72,6 +88,7 @@ function series(rest: Partial<RecurringSeries> = {}): RecurringSeries {
     createdAt: '2026-11-02T09:00:00Z',
     version: 1,
     canChange: false,
+    fixedTime: null,
     ...rest,
   };
 }
@@ -147,6 +164,52 @@ describe('the recurrence of the form', () => {
     expect(formValueOf(series({ frequency: 'monthly', monthWeek: 2, monthWeekday: 'tu' })).monthlyMode).toBe('weekday');
     // The form gives the series back.
     expect(bodyOf(value)).toMatchObject({ duration: '1h30', count: 12, weekdays: ['mo', 'th'], startsOn: '2026-11-09' });
+  });
+
+  it('gives a fixed time one slot per day of a weekly series, one for every occurrence otherwise (L11-US06)', () => {
+    const fixed: SeriesFormValue = {
+      ...FORM,
+      fixedTime: true,
+      slots: { mo: { start: '09:00', end: '12:00' }, th: { start: '14:00', end: '18:00' }, fr: { start: '08:00', end: '09:00' } },
+    };
+    expect(slotDaysOf('weekly', ['th', 'mo'])).toEqual(['mo', 'th']);
+    expect(slotDaysOf('monthly', ['mo'])).toEqual(['all']);
+    // Only the days the series repeats on; the duration left out.
+    expect(fixedTimeOf(fixed)).toEqual([
+      { weekday: 'mo', start: '09:00', end: '12:00' },
+      { weekday: 'th', start: '14:00', end: '18:00' },
+    ]);
+    const body = bodyOf(fixed);
+    expect(body?.fixedTime).toHaveLength(2);
+    expect(body?.duration).toBeUndefined();
+    // Daily: one slot, without a day; a day never filled starts 9:00–10:00.
+    expect(fixedTimeOf({ ...fixed, frequency: 'daily', slots: {} })).toEqual([{ weekday: null, start: '09:00', end: '10:00' }]);
+    // Without a fixed time, none is sent.
+    expect(fixedTimeOf(FORM)).toBeNull();
+    expect(recurrenceOf(FORM)?.fixedTime).toBeUndefined();
+    // A series at a fixed time fills the form with its slots.
+    const value = formValueOf(series({ fixedTime: [{ weekday: 'mo', start: '09:00', end: '12:00' }] }));
+    expect(value.fixedTime).toBe(true);
+    expect(value.slots).toEqual({ mo: { start: '09:00', end: '12:00' } });
+    expect(formValueOf(series({ frequency: 'daily', fixedTime: [{ weekday: null, start: '08:00', end: '08:30' }] })).slots).toEqual({
+      all: { start: '08:00', end: '08:30' },
+    });
+    expect(formValueOf(series()).fixedTime).toBe(false);
+  });
+
+  it('measures a slot, which ends after it starts', () => {
+    expect(slotMinutes({ start: '09:00', end: '12:00' })).toBe(180);
+    expect(slotMinutes({ start: '14:15', end: '15:00' })).toBe(45);
+    for (const wrong of [
+      { start: '12:00', end: '09:00' },
+      { start: '09:00', end: '09:00' },
+      { start: '9:00', end: '10:00' },
+      { start: '09:00', end: '24:00' },
+      { start: '', end: '10:00' },
+    ]) {
+      expect(slotValid(wrong)).toBe(false);
+      expect(slotMinutes(wrong)).toBe(0);
+    }
   });
 
   it('names days and weeks of the month from local dates', () => {
@@ -452,6 +515,94 @@ describe('SeriesDialog', () => {
     expect(closed).toEqual([]);
     for (const preview of http.match(PREVIEW)) preview.flush({ rule: 'FREQ=WEEKLY', occurrences: [], more: false });
   });
+
+  it('books a fixed time: a slot per day instead of the duration, overlaps named, a refused save listed (L11-US06)', async () => {
+    const { http, host, closed } = await open();
+    const today = todayIn(TestBed.inject(LocaleService).timeZone());
+    const empty = { rule: 'FREQ=WEEKLY', occurrences: [], more: false, capacity: null, slots: null };
+    (await sent(http, PREVIEW)).flush(empty);
+    expect(host.querySelector('fieldset.slot')).toBeNull();
+    expect(host.querySelector('input[formcontrolname="duration"]')).not.toBeNull();
+    // Fixed time: the duration gives way to a slot for the day the series repeats on.
+    (host.querySelector('.fixed-toggle button') as HTMLElement).click();
+    await settle();
+    expect(host.querySelector('input[formcontrolname="duration"]')).toBeNull();
+    const slots = Array.from(host.querySelectorAll('fieldset.slot'));
+    expect(slots).toHaveLength(1);
+    const day = host.querySelector('button.day[aria-pressed="true"]')?.getAttribute('aria-label');
+    expect(text(slots[0].querySelector('legend'))).toBe(day);
+    expect(text(slots[0].querySelector('.slot-length'))).toBe('1h');
+    // A slot ends after it starts.
+    await type(host, 'fieldset.slot input[formcontrolname="start"]', '14:00');
+    await type(host, 'fieldset.slot input[formcontrolname="end"]', '13:00');
+    expect(text(slots[0].querySelector('mat-error'))).toBe('Ends after it starts');
+    expect(text(slots[0].querySelector('.slot-length'))).toBe('');
+    await type(host, 'fieldset.slot input[formcontrolname="end"]', '18:00');
+    expect(text(slots[0].querySelector('.slot-length'))).toBe('4h');
+    await type(host, 'input[formcontrolname="summary"]', 'On-call duty');
+
+    // The preview checks the slots: each occurrence shows its time, an overlap names the booking.
+    const request = await latest(http, PREVIEW, empty);
+    expect(request.request.body.fixedTime).toEqual([{ weekday: weekdayOf(today), start: '14:00', end: '18:00' }]);
+    expect(request.request.body.duration).toBeUndefined();
+    const overlap = {
+      date: '2026-12-24',
+      start: '14:00',
+      end: '18:00',
+      resourceId: 'r1',
+      resourceName: 'Camille Martin',
+      withSummary: 'Architecture review',
+      withIssueId: 'i42',
+      withIssueKey: 'RUN-42',
+      withStartsAt: '2026-12-24T13:00:00Z',
+      withEndsAt: '2026-12-24T14:00:00Z',
+    };
+    request.flush({
+      rule: 'FREQ=WEEKLY',
+      occurrences: [
+        { date: '2026-12-17', plannedDate: '2026-12-17', conflict: false, start: '14:00', end: '18:00', overlaps: null },
+        { date: '2026-12-24', plannedDate: '2026-12-24', conflict: false, start: '14:00', end: '18:00', overlaps: overlap },
+      ],
+      more: true,
+      capacity: null,
+      slots: { conflicts: [overlap], conflictCount: 1 },
+    });
+    await settle();
+    const rows = Array.from(host.querySelectorAll('li.occurrence'));
+    expect(rows.map((li) => text(li.querySelector('.slot-time')))).toEqual(['14:00 → 18:00', '14:00 → 18:00']);
+    expect(rows.map((li) => li.classList.contains('conflict'))).toEqual([false, true]);
+    expect(text(rows[1].querySelector('mat-icon'))).toBe('event_busy');
+    expect(text(rows[1].querySelector('.over'))).toBe('Overlaps “Architecture review”');
+    expect(text(host.querySelector('.slot-check .capacity-line span'))).toBe('Time slots checked: 1 conflict.');
+    expect(text(host.querySelector('.slot-check .conflicts li'))).toMatch(
+      /^On Thu, Dec 24, the slot 14:00–18:00 overlaps “RUN-42 Architecture review” \(.+–.+\) of Camille Martin\.$/,
+    );
+    expect(text(host.querySelector('.slot-check .capacity-note'))).toContain('cannot be saved');
+    expect(await axeViolations(host)).toEqual([]);
+
+    // Refused on save, never forced: the slots listed until the form changes.
+    (host.querySelector('button.save') as HTMLElement).click();
+    await settle();
+    const saved = await sent(http, '/api/v1/nodes/p1/recurring-series');
+    expect(saved.request.body).toMatchObject({ summary: 'On-call duty', fixedTime: [{ start: '14:00', end: '18:00' }] });
+    expect(saved.request.body.duration).toBeUndefined();
+    saved.flush(
+      { code: 'time_slot.conflict', status: 409, title: 'Conflict', slots: { conflicts: [overlap], conflictCount: 1 } },
+      { status: 409, statusText: 'Conflict', headers: { 'content-type': 'application/problem+json' } },
+    );
+    await settle();
+    const refusal = host.querySelector('.slot-refusal');
+    expect(text(refusal?.querySelector('.refusal-line'))).toContain('these slots overlap another booking');
+    expect(text(refusal?.querySelector('li'))).toMatch(/“RUN-42 Architecture review”/);
+    expect(host.querySelector('button.force')).toBeNull();
+    expect((host.querySelector('button.save') as HTMLButtonElement).disabled).toBe(true);
+    expect(closed).toEqual([]);
+    // Another time answers it.
+    await type(host, 'fieldset.slot input[formcontrolname="start"]', '15:00');
+    expect(host.querySelector('.slot-refusal')).toBeNull();
+    expect((host.querySelector('button.save') as HTMLButtonElement).disabled).toBe(false);
+    for (const preview of http.match(PREVIEW)) preview.flush(empty);
+  });
 });
 
 describe('SeriesCard', () => {
@@ -600,6 +751,29 @@ describe('SeriesPage', () => {
     expect(await axeViolations(host())).toEqual([]);
   });
 
+  it('shows the fixed time instead of the duration (L11-US06)', async () => {
+    const { http, host } = await open();
+    http.expectOne('/api/v1/recurring-series/s1').flush(
+      series({
+        fixedTime: [
+          { weekday: 'mo', start: '09:00', end: '12:00' },
+          { weekday: 'th', start: '14:00', end: '18:00' },
+        ],
+      }),
+    );
+    http.expectOne('/api/v1/recurring-series/s1/occurrences?when=upcoming&limit=50').flush({ items: [] });
+    http.expectOne('/api/v1/recurring-series/s1/occurrences?when=past&limit=50').flush({ items: [] });
+    await settle();
+    const terms = Array.from(host().querySelectorAll('.details dt')).map((dt) => text(dt));
+    expect(terms).toContain('Fixed time');
+    expect(terms).not.toContain('Duration of an occurrence');
+    expect(Array.from(host().querySelectorAll('.details .fixed-time .slot')).map((slot) => text(slot))).toEqual([
+      'Monday 09:00 → 12:00',
+      'Thursday 14:00 → 18:00',
+    ]);
+    expect(await axeViolations(host())).toEqual([]);
+  });
+
   it('tells when the series cannot be read', async () => {
     const { http, host } = await open();
     http
@@ -722,7 +896,9 @@ describe('SeriesDialog changing a series', () => {
     http.expectOne('/api/v1/projects/RUN/issue-form').flush(ISSUE_FORM);
     for (const search of http.match((r) => r.url === '/api/v1/resources')) search.flush({ items: [], nextCursor: null });
     await settle();
-    const preview = await sent(http, PREVIEW);
+    // Previewed as a change: the series' own load and slots left out of the checks.
+    const changing = `${PREVIEW}&seriesId=s1`;
+    const preview = await sent(http, changing);
     expect(preview.request.body).toMatchObject({ weekdays: ['mo', 'th'], startsOn: '2026-11-09', duration: '3h', resourceIds: ['r1'] });
     preview.flush({ rule: 'FREQ=WEEKLY;BYDAY=MO,TH', occurrences: [], more: false, capacity: null });
     await settle();
@@ -749,7 +925,7 @@ describe('SeriesDialog changing a series', () => {
     changed.flush(series({ id: 's2' }));
     await settle();
     expect(closed).toEqual([series({ id: 's2' })]);
-    for (const request of http.match(PREVIEW)) request.flush({ rule: '', occurrences: [], more: false, capacity: null });
+    for (const request of http.match(changing)) request.flush({ rule: '', occurrences: [], more: false, capacity: null });
   });
 });
 
