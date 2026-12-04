@@ -5,6 +5,7 @@ import { IssuePriority } from '../models/issue-priority';
 import { NonWorkingDayPolicy } from '../models/non-working-day-policy';
 import { SeriesFrequency } from '../models/series-frequency';
 import { SeriesMissedPolicy } from '../models/series-missed-policy';
+import { SeriesSlot } from '../models/series-slot';
 import { SeriesWeekday } from '../models/series-weekday';
 
 /**
@@ -34,6 +35,14 @@ export interface RecurringSeriesBody {
    * The rule's dates removed one by one (500 at most).
    */
   exceptions?: Array<string>;
+
+  /**
+   * A fixed time (L11-US06): weekly, one slot per day the series repeats
+   * on, each with its `weekday`; otherwise one slot without. Each
+   * occurrence then books its slot for each resource and loads it with
+   * the slot's length: no `duration` then.
+   */
+  fixedTime?: (Array<SeriesSlot> | null);
 
   /**
    * Creates it even when it takes a resource beyond its capacity plus
