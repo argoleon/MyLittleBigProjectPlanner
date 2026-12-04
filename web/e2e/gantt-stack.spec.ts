@@ -4,7 +4,9 @@
  * tickets, one blocking another across the projects; the program's page
  * leads to its Gantt, which shows each project above its tickets beside
  * the timeline; the scale goes in the address, and the Gantt opens again
- * on the last query.
+ * on the last query. A bar dragged with the mouse reschedules its ticket
+ * (L12-US03): asked first, its assignment moves along, and the history
+ * says so.
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -99,4 +101,78 @@ test('a program’s Gantt shows each of its projects above its tickets, at the s
 
   await table.getByRole('link', { name: `${first}-1` }).click();
   await expect(page).toHaveURL(new RegExp(`/issues/${first}-1$`));
+});
+
+/** Assigns a new generic resource `name` to `issue`, 1 to 5 March 2027, 2 h a day. */
+async function assign(page: Page, issue: string, name: string): Promise<void> {
+  await page.evaluate(
+    async ({ issue, name }) => {
+      const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+      const post = async (path: string, body: object) => {
+        const headers = { 'content-type': 'application/json', 'x-csrf-token': session.csrfToken, 'idempotency-key': crypto.randomUUID() };
+        const response = await fetch(path, { method: 'POST', headers, body: JSON.stringify(body) });
+        if (response.status !== 201) throw new Error(`${path}: ${response.status} ${await response.text()}`);
+        return (await response.json()) as { id: string };
+      };
+      const resource = await post('/api/v1/resources', { kind: 'generic', displayName: name });
+      await post(`/api/v1/issues/${issue}/assignments`, {
+        resourceId: resource.id,
+        segments: [{ start: '2027-03-01', end: '2027-03-05', mode: 'hours_per_day', value: 120 }],
+        force: true,
+      });
+    },
+    { issue, name },
+  );
+}
+
+test('a bar dragged on the Gantt reschedules its ticket, its assignments along (L12-US03)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const program = `PR-${run}`;
+  const [first, second] = [`GC${run}`, `GD${run}`];
+  const resource = `Planner ${run}`;
+  await signIn(page, adminEmail!, adminSecret!);
+  await page.goto('/');
+  await build(page, program, [first, second]);
+  await assign(page, `${first}-1`, resource);
+
+  // At the day scale, the timeline opens on 1 March 2027 a third into the view.
+  const query = `project IN descendantsOf("${program}") ORDER BY start`;
+  await page.goto(`/gantt?q=${encodeURIComponent(query)}&scale=day`);
+  const table = page.getByRole('table', { name: 'Tickets of the Gantt' });
+  const row = table.getByRole('row', { name: new RegExp(`${first}-1`) });
+  await expect(row).toContainText('Mar 1');
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  await expect.poll(() => timeline.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  const box = (await timeline.boundingBox())!;
+  const width = await timeline.evaluate((element) => element.clientWidth);
+  // Its bar is the second row (under its project's summary), 32 px a day.
+  const y = box.y + 48 + 36 + 18;
+  const x = box.x + width / 3 + 2 * 32 + 16;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + 7 * 32, y, { steps: 10 });
+  await page.mouse.up();
+
+  // It has an assignment: asked whether it follows, shown how.
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: `Move ${first}-1` })).toBeVisible();
+  await expect(dialog.getByRole('radio', { name: 'The dates and its assignments (1)' })).toBeChecked();
+  await expect(dialog.getByRole('list', { name: 'Assignments moved' })).toContainText(`${resource}: Mar 1 – Mar 5 → Mar 8 – Mar 12`);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Move' }).click();
+
+  await expect(page.getByRole('status').filter({ hasText: `${first}-1 rescheduled with its assignments.` })).toBeAttached();
+  await expect(row).toContainText('Mar 8');
+  await expect(row).toContainText('Mar 19');
+  const segments = await page.evaluate(async (issue) => {
+    const list = (await (await fetch(`/api/v1/issues/${issue}/assignments`)).json()) as { items: { segments: { start: string; end: string }[] }[] };
+    return list.items[0].segments;
+  }, `${first}-1`);
+  expect(segments).toEqual([expect.objectContaining({ start: '2027-03-08', end: '2027-03-12' })]);
+
+  // The ticket's history says so.
+  await page.goto(`/issues/${first}-1`);
+  await page.getByRole('tab', { name: 'Activity' }).click();
+  await expect(page.getByText('moved its assignments 7 days later (same weekdays)')).toBeVisible();
 });

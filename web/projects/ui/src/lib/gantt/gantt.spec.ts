@@ -18,6 +18,7 @@ import {
   GanttEngine,
   GanttFrame,
 } from './gantt-engine';
+import { GanttDrag } from './gantt-drag';
 import { GanttLink, GanttRow, xOf } from './gantt-geometry';
 import { GanttScale, dayOf, ganttFormat, timelineRange } from './gantt-time';
 import { GanttTimeline } from './gantt';
@@ -242,6 +243,85 @@ describe('GanttEngine', () => {
     expect(middle(scroller.scrollLeft)).toBeCloseTo(before, 0);
     gantt.setScale('quarter');
     expect(Math.abs(middle(scroller.scrollLeft) - before)).toBeLessThan(1);
+    gantt.destroy();
+  });
+
+  /** A mouse event of the pointer at (`x`, `y`), the test DOM having no PointerEvent. */
+  function pointer(type: string, x: number, y: number): Event {
+    const event = new MouseEvent(type, { clientX: x, clientY: y, button: 0, cancelable: true });
+    Object.defineProperties(event, { pointerType: { value: 'mouse' }, pointerId: { value: 1 } });
+    return event;
+  }
+
+  it('drags an editable bar snapped to days, resizes it by an edge and hands each drop over', () => {
+    const { gantt, scroller } = engine();
+    const start = dayOf('2027-03-01');
+    const end = dayOf('2027-03-05');
+    gantt.setScale('day');
+    gantt.setData(
+      [
+        { kind: 'task', start, end, editable: true },
+        { kind: 'task', start, end },
+      ],
+      [],
+      null,
+    );
+    const drops: GanttDrag[] = [];
+    gantt.onReschedule = (drag) => drops.push(drag);
+    const y = GANTT_HEADER_HEIGHT + 18;
+    // On screen: the scale's change scrolled the timeline.
+    const body = xOf(start, gantt.geometry) + 64 - scroller.scrollLeft;
+
+    // 70 px at 32 px a day: two days later, the ghost shown, then dropped.
+    scroller.dispatchEvent(pointer('pointerdown', body, y));
+    scroller.dispatchEvent(pointer('pointermove', body + 70, y));
+    expect(gantt.dragged?.to).toEqual({ start: start + 2, end: end + 2 });
+    expect(scroller.style.cursor).toBe('grabbing');
+    scroller.dispatchEvent(pointer('pointerup', body + 70, y));
+    expect(drops).toEqual([
+      { row: 0, mode: 'move', from: { start, end }, to: { start: start + 2, end: end + 2 }, days: 2 },
+    ]);
+    expect(gantt.dragged).not.toBeNull();
+    gantt.clearDrag();
+    expect(gantt.dragged).toBeNull();
+
+    // Its right edge: one day longer, a resize.
+    const edge = xOf(end + 1, gantt.geometry) - 2 - scroller.scrollLeft;
+    scroller.dispatchEvent(pointer('pointermove', edge, y));
+    expect(scroller.style.cursor).toBe('ew-resize');
+    scroller.dispatchEvent(pointer('pointerdown', edge, y));
+    scroller.dispatchEvent(pointer('pointermove', edge + 40, y));
+    scroller.dispatchEvent(pointer('pointerup', edge + 40, y));
+    expect(drops[1]).toMatchObject({ mode: 'end', to: { start, end: end + 1 }, days: 0 });
+
+    // A click, a read-only row, Escape: nothing dropped.
+    scroller.dispatchEvent(pointer('pointerdown', body, y));
+    scroller.dispatchEvent(pointer('pointerup', body + 1, y));
+    scroller.dispatchEvent(pointer('pointerdown', body, y + 36));
+    scroller.dispatchEvent(pointer('pointermove', body + 200, y + 36));
+    scroller.dispatchEvent(pointer('pointerup', body + 200, y + 36));
+    scroller.dispatchEvent(pointer('pointerdown', body, y));
+    scroller.dispatchEvent(pointer('pointermove', body + 200, y));
+    scroller.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(gantt.dragged).toBeNull();
+    scroller.dispatchEvent(pointer('pointerup', body + 200, y));
+    expect(drops).toHaveLength(2);
+    gantt.destroy();
+  });
+
+  it('snaps a move to whole weeks at the month scale, and new rows clear the ghost', () => {
+    const { gantt, scroller } = engine();
+    const start = dayOf('2027-03-01');
+    gantt.setScale('month');
+    const rows: GanttRow[] = [{ kind: 'milestone', start, end: start, editable: true }];
+    gantt.setData(rows, [], null);
+    const y = GANTT_HEADER_HEIGHT + 18;
+    const x = xOf(start, gantt.geometry) + gantt.geometry.dayWidth / 2 - scroller.scrollLeft;
+    scroller.dispatchEvent(pointer('pointerdown', x, y));
+    scroller.dispatchEvent(pointer('pointermove', x + gantt.geometry.dayWidth * 5, y));
+    expect(gantt.dragged).toMatchObject({ mode: 'move', days: 7 });
+    gantt.setData(rows, [], null);
+    expect(gantt.dragged).toBeNull();
     gantt.destroy();
   });
 

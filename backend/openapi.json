@@ -6793,6 +6793,231 @@
         }
       }
     },
+    "/api/v1/issues/{idOrKey}/reschedule": {
+      "post": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Reschedule a ticket, its assignments along",
+        "description": "Members with `edit` on its project (tenant admins always): the ticket's dates change as an edit of them would (L05 rules, a milestone keeps one day). With `shift`, only for a move (both dates it has by the same offset) and with `assign_resources`, every assignment's segments move by that offset, in calendar days or in each resource's working days; their overloads are checked as a change of each would be, and one refused refuses all (`workload.overload`, listing the days with their resource) unless `force`. All or nothing, in one transaction; the history keeps the offset and its unit.",
+        "operationId": "rescheduleIssue",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version moved, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reschedule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The ticket as rescheduled",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Its new version"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation.failed`: invalid dates, or `shift` with no dates (`no_dates`) or for a resize (`not_a_move`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`: `edit`, `assign_resources` or `force_overload`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`workload.overload` (blocking mode, not forced), `assignment.segments_overlap`, `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the ticket changed since",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: no `If-Match`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issues/{idOrKey}/reschedule-preview": {
+      "post": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Preview rescheduling a ticket",
+        "description": "Members with `edit` on its project, and `assign_resources` for a `shift`: how its assignments would move and the days that would be overloaded, as the reschedule would check them. Changes nothing.",
+        "operationId": "previewIssueReschedule",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReschedulePreviewFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReschedulePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation.failed`: `shift` with no dates (`no_dates`) or for a resize (`not_a_move`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/issues/{idOrKey}/time-entries": {
       "get": {
         "tags": [
@@ -26413,7 +26638,8 @@
           "resource_replaced",
           "time_logged",
           "series_detached",
-          "closed_not_done"
+          "closed_not_done",
+          "assignments_shifted"
         ]
       },
       "ActivityEntry": {
@@ -30418,9 +30644,14 @@
           "name",
           "start",
           "end",
-          "progress"
+          "progress",
+          "canEdit"
         ],
         "properties": {
+          "canEdit": {
+            "type": "boolean",
+            "description": "The member may reschedule its tickets (`edit`, not archived)."
+          },
           "end": {
             "type": [
               "string",
@@ -30472,7 +30703,9 @@
           "startDate",
           "dueDate",
           "progress",
-          "milestone"
+          "milestone",
+          "version",
+          "assignmentCount"
         ],
         "properties": {
           "assignee": {
@@ -30484,6 +30717,13 @@
                 "type": "null"
               }
             ]
+          },
+          "assignmentCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many assignments it has: a move may take them along.",
+            "example": 2,
+            "minimum": 0
           },
           "dueDate": {
             "type": [
@@ -30533,6 +30773,12 @@
           },
           "type": {
             "$ref": "#/components/schemas/IssueTypeRef"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its version, for `If-Match` when rescheduling it.",
+            "example": 3
           }
         }
       },
@@ -37201,6 +37447,183 @@
             ],
             "description": "The workflow it belonged to.",
             "example": "Standard workflow"
+          }
+        }
+      },
+      "Reschedule": {
+        "type": "object",
+        "description": "A ticket's new dates, and what its assignments do.",
+        "properties": {
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The new due date; `null`: none."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Writes despite overloads in blocking mode; needs `force_overload`."
+          },
+          "shift": {
+            "$ref": "#/components/schemas/RescheduleShift",
+            "description": "Only for a move (both dates it has by the same offset): its\nassignments follow; needs `assign_resources`."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The new start date; `null`: none."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "dueDate": "2027-03-12",
+          "force": false,
+          "shift": "calendar_days",
+          "startDate": "2027-03-08"
+        }
+      },
+      "ReschedulePreview": {
+        "type": "object",
+        "description": "What rescheduling a ticket would give, without writing it.",
+        "required": [
+          "assignmentCount",
+          "canShift",
+          "assignments",
+          "overloads",
+          "mode",
+          "blocked",
+          "forceable"
+        ],
+        "properties": {
+          "assignmentCount": {
+            "type": "integer",
+            "description": "Its assignments, all of them.",
+            "minimum": 0
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RescheduledAssignment"
+            },
+            "description": "How they would move, by `shift`; empty when they stay."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "The write would be refused (blocking mode, overloads, not forced)."
+          },
+          "canShift": {
+            "type": "boolean",
+            "description": "The member may shift them (`assign_resources`)."
+          },
+          "forceable": {
+            "type": "boolean",
+            "description": "The member may force it."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OverloadMode"
+          },
+          "offsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The ticket's offset in calendar days; none for a resize.",
+            "example": 7
+          },
+          "overloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverloadDay"
+            },
+            "description": "The days the move would overload, by date, with their resource."
+          }
+        }
+      },
+      "ReschedulePreviewFields": {
+        "type": "object",
+        "description": "A ticket's new dates to preview, and what its assignments would do.",
+        "properties": {
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "shift": {
+            "$ref": "#/components/schemas/RescheduleShift"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "dueDate": "2027-03-12",
+          "shift": "working_days",
+          "startDate": "2027-03-08"
+        }
+      },
+      "RescheduleShift": {
+        "type": "string",
+        "description": "How the assignments follow the ticket.",
+        "enum": [
+          "none",
+          "calendar_days",
+          "working_days"
+        ]
+      },
+      "RescheduledAssignment": {
+        "type": "object",
+        "description": "An assignment as it would move.",
+        "required": [
+          "assignmentId",
+          "resourceId",
+          "resourceName",
+          "start",
+          "end",
+          "newStart",
+          "newEnd"
+        ],
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "newEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "newStart": {
+            "type": "string",
+            "format": "date",
+            "description": "Its first and last day once moved."
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resourceName": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "Its first and last day now."
           }
         }
       },

@@ -1,10 +1,10 @@
 <div class="header">
   <div>
     <h1 class="title">{{ 'gantt.title' | transloco }}</h1>
-    @if (gantt.hasValue()) {
+    @if (data(); as data) {
       <p class="subtitle" role="status">
-        @let projects = gantt.value().projects.length;
-        @let tickets = gantt.value().rows.length;
+        @let projects = data.projects.length;
+        @let tickets = data.rows.length;
         {{ (projects === 1 ? 'gantt.project' : 'gantt.projects') | transloco: { count: projects } }}
         · {{ (tickets === 1 ? 'gantt.ticket' : 'gantt.tickets') | transloco: { count: tickets } }}
         · {{ 'gantt.today' | transloco: { date: todayIso() | localDate: { day: 'numeric', month: 'short' } } }}
@@ -62,12 +62,15 @@
 } @else if (lines().length === 0) {
   <ui-empty-state icon="search_off" [title]="'gantt.empty' | transloco" [message]="'gantt.emptyHint' | transloco" />
 } @else {
-  @if (gantt.value().truncated) {
+  @if (data()?.truncated) {
     <p class="message warning truncated" role="status">
       <mat-icon aria-hidden="true">warning</mat-icon>
-      {{ 'gantt.truncated' | transloco: { count: gantt.value().maxRows | localNumber } }}
+      {{ 'gantt.truncated' | transloco: { count: data()!.maxRows | localNumber } }}
     </p>
   }
+  <p class="notice" [class.message]="notice()?.error" [class.error]="notice()?.error" role="status">
+    {{ notice()?.text }}
+  </p>
   @if (gantt.isLoading()) {
     <mat-progress-bar mode="indeterminate" class="reloading" [attr.aria-label]="'state.loading' | transloco" />
   }
@@ -134,6 +137,7 @@
       [format]="format()"
       [label]="'gantt.timelineLabel' | transloco"
       (scrolled)="scrolled($event)"
+      (rescheduled)="reschedule($event)"
     />
   </div>
 }

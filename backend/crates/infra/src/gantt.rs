@@ -23,3 +23,15 @@ pub async fn children_of(conn: &mut PgConnection, parents: &[Uuid]) -> Result<Ve
     .fetch_all(conn)
     .await
 }
+
+/// How many assignments each of the tickets `ids` has (those with none
+/// left out), for the Gantt to tell which moves may take them along.
+pub async fn assignment_counts(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<(Uuid, i64)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"SELECT issue_id, count(*) AS "count!" FROM assignment WHERE issue_id = ANY($1) GROUP BY issue_id"#,
+        ids
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.issue_id, r.count)).collect())
+}

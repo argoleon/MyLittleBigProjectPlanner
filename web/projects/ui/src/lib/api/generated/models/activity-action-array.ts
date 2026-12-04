@@ -21,5 +21,6 @@ export const ACTIVITY_ACTION: ActivityAction[] = [
   'resource_replaced',
   'time_logged',
   'series_detached',
-  'closed_not_done'
+  'closed_not_done',
+  'assignments_shifted'
 ];

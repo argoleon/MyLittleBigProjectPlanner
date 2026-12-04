@@ -8,6 +8,11 @@
 export interface GanttProject {
 
   /**
+   * The member may reschedule its tickets (`edit`, not archived).
+   */
+  canEdit: boolean;
+
+  /**
    * The latest end of its tickets shown.
    */
   end: (string | null);

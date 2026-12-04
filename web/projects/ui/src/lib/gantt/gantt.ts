@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { GanttDrag } from './gantt-drag';
 import { GanttEngine } from './gantt-engine';
 import { GanttLink, GanttRow } from './gantt-geometry';
 import { Day, GanttFormat, GanttScale } from './gantt-time';
@@ -20,7 +21,9 @@ import { Day, GanttFormat, GanttScale } from './gantt-time';
  * drawn on canvases by `GanttEngine` (only what is in view). This wrapper
  * hands it the inputs; the table part, the keyboard layer and the
  * equivalent table view are the screen's (L12-US02, L12-US05): the table
- * part follows `scrolled` and leads with `scrollTo`.
+ * part follows `scrolled` and leads with `scrollTo`. Editable rows are
+ * dragged and resized (L12-US03): a drop comes out as `rescheduled`, its
+ * ghost shown until new rows come in or `clearDrag()` puts the bar back.
  */
 @Component({
   selector: 'ui-gantt-timeline',
@@ -46,6 +49,8 @@ export class GanttTimeline implements AfterViewInit {
   readonly label = input.required<string>();
   /** The rows scrolled vertically: the offset of the first row shown, in pixels. */
   readonly scrolled = output<number>();
+  /** An editable bar dropped at other dates: the screen saves them, or puts it back. */
+  readonly rescheduled = output<GanttDrag>();
 
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly spacer = viewChild.required<ElementRef<HTMLElement>>('spacer');
@@ -86,6 +91,11 @@ export class GanttTimeline implements AfterViewInit {
     this.current?.scrollToDay(day);
   }
 
+  /** Puts a dropped bar back where its row says. */
+  clearDrag(): void {
+    this.current?.clearDrag();
+  }
+
   /**
    * How much higher the rows' area is beside the timeline than in it: its
    * horizontal scrollbar, which the table part leaves at its bottom to
@@ -109,6 +119,7 @@ export class GanttTimeline implements AfterViewInit {
     engine.setFormat(this.format());
     engine.setScale(this.scale());
     engine.setData(this.rows(), this.links(), this.today());
+    engine.onReschedule = (drag) => this.rescheduled.emit(drag);
     this.current = engine;
     this.destroyRef.onDestroy(() => engine.destroy());
   }

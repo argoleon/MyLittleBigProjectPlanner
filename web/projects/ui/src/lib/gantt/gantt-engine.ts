@@ -8,8 +8,12 @@
  *   the canvases stay over its visible part and are redrawn on scroll.
  * - Layers, bottom to top: `grid` (row bands, lines, the header of the
  *   scale), `links` (dependencies), `bars` (summaries, bars, milestones)
- *   and `overlay` (today, and later the focus, hover and dragging): a
- *   change redraws only the layers it touches.
+ *   and `overlay` (today, and the ghost of a bar dragged): a change
+ *   redraws only the layers it touches.
+ * - Editable bars are moved by their body and resized by their edges with
+ *   a mouse or a pen (touch scrolls), snapped to a day or, at the month
+ *   and quarter scales, a week; Escape cancels. A drop is handed to
+ *   `onReschedule`, its ghost kept until new data or `clearDrag()`.
  * - Only the rows and days in view are drawn, shapes batched in a few
  *   paths; dependencies are kept when they may cross the rows in view.
  * - Colors and fonts come from the theme's tokens (`--mat-sys-*`,
@@ -19,11 +23,21 @@
  * - Canvases are sized in device pixels for a sharp rendering.
  */
 import {
+  GANTT_DRAG_THRESHOLD,
+  GanttDrag,
+  GanttDragMode,
+  dragMode,
+  dragOf,
+  snapDays,
+  snappedDays,
+} from './gantt-drag';
+import {
   GanttBox,
   GanttLink,
   GanttMetrics,
   GanttRow,
   GanttSpan,
+  hitTest,
   linkInRows,
   linkRoute,
   shapeBox,
@@ -76,6 +90,7 @@ export const GANTT_COLORS = {
   violation: '--app-gantt-violation',
   violationContainer: '--app-gantt-violation-container',
   today: '--app-gantt-today',
+  ghost: '--app-gantt-ghost',
 } as const;
 
 /** The theme's custom properties of the header's fonts: the upper row, the lower one. */
@@ -119,6 +134,24 @@ export interface GanttElements {
   readonly stage: HTMLElement;
 }
 
+/** A press on a bar: its row, what it drags, where it started (content x) and the pointer now. */
+interface Press {
+  readonly row: number;
+  readonly mode: GanttDragMode;
+  readonly x: number;
+  clientX: number;
+  clientY: number;
+  /** Moved past the threshold. */
+  dragging: boolean;
+}
+
+/** The pointer's cursor over what `mode` drags. */
+function cursorOf(mode: GanttDragMode | null, dragging: boolean): string {
+  if (mode === null) return '';
+  if (mode === 'move') return dragging ? 'grabbing' : 'grab';
+  return 'ew-resize';
+}
+
 /** What a frame needs to know of the viewport. */
 interface View {
   readonly width: number;
@@ -148,9 +181,15 @@ export class GanttEngine {
   private size = { width: 0, height: 0, ratio: 0 };
   private frame = 0;
   private readonly cleanups: (() => void)[] = [];
+  /** The press on a bar, until it is released. */
+  private press: Press | null = null;
+  /** The bar dragged, or dropped and waiting to be saved. */
+  private ghost: GanttDrag | null = null;
 
   /** Called after every frame drawn: the benchmark's probe. */
   onFrame: ((frame: GanttFrame) => void) | null = null;
+  /** Called when a bar is dropped at other dates. */
+  onReschedule: ((drag: GanttDrag) => void) | null = null;
 
   constructor(private readonly elements: GanttElements) {
     const { scroller, stage } = elements;
@@ -169,9 +208,14 @@ export class GanttEngine {
     stage.appendChild(this.probe);
     this.readSizes();
 
-    const scroll = () => this.schedule();
+    const scroll = () => {
+      // Scrolled while dragging: the pointer is over other days.
+      if (this.press) this.follow(this.press.clientX, this.press.clientY);
+      this.schedule();
+    };
     scroller.addEventListener('scroll', scroll, { passive: true });
     this.cleanups.push(() => scroller.removeEventListener('scroll', scroll));
+    this.listen(scroller);
     if (typeof ResizeObserver !== 'undefined') {
       const resize = new ResizeObserver(() => this.schedule());
       resize.observe(scroller);
@@ -198,6 +242,8 @@ export class GanttEngine {
   /** The rows, top to bottom, their dependencies, and today (none: no today line). */
   setData(rows: readonly GanttRow[], links: readonly GanttLink[], today: Day | null): void {
     this.rows = rows;
+    this.ghost = null;
+    this.press = null;
     this.links = links;
     this.today = today;
     this.violatedRows = new Set(links.filter((link) => link.violated).map((link) => link.to));
@@ -308,12 +354,127 @@ export class GanttEngine {
     });
   }
 
+  /** The bar dragged or dropped, if any. */
+  get dragged(): GanttDrag | null {
+    return this.ghost;
+  }
+
+  /** Puts a dropped bar back: its ghost goes. */
+  clearDrag(): void {
+    this.press = null;
+    if (!this.ghost) return;
+    this.ghost = null;
+    this.schedule(['overlay']);
+  }
+
   /** Stops listening and removes the canvases. */
   destroy(): void {
     cancelAnimationFrame(this.frame);
     for (const cleanup of this.cleanups) cleanup();
     for (const canvas of this.canvases.values()) canvas.remove();
     this.probe.remove();
+  }
+
+  /** Follows the pointer over the scroller: hover, press, drag and drop. */
+  private listen(scroller: HTMLElement): void {
+    const down = (event: PointerEvent) => {
+      if (event.button !== 0 || event.pointerType === 'touch') return;
+      const point = this.contentPoint(event.clientX, event.clientY);
+      const hit = point && hitTest(point.x, point.y, this.rows, this.metrics);
+      const mode = dragMode(hit, hit ? this.rows[hit.row] : undefined);
+      if (!hit || !mode || !point) return;
+      event.preventDefault();
+      try {
+        // Keeps the pointer's events while it leaves the timeline.
+        scroller.setPointerCapture(event.pointerId);
+      } catch {
+        // No such active pointer (a synthetic event): followed while over it.
+      }
+      this.ghost = null;
+      this.press = {
+        row: hit.row,
+        mode,
+        x: point.x,
+        clientX: event.clientX,
+        clientY: event.clientY,
+        dragging: false,
+      };
+    };
+    const move = (event: PointerEvent) => {
+      if (this.press) {
+        this.follow(event.clientX, event.clientY);
+        return;
+      }
+      if (event.pointerType === 'touch') return;
+      const point = this.contentPoint(event.clientX, event.clientY);
+      const hit = point && hitTest(point.x, point.y, this.rows, this.metrics);
+      scroller.style.cursor = cursorOf(dragMode(hit, hit ? this.rows[hit.row] : undefined), false);
+    };
+    const up = (event: PointerEvent) => {
+      const press = this.press;
+      if (!press) return;
+      this.follow(event.clientX, event.clientY);
+      this.press = null;
+      scroller.style.cursor = '';
+      if (press.dragging && this.ghost) this.onReschedule?.(this.ghost);
+      else this.clearDrag();
+    };
+    const cancel = () => {
+      if (!this.press) return;
+      scroller.style.cursor = '';
+      this.clearDrag();
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && this.press) cancel();
+    };
+    scroller.addEventListener('pointerdown', down);
+    scroller.addEventListener('pointermove', move);
+    scroller.addEventListener('pointerup', up);
+    scroller.addEventListener('pointercancel', cancel);
+    scroller.addEventListener('keydown', escape);
+    this.cleanups.push(() => {
+      scroller.removeEventListener('pointerdown', down);
+      scroller.removeEventListener('pointermove', move);
+      scroller.removeEventListener('pointerup', up);
+      scroller.removeEventListener('pointercancel', cancel);
+      scroller.removeEventListener('keydown', escape);
+    });
+  }
+
+  /** The press follows the pointer at (`clientX`, `clientY`): the ghost moves, snapped. */
+  private follow(clientX: number, clientY: number): void {
+    const press = this.press;
+    if (!press) return;
+    press.clientX = clientX;
+    press.clientY = clientY;
+    const point = this.contentPoint(clientX, clientY, true);
+    if (!point) return;
+    const dx = point.x - press.x;
+    if (!press.dragging && Math.abs(dx) < GANTT_DRAG_THRESHOLD) return;
+    press.dragging = true;
+    this.elements.scroller.style.cursor = cursorOf(press.mode, true);
+    const row = this.rows[press.row];
+    const days = snappedDays(dx, this.metrics.dayWidth, snapDays(this.scale));
+    const ghost = row ? dragOf(row, press.row, press.mode, days) : null;
+    if (ghost?.to.start === this.ghost?.to.start && ghost?.to.end === this.ghost?.to.end) return;
+    this.ghost = ghost;
+    this.schedule(['overlay']);
+  }
+
+  /**
+   * The point (`clientX`, `clientY`) in content coordinates; null over the
+   * header, unless `anywhere`.
+   */
+  private contentPoint(
+    clientX: number,
+    clientY: number,
+    anywhere = false,
+  ): { x: number; y: number } | null {
+    const { scroller } = this.elements;
+    const rect = scroller.getBoundingClientRect();
+    const y = clientY - rect.top - GANTT_HEADER_HEIGHT;
+    if (y < 0 && !anywhere) return null;
+    return { x: clientX - rect.left + scroller.scrollLeft, y: y + scroller.scrollTop };
   }
 
   private readSizes(): void {
@@ -546,11 +707,47 @@ export class GanttEngine {
   }
 
   private drawOverlay(context: CanvasRenderingContext2D, view: View, theme: GanttTheme): void {
-    if (this.today === null || this.today < view.days.first || this.today > view.days.last) return;
-    const x = Math.round(
-      xOf(this.today, this.metrics) + this.metrics.dayWidth / 2 - view.scrollLeft,
+    if (this.today !== null && this.today >= view.days.first && this.today <= view.days.last) {
+      const x = Math.round(
+        xOf(this.today, this.metrics) + this.metrics.dayWidth / 2 - view.scrollLeft,
+      );
+      context.fillStyle = theme.today;
+      context.fillRect(x - 1, GANTT_HEADER_HEIGHT / 2, 2, view.height - GANTT_HEADER_HEIGHT / 2);
+    }
+    this.drawGhost(context, view, theme);
+  }
+
+  /** The bar dragged at its new dates: a dashed outline over the rows. */
+  private drawGhost(context: CanvasRenderingContext2D, view: View, theme: GanttTheme): void {
+    const ghost = this.ghost;
+    const row = ghost && this.rows[ghost.row];
+    if (!ghost || !row) return;
+    const box = shapeBox(
+      { ...row, start: ghost.to.start, end: ghost.to.end },
+      ghost.row,
+      this.metrics,
     );
-    context.fillStyle = theme.today;
-    context.fillRect(x - 1, GANTT_HEADER_HEIGHT / 2, 2, view.height - GANTT_HEADER_HEIGHT / 2);
+    if (!box) return;
+    const x = box.x - view.scrollLeft;
+    const y = box.y + GANTT_HEADER_HEIGHT - view.scrollTop;
+    context.save();
+    this.clipBody(context, view);
+    const path = new Path2D();
+    if (row.kind === 'milestone') {
+      const cx = x + box.width / 2;
+      const cy = y + box.height / 2;
+      path.moveTo(cx, y);
+      path.lineTo(x + box.width, cy);
+      path.lineTo(cx, y + box.height);
+      path.lineTo(x, cy);
+      path.closePath();
+    } else {
+      path.roundRect(x, y, box.width, box.height, Math.min(box.height / 2, 6));
+    }
+    context.setLineDash([4, 3]);
+    context.lineWidth = 2;
+    context.strokeStyle = theme.ghost;
+    context.stroke(path);
+    context.restore();
   }
 }

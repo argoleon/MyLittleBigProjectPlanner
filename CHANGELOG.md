@@ -13,9 +13,16 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - **Milestone types**: a type of a project configuration may be a milestone type (never a sub-task type); its tickets last one day, their start and due date the same. The default configuration gains a **Milestone** type, under an epic.
   - `POST /api/v1/gantt`; issue types carry `isMilestone`; field errors `milestone_one_day` (`dueDate`) and `subtask` (`isMilestone`).
 
+- **Rescheduling on the Gantt** (#334)
+  - Members who may edit a project's tickets move a ticket's bar with the mouse (or a pen) and resize it by its start or end edge; a milestone and a ticket with one date move only. The bar snaps to a day at the day and week scales, to a week at the month and quarter ones; a dashed outline shows where it goes, and Escape cancels.
+  - A resize changes that date only: the assignments stay, those now outside the ticket's dates flagged as before.
+  - A ticket moved with assignments asks first: its dates only, or its dates and its assignments, moved by the same offset in **calendar days** (the same weekdays) or in **working days** of each resource (weekends, public holidays and days off skipped, a segment keeping its number of working days). The dialog shows how each assignment moves and the days it would overload, by resource; in blocking mode the move is refused unless forced by a member with **Force an overload** (traced). Members who cannot assign resources move the dates only.
+  - One request, one transaction, with the version read: a refused save puts the bar back and says why; a ticket changed meanwhile is loaded again. The ticket's history keeps the dates changed and, when they followed, the assignments' offset and how.
+  - `POST /api/v1/issues/{idOrKey}/reschedule` (`If-Match`; `shift`: `none`, `calendar_days`, `working_days`; `force`), `POST /api/v1/issues/{idOrKey}/reschedule-preview`; Gantt projects carry `canEdit`, its tickets `version` and `assignmentCount`; history action `assignments_shifted`; field errors `no_dates` and `not_a_move` (`shift`).
+
 ### Upgrading from 0.11.0
 
-- **Migrations**: one, adding `issue_type.is_milestone`. Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.
+- **Migrations**: two, adding `issue_type.is_milestone` and the history action `assignments_shifted`. Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.
 
 ## [0.11.0] - 2026-12-04
 
