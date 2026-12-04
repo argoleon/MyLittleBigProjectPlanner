@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, input, output, resource, signal } from '@angular/core';
+import { Component, computed, effect, inject, input, output, resource, signal, untracked } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -69,9 +69,10 @@ export class IssueComments {
   /** The member may write comments here. */
   readonly canComment = input(false);
 
+  /** The ticket's id: the ticket read again is the same one. */
+  private readonly issueId = computed(() => this.issue().id);
   protected readonly comments = resource({
-    // Read again when the ticket changes elsewhere (`refresh`, L05-US08).
-    params: () => ({ id: this.issue().id, refresh: this.refresh() }),
+    params: () => ({ id: this.issueId() }),
     loader: ({ params }) => this.api.invoke(listIssueComments, { idOrKey: params.id }),
   });
   private readonly count = computed(() => (this.comments.hasValue() ? this.comments.value().filter((c) => !c.deleted).length : 0));
@@ -82,6 +83,15 @@ export class IssueComments {
 
   constructor() {
     effect(() => this.countChange.emit(this.count()));
+    // Read again when the ticket changes elsewhere (`refresh`, L05-US08),
+    // the list kept on screen meanwhile: a comment being edited stays, with
+    // its editor and what it holds.
+    let seen: number | undefined;
+    effect(() => {
+      const refresh = this.refresh();
+      if (seen !== undefined && refresh !== seen) untracked(() => this.comments.reload());
+      seen = refresh;
+    });
   }
 
   /** The people `@` offers: members, from the ticket's project. */

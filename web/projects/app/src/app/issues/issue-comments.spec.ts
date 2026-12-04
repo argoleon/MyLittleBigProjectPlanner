@@ -129,7 +129,7 @@ describe('comments on the ticket page', () => {
       (element as HTMLElement).click();
       await settle();
     };
-    return { http, reply, settle, root, section, component, text, texts, click, isList };
+    return { http, reply, settle, root, section, component, text, texts, click, isList, harness };
   }
 
   afterEach(() => TestBed.inject(MatDialog).closeAll());
@@ -188,6 +188,25 @@ describe('comments on the ticket page', () => {
     expect(sent.request.body).toEqual({ content: DOC, visibility: 'public' });
     await reply(isList, COMMENTS);
     expect(section().querySelector('.editor')).toBeNull();
+  });
+
+  it('keeps a comment being edited, and the list shown, while the ticket is read again', async () => {
+    const { section, component, click, reply, isList, harness } = await openTicket();
+    await click(section().querySelector('button.edit'));
+    const editor = section().querySelector('.editor ui-rich-text-editor');
+    expect(editor).not.toBeNull();
+    component()['editContent'].setValue(DOC);
+    // The ticket changed elsewhere (a realtime event): the page reads it again.
+    (harness.fixture.debugElement.query(By.directive(IssuePage)).componentInstance as IssuePage)['reloadAll']();
+    await reply((url, method) => url.startsWith('/api/v1/issues/PLAT-142') && method === 'GET', { ...ISSUE, version: 5 });
+    // Meanwhile the comments stay, the edit with them.
+    expect(section().querySelector('mat-progress-bar')).toBeNull();
+    expect(section().querySelectorAll('.comment')).toHaveLength(4);
+    expect(section().querySelector('.editor ui-rich-text-editor')).toBe(editor);
+    await reply(isList, COMMENTS);
+    // Read again once, the same editor still holding what was written.
+    expect(section().querySelector('.editor ui-rich-text-editor')).toBe(editor);
+    expect(component()['editContent'].value).toEqual(DOC);
   });
 
   it('deletes a comment once confirmed', async () => {
