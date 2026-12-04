@@ -1,0 +1,284 @@
+/**
+ * Tests of the Gantt timeline (L12-US01): the component (integration)
+ * sizes the scrolled area from the rows and the scale and stacks the
+ * engine's four canvases; the engine, on a recording canvas, draws only
+ * the rows and dependencies in view of 5,000 rows, redraws only the
+ * layers a change touches, and reads its colors from the theme's tokens.
+ * The synthetic data of the benchmark is deterministic.
+ */
+import { Component, signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+
+import { axeViolations } from '../testing/axe';
+import { syntheticGantt } from '../testing/gantt-synthetic';
+import {
+  GANTT_COLORS,
+  GANTT_FONTS,
+  GANTT_HEADER_HEIGHT,
+  GanttEngine,
+  GanttFrame,
+} from './gantt-engine';
+import { GanttLink, GanttRow, xOf } from './gantt-geometry';
+import { GanttScale, dayOf, ganttFormat, timelineRange } from './gantt-time';
+import { GanttTimeline } from './gantt';
+
+const format = ganttFormat('en', { week: (n) => `W${n}`, quarter: (n) => `Q${n}` });
+
+@Component({
+  imports: [GanttTimeline],
+  template: `<ui-gantt-timeline
+    [rows]="rows()"
+    [links]="links()"
+    [scale]="scale()"
+    [today]="today"
+    [format]="format"
+    label="Timeline"
+  />`,
+})
+class Host {
+  readonly rows = signal<readonly GanttRow[]>([
+    { kind: 'group', start: dayOf('2026-11-02'), end: dayOf('2026-12-18') },
+    { kind: 'task', start: dayOf('2026-11-02'), end: dayOf('2026-11-06'), progress: 1 },
+    { kind: 'milestone', start: dayOf('2026-12-09'), end: dayOf('2026-12-09') },
+    { kind: 'task', start: null, end: null },
+  ]);
+  readonly links = signal<readonly GanttLink[]>([{ from: 1, to: 2 }]);
+  readonly scale = signal<GanttScale>('week');
+  readonly today = dayOf('2026-11-08');
+  readonly format = format;
+}
+
+describe('GanttTimeline', () => {
+  async function render() {
+    const fixture = TestBed.createComponent(Host);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const element: HTMLElement = fixture.nativeElement;
+    return { fixture, element, spacer: element.querySelector<HTMLElement>('.spacer')! };
+  }
+
+  it('sizes the scrolled area as the whole timeline at the scale', async () => {
+    const { fixture, spacer } = await render();
+    const rows = fixture.componentInstance.rows();
+    const range = timelineRange(rows, fixture.componentInstance.today, 'week');
+    expect(spacer.style.height).toBe(`${GANTT_HEADER_HEIGHT + 4 * 36}px`);
+    expect(parseFloat(spacer.style.width)).toBeCloseTo(((range.end - range.start) * 48) / 7);
+
+    fixture.componentInstance.scale.set('day');
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const days = timelineRange(rows, fixture.componentInstance.today, 'day');
+    expect(parseFloat(spacer.style.width)).toBe((days.end - days.start) * 32);
+
+    fixture.componentInstance.rows.set(rows.slice(0, 2));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(spacer.style.height).toBe(`${GANTT_HEADER_HEIGHT + 2 * 36}px`);
+  });
+
+  it('stacks four canvases, hidden from assistive technologies, over a named scrolling region', async () => {
+    const { element, fixture } = await render();
+    const canvases = [...element.querySelectorAll('.stage canvas')].map(
+      (canvas) => (canvas as HTMLElement).dataset['layer'],
+    );
+    expect(canvases).toEqual(['grid', 'links', 'bars', 'overlay']);
+    expect(element.querySelector('.stage')?.getAttribute('aria-hidden')).toBe('true');
+    const region = element.querySelector('.scroller');
+    expect(region?.getAttribute('role')).toBe('region');
+    expect(region?.getAttribute('aria-label')).toBe('Timeline');
+    expect(await axeViolations(element)).toEqual([]);
+
+    fixture.destroy();
+    expect(element.querySelectorAll('canvas')).toHaveLength(0);
+  });
+});
+
+/** A 2D context that only counts what it is asked to draw. */
+class RecordingPath {
+  static shapes = 0;
+  static segments = 0;
+  moveTo(): void {
+    RecordingPath.segments++;
+  }
+  lineTo(): void {
+    /* counted by moveTo */
+  }
+  closePath(): void {
+    /* nothing to count */
+  }
+  rect(): void {
+    /* nothing to count */
+  }
+  roundRect(): void {
+    RecordingPath.shapes++;
+  }
+}
+
+function recordingContext(colors: string[]): CanvasRenderingContext2D {
+  const target: Record<string, unknown> = {
+    measureText: (text: string) => ({ width: text.length * 6 }),
+  };
+  return new Proxy(target, {
+    get: (object, name: string) => (name in object ? object[name] : () => undefined),
+    set: (object, name: string, value) => {
+      if (name === 'fillStyle' || name === 'strokeStyle') colors.push(String(value));
+      object[name] = value;
+      return true;
+    },
+  }) as unknown as CanvasRenderingContext2D;
+}
+
+describe('GanttEngine', () => {
+  let colors: string[];
+  let painted: string[];
+
+  beforeEach(() => {
+    colors = [];
+    painted = [];
+    RecordingPath.shapes = 0;
+    RecordingPath.segments = 0;
+    vi.stubGlobal('Path2D', RecordingPath);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (
+      this: HTMLCanvasElement,
+    ) {
+      painted.push(this.dataset['layer'] ?? '');
+      return recordingContext(colors);
+    } as never);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  /** An engine over a viewport of 1,200 × 600 pixels, scrolled by hand. */
+  function engine() {
+    const scroller = document.createElement('div');
+    const spacer = document.createElement('div');
+    const stage = document.createElement('div');
+    scroller.append(spacer);
+    document.body.append(scroller, stage);
+    scroller.style.setProperty('--app-gantt-row-height', '36px');
+    let top = 0;
+    let left = 0;
+    Object.defineProperties(scroller, {
+      clientWidth: { value: 1200 },
+      clientHeight: { value: 600 },
+      scrollTop: { get: () => top, set: (value: number) => (top = value) },
+      scrollLeft: { get: () => left, set: (value: number) => (left = value) },
+    });
+    const gantt = new GanttEngine({ scroller, spacer, stage });
+    gantt.setFormat(format);
+    const frames: GanttFrame[] = [];
+    gantt.onFrame = (frame) => frames.push(frame);
+    return { gantt, scroller, frames };
+  }
+
+  it('draws only the rows and dependencies in view of 5,000 rows', () => {
+    const data = syntheticGantt();
+    const { gantt, scroller, frames } = engine();
+    gantt.setData(data.rows, data.links, data.today);
+    gantt.draw();
+    const inView = Math.ceil((600 - GANTT_HEADER_HEIGHT) / 36) + 1;
+    expect(frames).toHaveLength(1);
+    expect(frames[0].layers).toEqual(['grid', 'links', 'bars', 'overlay']);
+    expect(frames[0].rows).toBeLessThanOrEqual(inView);
+    expect(frames[0].links).toBeLessThan(100);
+    // A bar and its progress at most per row in view.
+    expect(RecordingPath.shapes).toBeLessThanOrEqual(2 * inView);
+
+    // Far down and right: still only what is in view.
+    scroller.scrollTop = 36 * 3000;
+    scroller.scrollLeft = xOf(data.today, gantt.geometry);
+    gantt.schedule();
+    gantt.draw();
+    expect(frames[1].rows).toBeLessThanOrEqual(inView);
+    expect(frames[1].links).toBeLessThan(100);
+    gantt.destroy();
+  });
+
+  it('redraws only the layers a change touches', () => {
+    const data = syntheticGantt({ rows: 200, links: 50 });
+    const { gantt, frames } = engine();
+    gantt.setData(data.rows, data.links, data.today);
+    gantt.draw();
+    painted.length = 0;
+    // A new format changes the header only.
+    gantt.setFormat(ganttFormat('fr', { week: (n) => `S${n}`, quarter: (n) => `T${n}` }));
+    gantt.draw();
+    expect(frames.at(-1)?.layers).toEqual(['grid']);
+    expect(painted).toEqual(['grid']);
+    // Nothing waiting: nothing drawn.
+    gantt.draw();
+    expect(frames).toHaveLength(2);
+    gantt.destroy();
+  });
+
+  it('keeps the day in the middle of the view when the scale changes', () => {
+    const data = syntheticGantt({ rows: 200, links: 50 });
+    const { gantt, scroller } = engine();
+    gantt.setData(data.rows, data.links, data.today);
+    gantt.scrollToDay(data.today);
+    const middle = (left: number) => gantt.geometry.origin + (left + 600) / gantt.geometry.dayWidth;
+    const before = middle(scroller.scrollLeft);
+    gantt.setScale('day');
+    expect(middle(scroller.scrollLeft)).toBeCloseTo(before, 0);
+    gantt.setScale('quarter');
+    expect(Math.abs(middle(scroller.scrollLeft) - before)).toBeLessThan(1);
+    gantt.destroy();
+  });
+
+  it('paints with the colors of the theme’s tokens, never its own', () => {
+    for (const property of [...Object.values(GANTT_COLORS), ...Object.values(GANTT_FONTS)]) {
+      expect(property).toMatch(/^--(mat-sys|app-gantt)-[a-z-]+$/);
+    }
+    // Every color resolved through the probe is a new one: the canvas
+    // gets only those.
+    const resolved: string[] = [];
+    vi.spyOn(window, 'getComputedStyle').mockImplementation(() => {
+      const color = `rgb(${resolved.length}, 0, 0)`;
+      resolved.push(color);
+      return {
+        color,
+        font: '12px Roboto',
+        getPropertyValue: () => '',
+      } as unknown as CSSStyleDeclaration;
+    });
+    const data = syntheticGantt({ rows: 100, links: 20 });
+    const { gantt } = engine();
+    gantt.setData(data.rows, data.links, data.today);
+    gantt.draw();
+    expect(colors.length).toBeGreaterThan(10);
+    expect(colors.every((color) => resolved.includes(color))).toBe(true);
+    gantt.destroy();
+  });
+});
+
+describe('syntheticGantt', () => {
+  it('makes the benchmark’s 5,000 rows and 2,000 dependencies, the same every time', () => {
+    const data = syntheticGantt();
+    expect(data.rows).toHaveLength(5000);
+    expect(data.links).toHaveLength(2000);
+    expect(data.groups).toBe(100);
+    expect(syntheticGantt()).toEqual(data);
+    expect(syntheticGantt({ seed: 7 })).not.toEqual(data);
+  });
+
+  it('spans each project over its tickets, links tickets only, flags early successors', () => {
+    const data = syntheticGantt({ rows: 500, links: 300, groupSize: 25 });
+    const head = data.rows[25];
+    const own = data.rows.slice(26, 50);
+    expect(head.kind).toBe('group');
+    expect(head.start).toBe(Math.min(...own.map((row) => row.start ?? Infinity)));
+    expect(head.end).toBe(Math.max(...own.map((row) => row.end ?? -Infinity)));
+    for (const link of data.links) {
+      expect(data.rows[link.from].kind).not.toBe('group');
+      expect(data.rows[link.to].kind).not.toBe('group');
+      expect(link.violated).toBe(
+        (data.rows[link.to].start ?? 0) <= (data.rows[link.from].end ?? 0),
+      );
+    }
+    expect(data.links.some((link) => link.violated)).toBe(true);
+    expect(data.rows.some((row) => row.kind === 'milestone')).toBe(true);
+  });
+});

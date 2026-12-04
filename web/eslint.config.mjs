@@ -5,7 +5,7 @@ import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
 
 /** Selector prefix of each project. */
-const PREFIXES = { app: 'app', portal: 'portal', ui: 'ui' };
+const PREFIXES = { app: 'app', portal: 'portal', ui: 'ui', 'gantt-bench': 'bench' };
 
 export default defineConfig([
   { ignores: ['dist/', '.angular/', 'projects/ui/src/lib/api/generated/'] },
