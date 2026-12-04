@@ -14,6 +14,7 @@ use uuid::Uuid;
 use super::content::{
     Content, field_defs, read_description, read_fields, stored_values, type_ids_of, unknown_references,
 };
+use super::one_day;
 use crate::audit::Author;
 use crate::issues::{self as repo, Issue};
 
@@ -92,9 +93,14 @@ pub async fn apply(
     let current_values = stored_values(&issue.fields);
     let type_ids = type_ids_of(&content.fields);
     let defs = field_defs(&content.fields, &type_ids);
+    let milestone = content
+        .types
+        .iter()
+        .any(|t| t.item_id == issue.type_id && t.is_milestone);
     let changes = IssueChanges {
         summary: edit.summary,
         dates_in_order,
+        milestone_on_one_day: !milestone || one_day(start_date, due_date),
         fields: &changed,
     };
     let current = Current {

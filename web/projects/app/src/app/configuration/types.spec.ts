@@ -28,7 +28,16 @@ const CONFIG: ProjectConfig = {
   version: 5,
 };
 
-const type = (id: string, key: string, en: string, color: IssueType['color'], parentIds: string[], level: number, isSubtask = false): IssueType => ({
+const type = (
+  id: string,
+  key: string,
+  en: string,
+  color: IssueType['color'],
+  parentIds: string[],
+  level: number,
+  isSubtask = false,
+  isMilestone = false,
+): IssueType => ({
   id,
   key,
   label: en,
@@ -36,6 +45,7 @@ const type = (id: string, key: string, en: string, color: IssueType['color'], pa
   icon: { epic: 'bolt', story: 'bookmark', task: 'task_alt', bug: 'bug_report' }[color],
   color,
   isSubtask,
+  isMilestone,
   parentIds,
   workflowId: 'w1',
   level,
@@ -99,10 +109,32 @@ describe('the rules of the Types tab', () => {
         icon: 'emergency',
         color: 'bug',
         isSubtask: false,
+        isMilestone: true,
         parentIds: ['t1'],
         workflowId: 'w1',
       }),
-    ).toEqual({ labelTranslations: { en: 'Incident' }, icon: 'emergency', color: 'bug', isSubtask: false, parentIds: ['t1'], workflowId: 'w1' });
+    ).toEqual({
+      labelTranslations: { en: 'Incident' },
+      icon: 'emergency',
+      color: 'bug',
+      isSubtask: false,
+      isMilestone: true,
+      parentIds: ['t1'],
+      workflowId: 'w1',
+    });
+    // Never both: a sub-task type is no milestone type.
+    expect(
+      typeFields({
+        key: 'check',
+        labelTranslations: { en: 'Check' },
+        icon: 'task_alt',
+        color: 'task',
+        isSubtask: true,
+        isMilestone: true,
+        parentIds: ['t3'],
+        workflowId: 'w1',
+      }).isMilestone,
+    ).toBe(false);
   });
 });
 
@@ -242,6 +274,7 @@ describe('TypesTab', () => {
       icon: 'emergency',
       color: 'bug',
       isSubtask: false,
+      isMilestone: false,
       parentIds: ['t1'],
       workflowId: 'w1',
     });
@@ -277,6 +310,7 @@ describe('TypesTab', () => {
       icon: 'bookmark',
       color: 'story',
       isSubtask: false,
+      isMilestone: false,
       parentIds: ['t1'],
       workflowId: 'w1',
     });
@@ -291,6 +325,29 @@ describe('TypesTab', () => {
     document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     await click(panel()!.querySelector('button.save'));
     expect(text(panel()!.querySelector('mat-error'))).toBe('A sub-task type needs at least one parent type.');
+  });
+
+  it('makes a type a milestone type, never a sub-task type at once', async () => {
+    const milestone = { ...type('t6', 'milestone', 'Milestone', 'task', ['t1'], 2, false, true), icon: 'diamond' };
+    const { tab, panel, reply, click, text } = await openTypes({ stage: 'published', items: [...TYPES, milestone] });
+    const rows = Array.from(tab().querySelectorAll('tr[mat-row]'));
+    expect(text(rows[5].querySelector('td.mat-column-type'))).toBe('diamondType: Milestone Milestone');
+
+    await click(tab().querySelectorAll('button.edit')[2]);
+    const toggle = (name: string) => panel()!.querySelector(`mat-slide-toggle[formcontrolname="${name}"] button`) as HTMLButtonElement;
+    expect([toggle('isSubtask').disabled, toggle('isMilestone').disabled]).toEqual([false, false]);
+    await click(toggle('isMilestone'));
+    expect(toggle('isSubtask').disabled).toBe(true);
+    expect(text(panel()!.querySelector('mat-slide-toggle.milestone + .hint'))).toBe(
+      'Its tickets are milestones: one day, shown as a diamond on the Gantt. A sub-task type cannot be one.',
+    );
+    await click(panel()!.querySelector('button.save'));
+    const saved = await reply((url, method) => url.endsWith('/issue-types/t3') && method === 'PUT', { ...TASK, isMilestone: true });
+    expect(saved.request.body).toMatchObject({ isSubtask: false, isMilestone: true });
+
+    // The sub-task type: no milestone.
+    await click(tab().querySelectorAll('button.edit')[4]);
+    expect([toggle('isSubtask').disabled, toggle('isMilestone').disabled]).toEqual([false, true]);
   });
 
   it('removes a type after a confirmation, and says when it must stay', async () => {

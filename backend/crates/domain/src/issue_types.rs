@@ -66,6 +66,9 @@ pub struct TypeInput<'a> {
     pub key: Option<&'a str>,
     pub label_translations: &'a BTreeMap<String, String>,
     pub icon: &'a str,
+    pub is_subtask: bool,
+    /// Its tickets are milestones (L12-US02): never a sub-task type.
+    pub is_milestone: bool,
 }
 
 /// The fields of a type, all errors at once.
@@ -87,6 +90,9 @@ pub fn validate_type(input: &TypeInput<'_>) -> Result<(), Vec<FieldError>> {
     }
     if !is_icon(input.icon) {
         v.add("icon", "format");
+    }
+    if input.is_milestone && input.is_subtask {
+        v.add("isMilestone", "subtask");
     }
     v.into_result()
 }
@@ -241,13 +247,14 @@ pub struct DefaultType {
     pub icon: &'static str,
     pub color: Color,
     pub is_subtask: bool,
+    pub is_milestone: bool,
     /// Keys of its allowed parents.
     pub parents: &'static [&'static str],
 }
 
 /// The default types (`app_seed_default_issue_types`; an integration test
 /// keeps both in step), in their order.
-pub const DEFAULT_TYPES: [DefaultType; 5] = [
+pub const DEFAULT_TYPES: [DefaultType; 6] = [
     DefaultType {
         key: "epic",
         label_fr: "Epic",
@@ -255,6 +262,7 @@ pub const DEFAULT_TYPES: [DefaultType; 5] = [
         icon: "bolt",
         color: Color::Epic,
         is_subtask: false,
+        is_milestone: false,
         parents: &[],
     },
     DefaultType {
@@ -264,6 +272,7 @@ pub const DEFAULT_TYPES: [DefaultType; 5] = [
         icon: "bookmark",
         color: Color::Story,
         is_subtask: false,
+        is_milestone: false,
         parents: &["epic"],
     },
     DefaultType {
@@ -273,6 +282,7 @@ pub const DEFAULT_TYPES: [DefaultType; 5] = [
         icon: "task_alt",
         color: Color::Task,
         is_subtask: false,
+        is_milestone: false,
         parents: &["epic"],
     },
     DefaultType {
@@ -282,6 +292,7 @@ pub const DEFAULT_TYPES: [DefaultType; 5] = [
         icon: "bug_report",
         color: Color::Bug,
         is_subtask: false,
+        is_milestone: false,
         parents: &["epic"],
     },
     DefaultType {
@@ -291,7 +302,18 @@ pub const DEFAULT_TYPES: [DefaultType; 5] = [
         icon: "subdirectory_arrow_right",
         color: Color::Task,
         is_subtask: true,
+        is_milestone: false,
         parents: &["story", "task", "bug"],
+    },
+    DefaultType {
+        key: "milestone",
+        label_fr: "Jalon",
+        label_en: "Milestone",
+        icon: "diamond",
+        color: Color::Task,
+        is_subtask: false,
+        is_milestone: true,
+        parents: &["epic"],
     },
 ];
 
@@ -366,6 +388,8 @@ mod tests {
             key: Some("Bug"),
             label_translations: &labels,
             icon: "bug-report",
+            is_subtask: true,
+            is_milestone: true,
         })
         .unwrap_err();
         let fields: Vec<(&str, &str)> = errors.iter().map(|e| (e.field.as_str(), e.code)).collect();
@@ -376,6 +400,7 @@ mod tests {
                 ("labelTranslations", "required"),
                 ("labelTranslations.de", "unsupported_locale"),
                 ("icon", "format"),
+                ("isMilestone", "subtask"),
             ]
         );
         let labels: BTreeMap<String, String> = [("fr".to_owned(), "Bogue".to_owned())].into();
@@ -383,6 +408,8 @@ mod tests {
             key: None,
             label_translations: &labels,
             icon: "bug_report",
+            is_subtask: false,
+            is_milestone: true,
         };
         assert!(validate_type(&fine).is_ok(), "no key when changing a type");
     }

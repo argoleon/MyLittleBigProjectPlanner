@@ -23,6 +23,7 @@ use infra::fields::Field;
 use infra::issue_types::IssueType;
 use infra::issues::{self as repo, Issue};
 use infra::nodes::Node;
+use infra::tickets::one_day;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
@@ -107,6 +108,8 @@ pub struct TypeView {
     /// One of the type color tokens: `epic`, `story`, `task`, `bug`.
     color: String,
     is_subtask: bool,
+    /// Its tickets are milestones: one day, a diamond in the Gantt.
+    is_milestone: bool,
     /// The types it may sit under.
     parent_ids: Vec<Uuid>,
 }
@@ -458,6 +461,7 @@ impl Language {
             icon: t.icon.clone(),
             color: t.color.clone(),
             is_subtask: t.is_subtask,
+            is_milestone: t.is_milestone,
             parent_ids: t.parent_ids.clone(),
         }
     }
@@ -482,6 +486,7 @@ impl Language {
                 icon: "help".to_owned(),
                 color: "task".to_owned(),
                 is_subtask: false,
+                is_milestone: false,
                 parent_ids: Vec::new(),
             },
             |t| self.type_view(t),
@@ -809,7 +814,7 @@ pub(crate) async fn visible_issue(
             ("ETag" = String, description = "Version of the ticket"),
             ("Location" = String, description = "URL of the ticket, by its key"),
         )),
-        (status = 400, description = "`validation_failed`: `summary`, `typeId`, `parentId` (`required`, `not_found`, `not_allowed`, `other_project`), `assigneeId` `unknown_member`, `dueDate` `before_start`, `description` `invalid`, `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, or `unknown_member`, `unknown_group`, `unknown_issue`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: `summary`, `typeId`, `parentId` (`required`, `not_found`, `not_allowed`, `other_project`), `assigneeId` `unknown_member`, `dueDate` (`before_start`, `milestone_one_day`), `description` `invalid`, `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, or `unknown_member`, `unknown_group`, `unknown_issue`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such project visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -883,11 +888,16 @@ pub async fn create(
         (Some(start), Some(due)) => start <= due,
         _ => true,
     };
+    let milestone = content
+        .types
+        .iter()
+        .any(|t| t.item_id == body.type_id && t.is_milestone);
     let new = NewIssue {
         type_id: body.type_id.as_u128(),
         summary: &body.summary,
         parent,
         dates_in_order,
+        milestone_on_one_day: !milestone || one_day(body.start_date, body.due_date),
         fields: &values,
     };
     if let Err(e) = validate_new(&new, &content.type_nodes(), &defs) {

@@ -66,6 +66,8 @@ export interface TypeDraft {
   readonly icon: string;
   readonly color: IssueTypeColor;
   readonly isSubtask: boolean;
+  /** Its tickets are milestones: one day, a diamond on the Gantt. Never a sub-task. */
+  readonly isMilestone: boolean;
   readonly parentIds: readonly string[];
   readonly workflowId: string | null;
 }
@@ -77,6 +79,7 @@ export function typeFields(draft: TypeDraft) {
     icon: draft.icon,
     color: draft.color,
     isSubtask: draft.isSubtask,
+    isMilestone: draft.isMilestone && !draft.isSubtask,
     parentIds: [...draft.parentIds],
     workflowId: draft.workflowId,
   };

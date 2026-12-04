@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   input,
+  output,
   viewChild,
 } from '@angular/core';
 
@@ -18,7 +19,8 @@ import { Day, GanttFormat, GanttScale } from './gantt-time';
  * summaries and milestones on a time scale, with their dependencies,
  * drawn on canvases by `GanttEngine` (only what is in view). This wrapper
  * hands it the inputs; the table part, the keyboard layer and the
- * equivalent table view are the screen's (L12-US02, L12-US05).
+ * equivalent table view are the screen's (L12-US02, L12-US05): the table
+ * part follows `scrolled` and leads with `scrollTo`.
  */
 @Component({
   selector: 'ui-gantt-timeline',
@@ -42,6 +44,8 @@ export class GanttTimeline implements AfterViewInit {
   readonly format = input.required<GanttFormat>();
   /** The timeline's accessible name. */
   readonly label = input.required<string>();
+  /** The rows scrolled vertically: the offset of the first row shown, in pixels. */
+  readonly scrolled = output<number>();
 
   private readonly scroller = viewChild.required<ElementRef<HTMLElement>>('scroller');
   private readonly spacer = viewChild.required<ElementRef<HTMLElement>>('spacer');
@@ -71,7 +75,32 @@ export class GanttTimeline implements AfterViewInit {
     });
   }
 
+  /** Scrolls the rows to `top` pixels, as the table part beside them does. */
+  scrollTo(top: number): void {
+    const scroller = this.scroller().nativeElement;
+    if (scroller.scrollTop !== top) scroller.scrollTop = top;
+  }
+
+  /** Scrolls so that `day` shows a third into the view. */
+  scrollToDay(day: Day): void {
+    this.current?.scrollToDay(day);
+  }
+
+  /**
+   * How much higher the rows' area is beside the timeline than in it: its
+   * horizontal scrollbar, which the table part leaves at its bottom to
+   * scroll as far.
+   */
+  scrollbarHeight(): number {
+    const scroller = this.scroller().nativeElement;
+    return Math.max(0, scroller.offsetHeight - scroller.clientHeight);
+  }
+
   ngAfterViewInit(): void {
+    const scroller = this.scroller().nativeElement;
+    const scrolled = () => this.scrolled.emit(scroller.scrollTop);
+    scroller.addEventListener('scroll', scrolled, { passive: true });
+    this.destroyRef.onDestroy(() => scroller.removeEventListener('scroll', scrolled));
     const engine = new GanttEngine({
       scroller: this.scroller().nativeElement,
       spacer: this.spacer().nativeElement,

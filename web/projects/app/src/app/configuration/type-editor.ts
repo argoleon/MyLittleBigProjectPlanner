@@ -80,6 +80,7 @@ export class TypeEditor {
     icon: new FormControl('task_alt', { nonNullable: true }),
     color: new FormControl<IssueTypeColor>('task', { nonNullable: true }),
     isSubtask: new FormControl(false, { nonNullable: true }),
+    isMilestone: new FormControl(false, { nonNullable: true }),
     parentIds: new FormControl<string[]>([], { nonNullable: true }),
     workflowId: new FormControl<string | null>(null),
   });
@@ -92,7 +93,10 @@ export class TypeEditor {
     this.form.controls.isSubtask.valueChanges.subscribe((subtask) => {
       this.form.controls.parentIds.setValidators(subtask ? Validators.required : null);
       this.form.controls.parentIds.updateValueAndValidity();
+      this.exclusive();
     });
+    // A milestone type is never a sub-task type, and the other way round.
+    this.form.controls.isMilestone.valueChanges.subscribe(() => this.exclusive());
     // Another type to edit: the form starts again from it.
     effect(() => {
       const type = this.type();
@@ -110,12 +114,25 @@ export class TypeEditor {
       icon: type?.icon ?? 'task_alt',
       color: type?.color ?? 'task',
       isSubtask: type?.isSubtask ?? false,
+      isMilestone: type?.isMilestone ?? false,
       parentIds: [...(type?.parentIds ?? [])],
       // A new type follows the first workflow unless told otherwise.
       workflowId: type?.workflowId ?? this.workflows()[0]?.id ?? null,
     });
     if (type) this.form.controls.key.disable();
     else this.form.controls.key.enable();
+    this.exclusive();
+  }
+
+  /** Of sub-task and milestone, the one switched on keeps the other off. */
+  private exclusive(): void {
+    const { isSubtask, isMilestone } = this.form.controls;
+    const set = (control: FormControl<boolean>, enabled: boolean) => {
+      if (enabled && control.disabled) control.enable({ emitEvent: false });
+      if (!enabled && control.enabled) control.disable({ emitEvent: false });
+    };
+    set(isMilestone, !isSubtask.value);
+    set(isSubtask, !isMilestone.value);
   }
 
   protected async save(): Promise<void> {

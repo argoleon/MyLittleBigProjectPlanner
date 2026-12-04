@@ -20,6 +20,12 @@ export interface IssueType {
   id: string;
 
   /**
+   * Its tickets are milestones: a diamond on their day in the Gantt, a
+   * start and a due date on the same day. Never a sub-task type.
+   */
+  isMilestone: boolean;
+
+  /**
    * A sub-task always has a parent, and is never one.
    */
   isSubtask: boolean;
