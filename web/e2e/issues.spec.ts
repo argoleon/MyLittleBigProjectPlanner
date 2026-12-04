@@ -323,7 +323,7 @@ test('a member links a ticket of another project, found by its summary', async (
   await page.getByRole('option', { name: /CRM-224 Customer portal forms/ }).click();
   await dialog.getByRole('button', { name: 'Link', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  expect(posted).toEqual([{ relation: 'blocks', issue: RELATED.id }]);
+  expect(posted).toEqual([{ relation: 'blocks', issue: RELATED.id, lagDays: 0 }]);
 });
 
 const TRANSITIONS = [

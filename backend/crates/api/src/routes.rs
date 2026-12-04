@@ -190,7 +190,7 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(issue_changes::edit_form))
         .routes(routes!(issue_links::search))
         .routes(routes!(issue_links::create))
-        .routes(routes!(issue_links::delete))
+        .routes(routes!(issue_links::delete, issue_links::update))
         .routes(routes!(issue_links::set_parent))
         .routes(routes!(issue_transitions::list, issue_transitions::run))
         .routes(routes!(issue_comments::list, issue_comments::create))

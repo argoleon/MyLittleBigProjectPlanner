@@ -6,7 +6,9 @@
  * the timeline; the scale goes in the address, and the Gantt opens again
  * on the last query. A bar dragged with the mouse reschedules its ticket
  * (L12-US03): asked first, its assignment moves along, and the history
- * says so.
+ * says so. A dependency drawn from a bar's handle onto another (L12-US04)
+ * asks its lag, is listed when not met, refuses a cycle, and shows on the
+ * ticket's links, where its lag is changed.
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -175,4 +177,76 @@ test('a bar dragged on the Gantt reschedules its ticket, its assignments along (
   await page.goto(`/issues/${first}-1`);
   await page.getByRole('tab', { name: 'Activity' }).click();
   await expect(page.getByText('moved its assignments 7 days later (same weekdays)')).toBeVisible();
+});
+
+test('a dependency drawn on the Gantt has a lag, is flagged when not met, and never closes a cycle (L12-US04)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const program = `PD-${run}`;
+  const [first, second] = [`GE${run}`, `GF${run}`];
+  await signIn(page, adminEmail!, adminSecret!);
+  await page.goto('/');
+  await build(page, program, [first, second]);
+
+  // Wide enough for both bars at the day scale (32 px a day), where the
+  // timeline opens on 1 March 2027 a third into the view.
+  await page.setViewportSize({ width: 1600, height: 900 });
+  const query = `project IN descendantsOf("${program}") ORDER BY start`;
+  await page.goto(`/gantt?q=${encodeURIComponent(query)}&scale=day`);
+  const table = page.getByRole('table', { name: 'Tickets of the Gantt' });
+  await expect(table.locator('.body [role="row"] .key')).toHaveText([first, `${first}-1`, `${first}-2`, second, `${second}-1`, `${second}-2`]);
+  const timeline = page.getByRole('region', { name: 'Timeline' });
+  await expect.poll(() => timeline.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await expect(page.locator('section.violations')).toHaveCount(0);
+  const box = (await timeline.boundingBox())!;
+  const width = await timeline.evaluate((element) => element.clientWidth);
+  const march1 = box.x + width / 3;
+  const rowY = (index: number) => box.y + 48 + 36 * index + 18;
+
+  // From the handle past the end of step 1 (row 1, 1–12 March) onto step 2
+  // (row 2, 15–26 March), one working day of lag.
+  await page.mouse.move(march1 + 12 * 32 + 9, rowY(1));
+  await expect.poll(() => timeline.evaluate((element) => element.style.cursor)).toBe('crosshair');
+  await page.mouse.down();
+  await page.mouse.move(march1 + 15 * 32 + 16, rowY(2), { steps: 10 });
+  await page.mouse.up();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'New dependency' })).toBeVisible();
+  await expect(dialog).toContainText(`${first}-2 Step 2 of ${first} starts once ${first}-1 Step 1 of ${first} is finished, after the lag.`);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole('spinbutton', { name: 'Lag (working days)' }).fill('1');
+  await dialog.getByRole('button', { name: 'Add' }).click();
+  await expect(page.getByRole('status').filter({ hasText: `Dependency ${first}-1 → ${first}-2 added.` })).toBeAttached();
+
+  // Step 2 may start on Tuesday 16 March at the earliest: flagged.
+  const violations = page.locator('section.violations');
+  await expect(violations.getByRole('heading')).toHaveText('warning 1 dependency not met');
+  await expect(violations.getByRole('listitem')).toHaveText(
+    `${first}-2 Step 2 of ${first} starts on Mar 15, before Mar 16: the earliest after ${first}-1 (lag +1).`,
+  );
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Back from step 2 to step 1, from its page: a cycle, refused.
+  await page.goto(`/issues/${first}-2`);
+  const links = page.getByRole('region', { name: 'Sub-tasks and links' });
+  await links.getByRole('button', { name: 'Link a ticket' }).click();
+  await dialog.getByRole('combobox', { name: 'This ticket' }).click();
+  await page.getByRole('option', { name: 'Blocks', exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Ticket', exact: true }).fill(`${first}-1`);
+  await page.getByRole('option', { name: new RegExp(`^${first}-1`) }).click();
+  await dialog.getByRole('button', { name: 'Link', exact: true }).click();
+  await expect(dialog.getByRole('alert')).toHaveText('This dependency would close a cycle: a ticket would end up waiting for itself.');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+  // The ticket's links show the lag, changed there: the dependency is met.
+  await page.goto(`/issues/${first}-1`);
+  await expect(links.locator('.line', { hasText: `${first}-2` })).toContainText('Lag: +1 working day');
+  await links.getByRole('button', { name: `Change the lag of the link with ${first}-2` }).click();
+  await expect(dialog.getByRole('heading', { name: 'Change the lag' })).toBeVisible();
+  await dialog.getByRole('spinbutton', { name: 'Lag (working days)' }).fill('0');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(links.locator('.line', { hasText: `${first}-2` }).locator('.lag')).toHaveCount(0);
+  await page.goto(`/gantt?q=${encodeURIComponent(query)}`);
+  await expect(page.getByRole('table', { name: 'Tickets of the Gantt' }).locator('.body [role="row"]')).toHaveCount(6);
+  await expect(page.locator('section.violations')).toHaveCount(0);
 });

@@ -71,6 +71,36 @@
   <p class="notice" [class.message]="notice()?.error" [class.error]="notice()?.error" role="status">
     {{ notice()?.text }}
   </p>
+  @if (violations().length > 0) {
+    @let count = violations().length;
+    <section class="message violations" aria-labelledby="gantt-violations">
+      <h2 class="violations-title" id="gantt-violations">
+        <mat-icon aria-hidden="true">warning</mat-icon>
+        {{ (count === 1 ? 'gantt.dependencies.violationsOne' : 'gantt.dependencies.violationsMany') | transloco: { count } }}
+      </h2>
+      <ul class="violation-list" tabindex="0" aria-labelledby="gantt-violations">
+        @for (violation of listedViolations(); track violation.id) {
+          <li class="violation">
+            <a [routerLink]="['/issues', violation.successor.key]">{{ violation.successor.key }}</a>
+            {{ violation.successor.title }}
+            {{
+              'gantt.dependencies.violation'
+                | transloco
+                  : {
+                      start: (violation.start | localDate: { day: 'numeric', month: 'short' }),
+                      earliest: (violation.earliest | localDate: { day: 'numeric', month: 'short' }),
+                      predecessor: violation.predecessor.key,
+                      lag: lagText(violation.lag).params.lag,
+                    }
+            }}
+          </li>
+        }
+      </ul>
+      @if (count > listedViolations().length) {
+        <p class="violations-more">{{ 'gantt.dependencies.more' | transloco: { count: count - listedViolations().length } }}</p>
+      }
+    </section>
+  }
   @if (gantt.isLoading()) {
     <mat-progress-bar mode="indeterminate" class="reloading" [attr.aria-label]="'state.loading' | transloco" />
   }
@@ -138,6 +168,7 @@
       [label]="'gantt.timelineLabel' | transloco"
       (scrolled)="scrolled($event)"
       (rescheduled)="reschedule($event)"
+      (linked)="link($event)"
     />
   </div>
 }

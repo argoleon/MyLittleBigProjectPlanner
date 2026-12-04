@@ -13,6 +13,8 @@ pub struct StoredLink {
     pub source_id: Uuid,
     pub target_id: Uuid,
     pub link_type: LinkType,
+    /// The lag of a dependency ("blocks", "depends on"), in working days.
+    pub lag_days: i32,
     pub created_at: OffsetDateTime,
 }
 
@@ -40,6 +42,7 @@ struct Row {
     source_id: Uuid,
     target_id: Uuid,
     link_type: String,
+    lag_days: i32,
     created_at: OffsetDateTime,
 }
 
@@ -50,6 +53,7 @@ impl Row {
             source_id: self.source_id,
             target_id: self.target_id,
             link_type: LinkType::parse(&self.link_type)?,
+            lag_days: self.lag_days,
             created_at: self.created_at,
         })
     }
@@ -60,7 +64,7 @@ pub async fn of_issue(conn: &mut PgConnection, issue: Uuid) -> Result<Vec<Stored
     let rows = sqlx::query_as!(
         Row,
         r#"
-        SELECT id, source_id, target_id, link_type, created_at FROM issue_link
+        SELECT id, source_id, target_id, link_type, lag_days, created_at FROM issue_link
         WHERE source_id = $1 OR target_id = $1
         ORDER BY created_at, id
         "#,
@@ -82,7 +86,7 @@ pub async fn among(
     let rows = sqlx::query_as!(
         Row,
         r#"
-        SELECT id, source_id, target_id, link_type, created_at FROM issue_link
+        SELECT id, source_id, target_id, link_type, lag_days, created_at FROM issue_link
         WHERE source_id = ANY($1) AND target_id = ANY($1) AND link_type = ANY($2)
         ORDER BY created_at, id
         "#,
@@ -98,7 +102,7 @@ pub async fn among(
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<StoredLink>, sqlx::Error> {
     let row = sqlx::query_as!(
         Row,
-        "SELECT id, source_id, target_id, link_type, created_at FROM issue_link WHERE id = $1",
+        "SELECT id, source_id, target_id, link_type, lag_days, created_at FROM issue_link WHERE id = $1",
         id
     )
     .fetch_optional(conn)
@@ -110,25 +114,28 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<StoredLink
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Exists;
 
-/// Stores `link`; [`Exists`] if the two tickets already have it (a
-/// concurrent request may have stored it first).
+/// Stores `link` with `lag_days` (0 but for a dependency); [`Exists`] if
+/// the two tickets already have it (a concurrent request may have stored
+/// it first).
 pub async fn insert(
     conn: &mut PgConnection,
     id: Uuid,
     link: &Link,
+    lag_days: i32,
     created_by: Uuid,
 ) -> Result<Result<StoredLink, Exists>, sqlx::Error> {
     let result = sqlx::query_as!(
         Row,
         r#"
-        INSERT INTO issue_link (id, tenant_id, source_id, target_id, link_type, created_by)
-        VALUES ($1, app_current_tenant(), $2, $3, $4, $5)
-        RETURNING id, source_id, target_id, link_type, created_at
+        INSERT INTO issue_link (id, tenant_id, source_id, target_id, link_type, lag_days, created_by)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6)
+        RETURNING id, source_id, target_id, link_type, lag_days, created_at
         "#,
         id,
         Uuid::from_u128(link.source),
         Uuid::from_u128(link.target),
         link.link_type.as_str(),
+        lag_days,
         created_by
     )
     .fetch_one(conn)
@@ -152,4 +159,66 @@ pub async fn delete(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Err
         .execute(conn)
         .await?;
     Ok(deleted.rows_affected() == 1)
+}
+
+/// Changes the lag of the dependency `id`; the link as changed, if it exists.
+pub async fn set_lag(
+    conn: &mut PgConnection,
+    id: Uuid,
+    lag_days: i32,
+) -> Result<Option<StoredLink>, sqlx::Error> {
+    let row = sqlx::query_as!(
+        Row,
+        r#"
+        UPDATE issue_link SET lag_days = $2, updated_at = now() WHERE id = $1
+        RETURNING id, source_id, target_id, link_type, lag_days, created_at
+        "#,
+        id,
+        lag_days
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(row.and_then(Row::stored))
+}
+
+/// Serializes the checks of new dependencies of the tenant until the
+/// transaction ends: two created at once never close a cycle together.
+pub async fn lock_dependencies(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('issue_dependency ' || app_current_tenant()::text, 0))"
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The finish-to-start dependencies (predecessor, successor) reachable
+/// from the ticket `from`, following "blocks" and "depends on" links of
+/// the tenant forward: what a new dependency to `from` may close a cycle
+/// with.
+pub async fn dependencies_from(
+    conn: &mut PgConnection,
+    from: Uuid,
+) -> Result<Vec<(Uuid, Uuid)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        WITH RECURSIVE edge AS (
+            SELECT CASE WHEN link_type = 'blocks' THEN source_id ELSE target_id END AS predecessor,
+                   CASE WHEN link_type = 'blocks' THEN target_id ELSE source_id END AS successor
+            FROM issue_link
+            WHERE link_type IN ('blocks', 'depends_on')
+        ),
+        reached (id) AS (
+            SELECT $1::uuid
+            UNION
+            SELECT edge.successor FROM edge JOIN reached ON edge.predecessor = reached.id
+        )
+        SELECT edge.predecessor AS "predecessor!", edge.successor AS "successor!"
+        FROM edge JOIN reached ON edge.predecessor = reached.id
+        "#,
+        from
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows.into_iter().map(|r| (r.predecessor, r.successor)).collect())
 }

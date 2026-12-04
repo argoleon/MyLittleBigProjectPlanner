@@ -3,7 +3,8 @@
 //! each project once with its summary, progress from the children or the
 //! status, milestones, finish-to-start dependencies from the "blocks" and
 //! "depends on" links, the projects in sight, tenant isolation, errors, the
-//! 5,000-ticket cap; a milestone lasts one day.
+//! 5,000-ticket cap; a milestone lasts one day; the lag, earliest start and
+//! violation of each dependency in the organization's working days (L12-US04).
 
 #![allow(clippy::unwrap_used)]
 
@@ -688,4 +689,109 @@ async fn a_milestone_lasts_one_day() {
     );
     let (status, stretched) = send(edit("PLAT-3", json!({"dueDate": "2027-01-15"}))).await;
     assert_eq!(status, 200, "{stretched}");
+}
+
+#[tokio::test]
+async fn dependencies_give_their_lag_earliest_start_and_violation_in_working_days() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    node(
+        &api,
+        a,
+        json!({"type": "project", "name": "Identity platform", "key": "PLAT"}),
+    )
+    .await;
+    let task = |summary: &'static str, start: Option<&'static str>, due: Option<&'static str>| {
+        create(&api, a, "PLAT", "task", summary, (start, due), None)
+    };
+    // Design ends on Tuesday 4 May 2027; Ascension is Thursday 6 May.
+    task("Design", Some("2027-04-26"), Some("2027-05-04")).await;
+    task("Build", Some("2027-05-07"), Some("2027-05-14")).await;
+    task("Test", Some("2027-05-10"), Some("2027-05-14")).await;
+    task("Someday", None, None).await;
+    task("Review", Some("2027-05-04"), Some("2027-05-06")).await;
+    let lagged = |from: &str, relation: &str, to: &str, lag: i64| {
+        admin(&api, a, Method::POST, &format!("/api/v1/issues/{from}/links"))
+            .json(&json!({"relation": relation, "issue": to, "lagDays": lag}))
+    };
+    for (from, relation, to, lag) in [
+        ("PLAT-1", "blocks", "PLAT-2", 2),
+        ("PLAT-3", "depends_on", "PLAT-1", 2),
+        ("PLAT-1", "blocks", "PLAT-4", 0),
+        ("PLAT-1", "blocks", "PLAT-5", -1),
+    ] {
+        let (status, made) = send(lagged(from, relation, to, lag)).await;
+        assert_eq!(status, 201, "{made}");
+    }
+    // (successor, lag, earliest start, violated)
+    let read = |chart: &Value| -> Vec<(String, i64, Value, bool)> {
+        let from_design = |id: &Value| row(chart, "PLAT-1")["id"] == *id;
+        let mut found: Vec<(String, i64, Value, bool)> = chart["dependencies"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| {
+                assert!(from_design(&d["predecessorId"]), "{d}");
+                let successor = chart["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|r| r["id"] == d["successorId"])
+                    .unwrap();
+                (
+                    successor["key"].as_str().unwrap().to_owned(),
+                    d["lagDays"].as_i64().unwrap(),
+                    d["earliestStart"].clone(),
+                    d["violated"].as_bool().unwrap(),
+                )
+            })
+            .collect();
+        found.sort_by(|x, y| x.0.cmp(&y.0));
+        found
+    };
+    let expected = |rows: &[(&str, i64, &str, bool)]| -> Vec<(String, i64, Value, bool)> {
+        rows.iter()
+            .map(|(key, lag, earliest, violated)| ((*key).to_owned(), *lag, json!(earliest), *violated))
+            .collect()
+    };
+
+    // +2 working days over Ascension: from Monday 10 May; Build starts on
+    // Friday 7, too early. −1: Review may start on Design's last day.
+    let chart = gantt(&api, a, "project = PLAT ORDER BY key").await;
+    assert_eq!(
+        read(&chart),
+        expected(&[
+            ("PLAT-2", 2, "2027-05-10", true),
+            ("PLAT-3", 2, "2027-05-10", false),
+            ("PLAT-4", 0, "2027-05-05", false),
+            ("PLAT-5", -1, "2027-05-04", false),
+        ])
+    );
+
+    // The organization closes on Wednesday 5 May: one more day for each.
+    let (status, calendars) = send(admin(&api, a, Method::GET, "/api/v1/calendars")).await;
+    assert_eq!(status, 200, "{calendars}");
+    let organization = calendars["items"][0]["id"].as_str().unwrap().to_owned();
+    let (status, closure) = send(
+        admin(
+            &api,
+            a,
+            Method::POST,
+            &format!("/api/v1/calendars/{organization}/exceptions"),
+        )
+        .json(&json!({"day": "2027-05-05", "kind": "non_working", "label": "Closed"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{closure}");
+    let chart = gantt(&api, a, "project = PLAT ORDER BY key").await;
+    assert_eq!(
+        read(&chart),
+        expected(&[
+            ("PLAT-2", 2, "2027-05-11", true),
+            ("PLAT-3", 2, "2027-05-11", true),
+            ("PLAT-4", 0, "2027-05-07", false),
+            ("PLAT-5", -1, "2027-05-04", false),
+        ])
+    );
 }
