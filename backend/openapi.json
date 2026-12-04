@@ -4346,6 +4346,82 @@
         }
       }
     },
+    "/api/v1/gantt": {
+      "post": {
+        "tags": [
+          "gantt"
+        ],
+        "summary": "The Gantt chart of a query",
+        "description": "Runs a query of the language over the tickets of the projects the member sees, as the search does (dates in the member's time zone, in the query's order), and returns them for the Gantt chart (specification §7): grouped by project, each project once with its summary (earliest start, latest end, share of tickets done), each ticket with its dates, assignee, progress and whether it is a milestone, and the finish-to-start dependencies between them (the \"blocks\" and \"depends on\" links). At most `maxRows` tickets; `truncated` when more match.",
+        "operationId": "ganttOfQuery",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GanttBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The Gantt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gantt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`query.invalid` (see `query`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hierarchy": {
       "get": {
         "tags": [
@@ -4650,7 +4726,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: `summary`, `description`, `assigneeId` `unknown_member`, `dueDate` `before_start`, `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, `unknown_member`, `unknown_group`, `unknown_issue`)",
+            "description": "`validation_failed`: `summary`, `description`, `assigneeId` `unknown_member`, `dueDate` (`before_start`, `milestone_one_day`), `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, `unknown_member`, `unknown_group`, `unknown_issue`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12905,7 +12981,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: fields, or `parentIds` `not_found` / `required` (a sub-task)",
+            "description": "`validation_failed`: fields (`isMilestone` `subtask`: a sub-task type is never a milestone one), or `parentIds` `not_found` / `required` (a sub-task)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13236,7 +13312,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: fields, or `parentIds` `not_found` / `required` (a sub-task)",
+            "description": "`validation_failed`: fields (`isMilestone` `subtask`: a sub-task type is never a milestone one), or `parentIds` `not_found` / `required` (a sub-task)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16137,7 +16213,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: `summary`, `typeId`, `parentId` (`required`, `not_found`, `not_allowed`, `other_project`), `assigneeId` `unknown_member`, `dueDate` `before_start`, `description` `invalid`, `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, or `unknown_member`, `unknown_group`, `unknown_issue`)",
+            "description": "`validation_failed`: `summary`, `typeId`, `parentId` (`required`, `not_found`, `not_allowed`, `other_project`), `assigneeId` `unknown_member`, `dueDate` (`before_start`, `milestone_one_day`), `description` `invalid`, `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, or `unknown_member`, `unknown_group`, `unknown_issue`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -30248,6 +30324,218 @@
           }
         }
       },
+      "Gantt": {
+        "type": "object",
+        "description": "The Gantt of a query.",
+        "required": [
+          "projects",
+          "rows",
+          "dependencies",
+          "truncated",
+          "maxRows"
+        ],
+        "properties": {
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GanttDependency"
+            },
+            "description": "The dependencies between two tickets shown."
+          },
+          "maxRows": {
+            "type": "integer",
+            "format": "int32",
+            "example": 5000,
+            "minimum": 0
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GanttProject"
+            },
+            "description": "The projects, each once, in the order their first ticket comes."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GanttTicket"
+            },
+            "description": "The tickets, project after project, in the query's order within each."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More tickets match than the Gantt shows (`maxRows`): refine the query."
+          }
+        }
+      },
+      "GanttBody": {
+        "type": "object",
+        "description": "What a Gantt shows.",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "A query of the language (specification §6), usually a project, a\nprogram or a portfolio through `descendantsOf`, with its order."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "query": "project IN descendantsOf(\"PROG-MODSI\") ORDER BY start"
+        }
+      },
+      "GanttDependency": {
+        "type": "object",
+        "description": "A finish-to-start dependency: the successor starts once the predecessor\nis finished.",
+        "required": [
+          "id",
+          "predecessorId",
+          "successorId"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The link between the two tickets."
+          },
+          "predecessorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "successorId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "GanttProject": {
+        "type": "object",
+        "description": "A project of the Gantt: its summary row.",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "start",
+          "end",
+          "progress"
+        ],
+        "properties": {
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The latest end of its tickets shown."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "PLAT"
+          },
+          "name": {
+            "type": "string",
+            "example": "Identity platform"
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The share of its tickets shown that are done, in percent.",
+            "example": 40,
+            "minimum": 0
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The earliest start of its tickets shown; none if none is dated."
+          }
+        }
+      },
+      "GanttTicket": {
+        "type": "object",
+        "description": "A ticket of the Gantt: a bar, or a milestone's diamond.",
+        "required": [
+          "id",
+          "key",
+          "summary",
+          "projectId",
+          "type",
+          "status",
+          "assignee",
+          "startDate",
+          "dueDate",
+          "progress",
+          "milestone"
+        ],
+        "properties": {
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "PLAT-142"
+          },
+          "milestone": {
+            "type": "boolean",
+            "description": "Of a milestone type: a diamond on its day."
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far it is, in percent: the share of its children done, else by\nits status category (to do 0, in progress 50, done 100).",
+            "example": 50,
+            "minimum": 0
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The project it is grouped under."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Without dates, listed with no bar; with one, a bar of that day."
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssueStatusRef"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Migrate the authentication to OIDC"
+          },
+          "type": {
+            "$ref": "#/components/schemas/IssueTypeRef"
+          }
+        }
+      },
       "GrantCandidate": {
         "type": "object",
         "description": "A member or a group a role can be granted to.",
@@ -32441,6 +32729,7 @@
           "icon",
           "color",
           "isSubtask",
+          "isMilestone",
           "parentIds",
           "workflowId",
           "level",
@@ -32459,6 +32748,10 @@
             "type": "string",
             "format": "uuid",
             "description": "Its identity, the same in every version of the configuration."
+          },
+          "isMilestone": {
+            "type": "boolean",
+            "description": "Its tickets are milestones: a diamond on their day in the Gantt, a\nstart and a due date on the same day. Never a sub-task type."
           },
           "isSubtask": {
             "type": "boolean",
@@ -32545,6 +32838,10 @@
           "icon": {
             "type": "string",
             "description": "A Material Symbols name (`bug_report`)."
+          },
+          "isMilestone": {
+            "type": "boolean",
+            "description": "Its tickets are milestones (one day each); never with `isSubtask`."
           },
           "isSubtask": {
             "type": "boolean"
@@ -32635,6 +32932,7 @@
           "icon",
           "color",
           "isSubtask",
+          "isMilestone",
           "parentIds"
         ],
         "properties": {
@@ -32648,6 +32946,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "isMilestone": {
+            "type": "boolean",
+            "description": "Its tickets are milestones: one day, a diamond in the Gantt."
           },
           "isSubtask": {
             "type": "boolean"
@@ -33916,6 +34218,10 @@
           "icon": {
             "type": "string",
             "description": "A Material Symbols name (`bug_report`)."
+          },
+          "isMilestone": {
+            "type": "boolean",
+            "description": "Its tickets are milestones (one day each); never with `isSubtask`."
           },
           "isSubtask": {
             "type": "boolean"
@@ -41102,6 +41408,10 @@
     {
       "name": "search",
       "description": "Search of tickets with the query language"
+    },
+    {
+      "name": "gantt",
+      "description": "The Gantt chart: tickets of a query by project, with their dependencies"
     },
     {
       "name": "bulk-actions",

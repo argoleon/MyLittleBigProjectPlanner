@@ -1,0 +1,139 @@
+<div class="header">
+  <div>
+    <h1 class="title">{{ 'gantt.title' | transloco }}</h1>
+    @if (gantt.hasValue()) {
+      <p class="subtitle" role="status">
+        @let projects = gantt.value().projects.length;
+        @let tickets = gantt.value().rows.length;
+        {{ (projects === 1 ? 'gantt.project' : 'gantt.projects') | transloco: { count: projects } }}
+        · {{ (tickets === 1 ? 'gantt.ticket' : 'gantt.tickets') | transloco: { count: tickets } }}
+        · {{ 'gantt.today' | transloco: { date: todayIso() | localDate: { day: 'numeric', month: 'short' } } }}
+      </p>
+    }
+  </div>
+</div>
+
+<div class="controls">
+  <form class="query" role="search" [attr.aria-label]="'gantt.queryLabel' | transloco" (submit)="$event.preventDefault(); run()">
+    <app-query-editor
+      class="field"
+      [(value)]="draft"
+      [describedBy]="queryError() ? 'query-error' : null"
+      [invalid]="!!queryError()"
+      (submitted)="run()"
+    />
+    <button matButton="filled" type="submit" class="run">
+      <mat-icon aria-hidden="true">play_arrow</mat-icon>
+      {{ 'gantt.run' | transloco }}
+    </button>
+  </form>
+  <div class="view">
+    <mat-button-toggle-group
+      class="scales"
+      [attr.aria-label]="'gantt.scale.label' | transloco"
+      [value]="currentScale()"
+      (change)="setScale($event.value)"
+    >
+      @for (scale of scales; track scale) {
+        <mat-button-toggle [value]="scale" [class]="'scale-' + scale">{{ 'gantt.scale.' + scale | transloco }}</mat-button-toggle>
+      }
+    </mat-button-toggle-group>
+    @if (chart()) {
+      <button matButton="outlined" type="button" class="show-today" (click)="showToday()">
+        <mat-icon aria-hidden="true">today</mat-icon>
+        {{ 'gantt.showToday' | transloco }}
+      </button>
+    }
+  </div>
+</div>
+
+@if (!ran()) {
+  <ui-empty-state icon="view_timeline" [title]="'gantt.none' | transloco" [message]="'gantt.noneHint' | transloco" />
+} @else if (queryError(); as error) {
+  <div id="query-error" class="message error query-error" role="alert">
+    <p class="reason">{{ error.key | transloco: error.params }}</p>
+    @let parts = excerpt(error);
+    <p class="excerpt code" aria-hidden="true">{{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}</p>
+  </div>
+} @else if (loadError()) {
+  <ui-error-state [error]="loadError()" [headingLevel]="2" (retry)="retry()" />
+} @else if (!gantt.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else if (lines().length === 0) {
+  <ui-empty-state icon="search_off" [title]="'gantt.empty' | transloco" [message]="'gantt.emptyHint' | transloco" />
+} @else {
+  @if (gantt.value().truncated) {
+    <p class="message warning truncated" role="status">
+      <mat-icon aria-hidden="true">warning</mat-icon>
+      {{ 'gantt.truncated' | transloco: { count: gantt.value().maxRows | localNumber } }}
+    </p>
+  }
+  @if (gantt.isLoading()) {
+    <mat-progress-bar mode="indeterminate" class="reloading" [attr.aria-label]="'state.loading' | transloco" />
+  }
+  <div class="chart">
+    <div
+      class="table"
+      role="table"
+      [attr.aria-label]="'gantt.tableLabel' | transloco"
+      [attr.aria-rowcount]="lines().length + 1"
+    >
+      <div class="head" role="rowgroup">
+        <div class="line" role="row" aria-rowindex="1">
+          <span class="cell key" role="columnheader">{{ 'gantt.columns.key' | transloco }}</span>
+          <span class="cell summary" role="columnheader">{{ 'gantt.columns.title' | transloco }}</span>
+          <span class="cell date" role="columnheader">{{ 'gantt.columns.start' | transloco }}</span>
+          <span class="cell date" role="columnheader">{{ 'gantt.columns.end' | transloco }}</span>
+          <span class="cell assignee" role="columnheader">{{ 'gantt.columns.assignee' | transloco }}</span>
+        </div>
+      </div>
+      <div #body class="body" role="rowgroup" (scroll)="bodyScrolled($event)">
+        <div class="spacer" [style.height.px]="lines().length * rowHeight() + bottomGap()">
+          @for (shown of shown(); track trackLine(shown.line)) {
+            @let line = shown.line;
+            <div
+              class="line"
+              role="row"
+              [class.group]="line.kind === 'group'"
+              [class.milestone]="line.kind === 'milestone'"
+              [attr.aria-rowindex]="shown.index + 2"
+              [style.top.px]="shown.index * rowHeight()"
+            >
+              <span class="cell key" role="cell">
+                @if (line.kind === 'group') {
+                  <a [routerLink]="['/nodes', line.id]">{{ line.key }}</a>
+                } @else {
+                  <a [routerLink]="['/issues', line.key]">{{ line.key }}</a>
+                }
+              </span>
+              <span class="cell summary" role="cell" [attr.title]="line.title">
+                @if (line.kind === 'milestone') {
+                  <mat-icon class="diamond" aria-hidden="true">diamond</mat-icon>
+                  <span class="cdk-visually-hidden">{{ 'gantt.milestone' | transloco }}</span>
+                }
+                {{ line.title }}
+              </span>
+              <span class="cell date" role="cell">{{ line.start | localDate: { day: 'numeric', month: 'short' } }}</span>
+              <span class="cell date" role="cell">{{ line.end | localDate: { day: 'numeric', month: 'short' } }}</span>
+              <span class="cell assignee" role="cell">
+                @if (line.kind !== 'group') {
+                  <ui-avatar [name]="line.assignee?.name" />
+                }
+              </span>
+            </div>
+          }
+        </div>
+      </div>
+    </div>
+    <ui-gantt-timeline
+      class="timeline"
+      [rows]="chart()!.rows"
+      [links]="chart()!.links"
+      [scale]="currentScale()"
+      [today]="today()"
+      [format]="format()"
+      [label]="'gantt.timelineLabel' | transloco"
+      (scrolled)="scrolled($event)"
+    />
+  </div>
+}

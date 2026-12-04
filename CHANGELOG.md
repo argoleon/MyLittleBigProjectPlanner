@@ -4,6 +4,19 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- **Multi-project Gantt** (#330)
+  - **Gantt** in the navigation, and a **Gantt** button on the page of a project, a program or a portfolio, show the tickets of a query (`project IN descendantsOf("PROG-MODSI") ORDER BY start`), grouped by project: each project once (even reached through two programs) with a summary bar from its earliest start to its latest end and the share of its tickets done, then its tickets in the query's order.
+  - A table part (key, title, start, end, assignee) scrolls with the timeline; a ticket's bar is filled as far as it is (the share of its children done, else 0, 50 or 100 % by its status category), a milestone is a diamond on its day, tickets without dates are listed without a bar, and the "blocks" and "depends on" links are drawn as finish-to-start dependencies.
+  - The scale (day, week, month, quarter) and the query are in the address; without a query, the Gantt opens on the last one run in the browser. It shows the projects the member sees, 5,000 tickets at most, and says when the query matches more.
+  - **Milestone types**: a type of a project configuration may be a milestone type (never a sub-task type); its tickets last one day, their start and due date the same. The default configuration gains a **Milestone** type, under an epic.
+  - `POST /api/v1/gantt`; issue types carry `isMilestone`; field errors `milestone_one_day` (`dueDate`) and `subtask` (`isMilestone`).
+
+### Upgrading from 0.11.0
+
+- **Migrations**: one, adding `issue_type.is_milestone`. Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.
+
 ## [0.11.0] - 2026-12-04
 
 Work package **L11 Recurrences, time slots**: recurring tasks with a previewed schedule (RRULE), their occurrences created as tickets ahead of time, their future load in the workload and the capacity checked over their horizon, changes and deletions for one, the following or all occurrences, missed occurrences flagged late or closed as not done, and fixed time slots booked without overlap.

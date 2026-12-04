@@ -31,6 +31,7 @@ const type = (id: string, label: string, color: string, parentIds: string[], isS
   icon: 'bookmark',
   color,
   isSubtask,
+  isMilestone: false,
   parentIds,
 });
 const EPIC = type('t-epic', 'Epic', 'epic', []);

@@ -267,6 +267,8 @@ export type { GetExport$Params as GetExport$Params } from './fn/exports/get-expo
 export { getExport as getExport } from './fn/exports/get-export';
 export type { DownloadExport$Params as DownloadExport$Params } from './fn/exports/download-export';
 export { downloadExport as downloadExport } from './fn/exports/download-export';
+export type { GanttOfQuery$Params as GanttOfQuery$Params } from './fn/gantt/gantt-of-query';
+export { ganttOfQuery as ganttOfQuery } from './fn/gantt/gantt-of-query';
 export type { BrowseHierarchy$Params as BrowseHierarchy$Params } from './fn/hierarchy/browse-hierarchy';
 export { browseHierarchy as browseHierarchy } from './fn/hierarchy/browse-hierarchy';
 export type { ListNodes$Params as ListNodes$Params } from './fn/hierarchy/list-nodes';

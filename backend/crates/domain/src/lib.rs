@@ -25,6 +25,7 @@ pub mod epics;
 pub mod erasure;
 pub mod export;
 pub mod fields;
+pub mod gantt;
 pub mod grants;
 pub mod hierarchy;
 pub mod holidays;

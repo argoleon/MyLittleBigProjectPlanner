@@ -28,7 +28,7 @@
       </p>
     </div>
     <div class="actions">
-      <a matButton="outlined" routerLink="/gantt" [queryParams]="{ node: current.id }">
+      <a matButton="outlined" class="gantt" routerLink="/gantt" [queryParams]="{ q: ganttQueryOf(current) }">
         <mat-icon aria-hidden="true">view_timeline</mat-icon>
         {{ 'hierarchy.view.gantt.' + current.type | transloco }}
       </a>
