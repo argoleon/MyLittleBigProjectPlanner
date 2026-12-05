@@ -102,12 +102,15 @@ h1.title {
 }
 
 // The table part and the timeline side by side, as high as the screen
-// allows; the header rows of both are as high (the timeline's: 48 px).
+// allows; the header rows of both are as high (the timeline's: 48 px). The
+// row is bounded too: sized to its content, it would grow as high as all
+// the lines, and both parts would draw them all without scrolling.
 .chart {
   --gantt-header-height: 48px;
 
   display: grid;
   grid-template-columns: minmax(360px, 42%) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
   height: clamp(360px, calc(100vh - 300px), 1200px);
   border: 1px solid var(--mat-sys-outline-variant);
   border-radius: var(--mat-sys-corner-large);
