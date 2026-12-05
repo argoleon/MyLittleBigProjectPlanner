@@ -1,0 +1,96 @@
+:host {
+  display: block;
+}
+
+.table-card {
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+  overflow: hidden;
+}
+
+.viewport {
+  height: clamp(320px, calc(100vh - 320px), 960px);
+  overflow-x: auto;
+
+  &:focus-visible {
+    outline: 2px solid var(--mat-sys-primary);
+    outline-offset: -2px;
+  }
+}
+
+.table {
+  min-width: 1120px;
+  background: transparent;
+
+  // The virtual scroll counts on these heights.
+  .mat-mdc-header-row {
+    height: 56px;
+  }
+
+  .mat-mdc-row {
+    height: 64px;
+  }
+
+  .mat-mdc-header-row th {
+    background: var(--mat-sys-surface-container-low);
+  }
+
+  .mat-mdc-row.group {
+    background: var(--mat-sys-surface-container-low);
+  }
+}
+
+.key a {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-label-large);
+  white-space: nowrap;
+}
+
+.title {
+  overflow-wrap: anywhere;
+
+  &.group {
+    font: var(--mat-sys-title-small);
+  }
+}
+
+.diamond {
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+  vertical-align: text-bottom;
+}
+
+.date {
+  white-space: nowrap;
+}
+
+.date-field {
+  width: 176px;
+}
+
+.predecessors {
+  font: var(--mat-sys-body-medium);
+}
+
+.predecessor.violated {
+  color: var(--mat-sys-error);
+}
+
+.not-met {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  padding: 0 var(--app-space-2);
+  border-radius: var(--mat-sys-corner-small);
+  background: var(--mat-sys-error-container);
+  color: var(--mat-sys-on-error-container);
+  font: var(--mat-sys-label-medium);
+
+  mat-icon {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+  }
+}

@@ -3489,7 +3489,9 @@
       "title": "Title",
       "start": "Start",
       "end": "End",
-      "assignee": "Assignee"
+      "assignee": "Assignee",
+      "predecessors": "Predecessors (lag)",
+      "violation": "Dependencies"
     },
     "reschedule": {
       "title": "Move {{ key }}",
@@ -3522,7 +3524,79 @@
       "violationsMany": "{{ count }} dependencies not met",
       "violation": "starts on {{ start }}, before {{ earliest }}: the earliest after {{ predecessor }} (lag {{ lag }}).",
       "more": "And {{ count }} more, not listed.",
-      "saved": "Dependency {{ predecessor }} → {{ successor }} added."
+      "saved": "Dependency {{ predecessor }} → {{ successor }} added.",
+      "dialog": {
+        "title": "Dependencies of {{ key }}",
+        "predecessors": "Waits for",
+        "successors": "Waited for by",
+        "none": "None.",
+        "notMet": "Not met",
+        "removeOf": "Remove the dependency with {{ key }}",
+        "removeTitle": "Remove this dependency?",
+        "removeMessage": "The dependency with {{ key }} will be removed.",
+        "add": "Add a dependency",
+        "roleLabel": "The ticket chosen",
+        "addPredecessor": "Is a predecessor",
+        "addSuccessor": "Is a successor",
+        "ticket": "Ticket of the Gantt",
+        "ticketHint": "Type a key or words of its title.",
+        "done": "Close"
+      }
+    },
+    "display": {
+      "label": "Display",
+      "chart": "Chart",
+      "table": "Table"
+    },
+    "tableView": {
+      "label": "Tickets of the Gantt, as a table",
+      "caption": "The Gantt's tickets with their dates, their predecessors and the dependencies not met",
+      "startOf": "Start of {{ key }}",
+      "dueOf": "End of {{ key }}",
+      "lag": "({{ lag }} d)",
+      "notMet": "Not met: earliest {{ earliest }}"
+    },
+    "keyboard": {
+      "title": "Keyboard shortcuts",
+      "intro": "In the list of the Gantt's tickets, on the left:",
+      "hint": "Up and down arrows: another ticket. Left and right arrows: move it, Shift with them: its end. Enter: save, Escape: cancel. D: its dependencies. Question mark: all shortcuts.",
+      "keys": {
+        "rows": "↑ ↓",
+        "pages": "Page up, Page down",
+        "ends": "Home, End",
+        "move": "← →",
+        "end": "Shift + ← →",
+        "save": "Enter",
+        "cancel": "Escape",
+        "dependencies": "D, Shift + F10, Menu",
+        "open": "Enter (nothing moved)",
+        "help": "?"
+      },
+      "does": {
+        "rows": "The previous or next ticket",
+        "pages": "A page of tickets up or down",
+        "ends": "The first or last ticket",
+        "move": "Moves the ticket a step earlier or later (a day, or a week at the month and quarter scales): previewed, not saved yet",
+        "end": "Moves its end date only",
+        "save": "Saves the move previewed, as a drop would",
+        "cancel": "Puts the ticket back",
+        "dependencies": "Its dependencies: list, add, remove",
+        "open": "Opens the ticket, or the project",
+        "help": "These shortcuts"
+      },
+      "dates": "from {{ start }} to {{ end }}",
+      "onDay": "on {{ date }}",
+      "noDates": "no dates",
+      "project": "project {{ name }}",
+      "assignee": "assigned to {{ name }}",
+      "unassigned": "unassigned",
+      "waitsFor": "waits for {{ keys }}",
+      "waitedFor": "{{ keys }} wait for it",
+      "notMet": "a dependency is not met",
+      "preview": "{{ key }} {{ dates }}: Enter to save, Escape to cancel.",
+      "cancelled": "{{ key }} put back.",
+      "readOnly": "{{ key }} cannot be changed here.",
+      "undated": "{{ key }} has no dates to move: give it some on the ticket or in the table view."
     }
   }
 }

@@ -3489,7 +3489,9 @@
       "title": "Titre",
       "start": "Début",
       "end": "Fin",
-      "assignee": "Resp."
+      "assignee": "Resp.",
+      "predecessors": "Prédécesseurs (décalage)",
+      "violation": "Dépendances"
     },
     "reschedule": {
       "title": "Déplacer {{ key }}",
@@ -3522,7 +3524,79 @@
       "violationsMany": "{{ count }} dépendances non respectées",
       "violation": "commence le {{ start }}, avant le {{ earliest }} : au plus tôt après {{ predecessor }} (décalage {{ lag }}).",
       "more": "Et {{ count }} de plus, non listées.",
-      "saved": "Dépendance {{ predecessor }} → {{ successor }} ajoutée."
+      "saved": "Dépendance {{ predecessor }} → {{ successor }} ajoutée.",
+      "dialog": {
+        "title": "Dépendances de {{ key }}",
+        "predecessors": "Attend",
+        "successors": "Attendu par",
+        "none": "Aucune.",
+        "notMet": "Non respectée",
+        "removeOf": "Supprimer la dépendance avec {{ key }}",
+        "removeTitle": "Supprimer cette dépendance ?",
+        "removeMessage": "La dépendance avec {{ key }} sera supprimée.",
+        "add": "Ajouter une dépendance",
+        "roleLabel": "Le ticket choisi",
+        "addPredecessor": "Est un prédécesseur",
+        "addSuccessor": "Est un successeur",
+        "ticket": "Ticket du Gantt",
+        "ticketHint": "Saisissez une clé ou des mots de son titre.",
+        "done": "Fermer"
+      }
+    },
+    "display": {
+      "label": "Affichage",
+      "chart": "Diagramme",
+      "table": "Tableau"
+    },
+    "tableView": {
+      "label": "Tickets du Gantt, en tableau",
+      "caption": "Les tickets du Gantt avec leurs dates, leurs prédécesseurs et les dépendances non respectées",
+      "startOf": "Début de {{ key }}",
+      "dueOf": "Fin de {{ key }}",
+      "lag": "({{ lag }} j)",
+      "notMet": "Non respectée : au plus tôt le {{ earliest }}"
+    },
+    "keyboard": {
+      "title": "Raccourcis clavier",
+      "intro": "Dans la liste des tickets du Gantt, à gauche :",
+      "hint": "Flèches haut et bas : un autre ticket. Flèches gauche et droite : le déplacer, avec Maj : sa fin. Entrée : enregistrer, Échap : annuler. D : ses dépendances. Point d’interrogation : tous les raccourcis.",
+      "keys": {
+        "rows": "↑ ↓",
+        "pages": "Page préc., Page suiv.",
+        "ends": "Début, Fin",
+        "move": "← →",
+        "end": "Maj + ← →",
+        "save": "Entrée",
+        "cancel": "Échap",
+        "dependencies": "D, Maj + F10, Menu",
+        "open": "Entrée (rien de déplacé)",
+        "help": "?"
+      },
+      "does": {
+        "rows": "Le ticket précédent ou suivant",
+        "pages": "Une page de tickets plus haut ou plus bas",
+        "ends": "Le premier ou le dernier ticket",
+        "move": "Avance ou recule le ticket d’un pas (un jour, ou une semaine aux échelles mois et trimestre) : prévisualisé, pas encore enregistré",
+        "end": "Déplace seulement sa date de fin",
+        "save": "Enregistre le déplacement prévisualisé, comme un glisser-déposer",
+        "cancel": "Remet le ticket en place",
+        "dependencies": "Ses dépendances : liste, ajout, suppression",
+        "open": "Ouvre le ticket, ou le projet",
+        "help": "Ces raccourcis"
+      },
+      "dates": "du {{ start }} au {{ end }}",
+      "onDay": "le {{ date }}",
+      "noDates": "sans dates",
+      "project": "projet {{ name }}",
+      "assignee": "responsable {{ name }}",
+      "unassigned": "sans responsable",
+      "waitsFor": "attend {{ keys }}",
+      "waitedFor": "attendu par {{ keys }}",
+      "notMet": "une dépendance n’est pas respectée",
+      "preview": "{{ key }} {{ dates }} : Entrée pour enregistrer, Échap pour annuler.",
+      "cancelled": "{{ key }} remis en place.",
+      "readOnly": "{{ key }} ne peut pas être modifié ici.",
+      "undated": "{{ key }} n’a pas de dates à déplacer : donnez-lui-en sur le ticket ou dans la vue tableau."
     }
   }
 }

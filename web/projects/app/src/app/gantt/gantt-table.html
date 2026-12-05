@@ -1,0 +1,98 @@
+<div class="table-card">
+  <cdk-virtual-scroll-viewport class="viewport" tabindex="0" [itemSize]="rowHeight" [attr.aria-label]="'gantt.tableView.label' | transloco">
+    <table mat-table class="table" [dataSource]="rows()" [trackBy]="trackRow" [attr.aria-rowcount]="rows().length + 1">
+      <caption class="cdk-visually-hidden">{{ 'gantt.tableView.caption' | transloco }}</caption>
+
+      <ng-container matColumnDef="key">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'gantt.columns.key' | transloco }}</th>
+        <td mat-cell *matCellDef="let row" class="key">
+          @if (row.line.kind === 'group') {
+            <a [routerLink]="['/nodes', row.line.id]">{{ row.line.key }}</a>
+          } @else {
+            <a [routerLink]="['/issues', row.line.key]">{{ row.line.key }}</a>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="title">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'gantt.columns.title' | transloco }}</th>
+        <td mat-cell *matCellDef="let row" class="title" [class.group]="row.line.kind === 'group'">
+          @if (row.line.kind === 'milestone') {
+            <mat-icon class="diamond" aria-hidden="true">diamond</mat-icon>
+            <span class="cdk-visually-hidden">{{ 'gantt.milestone' | transloco }}</span>
+          }
+          {{ row.line.title }}
+        </td>
+      </ng-container>
+
+      @for (field of ['start', 'due']; track field) {
+        @let start = field === 'start';
+        <ng-container [matColumnDef]="field">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ (start ? 'gantt.columns.start' : 'gantt.columns.end') | transloco }}</th>
+          <td mat-cell *matCellDef="let row" class="date" [class]="field + '-date'">
+            @let value = start ? row.line.start : row.line.end;
+            @if (editable(row.line)) {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic" class="date-field">
+                <input
+                  matInput
+                  class="date-input"
+                  [matDatepicker]="picker"
+                  [value]="start ? row.startValue : row.dueValue"
+                  [disabled]="saving()"
+                  [attr.aria-label]="(start ? 'gantt.tableView.startOf' : 'gantt.tableView.dueOf') | transloco: { key: row.line.key }"
+                  (dateChange)="changed(row, start ? 'start' : 'due', $event)"
+                />
+                <mat-datepicker-toggle matIconSuffix [for]="picker" />
+                <mat-datepicker #picker />
+              </mat-form-field>
+            } @else {
+              {{ value | localDate: { dateStyle: 'medium' } }}
+            }
+          </td>
+        </ng-container>
+      }
+
+      <ng-container matColumnDef="assignee">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'gantt.columns.assignee' | transloco }}</th>
+        <td mat-cell *matCellDef="let row" class="assignee">{{ row.line.assignee?.name ?? '' }}</td>
+      </ng-container>
+
+      <ng-container matColumnDef="predecessors">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'gantt.columns.predecessors' | transloco }}</th>
+        <td mat-cell *matCellDef="let row" class="predecessors">
+          @for (predecessor of row.predecessors; track $index; let last = $last) {
+            <span class="predecessor" [class.violated]="predecessor.violated">
+              {{ predecessor.key }}
+              @if (predecessor.lag !== 0) {
+                {{ 'gantt.tableView.lag' | transloco: { lag: shortLag(predecessor.lag) } }}
+              }
+            </span>
+            @if (!last) {
+              ,
+            }
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="violation">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'gantt.columns.violation' | transloco }}</th>
+        <td mat-cell *matCellDef="let row" class="violation">
+          @if (row.earliest) {
+            <span class="not-met">
+              <mat-icon aria-hidden="true">warning</mat-icon>
+              {{ 'gantt.tableView.notMet' | transloco: { earliest: (row.earliest | localDate: { dateStyle: 'medium' }) } }}
+            </span>
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns; sticky: true" aria-rowindex="1"></tr>
+      <tr
+        mat-row
+        *matRowDef="let row; columns: columns"
+        [class.group]="row.line.kind === 'group'"
+        [attr.aria-rowindex]="row.index + 2"
+      ></tr>
+    </table>
+  </cdk-virtual-scroll-viewport>
+</div>

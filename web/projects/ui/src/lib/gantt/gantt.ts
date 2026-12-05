@@ -25,7 +25,9 @@ import { Day, GanttFormat, GanttScale } from './gantt-time';
  * dragged and resized (L12-US03): a drop comes out as `rescheduled`, its
  * ghost shown until new rows come in or `clearDrag()` puts the bar back.
  * A dependency drawn from the handle past an editable row's end onto
- * another comes out as `linked` (L12-US04).
+ * another comes out as `linked` (L12-US04). The screen's keyboard layer
+ * outlines its row with `focusRow`, shows a move with `preview` and brings
+ * a row into view with `revealRow` (L12-US05).
  */
 @Component({
   selector: 'ui-gantt-timeline',
@@ -49,6 +51,8 @@ export class GanttTimeline implements AfterViewInit {
   readonly format = input.required<GanttFormat>();
   /** The timeline's accessible name. */
   readonly label = input.required<string>();
+  /** The row focused in the screen's keyboard layer, outlined (L12-US05). */
+  readonly focusRow = input<number | null>(null);
   /** The rows scrolled vertically: the offset of the first row shown, in pixels. */
   readonly scrolled = output<number>();
   /** An editable bar dropped at other dates: the screen saves them, or puts it back. */
@@ -82,6 +86,20 @@ export class GanttTimeline implements AfterViewInit {
       const format = this.format();
       this.current?.setFormat(format);
     });
+    effect(() => {
+      const focused = this.focusRow();
+      this.current?.setFocus(focused);
+    });
+  }
+
+  /** Shows a move made with the keyboard as a ghost (none: puts the bar back). */
+  preview(drag: GanttDrag | null): void {
+    this.current?.preview(drag);
+  }
+
+  /** Brings the shape of row `index` into view sideways. */
+  revealRow(index: number): void {
+    this.current?.revealRow(index);
   }
 
   /** Scrolls the rows to `top` pixels, as the table part beside them does. */
@@ -123,6 +141,7 @@ export class GanttTimeline implements AfterViewInit {
     engine.setFormat(this.format());
     engine.setScale(this.scale());
     engine.setData(this.rows(), this.links(), this.today());
+    engine.setFocus(this.focusRow());
     engine.onReschedule = (drag) => this.rescheduled.emit(drag);
     engine.onLink = (link) => this.linked.emit(link);
     this.current = engine;
