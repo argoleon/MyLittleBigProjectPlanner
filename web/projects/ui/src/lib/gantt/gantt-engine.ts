@@ -17,6 +17,10 @@
  * - A dependency is drawn from the handle past the end of an editable bar
  *   or milestone, shown on hover, onto another one: handed to `onLink`
  *   (L12-US04).
+ * - The keyboard layer lives in the screen's table part (L12-US05): the
+ *   engine outlines the row it focuses (`setFocus`), shows the ghost of a
+ *   move made with the keys (`preview`) and brings a row into view
+ *   sideways (`revealRow`).
  * - Only the rows and days in view are drawn, shapes batched in a few
  *   paths; dependencies are kept when they may cross the rows in view.
  * - Colors and fonts come from the theme's tokens (`--mat-sys-*`,
@@ -95,6 +99,7 @@ export const GANTT_COLORS = {
   violationContainer: '--app-gantt-violation-container',
   today: '--app-gantt-today',
   ghost: '--app-gantt-ghost',
+  focus: '--app-gantt-focus',
 } as const;
 
 /** The theme's custom properties of the header's fonts: the upper row, the lower one. */
@@ -204,6 +209,8 @@ export class GanttEngine {
   private linking: Linking | null = null;
   /** The row under the pointer whose handle shows. */
   private hovered: number | null = null;
+  /** The row focused with the keyboard, outlined (L12-US05). */
+  private focused: number | null = null;
 
   /** Called after every frame drawn: the benchmark's probe. */
   onFrame: ((frame: GanttFrame) => void) | null = null;
@@ -301,6 +308,34 @@ export class GanttEngine {
   scrollToDay(day: Day): void {
     const scroller = this.elements.scroller;
     scroller.scrollLeft = Math.max(0, xOf(day, this.metrics) - scroller.clientWidth / 3);
+  }
+
+  /** Outlines the row `index`, focused with the keyboard (none: no outline). */
+  setFocus(index: number | null): void {
+    if (index === this.focused) return;
+    this.focused = index;
+    this.schedule(['overlay']);
+  }
+
+  /**
+   * Scrolls the timeline sideways so that the shape of row `index` shows,
+   * when it is out of view: its start a third into the view.
+   */
+  revealRow(index: number): void {
+    const row = this.rows[index];
+    const box = row && shapeBox(row, index, this.metrics);
+    if (!box) return;
+    const scroller = this.elements.scroller;
+    const left = scroller.scrollLeft;
+    if (box.x >= left && box.x + Math.min(box.width, scroller.clientWidth) <= left + scroller.clientWidth) return;
+    scroller.scrollLeft = Math.max(0, box.x - scroller.clientWidth / 3);
+  }
+
+  /** Shows `drag` as if a bar were dragged, from the keyboard (none: puts it back). */
+  preview(drag: GanttDrag | null): void {
+    this.press = null;
+    this.ghost = drag;
+    this.schedule(['overlay']);
   }
 
   /** The geometry in use. */
@@ -817,8 +852,21 @@ export class GanttEngine {
       context.fillStyle = theme.today;
       context.fillRect(x - 1, GANTT_HEADER_HEIGHT / 2, 2, view.height - GANTT_HEADER_HEIGHT / 2);
     }
+    this.drawFocus(context, view, theme);
     this.drawGhost(context, view, theme);
     this.drawLinking(context, view, theme);
+  }
+
+  /** The row focused with the keyboard: an outline around its whole band. */
+  private drawFocus(context: CanvasRenderingContext2D, view: View, theme: GanttTheme): void {
+    const index = this.focused;
+    if (index === null || index < view.rows.first || index > view.rows.last) return;
+    context.save();
+    this.clipBody(context, view);
+    context.lineWidth = 2;
+    context.strokeStyle = theme.focus;
+    context.strokeRect(1, this.rowY(index, view) + 1, view.width - 2, this.rowHeight - 2);
+    context.restore();
   }
 
   /**

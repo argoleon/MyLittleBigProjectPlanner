@@ -1,0 +1,27 @@
+.intro {
+  margin: 0 0 var(--app-space-3);
+  font: var(--mat-sys-body-medium);
+}
+
+.shortcuts {
+  display: grid;
+  gap: var(--app-space-2);
+  margin: 0;
+}
+
+.shortcut {
+  display: grid;
+  grid-template-columns: minmax(160px, auto) 1fr;
+  gap: var(--app-space-3);
+  align-items: baseline;
+}
+
+dt,
+dd {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+}
+
+kbd {
+  font: var(--mat-sys-label-large);
+}

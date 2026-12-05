@@ -163,6 +163,12 @@ h1.title {
     background: var(--mat-sys-surface-container-low);
     font: var(--mat-sys-title-small);
   }
+
+  // The row focused with the keys (L12-US05); the timeline outlines it too.
+  &:focus-visible {
+    outline: 2px solid var(--app-gantt-focus);
+    outline-offset: -2px;
+  }
 }
 
 .cell {
