@@ -8,7 +8,9 @@
  * (L12-US03): asked first, its assignment moves along, and the history
  * says so. A dependency drawn from a bar's handle onto another (L12-US04)
  * asks its lag, is listed when not met, refuses a cycle, and shows on the
- * ticket's links, where its lag is changed.
+ * ticket's links, where its lag is changed. With the keyboard alone
+ * (L12-US05), a ticket is moved and saved, its dependencies changed in
+ * their dialog; the table view flags a start date changed too early.
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -85,9 +87,9 @@ test('a program’s Gantt shows each of its projects above its tickets, at the s
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Gantt');
   await expect(page.getByRole('combobox', { name: 'Query' })).toHaveValue(`project IN descendantsOf("${program}") ORDER BY start`);
   await expect(page.getByRole('status').filter({ hasText: '2 projects · 4 tickets' })).toBeVisible();
-  const table = page.getByRole('table', { name: 'Tickets of the Gantt' });
+  const table = page.getByRole('grid', { name: 'Tickets of the Gantt' });
   await expect(table.locator('.body [role="row"] .key')).toHaveText([first, `${first}-1`, `${first}-2`, second, `${second}-1`, `${second}-2`]);
-  await expect(table.getByRole('row', { name: new RegExp(`${second}-2`) })).toContainText('Mar 15');
+  await expect(table.getByRole('row', { name: new RegExp(`^${second}-2,`) })).toContainText('Mar 15');
   await expect(page.getByRole('region', { name: 'Timeline' })).toBeVisible();
   expect(await accessibilityViolations(page)).toEqual([]);
 
@@ -141,8 +143,8 @@ test('a bar dragged on the Gantt reschedules its ticket, its assignments along (
   // At the day scale, the timeline opens on 1 March 2027 a third into the view.
   const query = `project IN descendantsOf("${program}") ORDER BY start`;
   await page.goto(`/gantt?q=${encodeURIComponent(query)}&scale=day`);
-  const table = page.getByRole('table', { name: 'Tickets of the Gantt' });
-  const row = table.getByRole('row', { name: new RegExp(`${first}-1`) });
+  const table = page.getByRole('grid', { name: 'Tickets of the Gantt' });
+  const row = table.getByRole('row', { name: new RegExp(`^${first}-1,`) });
   await expect(row).toContainText('Mar 1');
   const timeline = page.getByRole('region', { name: 'Timeline' });
   await expect.poll(() => timeline.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
@@ -193,7 +195,7 @@ test('a dependency drawn on the Gantt has a lag, is flagged when not met, and ne
   await page.setViewportSize({ width: 1600, height: 900 });
   const query = `project IN descendantsOf("${program}") ORDER BY start`;
   await page.goto(`/gantt?q=${encodeURIComponent(query)}&scale=day`);
-  const table = page.getByRole('table', { name: 'Tickets of the Gantt' });
+  const table = page.getByRole('grid', { name: 'Tickets of the Gantt' });
   await expect(table.locator('.body [role="row"] .key')).toHaveText([first, `${first}-1`, `${first}-2`, second, `${second}-1`, `${second}-2`]);
   const timeline = page.getByRole('region', { name: 'Timeline' });
   await expect.poll(() => timeline.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
@@ -247,6 +249,80 @@ test('a dependency drawn on the Gantt has a lag, is flagged when not met, and ne
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(links.locator('.line', { hasText: `${first}-2` }).locator('.lag')).toHaveCount(0);
   await page.goto(`/gantt?q=${encodeURIComponent(query)}`);
-  await expect(page.getByRole('table', { name: 'Tickets of the Gantt' }).locator('.body [role="row"]')).toHaveCount(6);
+  await expect(page.getByRole('grid', { name: 'Tickets of the Gantt' }).locator('.body [role="row"]')).toHaveCount(6);
   await expect(page.locator('section.violations')).toHaveCount(0);
+});
+
+test('the Gantt is used with the keyboard alone, and as a table (L12-US05)', async ({ page }) => {
+  test.setTimeout(120_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const program = `PK-${run}`;
+  const [first, second] = [`GK${run}`, `GL${run}`];
+  await signIn(page, adminEmail!, adminSecret!);
+  await page.goto('/');
+  await build(page, program, [first, second]);
+
+  const query = `project IN descendantsOf("${program}") ORDER BY start`;
+  await page.goto(`/gantt?q=${encodeURIComponent(query)}&scale=day`);
+  const grid = page.getByRole('grid', { name: 'Tickets of the Gantt' });
+  const rows = grid.locator('.body [role="row"]');
+  await expect(rows).toHaveCount(6);
+  const step1 = grid.getByRole('row', { name: new RegExp(`^${first}-1,`) });
+  await expect(rows.nth(1)).toHaveAttribute(
+    'aria-label',
+    `${first}-1, Step 1 of ${first}, from Mar 1 to Mar 12, unassigned, ${second}-2 wait for it`,
+  );
+
+  // Step 1 two days later with the arrows: previewed, then saved on Enter.
+  await rows.first().focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(step1).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('.announcement')).toHaveText(`${first}-1 from Mar 3 to Mar 14: Enter to save, Escape to cancel.`);
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: `${first}-1 rescheduled.` })).toBeAttached();
+  await expect(step1.locator('.date')).toHaveText(['Mar 3', 'Mar 14']);
+  // Read again, its project now starts after the other one: below it, the focus following.
+  await expect(rows.nth(4)).toHaveAttribute('aria-label', new RegExp(`^${first}-1,`));
+
+  // Its dependencies: step 2 of the same project now waits for it; the other one no longer.
+  await expect(step1).toBeFocused();
+  await page.keyboard.press('d');
+  const dialog = page.getByRole('dialog', { name: `Dependencies of ${first}-1` });
+  await expect(dialog).toBeVisible();
+  const waiting = dialog.getByRole('region', { name: 'Waited for by' });
+  await expect(waiting).toContainText(`${second}-2`);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole('radio', { name: 'Is a successor' }).click();
+  await dialog.getByRole('combobox', { name: 'Ticket of the Gantt' }).fill(`${first}-2`);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await dialog.getByRole('spinbutton', { name: 'Lag (working days)' }).fill('0');
+  await page.keyboard.press('Enter');
+  await expect(waiting.locator('.key')).toHaveText([`${second}-2`, `${first}-2`]);
+  await dialog.getByRole('button', { name: `Remove the dependency with ${second}-2` }).click();
+  await page.getByRole('dialog', { name: 'Remove this dependency?' }).getByRole('button', { name: 'Remove' }).click();
+  await expect(waiting.locator('.key')).toHaveText([`${first}-2`]);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(step1).toBeFocused();
+  await expect(grid.getByRole('row', { name: new RegExp(`^${first}-2,`) })).toHaveAttribute(
+    'aria-label',
+    new RegExp(`waits for ${first}-1$`),
+  );
+  await expect(page.locator('section.violations')).toHaveCount(0);
+
+  // As a table: step 2 starting before step 1 ends is flagged.
+  await page.getByRole('radio', { name: 'Table' }).click();
+  await expect(page).toHaveURL(/view=table/);
+  const table = page.locator('app-gantt-table');
+  const step2 = table.locator('tr', { hasText: `Step 2 of ${first}` });
+  await expect(step2.locator('.predecessors')).toHaveText(`${first}-1`);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await table.getByRole('textbox', { name: `Start of ${first}-2` }).fill('3/10/2027');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('status').filter({ hasText: `${first}-2 rescheduled.` })).toBeAttached();
+  await expect(step2.locator('.violation')).toHaveText('warning Not met: earliest Mar 15, 2027');
+  await expect(page.locator('section.violations')).toContainText(`${first}-2 Step 2 of ${first} starts on Mar 10, before Mar 15`);
 });

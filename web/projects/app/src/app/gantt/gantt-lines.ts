@@ -49,12 +49,35 @@ export interface GanttViolation {
   readonly earliest: string;
 }
 
+/** A dependency between two lines shown, by their indexes (L12-US05: its menu and the table view). */
+export interface GanttChartDependency {
+  /** The link's id. */
+  readonly id: string;
+  readonly from: number;
+  readonly to: number;
+  readonly lag: number;
+  readonly earliest: string | null;
+  readonly violated: boolean;
+}
+
 /** The Gantt's lines, the timeline's rows (one each), the dependencies between them and those not met. */
 export interface GanttChart {
   readonly lines: readonly GanttLine[];
   readonly rows: readonly GanttRow[];
   readonly links: readonly GanttLink[];
+  readonly dependencies: readonly GanttChartDependency[];
   readonly violations: readonly GanttViolation[];
+}
+
+/** The dependencies of line `index`: those it waits for, and those waiting for it. */
+export function dependenciesOf(
+  chart: GanttChart,
+  index: number,
+): { readonly predecessors: readonly GanttChartDependency[]; readonly successors: readonly GanttChartDependency[] } {
+  return {
+    predecessors: chart.dependencies.filter((dependency) => dependency.to === index),
+    successors: chart.dependencies.filter((dependency) => dependency.from === index),
+  };
 }
 
 const day = (iso: string | null) => (iso ? dayOf(iso) : null);
@@ -120,12 +143,21 @@ export function ganttChart(gantt: Gantt): GanttChart {
     }
   }
   const links: GanttLink[] = [];
+  const dependencies: GanttChartDependency[] = [];
   const violations: GanttViolation[] = [];
   for (const dependency of gantt.dependencies) {
     const from = index.get(dependency.predecessorId);
     const to = index.get(dependency.successorId);
     if (from === undefined || to === undefined) continue;
     links.push({ from, to, violated: dependency.violated });
+    dependencies.push({
+      id: dependency.id,
+      from,
+      to,
+      lag: dependency.lagDays,
+      earliest: dependency.earliestStart,
+      violated: dependency.violated,
+    });
     const successor = lines[to];
     const start = successor.start ?? successor.end;
     if (dependency.violated && start && dependency.earliestStart) {
@@ -139,7 +171,7 @@ export function ganttChart(gantt: Gantt): GanttChart {
       });
     }
   }
-  return { lines, rows, links, violations };
+  return { lines, rows, links, dependencies, violations };
 }
 
 /** A ticket's new dates, as the API takes them, from a drag on the timeline. */

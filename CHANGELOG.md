@@ -27,6 +27,13 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - A dependency that would close a cycle (a ticket ending up waiting for itself, across projects) is refused, wherever it is made. Cycles already in the data are left as they are.
   - `lagDays` on links (`POST /api/v1/issues/{idOrKey}/links`, read) and `PATCH /api/v1/issues/{idOrKey}/links/{linkId}`; Gantt dependencies carry `lagDays`, `earliestStart` and `violated`; error `issue_link.cycle`; field errors `not_a_dependency` and `out_of_range` (`lagDays`); event `issue.link_changed`, `issue.linked` carries `lagDays`.
 
+- **The Gantt with the keyboard, and as a table** (#342)
+  - The Gantt's ticket list is a grid with one stop in the tab order: ↑ ↓, Page up/down, Home and End move from ticket to ticket, the row focused outlined in the timeline too and brought into view. Screen readers hear each ticket's key, title, dates, assignee and dependencies (those it waits for, those waiting for it, one not met).
+  - ← → move the ticket focused a step earlier or later (a day, or a week at the month and quarter scales), Shift + ← → its end date only: the move is previewed and said, Enter saves it as a drop would (the assignments' question included), Escape puts it back. With nothing moved, Enter opens the ticket or the project. Alt + ← stays the browser's Back.
+  - D (or Shift + F10, or the Menu key) opens the ticket's dependencies: those it waits for and those waiting for it, each removed after confirming, and one added with another ticket of the Gantt, found by key or title, with its lag.
+  - ? (or the keyboard button above the chart) lists the shortcuts.
+  - **Table view** (`?view=table`): the same tickets in a table (virtualized), with their predecessors and lag and the dependencies not met; members who may edit change a start or end date with a date picker, saved as a resize (the assignments stay).
+
 ### Upgrading from 0.11.0
 
 - **Migrations**: three, adding `issue_type.is_milestone`, the history action `assignments_shifted` and `issue_link.lag_days` (0 for existing links). Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.
