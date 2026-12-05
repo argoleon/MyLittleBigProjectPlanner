@@ -272,8 +272,11 @@ describe('GanttEngine', () => {
     // On screen: the scale's change scrolled the timeline.
     const body = xOf(start, gantt.geometry) + 64 - scroller.scrollLeft;
 
-    // 70 px at 32 px a day: two days later, the ghost shown, then dropped.
+    // 70 px at 32 px a day: two days later, the ghost shown, then dropped;
+    // busy from the press until the drop is saved or put back (L12-US06).
+    expect(gantt.busy).toBe(false);
     scroller.dispatchEvent(pointer('pointerdown', body, y));
+    expect(gantt.busy).toBe(true);
     scroller.dispatchEvent(pointer('pointermove', body + 70, y));
     expect(gantt.dragged?.to).toEqual({ start: start + 2, end: end + 2 });
     expect(scroller.style.cursor).toBe('grabbing');
@@ -282,8 +285,10 @@ describe('GanttEngine', () => {
       { row: 0, mode: 'move', from: { start, end }, to: { start: start + 2, end: end + 2 }, days: 2 },
     ]);
     expect(gantt.dragged).not.toBeNull();
+    expect(gantt.busy).toBe(true);
     gantt.clearDrag();
     expect(gantt.dragged).toBeNull();
+    expect(gantt.busy).toBe(false);
 
     // Its right edge: one day longer, a resize.
     const edge = xOf(end + 1, gantt.geometry) - 2 - scroller.scrollLeft;
@@ -335,12 +340,14 @@ describe('GanttEngine', () => {
     expect(scroller.style.cursor).toBe('crosshair');
     scroller.dispatchEvent(pointer('pointerdown', handle, rowY(0)));
     expect(gantt.drawnLink).toEqual({ from: 0, to: null });
+    expect(gantt.busy).toBe(true);
     // Over the second bar: its successor; dropped there.
     scroller.dispatchEvent(pointer('pointermove', middleOf(end + 5), rowY(1)));
     expect(gantt.drawnLink).toEqual({ from: 0, to: 1 });
     scroller.dispatchEvent(pointer('pointerup', middleOf(end + 5), rowY(1)));
     expect(links).toEqual([{ from: 0, to: 1 }]);
     expect(gantt.drawnLink).toBeNull();
+    expect(gantt.busy).toBe(false);
     expect(drops).toEqual([]);
 
     // A read-only row, an existing successor, beside any shape, Escape: nothing.
@@ -434,8 +441,10 @@ describe('GanttEngine', () => {
     const drag: GanttDrag = { row: 0, mode: 'move', from: { start, end: start + 4 }, to: { start: start + 1, end: start + 5 }, days: 1 };
     gantt.preview(drag);
     expect(gantt.dragged).toEqual(drag);
+    expect(gantt.busy).toBe(true);
     gantt.preview(null);
     expect(gantt.dragged).toBeNull();
+    expect(gantt.busy).toBe(false);
     gantt.destroy();
   });
 

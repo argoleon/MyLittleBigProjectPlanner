@@ -3517,7 +3517,8 @@
       "save": "Déplacer",
       "saved": "{{ ticket }} replanifié.",
       "savedWithAssignments": "{{ ticket }} replanifié avec ses affectations.",
-      "refused": "{{ ticket }} n'a pas été replanifié : {{ reason }}"
+      "refused": "{{ ticket }} n'a pas été replanifié : {{ reason }}",
+      "changedMeanwhile": "{{ ticket }} a été modifié par quelqu’un d’autre entre-temps : le Gantt l’affiche tel qu’il est maintenant. Déplacez-le de nouveau si besoin."
     },
     "dependencies": {
       "violationsOne": "{{ count }} dépendance non respectée",
@@ -3597,6 +3598,9 @@
       "cancelled": "{{ key }} remis en place.",
       "readOnly": "{{ key }} ne peut pas être modifié ici.",
       "undated": "{{ key }} n’a pas de dates à déplacer : donnez-lui-en sur le ticket ou dans la vue tableau."
+    },
+    "live": {
+      "updated": "Le Gantt a été mis à jour avec les modifications d’autres membres."
     }
   }
 }

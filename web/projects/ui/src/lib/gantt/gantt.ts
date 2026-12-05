@@ -118,6 +118,11 @@ export class GanttTimeline implements AfterViewInit {
     this.current?.clearDrag();
   }
 
+  /** Whether a gesture is in progress (a drag, a drop or a preview not yet saved, a dependency drawn). */
+  busy(): boolean {
+    return this.current?.busy ?? false;
+  }
+
   /**
    * How much higher the rows' area is beside the timeline than in it: its
    * horizontal scrollbar, which the table part leaves at its bottom to
