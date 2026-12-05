@@ -30,8 +30,13 @@ const VIEWPORT = { width: 1600, height: 900 };
 const GATE = {
   /** The rows drawn at most this long after the API answered, in ms. */
   firstRenderMs: 1_500,
-  /** 95 % of the scrolled frames within this interval (30 frames a second). */
-  intervalP95Ms: 33,
+  /**
+   * 95 % of the scrolled frames within this interval: two refreshes at
+   * 60 Hz (30 frames a second). Intervals come in refreshes, one late
+   * frame lasting 33.3 to 33.4 ms with the timers' jitter: the gate allows
+   * that, not a third refresh (50 ms).
+   */
+  intervalP95Ms: 34,
   /** At most this share of the scrolled frames over 50 ms. */
   slowShare: 0.02,
 };
