@@ -14,6 +14,11 @@ export interface IssueTypeRef {
   color: string;
   icon: string;
   id: string;
+
+  /**
+   * Its tickets are milestones: one day, a diamond in the Gantt.
+   */
+  isMilestone: boolean;
   isSubtask: boolean;
   key: string;
   label?: (string | null);

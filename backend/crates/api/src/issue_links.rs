@@ -7,12 +7,20 @@
 //! project, the type hierarchy kept (`domain::links::validate_parent`).
 //! Each change writes its event to the outbox: `issue.linked`,
 //! `issue.unlinked`, `issue.updated` (parent).
+//!
+//! "Blocks" and "depends on" links are the Gantt's finish-to-start
+//! dependencies (L12-US04): they carry a lag in working days, changed
+//! later with `PATCH` (`issue.link_changed`), and one that would close a
+//! cycle, across projects too, is refused (`issue_link.cycle`), checked
+//! under a lock of the tenant's dependencies.
 
 use std::collections::BTreeMap;
 
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use domain::dependencies::{closes_cycle, lag_in_range};
+use domain::gantt::finish_to_start;
 use domain::links::{Link, LinkError, NewParent, ParentError, Relation, validate_link, validate_parent};
 use domain::validation::FieldError;
 use infra::issues::{self as repo, Issue};
@@ -104,17 +112,75 @@ pub struct LinkView {
     relation: RelationView,
     /// The other ticket.
     issue: RelatedView,
+    /// Of a dependency (`blocks`, `depends_on` and their reverse): working
+    /// days the successor waits after the predecessor ends (negative: it
+    /// may overlap); 0 for other links.
+    #[schema(example = 2)]
+    lag_days: i32,
 }
 
 /// A link to add.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = NewIssueLink, example = json!({"relation": "blocks", "issue": "CRM-224"}))]
+#[schema(as = NewIssueLink, example = json!({"relation": "blocks", "issue": "CRM-224", "lagDays": 2}))]
 pub struct NewLinkBody {
     /// How the link reads from this ticket.
     relation: RelationView,
     /// Id, key or former key of the other ticket.
     issue: String,
+    /// Of a dependency only: −365 to 365 working days; 0 by default.
+    #[serde(default)]
+    lag_days: i32,
+}
+
+/// The new lag of a dependency.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = IssueLinkChanges, example = json!({"lagDays": -1}))]
+pub struct LinkChangesBody {
+    /// −365 to 365 working days.
+    lag_days: i32,
+}
+
+/// Whether links of `link_type` are dependencies, which have a lag.
+fn is_dependency(link_type: domain::links::LinkType) -> bool {
+    finish_to_start(link_type, (), ()).is_some()
+}
+
+/// `lag_days` checked for a link of `link_type`.
+fn checked_lag(link_type: domain::links::LinkType, lag_days: i32) -> Result<i32, Problem> {
+    if lag_days != 0 && !is_dependency(link_type) {
+        return Err(Problem::validation(vec![FieldError::new(
+            "lagDays",
+            "not_a_dependency",
+        )]));
+    }
+    if !lag_in_range(lag_days) {
+        return Err(Problem::validation(vec![FieldError::new(
+            "lagDays",
+            "out_of_range",
+        )]));
+    }
+    Ok(lag_days)
+}
+
+/// Refuses a dependency `link` that would close a cycle with those of the
+/// tenant, which stay locked until the transaction ends.
+async fn refuse_cycle(tx: &mut TenantTx, link: &Link) -> Result<(), Problem> {
+    let Some((predecessor, successor)) = finish_to_start(link.link_type, link.source, link.target) else {
+        return Ok(());
+    };
+    link_repo::lock_dependencies(tx).await?;
+    let edges: Vec<(u128, u128)> = link_repo::dependencies_from(tx, Uuid::from_u128(successor))
+        .await?
+        .into_iter()
+        .map(|(p, s)| (p.as_u128(), s.as_u128()))
+        .collect();
+    if closes_cycle(&edges, predecessor, successor) {
+        return Err(Problem::new(ErrorCode::IssueLinkCycle)
+            .with_detail("the successor already leads to the predecessor through other dependencies"));
+    }
+    Ok(())
 }
 
 /// The parent of a ticket.
@@ -202,6 +268,7 @@ pub(crate) async fn link_views(
                 id: link.id,
                 relation: Relation::of(link.link_type, link.source_id == issue).into(),
                 issue: other,
+                lag_days: link.lag_days,
             })
         })
         .collect())
@@ -224,6 +291,7 @@ async fn link_view(
         id: link.id,
         relation: Relation::of(link.link_type, link.source_id == issue).into(),
         issue: related,
+        lag_days: link.lag_days,
     })
 }
 
@@ -252,8 +320,9 @@ async fn require_edit_both(
     summary = "Link a ticket to another",
     description = "Members with `edit` on both tickets' projects (tenant admins always), across \
                    projects of the organization. The link reads one way from each ticket \
-                   (`blocks` / `blocked_by`…); two tickets have each kind once. Writes \
-                   `issue.linked` to the event outbox.",
+                   (`blocks` / `blocked_by`…); two tickets have each kind once. A dependency \
+                   (`blocks`, `depends_on` and their reverse) may have a lag in working days \
+                   (`lagDays`) and never closes a cycle. Writes `issue.linked` to the event outbox.",
     params(
         ("idOrKey" = String, Path, description = "Id, key or former key of the ticket"),
         ("Accept-Language" = Option<String>, Header, description = "Language of the labels"),
@@ -261,11 +330,11 @@ async fn require_edit_both(
     request_body = NewLinkBody,
     responses(
         (status = 201, description = "The link, as it reads from this ticket", body = LinkView),
-        (status = 400, description = "`validation_failed`: `issue` `not_found` (no such ticket the member sees) or `self`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: `issue` `not_found` (no such ticket the member sees) or `self`; `lagDays` `not_a_dependency` or `out_of_range`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`issue_link.exists`, or `node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`issue_link.exists`, `issue_link.cycle`, or `node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn create(
@@ -290,6 +359,7 @@ pub async fn create(
             LinkError::ToItself.code(),
         )]));
     }
+    let lag_days = checked_lag(link.link_type, body.lag_days)?;
     require_edit_both(&state, &mut tx, &project, &other_project).await?;
     let existing: Vec<Link> = link_repo::of_issue(&mut tx, issue.id)
         .await?
@@ -300,7 +370,8 @@ pub async fn create(
         return Err(Problem::new(ErrorCode::IssueLinkExists));
     }
     let actor = tx.account_id();
-    let stored = link_repo::insert(&mut tx, infra::id::new_id(), &link, actor)
+    refuse_cycle(&mut tx, &link).await?;
+    let stored = link_repo::insert(&mut tx, infra::id::new_id(), &link, lag_days, actor)
         .await?
         .map_err(|_| Problem::new(ErrorCode::IssueLinkExists))?;
     let (source_key, target_key) = if stored.source_id == issue.id {
@@ -319,6 +390,7 @@ pub async fn create(
                 "linkType": stored.link_type.as_str(),
                 "sourceId": stored.source_id,
                 "targetId": stored.target_id,
+                "lagDays": stored.lag_days,
                 "sourceKey": source_key,
                 "targetKey": target_key,
             }),
@@ -439,6 +511,91 @@ pub async fn delete(
     tracing::info!(target: "audit", actor = %actor, link = %link.id, "tickets unlinked");
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PATCH /api/v1/issues/{idOrKey}/links/{linkId}`.
+#[utoipa::path(
+    patch,
+    path = "/issues/{idOrKey}/links/{linkId}",
+    tag = TAG,
+    operation_id = "updateIssueLink",
+    summary = "Change the lag of a dependency",
+    description = "Members with `edit` on both tickets' projects: the lag of a dependency \
+                   (`blocks`, `depends_on` and their reverse), in working days of the \
+                   organization's calendar. Writes `issue.link_changed` to the event outbox.",
+    params(
+        ("idOrKey" = String, Path, description = "Id, key or former key of the ticket"),
+        ("linkId" = Uuid, Path, description = "Id of the link"),
+        ("Accept-Language" = Option<String>, Header, description = "Language of the labels"),
+    ),
+    request_body = LinkChangesBody,
+    responses(
+        (status = 200, description = "The link, as it reads from this ticket", body = LinkView),
+        (status = 400, description = "`validation_failed`: `lagDays` `not_a_dependency` or `out_of_range`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such ticket visible to the member, or no such link of it", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn update(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    accept: AcceptLanguage,
+    ApiPath((id_or_key, link_id)): ApiPath<(String, Uuid)>,
+    ApiJson(body): ApiJson<LinkChangesBody>,
+) -> Result<Response, Problem> {
+    let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
+    let not_found = || Problem::new(ErrorCode::NotFound).with_detail("no such link");
+    let link = link_repo::find(&mut tx, link_id)
+        .await?
+        .filter(|l| l.source_id == issue.id || l.target_id == issue.id)
+        .ok_or_else(not_found)?;
+    let other = repo::find(&mut tx, link.other(issue.id))
+        .await?
+        .ok_or_else(not_found)?;
+    let other_project = match visible_node(&state, &mut tx, other.project_id, "no such link").await {
+        Ok(node) => node,
+        Err(problem) if problem.code == ErrorCode::NotFound => return Err(not_found()),
+        Err(problem) => return Err(problem),
+    };
+    let lag_days = checked_lag(link.link_type, body.lag_days)?;
+    if !is_dependency(link.link_type) {
+        return Err(Problem::validation(vec![FieldError::new(
+            "lagDays",
+            "not_a_dependency",
+        )]));
+    }
+    require_edit_both(&state, &mut tx, &project, &other_project).await?;
+    let changed = link_repo::set_lag(&mut tx, link.id, lag_days)
+        .await?
+        .ok_or_else(not_found)?;
+    let actor = tx.account_id();
+    infra::outbox::record(
+        &mut tx,
+        &infra::outbox::Event {
+            kind: "issue.link_changed",
+            aggregate_type: "issue",
+            aggregate_id: changed.source_id,
+            payload: serde_json::json!({
+                "linkId": changed.id,
+                "linkType": changed.link_type.as_str(),
+                "sourceId": changed.source_id,
+                "targetId": changed.target_id,
+                "lagDays": changed.lag_days,
+                "previousLagDays": link.lag_days,
+            }),
+            actor_id: Some(actor),
+        },
+    )
+    .await?;
+    tracing::info!(target: "audit", actor = %actor, link = %changed.id, lag = changed.lag_days, "dependency lag changed");
+    let language = Language::of(&tx, &accept);
+    let view = link_view(&state, &mut tx, &language, issue.id, &changed, other).await?;
+    tx.commit().await?;
+    let mut response = ApiJson(view).into_response();
+    language.headers(&mut response);
+    Ok(response)
 }
 
 /// `PUT /api/v1/issues/{idOrKey}/parent`: requires `If-Match`.

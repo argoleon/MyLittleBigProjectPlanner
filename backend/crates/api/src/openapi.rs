@@ -70,6 +70,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
         (name = nodes::TAG, description = "Portfolios, programs and projects of the hierarchy"),
         (name = crate::issues::TAG, description = "Tickets: creation, reading, the tickets of the signed-in member"),
         (name = crate::search::TAG, description = "Search of tickets with the query language"),
+        (name = crate::gantt::TAG, description = "The Gantt chart: tickets of a query by project, with their dependencies"),
         (name = crate::bulk_actions::TAG, description = "Several tickets of a search result changed at once"),
         (name = crate::list_exports::TAG, description = "Exports of list views, as CSV or Excel files"),
         (name = crate::boards::TAG, description = "Kanban and Scrum boards: columns mapped to statuses, cards moved through the workflow"),

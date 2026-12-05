@@ -213,7 +213,7 @@ describe('VersionsCard', () => {
       language,
       groups: [
         {
-          type: { id: 't1', key: 'story', label: story, labelTranslations: {}, icon: 'bookmark', color: 'story', isSubtask: false, parentIds: [] },
+          type: { id: 't1', key: 'story', label: story, labelTranslations: {}, icon: 'bookmark', color: 'story', isSubtask: false, isMilestone: false, parentIds: [] },
           items: [{ id: 'i1', key: 'PLAT-142', summary: 'Sign in with Entra ID' }],
         },
       ],

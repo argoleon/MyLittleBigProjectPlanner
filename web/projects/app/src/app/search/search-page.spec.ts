@@ -22,7 +22,7 @@ function result(n: number, overrides: Partial<SearchResult> = {}): SearchResult 
     key: `PLAT-${n}`,
     summary: `Ticket ${n}`,
     project: { id: 'p1', key: 'PLAT', name: 'Identity platform' },
-    type: { id: 't1', key: 'task', label: 'Task', labelTranslations: { en: 'Task' }, icon: 'task_alt', color: 'task', isSubtask: false, parentIds: [] },
+    type: { id: 't1', key: 'task', label: 'Task', labelTranslations: { en: 'Task' }, icon: 'task_alt', color: 'task', isSubtask: false, isMilestone: false, parentIds: [] },
     status: { id: 's1', key: 'todo', label: 'To do', category: 'todo' },
     priority: 'high',
     assignee: { id: 'a1', name: 'Lucas Bernard' },

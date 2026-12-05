@@ -4,6 +4,55 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-05
+
+Work package **L12 Gantt**: a multi-project Gantt of a query's tickets grouped by project, with milestones and summary bars, drawn on canvases with only what is in view (5,000 tickets, gated in CI); bars moved and resized with or without their assignments (calendar or working days, overloads checked), finish-to-start dependencies with a lag drawn on the chart and those not met flagged, cycles refused; keyboard use and an equivalent table view; other members' changes shown live.
+
+### Added
+
+- **Multi-project Gantt** (#330)
+  - **Gantt** in the navigation, and a **Gantt** button on the page of a project, a program or a portfolio, show the tickets of a query (`project IN descendantsOf("PROG-MODSI") ORDER BY start`), grouped by project: each project once (even reached through two programs) with a summary bar from its earliest start to its latest end and the share of its tickets done, then its tickets in the query's order.
+  - A table part (key, title, start, end, assignee) scrolls with the timeline; a ticket's bar is filled as far as it is (the share of its children done, else 0, 50 or 100 % by its status category), a milestone is a diamond on its day, tickets without dates are listed without a bar, and the "blocks" and "depends on" links are drawn as finish-to-start dependencies.
+  - The scale (day, week, month, quarter) and the query are in the address; without a query, the Gantt opens on the last one run in the browser. It shows the projects the member sees, 5,000 tickets at most, and says when the query matches more.
+  - **Milestone types**: a type of a project configuration may be a milestone type (never a sub-task type); its tickets last one day, their start and due date the same. The default configuration gains a **Milestone** type, under an epic.
+  - `POST /api/v1/gantt`; issue types carry `isMilestone`; field errors `milestone_one_day` (`dueDate`) and `subtask` (`isMilestone`).
+
+- **Rescheduling on the Gantt** (#334)
+  - Members who may edit a project's tickets move a ticket's bar with the mouse (or a pen) and resize it by its start or end edge; a milestone and a ticket with one date move only. The bar snaps to a day at the day and week scales, to a week at the month and quarter ones; a dashed outline shows where it goes, and Escape cancels.
+  - A resize changes that date only: the assignments stay, those now outside the ticket's dates flagged as before.
+  - A ticket moved with assignments asks first: its dates only, or its dates and its assignments, moved by the same offset in **calendar days** (the same weekdays) or in **working days** of each resource (weekends, public holidays and days off skipped, a segment keeping its number of working days). The dialog shows how each assignment moves and the days it would overload, by resource; in blocking mode the move is refused unless forced by a member with **Force an overload** (traced). Members who cannot assign resources move the dates only.
+  - One request, one transaction, with the version read: a refused save puts the bar back and says why; a ticket changed meanwhile is loaded again. The ticket's history keeps the dates changed and, when they followed, the assignments' offset and how.
+  - `POST /api/v1/issues/{idOrKey}/reschedule` (`If-Match`; `shift`: `none`, `calendar_days`, `working_days`; `force`), `POST /api/v1/issues/{idOrKey}/reschedule-preview`; Gantt projects carry `canEdit`, its tickets `version` and `assignmentCount`; history action `assignments_shifted`; field errors `no_dates` and `not_a_move` (`shift`).
+
+- **Dependencies with a lag** (#338)
+  - "Blocks" and "depends on" links are finish-to-start dependencies with a **lag** in working days of the organization's calendar (weekends, public holidays and closures skipped): the successor may start on the first working day after its predecessor ends, moved by the lag (+2 waits two more working days, −1 lets it start on the predecessor's last day), from −365 to +365.
+  - On the Gantt, members who may edit both tickets draw a dependency from the handle past the end of a bar or a milestone onto another: its lag is asked, and it is saved as a "blocks" link. Dependencies not met are drawn in the error color, their successor outlined, and listed above the chart (the successor's start and the earliest it may start). Nothing moves on its own: planning stays manual.
+  - A ticket's links show a dependency's lag; those who edit set it when linking and change it there.
+  - A dependency that would close a cycle (a ticket ending up waiting for itself, across projects) is refused, wherever it is made. Cycles already in the data are left as they are.
+  - `lagDays` on links (`POST /api/v1/issues/{idOrKey}/links`, read) and `PATCH /api/v1/issues/{idOrKey}/links/{linkId}`; Gantt dependencies carry `lagDays`, `earliestStart` and `violated`; error `issue_link.cycle`; field errors `not_a_dependency` and `out_of_range` (`lagDays`); event `issue.link_changed`, `issue.linked` carries `lagDays`.
+
+- **The Gantt with the keyboard, and as a table** (#342)
+  - The Gantt's ticket list is a grid with one stop in the tab order: ↑ ↓, Page up/down, Home and End move from ticket to ticket, the row focused outlined in the timeline too and brought into view. Screen readers hear each ticket's key, title, dates, assignee and dependencies (those it waits for, those waiting for it, one not met).
+  - ← → move the ticket focused a step earlier or later (a day, or a week at the month and quarter scales), Shift + ← → its end date only: the move is previewed and said, Enter saves it as a drop would (the assignments' question included), Escape puts it back. With nothing moved, Enter opens the ticket or the project. Alt + ← stays the browser's Back.
+  - D (or Shift + F10, or the Menu key) opens the ticket's dependencies: those it waits for and those waiting for it, each removed after confirming, and one added with another ticket of the Gantt, found by key or title, with its lag.
+  - ? (or the keyboard button above the chart) lists the shortcuts.
+  - **Table view** (`?view=table`): the same tickets in a table (virtualized), with their predecessors and lag and the dependencies not met; members who may edit change a start or end date with a date picker, saved as a resize (the assignments stay).
+
+- **The Gantt follows other members' changes live** (#345)
+  - A ticket of the Gantt rescheduled, linked, moved or deleted elsewhere, or a ticket created in one of its projects, shows within seconds without reloading: the Gantt reads its query again in place (scroll, day and focus kept) once a burst of changes has ended. Screen readers hear "The Gantt was updated with other members' changes", at most every ten seconds.
+  - A change arriving while the member drags a bar, previews a move with the keys, draws a dependency or answers a dialog waits for it to end. A save racing a change made elsewhere is refused by the ticket's version, says so, and shows the ticket as it is now.
+  - Real-time signals carry the ticket's `projectId`; a lag changed reaches those who see either end of the dependency, and a deleted ticket (an occurrence removed by a series edit) is signalled to its project.
+
+- **The Gantt's rendering is a CI gate** (#348): the benchmark opens the real Gantt page (5,000 tickets, 2,000 dependencies, every scale, its API mocked) and fails the front-end job when the medians of three runs miss the gate: rows drawn within 1.5 s of the API's answer, 95 % of scrolled frames within two refreshes at 60 Hz (34 ms), at most 2 % over 50 ms. The benchmark page is removed.
+
+### Fixed
+
+- **A long Gantt draws only the rows in view** (#348): the table part beside the timeline grew as high as all its lines, rendering every row and leaving both parts without their own scrolling; the chart now stays as high as the screen allows and its two parts scroll together.
+
+### Upgrading from 0.11.0
+
+- **Migrations**: three, adding `issue_type.is_milestone`, the history action `assignments_shifted` and `issue_link.lag_days` (0 for existing links). Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.
+
 ## [0.11.0] - 2026-12-04
 
 Work package **L11 Recurrences, time slots**: recurring tasks with a previewed schedule (RRULE), their occurrences created as tickets ahead of time, their future load in the workload and the capacity checked over their horizon, changes and deletions for one, the following or all occurrences, missed occurrences flagged late or closed as not done, and fixed time slots booked without overlap.
@@ -530,6 +579,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.12.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.12.0
 [0.11.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.11.0
 [0.10.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.10.0
 [0.9.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.9.0

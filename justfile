@@ -187,6 +187,20 @@ web-licenses: web-build
 e2e *args: web-deps
     {{pw}} npx playwright test {{args}}
 
+# (L12: the real Gantt page, its API mocked, 5,000 tickets and 2,000
+# dependencies, every scale, medians of three runs; web/dist/bench/ gets
+# gantt.json, gantt.md, screenshots and a Chromium trace, gantt.md also the
+# CI job's summary. Fails when a median misses the gate, after the report.)
+# Measure the Gantt's rendering and check it against the gate
+gantt-bench: web-deps
+    rm -rf web/dist/bench
+    status=0; {{pw}} npx playwright test --config playwright.bench.config.ts || status=$?; \
+    if [ -f web/dist/bench/gantt.md ]; then \
+      cat web/dist/bench/gantt.md; \
+      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat web/dist/bench/gantt.md >> "$GITHUB_STEP_SUMMARY"; fi; \
+    fi; \
+    exit $status
+
 # (none allowed in what ships; none high or critical in the build and test
 # tools, but the dated exceptions of web/audit-exceptions.json)
 # Fail on known vulnerabilities of the npm dependencies
@@ -331,7 +345,7 @@ ci-builder:
 ci-backend: check deny
 
 # CI job "web": quality gates, vulnerabilities and accessibility of the front end
-ci-web: web-check web-audit
+ci-web: web-check web-audit gantt-bench
 
 # CI job "deploy": images, compose stack and end-to-end tests on it
 ci-deploy: ci-builder deploy-lint images-test compose-test

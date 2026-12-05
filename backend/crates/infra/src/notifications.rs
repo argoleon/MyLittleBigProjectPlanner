@@ -288,10 +288,10 @@ pub struct PublishJob {
 }
 
 /// The tickets an outbox event concerns: its aggregate, and the other end
-/// of a link.
+/// of a link (added, its lag changed, removed: both Gantts see it).
 fn issues_of(kind: &str, aggregate: Uuid, payload: &serde_json::Value) -> Vec<Uuid> {
     let mut issues = vec![aggregate];
-    if kind == "issue.linked" || kind == "issue.unlinked" {
+    if kind == "issue.linked" || kind == "issue.link_changed" || kind == "issue.unlinked" {
         for side in ["sourceId", "targetId"] {
             if let Some(id) = payload
                 .get(side)
@@ -304,6 +304,17 @@ fn issues_of(kind: &str, aggregate: Uuid, payload: &serde_json::Value) -> Vec<Uu
         }
     }
     issues
+}
+
+/// The outbox event of a ticket deleted (an occurrence removed by a series
+/// edit): it is gone when the event is dispatched.
+const ISSUE_DELETED: &str = "issue.deleted";
+
+/// The key and project an `issue.deleted` event recorded.
+fn deleted_of(payload: &serde_json::Value) -> Option<(String, Uuid)> {
+    let key = payload.get("key")?.as_str()?.to_owned();
+    let project = Uuid::parse_str(payload.get("projectId")?.as_str()?).ok()?;
+    Some((key, project))
 }
 
 /// Builds the address of a page of the application: from the tenant's slug
@@ -349,13 +360,21 @@ pub async fn dispatch(
         || pending.kind == crate::missed::OCCURRENCE_LATE
     {
         for id in issues_of(&pending.kind, pending.aggregate_id, &pending.payload) {
-            if let Some(issue) = crate::issues::find(conn, id).await? {
+            let found = match crate::issues::find(conn, id).await? {
+                Some(issue) => Some((issue.key, issue.project_id)),
+                // A ticket deleted: its key and project as the event recorded them.
+                None if pending.kind == ISSUE_DELETED && id == pending.aggregate_id => {
+                    deleted_of(&pending.payload)
+                }
+                None => None,
+            };
+            if let Some((key, project_id)) = found {
                 signals.push(crate::events::Signal {
                     topic: crate::events::Topic::Issue,
                     kind: Some(pending.kind.clone()),
-                    issue_id: Some(issue.id),
-                    issue_key: Some(issue.key),
-                    project_id: Some(issue.project_id),
+                    issue_id: Some(id),
+                    issue_key: Some(key),
+                    project_id: Some(project_id),
                     actor_id: pending.actor_id,
                     recipients: Vec::new(),
                 });
@@ -1045,6 +1064,30 @@ mod tests {
         .unwrap();
         assert!(edited.mentioned.is_empty(), "only those newly mentioned");
         assert_eq!(change_of("issue.linked", &json!({})), None);
+    }
+
+    #[test]
+    fn a_link_added_changed_or_removed_concerns_both_ends() {
+        let source = Uuid::now_v7();
+        let target = Uuid::now_v7();
+        let link = json!({"sourceId": source.to_string(), "targetId": target.to_string()});
+        for kind in ["issue.linked", "issue.link_changed", "issue.unlinked"] {
+            assert_eq!(issues_of(kind, source, &link), vec![source, target], "{kind}");
+        }
+        assert_eq!(issues_of("issue.updated", source, &link), vec![source]);
+    }
+
+    #[test]
+    fn a_ticket_deleted_is_named_by_its_event() {
+        let project = Uuid::now_v7();
+        assert_eq!(
+            deleted_of(
+                &json!({"key": "PLAT-7", "projectId": project.to_string(), "reason": "series_edited"})
+            ),
+            Some(("PLAT-7".to_owned(), project))
+        );
+        assert_eq!(deleted_of(&json!({"key": "PLAT-7"})), None);
+        assert_eq!(deleted_of(&json!({"key": "PLAT-7", "projectId": "nope"})), None);
     }
 
     #[test]

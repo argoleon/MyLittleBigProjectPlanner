@@ -62,6 +62,9 @@
     <mat-slide-toggle formControlName="isSubtask" class="subtask">{{ 'config.types.subtask' | transloco }}</mat-slide-toggle>
     <p class="hint">{{ 'config.types.subtaskHint' | transloco }}</p>
 
+    <mat-slide-toggle formControlName="isMilestone" class="milestone">{{ 'config.types.milestone' | transloco }}</mat-slide-toggle>
+    <p class="hint">{{ 'config.types.milestoneHint' | transloco }}</p>
+
     <mat-form-field appearance="outline">
       <mat-label>{{ 'config.types.parents' | transloco }}</mat-label>
       <mat-select formControlName="parentIds" multiple>

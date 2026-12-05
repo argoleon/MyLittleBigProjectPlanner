@@ -37,7 +37,7 @@
 
 .line {
   display: grid;
-  grid-template-columns: auto minmax(88px, auto) auto minmax(0, 1fr) auto auto;
+  grid-template-columns: auto minmax(88px, auto) auto minmax(0, 1fr) auto auto auto auto;
   align-items: center;
   gap: var(--app-space-3);
   min-height: 48px;
@@ -71,6 +71,12 @@
 .summary {
   font: var(--mat-sys-body-medium);
   overflow-wrap: anywhere;
+}
+
+.lag {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+  white-space: nowrap;
 }
 
 .project {

@@ -116,8 +116,8 @@ test('an issue type added to the draft reaches the projects once published', asy
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(admin.getByRole('heading', { level: 1 })).toHaveText(config);
 
-  // The default types, Epic at the top and Sub-task at the bottom.
-  await expect(identifiers(admin)).toHaveText(['epic', 'story', 'task', 'bug', 'subtask']);
+  // The default types, Epic at the top, Sub-task and Milestone at the bottom.
+  await expect(identifiers(admin)).toHaveText(['epic', 'story', 'task', 'bug', 'subtask', 'milestone']);
 
   // A new type under Epic: it goes to the draft.
   await admin.getByRole('button', { name: 'New type' }).click();
@@ -133,7 +133,7 @@ test('an issue type added to the draft reaches the projects once published', asy
   await panel.getByRole('button', { name: 'Save' }).click();
   await expect(admin.getByRole('status')).toHaveText('Type “Incident” saved in the draft.');
   await expect(admin.getByText('Unpublished draft · 1 change')).toBeVisible();
-  await expect(identifiers(admin)).toHaveText(['epic', 'story', 'task', 'bug', 'subtask', 'incident']);
+  await expect(identifiers(admin)).toHaveText(['epic', 'story', 'task', 'bug', 'subtask', 'milestone', 'incident']);
   expect(await accessibilityViolations(admin), 'types in the draft').toEqual([]);
 
   // Published: version 2, with the new type.
@@ -142,7 +142,7 @@ test('an issue type added to the draft reaches the projects once published', asy
   await publish.getByRole('button', { name: 'Publish' }).click();
   await expect(admin.getByText('Version 2 is published.', { exact: true })).toBeVisible();
   await admin.reload();
-  await expect(identifiers(admin)).toHaveText(['epic', 'story', 'task', 'bug', 'subtask', 'incident']);
+  await expect(identifiers(admin)).toHaveText(['epic', 'story', 'task', 'bug', 'subtask', 'milestone', 'incident']);
   await expect(admin.getByText(/Unpublished draft/)).toHaveCount(0);
 
   await admin.context().close();

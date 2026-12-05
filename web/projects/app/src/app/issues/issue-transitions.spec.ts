@@ -30,7 +30,7 @@ const STORY: IssueTypeRef = {
   labelTranslations: { en: 'Story' },
   icon: 'bookmark',
   color: 'story',
-  isSubtask: false,
+  isSubtask: false, isMilestone: false,
   parentIds: [],
 };
 

@@ -85,19 +85,34 @@ async fn a_type_is_added_to_the_draft_and_available_to_the_projects_once_publish
     let t = &db.tenant_a;
     let id = config(&api, t, "Support").await;
 
-    // The defaults, from the published version: Epic > Story, Task, Bug > Sub-task.
+    // The defaults, from the published version: Epic > Story, Task, Bug >
+    // Sub-task, and Epic > Milestone.
     let published = types(&api, t, &id).await;
     assert_eq!(published["stage"], "published");
-    assert_eq!(keys_of(&published), ["epic", "story", "task", "bug", "subtask"]);
+    assert_eq!(
+        keys_of(&published),
+        ["epic", "story", "task", "bug", "subtask", "milestone"]
+    );
     let levels: Vec<&Value> = published["items"]
         .as_array()
         .unwrap()
         .iter()
         .map(|t| &t["level"])
         .collect();
-    assert_eq!(levels, [&json!(1), &json!(2), &json!(2), &json!(2), &json!(3)]);
+    assert_eq!(
+        levels,
+        [&json!(1), &json!(2), &json!(2), &json!(2), &json!(3), &json!(2)]
+    );
     let epic = by_key(&published, "epic")["id"].clone();
     assert_eq!(by_key(&published, "subtask")["isSubtask"], true);
+    assert_eq!(
+        (
+            &by_key(&published, "milestone")["isMilestone"],
+            &by_key(&published, "milestone")["label"]
+        ),
+        (&json!(true), &json!("Milestone"))
+    );
+    assert_eq!(by_key(&published, "task")["isMilestone"], false);
     assert_eq!(by_key(&published, "task")["label"], "Task");
 
     // Added with an icon, labels and its identifier: in the draft, opened for it.
@@ -206,6 +221,15 @@ async fn the_hierarchy_defines_the_depth_and_never_loops() {
     );
     let (status, under) = change(&api, t, &id, &bug["id"], fields(&bug, json!([subtask["id"]]))).await;
     assert_problem(status, &under, 409, "issue_type.subtask_parent");
+    // A milestone is a one-day ticket of the plan, never a sub-task.
+    let mut milestone_subtask = fields(&subtask, json!([task["id"]]));
+    milestone_subtask["isMilestone"] = json!(true);
+    let (status, refused) = change(&api, t, &id, &subtask["id"], milestone_subtask).await;
+    assert_problem(status, &refused, 400, "validation_failed");
+    assert_eq!(
+        refused["errors"][0],
+        json!({"field": "isMilestone", "code": "subtask"})
+    );
     let (status, unknown) = change(
         &api,
         t,
@@ -334,7 +358,7 @@ async fn a_removed_type_shows_in_the_publish_impact() {
     let (status, _) = send(delete(&by_key(&list, "bug")["id"])).await;
     assert_eq!(status, 204);
     let left = types(&api, t, &id).await;
-    assert_eq!(keys_of(&left), ["epic", "story", "task", "subtask"]);
+    assert_eq!(keys_of(&left), ["epic", "story", "task", "subtask", "milestone"]);
     let subtask = by_key(&left, "subtask");
     assert_eq!(subtask["parentIds"].as_array().unwrap().len(), 2);
 
@@ -360,6 +384,7 @@ async fn a_removed_type_shows_in_the_publish_impact() {
     assert_problem(status, &orphan, 409, "issue_type.orphan_subtask");
     // Without Sub-task, Task is not the last type: Epic stays.
     send(delete(&by_key(&list, "subtask")["id"])).await;
+    send(delete(&by_key(&list, "milestone")["id"])).await;
     let (status, _) = send(delete(&by_key(&list, "task")["id"])).await;
     assert_eq!(status, 204);
     let (status, last) = send(delete(&by_key(&list, "epic")["id"])).await;
@@ -382,12 +407,15 @@ async fn types_are_ordered_and_only_by_configuration_admins_of_the_tenant() {
         .map(|t| t["id"].clone())
         .collect();
 
-    // Reordered: Bug first; every type once.
+    // Reordered: the other way round; every type once.
     let order = format!("{}/order", types_path(&id));
     let reversed: Vec<Value> = ids.iter().rev().cloned().collect();
     let (status, reordered) = send(admin(&api, a, Method::PUT, &order).json(&json!({"ids": reversed}))).await;
     assert_eq!(status, 200, "{reordered}");
-    assert_eq!(keys_of(&reordered), ["subtask", "bug", "task", "story", "epic"]);
+    assert_eq!(
+        keys_of(&reordered),
+        ["milestone", "subtask", "bug", "task", "story", "epic"]
+    );
     let (status, partial) = send(admin(&api, a, Method::PUT, &order).json(&json!({"ids": &ids[..4]}))).await;
     assert_problem(status, &partial, 400, "validation_failed");
     assert_eq!(
@@ -401,7 +429,10 @@ async fn types_are_ordered_and_only_by_configuration_admins_of_the_tenant() {
         &format!("/api/v1/project-configs/{id}"),
     ))
     .await;
-    assert_eq!(read["draft"]["changeCount"], 4, "the middle one did not move");
+    assert_eq!(
+        read["draft"]["changeCount"], 6,
+        "six types reversed: each one moved"
+    );
 
     // A plain member: 403; another tenant: 404.
     let member = db.add_member(a, TenantRole::Member).await.account_id;
@@ -433,6 +464,6 @@ async fn types_are_ordered_and_only_by_configuration_admins_of_the_tenant() {
     assert_problem(status, &hidden, 404, "not_found");
     assert_eq!(
         keys_of(&types(&api, a, &id).await),
-        ["subtask", "bug", "task", "story", "epic"]
+        ["milestone", "subtask", "bug", "task", "story", "epic"]
     );
 }
