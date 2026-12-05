@@ -39,6 +39,12 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - A change arriving while the member drags a bar, previews a move with the keys, draws a dependency or answers a dialog waits for it to end. A save racing a change made elsewhere is refused by the ticket's version, says so, and shows the ticket as it is now.
   - Real-time signals carry the ticket's `projectId`; a lag changed reaches those who see either end of the dependency, and a deleted ticket (an occurrence removed by a series edit) is signalled to its project.
 
+- **The Gantt's rendering is a CI gate** (#348): the benchmark opens the real Gantt page (5,000 tickets, 2,000 dependencies, every scale, its API mocked) and fails the front-end job when the medians of three runs miss the gate: rows drawn within 1.5 s of the API's answer, 95 % of scrolled frames within two refreshes at 60 Hz (34 ms), at most 2 % over 50 ms. The benchmark page is removed.
+
+### Fixed
+
+- **A long Gantt draws only the rows in view** (#348): the table part beside the timeline grew as high as all its lines, rendering every row and leaving both parts without their own scrolling; the chart now stays as high as the screen allows and its two parts scroll together.
+
 ### Upgrading from 0.11.0
 
 - **Migrations**: three, adding `issue_type.is_milestone`, the history action `assignments_shifted` and `issue_link.lag_days` (0 for existing links). Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.
