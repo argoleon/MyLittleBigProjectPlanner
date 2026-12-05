@@ -187,15 +187,19 @@ web-licenses: web-build
 e2e *args: web-deps
     {{pw}} npx playwright test {{args}}
 
-# (L12-US01: 5,000 rows, 2,000 dependencies, every scale; web/dist/bench/
-# gets gantt.json, gantt.md and a Chromium trace, gantt.md also the CI job's
-# summary. Reports only: it never fails the build until #348 makes it a gate.)
-# Measure the Gantt's rendering: first frame and scroll frame times
+# (L12: the real Gantt page, its API mocked, 5,000 tickets and 2,000
+# dependencies, every scale, medians of three runs; web/dist/bench/ gets
+# gantt.json, gantt.md, screenshots and a Chromium trace, gantt.md also the
+# CI job's summary. Fails when a median misses the gate, after the report.)
+# Measure the Gantt's rendering and check it against the gate
 gantt-bench: web-deps
     rm -rf web/dist/bench
-    {{pw}} npx playwright test --config playwright.bench.config.ts || echo "gantt-bench: the benchmark did not complete (reported only)"
-    if [ -f web/dist/bench/gantt.md ]; then cat web/dist/bench/gantt.md; fi
-    if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -f web/dist/bench/gantt.md ]; then cat web/dist/bench/gantt.md >> "$GITHUB_STEP_SUMMARY"; fi
+    status=0; {{pw}} npx playwright test --config playwright.bench.config.ts || status=$?; \
+    if [ -f web/dist/bench/gantt.md ]; then \
+      cat web/dist/bench/gantt.md; \
+      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat web/dist/bench/gantt.md >> "$GITHUB_STEP_SUMMARY"; fi; \
+    fi; \
+    exit $status
 
 # (none allowed in what ships; none high or critical in the build and test
 # tools, but the dated exceptions of web/audit-exceptions.json)

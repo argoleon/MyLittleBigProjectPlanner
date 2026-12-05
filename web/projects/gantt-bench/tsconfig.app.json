@@ -1,8 +1,0 @@
-/* The Gantt benchmark's page (L12-US01): built and served for `just gantt-bench` only, never shipped. */
-{
-  "extends": "../../tsconfig.json",
-  "compilerOptions": {
-    "types": []
-  },
-  "include": ["src/**/*.ts"]
-}
