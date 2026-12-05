@@ -3,7 +3,8 @@
 //! account, out of other accounts' reach; a member's notifications read
 //! across their organizations, only theirs, only where they are still an
 //! active member, only those shown in the application; the digest's local
-//! time; an outbox event dispatched once.
+//! time; an outbox event dispatched once; a ticket deleted still signalled
+//! to its project (L12-US06).
 
 #![allow(clippy::unwrap_used)]
 
@@ -452,4 +453,47 @@ async fn an_outbox_event_is_dispatched_once_and_queues_its_dispatch() {
         notifications::Dispatched::default(),
         "processed: nothing again"
     );
+}
+
+#[tokio::test]
+async fn a_ticket_deleted_still_signals_its_project_once_gone() {
+    let db = TestDb::new().await;
+    let (issue, admin) = ticket(&db, &db.tenant_a).await;
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    // As a series edit removes an occurrence: the ticket first, then its event.
+    sqlx::query("DELETE FROM issue WHERE id = $1")
+        .bind(issue.id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let event = outbox::record(
+        &mut tx,
+        &OutboxEvent {
+            kind: "issue.deleted",
+            aggregate_type: "issue",
+            aggregate_id: issue.id,
+            payload: json!({"key": "PLAT-1", "projectId": issue.project_id, "reason": "series_edited"}),
+            actor_id: Some(admin),
+        },
+    )
+    .await
+    .unwrap();
+    let none = |_: &str, _: &str| None;
+    assert_eq!(
+        notifications::dispatch(&mut tx, event, &none)
+            .await
+            .unwrap()
+            .signals,
+        1
+    );
+    let published: serde_json::Value =
+        sqlx::query_scalar("SELECT payload FROM job WHERE kind = 'events.publish'")
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    let signal = &published["signals"][0];
+    assert_eq!(signal["kind"], json!("issue.deleted"));
+    assert_eq!(signal["issueId"], json!(issue.id));
+    assert_eq!(signal["projectId"], json!(issue.project_id));
+    assert_eq!(signal["issueKey"], json!("PLAT-1"));
 }

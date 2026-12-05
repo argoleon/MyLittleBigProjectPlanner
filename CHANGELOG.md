@@ -34,6 +34,11 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - ? (or the keyboard button above the chart) lists the shortcuts.
   - **Table view** (`?view=table`): the same tickets in a table (virtualized), with their predecessors and lag and the dependencies not met; members who may edit change a start or end date with a date picker, saved as a resize (the assignments stay).
 
+- **The Gantt follows other members' changes live** (#345)
+  - A ticket of the Gantt rescheduled, linked, moved or deleted elsewhere, or a ticket created in one of its projects, shows within seconds without reloading: the Gantt reads its query again in place (scroll, day and focus kept) once a burst of changes has ended. Screen readers hear "The Gantt was updated with other members' changes", at most every ten seconds.
+  - A change arriving while the member drags a bar, previews a move with the keys, draws a dependency or answers a dialog waits for it to end. A save racing a change made elsewhere is refused by the ticket's version, says so, and shows the ticket as it is now.
+  - Real-time signals carry the ticket's `projectId`; a lag changed reaches those who see either end of the dependency, and a deleted ticket (an occurrence removed by a series edit) is signalled to its project.
+
 ### Upgrading from 0.11.0
 
 - **Migrations**: three, adding `issue_type.is_milestone`, the history action `assignments_shifted` and `issue_link.lag_days` (0 for existing links). Configurations created before keep their types, without a milestone type: their administrators add one (**Milestone type** in the type's panel) if they want milestones.

@@ -36869,6 +36869,7 @@
           "kind",
           "issueId",
           "issueKey",
+          "projectId",
           "actorId"
         ],
         "properties": {
@@ -36899,6 +36900,14 @@
               "null"
             ],
             "description": "`issue.updated`, `comment.created`…"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ticket's project (one the member sees): a Gantt follows the\nchanges of its projects (L12-US06)."
           },
           "topic": {
             "type": "string",

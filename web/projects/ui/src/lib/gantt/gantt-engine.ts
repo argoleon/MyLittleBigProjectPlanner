@@ -423,6 +423,15 @@ export class GanttEngine {
     return this.linking && { from: this.linking.from, to: this.linking.target };
   }
 
+  /**
+   * A gesture in progress: a bar pressed or dragged, a ghost dropped or
+   * previewed not yet saved, a dependency being drawn. New data would
+   * interrupt it (L12-US06: a remote change waits for it to end).
+   */
+  get busy(): boolean {
+    return this.press !== null || this.ghost !== null || this.linking !== null;
+  }
+
   /** Puts a dropped bar back: its ghost goes. */
   clearDrag(): void {
     this.press = null;
