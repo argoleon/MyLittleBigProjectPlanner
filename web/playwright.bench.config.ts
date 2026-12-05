@@ -1,10 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * The Gantt rendering benchmark (L12-US01, `just gantt-bench`): the
- * benchmark page (projects/gantt-bench, never shipped) built for
- * production, measured by bench/gantt.bench.ts in one Chromium, one
- * scenario after the other. Results in dist/bench/.
+ * The Gantt rendering benchmark and gate (L12, `just gantt-bench`): the
+ * application built for production, its API mocked by
+ * bench/gantt.bench.ts, measured in one Chromium, one scenario after the
+ * other. Results in dist/bench/.
  */
 const PORT = 4310;
 
@@ -28,7 +28,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx ng serve gantt-bench --configuration production --host 127.0.0.1 --port ${PORT}`,
+    command: `npx ng serve app --configuration production --host 127.0.0.1 --port ${PORT}`,
     url: `http://127.0.0.1:${PORT}`,
     timeout: 180_000,
     reuseExistingServer: false,
