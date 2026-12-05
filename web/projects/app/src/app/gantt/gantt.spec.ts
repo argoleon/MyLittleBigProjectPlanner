@@ -21,11 +21,23 @@ import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Gantt, GanttDrag, GanttTicket, GanttTimeline, dayOf, provideApi, provideMaterialDefaults } from 'ui';
+import {
+  AuthService,
+  EVENT_SOURCE,
+  EventSourceLike,
+  Gantt,
+  GanttDrag,
+  GanttTicket,
+  GanttTimeline,
+  Realtime,
+  dayOf,
+  provideApi,
+  provideMaterialDefaults,
+} from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
-import { LAST_QUERY_KEY, datesOf, dependenciesOf, ganttChart, ganttQueryOf, openingDay, scaleOf, withTicket } from './gantt-lines';
-import { GanttPage } from './gantt-page';
+import { LAST_QUERY_KEY, concernsGantt, datesOf, dependenciesOf, ganttChart, ganttQueryOf, openingDay, scaleOf, withTicket } from './gantt-lines';
+import { GanttPage, LIVE_DELAY_MS } from './gantt-page';
 import { ganttTableRows, shortLag } from './gantt-table';
 
 const TASK_TYPE = {
@@ -192,10 +204,48 @@ describe('the Gantt rules', () => {
     expect(twice[5].earliest).toBe('2026-12-21');
     expect([shortLag(0), shortLag(3), shortLag(-2)]).toEqual(['', '+3', '−2']);
   });
+
+  it('hears of its tickets and of its projects’ tickets only (L12-US06)', () => {
+    expect(concernsGantt(GANTT, { issueId: 'i4', projectId: 'p-other' })).toBe(true);
+    // A ticket created in a project shown.
+    expect(concernsGantt(GANTT, { issueId: 'new', projectId: 'p-crm' })).toBe(true);
+    expect(concernsGantt(GANTT, { issueId: 'elsewhere', projectId: 'p-ops' })).toBe(false);
+    expect(concernsGantt(GANTT, { issueId: null, projectId: null })).toBe(false);
+    expect(concernsGantt(GANTT, {})).toBe(false);
+  });
 });
+
+/** A real-time stream the test drives. */
+class FakeSource implements EventSourceLike {
+  readyState = 1;
+  onerror: ((event: Event) => unknown) | null = null;
+  onopen: ((event: Event) => unknown) | null = null;
+  private readonly listeners = new Map<string, ((event: MessageEvent) => void)[]>();
+
+  addEventListener(type: string, listener: (event: MessageEvent) => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+
+  close(): void {
+    this.readyState = 2;
+  }
+
+  emit(type: string, data: object = {}): void {
+    for (const listener of this.listeners.get(type) ?? []) listener(new MessageEvent(type, { data: JSON.stringify(data) }));
+  }
+}
+
+/** The member signed in: Lucas, account a1. */
+const SESSION = {
+  account: { id: 'a1', email: 'lucas@acme.example', displayName: 'Lucas Bernard', locale: null, tenantRole: 'member' },
+  stage: 'complete',
+  csrfToken: 'csrf',
+  expiresAt: '2026-11-20T09:00:00Z',
+};
 
 describe('the Gantt screen', () => {
   async function open(url: string, last: string | null = null) {
+    const source = new FakeSource();
     localStorage.clear();
     if (last) localStorage.setItem(LAST_QUERY_KEY, last);
     TestBed.configureTestingModule({
@@ -205,6 +255,7 @@ describe('the Gantt screen', () => {
         provideHttpClientTesting(),
         provideI18nTesting(),
         provideMaterialDefaults(),
+        { provide: EVENT_SOURCE, useValue: () => source },
       ],
     });
     const http = TestBed.inject(HttpTestingController);
@@ -228,6 +279,17 @@ describe('the Gantt screen', () => {
       await settle();
       return request;
     };
+    const signedIn = TestBed.inject(AuthService).load();
+    for (let i = 0; i < 50; i++) {
+      const [session] = http.match((r) => r.url === '/api/v1/auth/session');
+      if (session) {
+        session.flush(SESSION);
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await signedIn;
+    TestBed.inject(Realtime).start();
     const harness = await RouterTestingHarness.create();
     await harness.navigateByUrl(url);
     await settle();
@@ -261,7 +323,7 @@ describe('the Gantt screen', () => {
       if (!request) throw new Error(`no request to ${url}`);
       return request;
     };
-    return { http, settle, answered, page, text, texts, field, click, drop, drawLink, timeline, asked };
+    return { http, settle, answered, page, text, texts, field, click, drop, drawLink, timeline, asked, source };
   }
 
   const PROGRAM = 'project IN descendantsOf("PROG-MODSI") ORDER BY start';
@@ -422,17 +484,20 @@ describe('the Gantt screen', () => {
   });
 
   it('puts the bar back when the save is refused, and loads a ticket changed meanwhile', async () => {
-    const { answered, page, text, drop, asked } = await open(url(PROGRAM));
+    const { answered, page, text, drop, asked, timeline } = await open(url(PROGRAM));
     await answered(GANTT);
+    const opened = vi.spyOn(timeline(), 'scrollToDay');
     await drop(MOVED);
     (await asked(RESCHEDULE)).flush(
       { type: 'urn:mlbpp:problem:precondition_failed', status: 412, code: 'precondition_failed' },
       { status: 412, statusText: 'Precondition Failed' },
     );
+    // Changed by someone else (L12-US06): said so, the chart read again in place.
     await answered(GANTT);
     expect(text(page().querySelector('.notice.error[role="status"]'))).toBe(
-      'PLAT-142 was not rescheduled: Someone changed this item in the meantime. Reload it before trying again.',
+      'PLAT-142 was changed by someone else meanwhile: the Gantt shows it as it is now. Move it again if needed.',
     );
+    expect(opened).not.toHaveBeenCalled();
     const line = page().querySelectorAll('.body [role="row"]')[1];
     expect(Array.from(line.querySelectorAll('.date')).map((cell) => text(cell))).toEqual(['Nov 9', 'Dec 4']);
   });
@@ -863,5 +928,111 @@ describe('the Gantt screen', () => {
     expect(page().querySelector('ui-gantt-timeline')).not.toBeNull();
     await click(page().querySelector('.display mat-button-toggle.display-table button'));
     expect(decodeURIComponent(TestBed.inject(Router).url)).toBe(`/gantt?q=${PROGRAM}&view=table`);
+  });
+
+  /** Lets the burst of signals end. */
+  const burstEnded = () => new Promise((resolve) => setTimeout(resolve, LIVE_DELAY_MS + 150));
+  const signal = (issueId: string, projectId: string, actorId = 'a9', kind = 'issue.updated') => ({
+    topic: 'issue',
+    kind,
+    issueId,
+    issueKey: issueId.toUpperCase(),
+    projectId,
+    actorId,
+  });
+
+  it('follows the changes made elsewhere: read again in place once a burst has ended, other members’ said', { timeout: 20_000 }, async () => {
+    const { answered, page, text, texts, settle, http, timeline, source } = await open(url(PROGRAM));
+    await answered(GANTT);
+    const opened = vi.spyOn(timeline(), 'scrollToDay');
+    const said = () => text(page().querySelector('.announcement[aria-live="polite"]'));
+    const gantts = () => http.match((r) => r.url === '/api/v1/gantt');
+
+    // Elsewhere, or notifications: nothing read.
+    source.emit('issue', signal('ops-1', 'p-ops'));
+    source.emit('notifications');
+    await burstEnded();
+    await settle();
+    expect(gantts()).toEqual([]);
+
+    // Lucas's own change in another tab: read again, not said.
+    source.emit('issue', signal('i1', 'p-plat', 'a1'));
+    await burstEnded();
+    await answered(GANTT);
+    expect(said()).toBe('');
+
+    // Others: PLAT-142 rescheduled and CRM-225 created, one burst, one read.
+    source.emit('issue', signal('i1', 'p-plat'));
+    source.emit('issue', signal('i5', 'p-crm', 'a9', 'issue.created'));
+    await burstEnded();
+    const reread = await answered({
+      ...withTicket(GANTT, 'i1', { startDate: '2026-11-16', dueDate: '2026-12-11' }, 2),
+      rows: [
+        ...withTicket(GANTT, 'i1', { startDate: '2026-11-16', dueDate: '2026-12-11' }, 2).rows,
+        ticket('i5', 'CRM-225', 'p-crm', ['2027-01-04', '2027-01-15']),
+      ],
+    });
+    expect(reread.request.body).toEqual({ query: PROGRAM });
+    await burstEnded();
+    expect(gantts()).toEqual([]);
+    expect(texts('.body [role="row"] .key')).toEqual(['PLAT', 'PLAT-142', 'PLAT-150', 'PLAT-160', 'CRM', 'CRM-224', 'CRM-225']);
+    expect(Array.from(page().querySelectorAll('.body [role="row"]')[1].querySelectorAll('.date')).map((c) => text(c))).toEqual([
+      'Nov 16',
+      'Dec 11',
+    ]);
+    expect(said()).toBe('The Gantt was updated with other members’ changes.');
+    expect(opened).not.toHaveBeenCalled();
+
+    // Too far behind: everything read again.
+    source.emit('resync');
+    await burstEnded();
+    await answered(GANTT);
+  });
+
+  it('waits for a gesture to end before reading again, and reports a save racing a change made elsewhere', { timeout: 20_000 }, async () => {
+    const { answered, page, text, settle, http, timeline, source, asked } = await open(url(PROGRAM));
+    await answered(GANTT);
+    const gantts = () => http.match((r) => r.url === '/api/v1/gantt');
+    const rows = () => Array.from(page().querySelectorAll<HTMLElement>('.body [role="row"]'));
+    const press = async (key: string) => {
+      (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await settle();
+    };
+
+    // A bar being dragged: the change waits, then is read.
+    const busy = vi.spyOn(timeline(), 'busy').mockReturnValue(true);
+    source.emit('issue', signal('i4', 'p-crm'));
+    await burstEnded();
+    await settle();
+    expect(gantts()).toEqual([]);
+    busy.mockReturnValue(false);
+    await burstEnded();
+    await answered(GANTT);
+
+    // PLAT-142 moved with the keys while someone else changes it: nothing
+    // read until Enter, whose save carries the version read and is refused.
+    rows()[1].focus();
+    await settle();
+    await press('ArrowRight');
+    source.emit('issue', signal('i1', 'p-plat'));
+    await burstEnded();
+    await settle();
+    expect(gantts()).toEqual([]);
+    await press('Enter');
+    const saved = await asked(RESCHEDULE);
+    expect(saved.request.headers.get('If-Match')).toBe('"1"');
+    saved.flush(
+      { type: 'urn:mlbpp:problem:precondition_failed', status: 412, code: 'precondition_failed' },
+      { status: 412, statusText: 'Precondition Failed' },
+    );
+    await settle();
+    expect(text(page().querySelector('.notice.error[role="status"]'))).toBe(
+      'PLAT-142 was changed by someone else meanwhile: the Gantt shows it as it is now. Move it again if needed.',
+    );
+    // Read once, as it is now; the change waiting is in it.
+    await answered(withTicket(GANTT, 'i1', { startDate: '2026-11-23', dueDate: '2026-12-18' }, 2));
+    await burstEnded();
+    expect(gantts()).toEqual([]);
+    expect(Array.from(rows()[1].querySelectorAll('.date')).map((c) => text(c))).toEqual(['Nov 23', 'Dec 18']);
   });
 });
