@@ -30,7 +30,7 @@ const ISSUE: Issue = {
   id: 'i142',
   key: 'PLAT-142',
   project: { id: 'p1', key: 'PLAT', name: 'Identity platform' },
-  type: { id: 't', key: 'story', label: 'Story', labelTranslations: { en: 'Story' }, icon: 'bookmark', color: 'story', isSubtask: false, parentIds: [] },
+  type: { id: 't', key: 'story', label: 'Story', labelTranslations: { en: 'Story' }, icon: 'bookmark', color: 'story', isSubtask: false, isMilestone: false, parentIds: [] },
   status: { id: 's2', key: 'in_progress', label: 'In progress', category: 'in_progress' },
   summary: 'Migrate the authentication to OIDC',
   description: null,

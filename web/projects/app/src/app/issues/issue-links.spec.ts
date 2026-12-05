@@ -4,6 +4,8 @@
  * real translations: the card on the ticket's page, a link added after a
  * search and removed after confirming, a link refused, the parent changed
  * among the allowed tickets, nothing offered to readers, and accessibility.
+ * Dependencies (L12-US04): their lag shown, asked on creation, changed;
+ * a cycle refused.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -31,6 +33,7 @@ const type = (id: string, label: string, color: string, parentIds: string[], isS
   icon: 'bookmark',
   color,
   isSubtask,
+  isMilestone: false,
   parentIds,
 });
 const EPIC = type('t-epic', 'Epic', 'epic', []);
@@ -72,8 +75,9 @@ const ISSUE: Issue = {
   parentId: 'i100',
   children: [related('i143', 'PLAT-143', 'Configure the OIDC client', { type: SUBTASK, status: DONE })],
   links: [
-    { id: 'l1', relation: 'depends_on', issue: related('i120', 'PLAT-120', 'Directory scoping', { status: DONE }) },
-    { id: 'l2', relation: 'blocks', issue: related('i224', 'CRM-224', 'Customer portal forms', { project: CRM }) },
+    { id: 'l1', relation: 'depends_on', lagDays: 0, issue: related('i120', 'PLAT-120', 'Directory scoping', { status: DONE }) },
+    { id: 'l2', relation: 'blocks', lagDays: 2, issue: related('i224', 'CRM-224', 'Customer portal forms', { project: CRM }) },
+    { id: 'l4', relation: 'relates_to', lagDays: 0, issue: related('i250', 'PLAT-250', 'Audit trail') },
   ],
   createdAt: '2026-11-06T09:12:00Z',
   updatedAt: '2026-11-06T18:20:00Z',
@@ -82,10 +86,11 @@ const ISSUE: Issue = {
 
 describe('the lines of the sub-tasks and links card', () => {
   it('list the sub-tasks first, then the links as they read from the ticket', () => {
-    expect(relationLines(ISSUE).map((l) => [l.relation, l.issue.key, l.icon, l.link?.id ?? null])).toEqual([
-      ['subtask', 'PLAT-143', 'subdirectory_arrow_right', null],
-      ['depends_on', 'PLAT-120', 'link', 'l1'],
-      ['blocks', 'CRM-224', 'block', 'l2'],
+    expect(relationLines(ISSUE).map((l) => [l.relation, l.issue.key, l.icon, l.link?.id ?? null, l.lag])).toEqual([
+      ['subtask', 'PLAT-143', 'subdirectory_arrow_right', null, null],
+      ['depends_on', 'PLAT-120', 'link', 'l1', 0],
+      ['blocks', 'CRM-224', 'block', 'l2', 2],
+      ['relates_to', 'PLAT-250', 'swap_horiz', 'l4', null],
     ]);
     expect(relationLines({ ...ISSUE, children: undefined, links: undefined })).toEqual([]);
   });
@@ -159,15 +164,22 @@ describe('sub-tasks, links and parents on the ticket page', () => {
   it('shows the sub-tasks and links, each with its relation, key, project and status', async () => {
     const { card, texts, text } = await openTicket();
     expect(text(card().querySelector('h2'))).toBe('Sub-tasks and links');
-    expect(texts('.line .relation', card())).toEqual(['Sub-task', 'Depends on', 'Blocks']);
-    expect(texts('.line .key', card())).toEqual(['PLAT-143', 'PLAT-120', 'CRM-224']);
+    expect(texts('.line .relation', card())).toEqual(['Sub-task', 'Depends on', 'Blocks', 'Relates to']);
+    expect(texts('.line .key', card())).toEqual(['PLAT-143', 'PLAT-120', 'CRM-224', 'PLAT-250']);
     expect(card().querySelector('.line .key')?.getAttribute('href')).toBe('/issues/PLAT-143');
     expect(text(card().querySelectorAll('.line .summary')[2])).toBe('Customer portal forms · Customer relations');
-    expect(texts('.line ui-status-chip', card())).toEqual(['Status: Done', 'Status: Done', 'Status: To do']);
-    // Links can be removed, sub-tasks not.
+    expect(texts('.line ui-status-chip', card())).toEqual(['Status: Done', 'Status: Done', 'Status: To do', 'Status: To do']);
+    // A dependency's lag, when it has one.
+    expect(texts('.line .lag', card())).toEqual(['Lag: +2 working days']);
+    // Links can be removed, sub-tasks not; dependencies have their lag changed.
     expect(Array.from(card().querySelectorAll('button.remove')).map((b) => b.getAttribute('aria-label'))).toEqual([
       'Remove the link with PLAT-120',
       'Remove the link with CRM-224',
+      'Remove the link with PLAT-250',
+    ]);
+    expect(Array.from(card().querySelectorAll('button.change-lag')).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Change the lag of the link with PLAT-120',
+      'Change the lag of the link with CRM-224',
     ]);
     expect(await axeViolations(card())).toEqual([]);
   });
@@ -184,15 +196,100 @@ describe('sub-tasks, links and parents on the ticket page', () => {
       'CRM-300',
     );
     expect(searched.request.params.get('search')).toBe('portal');
+    // A dependency: its lag, in working days.
+    const lag = dialog().querySelector('input.lag') as HTMLInputElement;
+    expect(text(dialog().querySelector('#link-lag-hint'))).toBe(
+      'Working days of the organization’s calendar after the predecessor ends; negative to let them overlap.',
+    );
+    lag.value = '3';
+    lag.dispatchEvent(new Event('input'));
     expect(await axeViolations(dialog())).toEqual([]);
     await click(dialog().querySelector('button.confirm'));
     const sent = await reply((url, method) => url === '/api/v1/issues/i142/links' && method === 'POST', {
       id: 'l3',
       relation: 'blocked_by',
+      lagDays: 3,
       issue: related('i300', 'CRM-300', 'Portal sign-in', { project: CRM }),
     }, 201);
-    expect(sent.request.body).toEqual({ relation: 'blocked_by', issue: 'i300' });
+    expect(sent.request.body).toEqual({ relation: 'blocked_by', issue: 'i300', lagDays: 3 });
     await reply(isTicket, ISSUE);
+  });
+
+  it('asks no lag for a link that is not a dependency', async () => {
+    const { card, dialog, click, reply, pick, isTicket } = await openTicket();
+    await click(card().querySelector('button.add-link'));
+    expect(dialog().querySelector('input.lag')).toBeNull();
+    await pick('PLAT-120', [related('i120', 'PLAT-120', 'Directory scoping')], 'PLAT-120');
+    await click(dialog().querySelector('button.confirm'));
+    const sent = await reply((url, method) => method === 'POST' && url.endsWith('/links'), {
+      id: 'l3',
+      relation: 'relates_to',
+      lagDays: 0,
+      issue: related('i120', 'PLAT-120', 'Directory scoping'),
+    }, 201);
+    expect(sent.request.body).toEqual({ relation: 'relates_to', issue: 'i120', lagDays: 0 });
+    await reply(isTicket, ISSUE);
+  });
+
+  it('changes the lag of a dependency, and says why it is refused', async () => {
+    const { card, dialog, click, reply, isTicket, text } = await openTicket();
+    await click(card().querySelectorAll('button.change-lag')[1]);
+    expect(text(dialog().querySelector('h2'))).toBe('Change the lag');
+    expect(text(dialog().querySelector('.note'))).toBe(
+      'CRM-224 Customer portal forms starts once PLAT-142 Migrate the authentication to OIDC is finished, after the lag.',
+    );
+    const lag = dialog().querySelector('input.lag') as HTMLInputElement;
+    expect(lag.value).toBe('2');
+    expect(await axeViolations(dialog())).toEqual([]);
+    lag.value = '400';
+    lag.dispatchEvent(new Event('input'));
+    await click(dialog().querySelector('button.confirm'));
+    expect(text(dialog().querySelector('.field-error'))).toBe('The value is out of the allowed range.');
+    lag.value = '-1';
+    lag.dispatchEvent(new Event('input'));
+    await click(dialog().querySelector('button.confirm'));
+    const refused = await reply(
+      (url, method) => url === '/api/v1/issues/i142/links/l2' && method === 'PATCH',
+      { type: 'about:blank', title: 'Forbidden', status: 403, code: 'permission.denied' },
+      403,
+    );
+    expect(refused.request.body).toEqual({ lagDays: -1 });
+    expect(dialog().querySelector('[role="alert"].message')).not.toBeNull();
+    await click(dialog().querySelector('button.confirm'));
+    await reply((url, method) => url === '/api/v1/issues/i142/links/l2' && method === 'PATCH', {
+      ...ISSUE.links![1],
+      lagDays: -1,
+    });
+    await reply(isTicket, ISSUE);
+    expect(document.querySelector('app-dependency-lag-dialog')).toBeNull();
+  });
+
+  it('changes nothing when the lag dialog is cancelled', async () => {
+    const { card, dialog, click, http, isTicket, settle } = await openTicket();
+    await click(card().querySelectorAll('button.change-lag')[0]);
+    await click(dialog().querySelector('button[mat-dialog-close]'));
+    // The dialog's closing animation.
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settle();
+    expect(document.querySelector('app-dependency-lag-dialog')).toBeNull();
+    expect(http.match((r) => r.method === 'PATCH' || isTicket(r.urlWithParams, r.method))).toEqual([]);
+  });
+
+  it('refuses a dependency that would close a cycle', async () => {
+    const { card, dialog, click, reply, pick, text } = await openTicket();
+    await click(card().querySelector('button.add-link'));
+    await click(dialog().querySelector('mat-select .mat-mdc-select-trigger'));
+    await click(Array.from(document.querySelectorAll('mat-option')).find((o) => text(o) === 'Blocks'));
+    await pick('PLAT-120', [related('i120', 'PLAT-120', 'Directory scoping')], 'PLAT-120');
+    await click(dialog().querySelector('button.confirm'));
+    await reply(
+      (url, method) => method === 'POST' && url.endsWith('/links'),
+      { type: 'about:blank', title: 'Conflict', status: 409, code: 'issue_link.cycle' },
+      409,
+    );
+    expect(text(dialog().querySelector('[role="alert"]'))).toBe(
+      'This dependency would close a cycle: a ticket would end up waiting for itself.',
+    );
   });
 
   it('says why a link is refused, next to the ticket or above', async () => {
@@ -259,11 +356,12 @@ describe('sub-tasks, links and parents on the ticket page', () => {
     expect(sent.request.body).toEqual({ parentId: null });
   });
 
-  it('offers no link, removal nor parent change to those who only view', async () => {
+  it('offers no link, removal, lag nor parent change to those who only view', async () => {
     const { page, card } = await openTicket(['view']);
     expect(card().querySelector('button.add-link')).toBeNull();
     expect(card().querySelector('button.remove')).toBeNull();
+    expect(card().querySelector('button.change-lag')).toBeNull();
     expect(page().querySelector('button.change-parent')).toBeNull();
-    expect(card().querySelectorAll('.line')).toHaveLength(3);
+    expect(card().querySelectorAll('.line')).toHaveLength(4);
   });
 });

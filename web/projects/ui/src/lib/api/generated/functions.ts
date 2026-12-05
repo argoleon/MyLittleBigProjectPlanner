@@ -57,6 +57,8 @@ export type { CreateIssueLink$Params as CreateIssueLink$Params } from './fn/issu
 export { createIssueLink as createIssueLink } from './fn/issues/create-issue-link';
 export type { DeleteIssueLink$Params as DeleteIssueLink$Params } from './fn/issues/delete-issue-link';
 export { deleteIssueLink as deleteIssueLink } from './fn/issues/delete-issue-link';
+export type { UpdateIssueLink$Params as UpdateIssueLink$Params } from './fn/issues/update-issue-link';
+export { updateIssueLink as updateIssueLink } from './fn/issues/update-issue-link';
 export type { MoveIssue$Params as MoveIssue$Params } from './fn/issues/move-issue';
 export { moveIssue as moveIssue } from './fn/issues/move-issue';
 export type { PlanIssueMove$Params as PlanIssueMove$Params } from './fn/issues/plan-issue-move';
@@ -65,6 +67,10 @@ export type { SetIssueParent$Params as SetIssueParent$Params } from './fn/issues
 export { setIssueParent as setIssueParent } from './fn/issues/set-issue-parent';
 export type { SetIssueRemainingWork$Params as SetIssueRemainingWork$Params } from './fn/issues/set-issue-remaining-work';
 export { setIssueRemainingWork as setIssueRemainingWork } from './fn/issues/set-issue-remaining-work';
+export type { RescheduleIssue$Params as RescheduleIssue$Params } from './fn/issues/reschedule-issue';
+export { rescheduleIssue as rescheduleIssue } from './fn/issues/reschedule-issue';
+export type { PreviewIssueReschedule$Params as PreviewIssueReschedule$Params } from './fn/issues/preview-issue-reschedule';
+export { previewIssueReschedule as previewIssueReschedule } from './fn/issues/preview-issue-reschedule';
 export type { ListIssueTimeEntries$Params as ListIssueTimeEntries$Params } from './fn/issues/list-issue-time-entries';
 export { listIssueTimeEntries as listIssueTimeEntries } from './fn/issues/list-issue-time-entries';
 export type { CreateIssueTimeEntry$Params as CreateIssueTimeEntry$Params } from './fn/issues/create-issue-time-entry';
@@ -267,6 +273,8 @@ export type { GetExport$Params as GetExport$Params } from './fn/exports/get-expo
 export { getExport as getExport } from './fn/exports/get-export';
 export type { DownloadExport$Params as DownloadExport$Params } from './fn/exports/download-export';
 export { downloadExport as downloadExport } from './fn/exports/download-export';
+export type { GanttOfQuery$Params as GanttOfQuery$Params } from './fn/gantt/gantt-of-query';
+export { ganttOfQuery as ganttOfQuery } from './fn/gantt/gantt-of-query';
 export type { BrowseHierarchy$Params as BrowseHierarchy$Params } from './fn/hierarchy/browse-hierarchy';
 export { browseHierarchy as browseHierarchy } from './fn/hierarchy/browse-hierarchy';
 export type { ListNodes$Params as ListNodes$Params } from './fn/hierarchy/list-nodes';

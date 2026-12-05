@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.11.0"
+    "version": "0.12.0"
   },
   "paths": {
     "/api/v1/account/mfa": {
@@ -4346,6 +4346,82 @@
         }
       }
     },
+    "/api/v1/gantt": {
+      "post": {
+        "tags": [
+          "gantt"
+        ],
+        "summary": "The Gantt chart of a query",
+        "description": "Runs a query of the language over the tickets of the projects the member sees, as the search does (dates in the member's time zone, in the query's order), and returns them for the Gantt chart (specification §7): grouped by project, each project once with its summary (earliest start, latest end, share of tickets done), each ticket with its dates, assignee, progress and whether it is a milestone, and the finish-to-start dependencies between them (the \"blocks\" and \"depends on\" links). At most `maxRows` tickets; `truncated` when more match.",
+        "operationId": "ganttOfQuery",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GanttBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The Gantt",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Gantt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`query.invalid` (see `query`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/hierarchy": {
       "get": {
         "tags": [
@@ -4650,7 +4726,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: `summary`, `description`, `assigneeId` `unknown_member`, `dueDate` `before_start`, `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, `unknown_member`, `unknown_group`, `unknown_issue`)",
+            "description": "`validation_failed`: `summary`, `description`, `assigneeId` `unknown_member`, `dueDate` (`before_start`, `milestone_one_day`), `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, `unknown_member`, `unknown_group`, `unknown_issue`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6046,7 +6122,7 @@
           "issues"
         ],
         "summary": "Link a ticket to another",
-        "description": "Members with `edit` on both tickets' projects (tenant admins always), across projects of the organization. The link reads one way from each ticket (`blocks` / `blocked_by`…); two tickets have each kind once. Writes `issue.linked` to the event outbox.",
+        "description": "Members with `edit` on both tickets' projects (tenant admins always), across projects of the organization. The link reads one way from each ticket (`blocks` / `blocked_by`…); two tickets have each kind once. A dependency (`blocks`, `depends_on` and their reverse) may have a lag in working days (`lagDays`) and never closes a cycle. Writes `issue.linked` to the event outbox.",
         "operationId": "createIssueLink",
         "parameters": [
           {
@@ -6093,7 +6169,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: `issue` `not_found` (no such ticket the member sees) or `self`",
+            "description": "`validation_failed`: `issue` `not_found` (no such ticket the member sees) or `self`; `lagDays` `not_a_dependency` or `out_of_range`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6133,7 +6209,7 @@
             }
           },
           "409": {
-            "description": "`issue_link.exists`, or `node.archived`",
+            "description": "`issue_link.exists`, `issue_link.cycle`, or `node.archived`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6177,6 +6253,119 @@
         "responses": {
           "204": {
             "description": "Removed"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member, or no such link of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Change the lag of a dependency",
+        "description": "Members with `edit` on both tickets' projects: the lag of a dependency (`blocks`, `depends_on` and their reverse), in working days of the organization's calendar. Writes `issue.link_changed` to the event outbox.",
+        "operationId": "updateIssueLink",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "linkId",
+            "in": "path",
+            "description": "Id of the link",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/IssueLinkChanges"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The link, as it reads from this ticket",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueLink"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `lagDays` `not_a_dependency` or `out_of_range`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           },
           "401": {
             "description": "`unauthenticated`",
@@ -6706,6 +6895,231 @@
           },
           "409": {
             "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issues/{idOrKey}/reschedule": {
+      "post": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Reschedule a ticket, its assignments along",
+        "description": "Members with `edit` on its project (tenant admins always): the ticket's dates change as an edit of them would (L05 rules, a milestone keeps one day). With `shift`, only for a move (both dates it has by the same offset) and with `assign_resources`, every assignment's segments move by that offset, in calendar days or in each resource's working days; their overloads are checked as a change of each would be, and one refused refuses all (`workload.overload`, listing the days with their resource) unless `force`. All or nothing, in one transaction; the history keeps the offset and its unit.",
+        "operationId": "rescheduleIssue",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version moved, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Reschedule"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The ticket as rescheduled",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Its new version"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Issue"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation.failed`: invalid dates, or `shift` with no dates (`no_dates`) or for a resize (`not_a_move`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`: `edit`, `assign_resources` or `force_overload`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`workload.overload` (blocking mode, not forced), `assignment.segments_overlap`, `node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "`precondition_failed`: the ticket changed since",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`precondition_required`: no `If-Match`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/issues/{idOrKey}/reschedule-preview": {
+      "post": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Preview rescheduling a ticket",
+        "description": "Members with `edit` on its project, and `assign_resources` for a `shift`: how its assignments would move and the days that would be overloaded, as the reschedule would check them. Changes nothing.",
+        "operationId": "previewIssueReschedule",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReschedulePreviewFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The preview",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReschedulePreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation.failed`: `shift` with no dates (`no_dates`) or for a resize (`not_a_move`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12905,7 +13319,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: fields, or `parentIds` `not_found` / `required` (a sub-task)",
+            "description": "`validation_failed`: fields (`isMilestone` `subtask`: a sub-task type is never a milestone one), or `parentIds` `not_found` / `required` (a sub-task)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -13236,7 +13650,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: fields, or `parentIds` `not_found` / `required` (a sub-task)",
+            "description": "`validation_failed`: fields (`isMilestone` `subtask`: a sub-task type is never a milestone one), or `parentIds` `not_found` / `required` (a sub-task)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -16137,7 +16551,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: `summary`, `typeId`, `parentId` (`required`, `not_found`, `not_allowed`, `other_project`), `assigneeId` `unknown_member`, `dueDate` `before_start`, `description` `invalid`, `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, or `unknown_member`, `unknown_group`, `unknown_issue`)",
+            "description": "`validation_failed`: `summary`, `typeId`, `parentId` (`required`, `not_found`, `not_allowed`, `other_project`), `assigneeId` `unknown_member`, `dueDate` (`before_start`, `milestone_one_day`), `description` `invalid`, `fields.{id}` (`required`, `not_applicable`, `not_found`, a value code, or `unknown_member`, `unknown_group`, `unknown_issue`)",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26337,7 +26751,8 @@
           "resource_replaced",
           "time_logged",
           "series_detached",
-          "closed_not_done"
+          "closed_not_done",
+          "assignments_shifted"
         ]
       },
       "ActivityEntry": {
@@ -29609,7 +30024,7 @@
       },
       "ErrorCode": {
         "type": "string",
-        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n",
+        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `issue_link.cycle` | 409 | This dependency would close a cycle: a ticket would wait for itself |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n",
         "enum": [
           "bad_request",
           "validation_failed",
@@ -29723,6 +30138,7 @@
           "config.migration_required",
           "issue.subtask_moves_with_parent",
           "issue_link.exists",
+          "issue_link.cycle",
           "attachment.too_large",
           "attachment.quota_exceeded",
           "attachment.not_uploaded",
@@ -30245,6 +30661,259 @@
               "null"
             ],
             "description": "Cursor of the next (older) page, `null` on the last page."
+          }
+        }
+      },
+      "Gantt": {
+        "type": "object",
+        "description": "The Gantt of a query.",
+        "required": [
+          "projects",
+          "rows",
+          "dependencies",
+          "truncated",
+          "maxRows"
+        ],
+        "properties": {
+          "dependencies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GanttDependency"
+            },
+            "description": "The dependencies between two tickets shown."
+          },
+          "maxRows": {
+            "type": "integer",
+            "format": "int32",
+            "example": 5000,
+            "minimum": 0
+          },
+          "projects": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GanttProject"
+            },
+            "description": "The projects, each once, in the order their first ticket comes."
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GanttTicket"
+            },
+            "description": "The tickets, project after project, in the query's order within each."
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More tickets match than the Gantt shows (`maxRows`): refine the query."
+          }
+        }
+      },
+      "GanttBody": {
+        "type": "object",
+        "description": "What a Gantt shows.",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "A query of the language (specification §6), usually a project, a\nprogram or a portfolio through `descendantsOf`, with its order."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "query": "project IN descendantsOf(\"PROG-MODSI\") ORDER BY start"
+        }
+      },
+      "GanttDependency": {
+        "type": "object",
+        "description": "A finish-to-start dependency: the successor starts once the predecessor\nis finished.",
+        "required": [
+          "id",
+          "predecessorId",
+          "successorId",
+          "lagDays",
+          "earliestStart",
+          "violated"
+        ],
+        "properties": {
+          "earliestStart": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The first day the successor may start; none while the predecessor\nhas no date."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The link between the two tickets."
+          },
+          "lagDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Working days the successor waits after the predecessor ends\n(negative: it may overlap).",
+            "example": 2
+          },
+          "predecessorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "successorId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "violated": {
+            "type": "boolean",
+            "description": "The successor starts before `earliestStart`."
+          }
+        }
+      },
+      "GanttProject": {
+        "type": "object",
+        "description": "A project of the Gantt: its summary row.",
+        "required": [
+          "id",
+          "key",
+          "name",
+          "start",
+          "end",
+          "progress",
+          "canEdit"
+        ],
+        "properties": {
+          "canEdit": {
+            "type": "boolean",
+            "description": "The member may reschedule its tickets (`edit`, not archived)."
+          },
+          "end": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The latest end of its tickets shown."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "PLAT"
+          },
+          "name": {
+            "type": "string",
+            "example": "Identity platform"
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The share of its tickets shown that are done, in percent.",
+            "example": 40,
+            "minimum": 0
+          },
+          "start": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The earliest start of its tickets shown; none if none is dated."
+          }
+        }
+      },
+      "GanttTicket": {
+        "type": "object",
+        "description": "A ticket of the Gantt: a bar, or a milestone's diamond.",
+        "required": [
+          "id",
+          "key",
+          "summary",
+          "projectId",
+          "type",
+          "status",
+          "assignee",
+          "startDate",
+          "dueDate",
+          "progress",
+          "milestone",
+          "version",
+          "assignmentCount"
+        ],
+        "properties": {
+          "assignee": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePerson"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "assignmentCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How many assignments it has: a move may take them along.",
+            "example": 2,
+            "minimum": 0
+          },
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "example": "PLAT-142"
+          },
+          "milestone": {
+            "type": "boolean",
+            "description": "Of a milestone type: a diamond on its day."
+          },
+          "progress": {
+            "type": "integer",
+            "format": "int32",
+            "description": "How far it is, in percent: the share of its children done, else by\nits status category (to do 0, in progress 50, done 100).",
+            "example": 50,
+            "minimum": 0
+          },
+          "projectId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The project it is grouped under."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "Without dates, listed with no bar; with one, a bar of that day."
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssueStatusRef"
+          },
+          "summary": {
+            "type": "string",
+            "example": "Migrate the authentication to OIDC"
+          },
+          "type": {
+            "$ref": "#/components/schemas/IssueTypeRef"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its version, for `If-Match` when rescheduling it.",
+            "example": 3
           }
         }
       },
@@ -31693,7 +32362,8 @@
         "required": [
           "id",
           "relation",
-          "issue"
+          "issue",
+          "lagDays"
         ],
         "properties": {
           "id": {
@@ -31704,10 +32374,34 @@
             "$ref": "#/components/schemas/IssueRelated",
             "description": "The other ticket."
           },
+          "lagDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of a dependency (`blocks`, `depends_on` and their reverse): working\ndays the successor waits after the predecessor ends (negative: it\nmay overlap); 0 for other links.",
+            "example": 2
+          },
           "relation": {
             "$ref": "#/components/schemas/IssueRelation",
             "description": "How it reads from this ticket: `blocks`, `blocked_by`…"
           }
+        }
+      },
+      "IssueLinkChanges": {
+        "type": "object",
+        "description": "The new lag of a dependency.",
+        "required": [
+          "lagDays"
+        ],
+        "properties": {
+          "lagDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "−365 to 365 working days."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "lagDays": -1
         }
       },
       "IssueMove": {
@@ -32441,6 +33135,7 @@
           "icon",
           "color",
           "isSubtask",
+          "isMilestone",
           "parentIds",
           "workflowId",
           "level",
@@ -32459,6 +33154,10 @@
             "type": "string",
             "format": "uuid",
             "description": "Its identity, the same in every version of the configuration."
+          },
+          "isMilestone": {
+            "type": "boolean",
+            "description": "Its tickets are milestones: a diamond on their day in the Gantt, a\nstart and a due date on the same day. Never a sub-task type."
           },
           "isSubtask": {
             "type": "boolean",
@@ -32545,6 +33244,10 @@
           "icon": {
             "type": "string",
             "description": "A Material Symbols name (`bug_report`)."
+          },
+          "isMilestone": {
+            "type": "boolean",
+            "description": "Its tickets are milestones (one day each); never with `isSubtask`."
           },
           "isSubtask": {
             "type": "boolean"
@@ -32635,6 +33338,7 @@
           "icon",
           "color",
           "isSubtask",
+          "isMilestone",
           "parentIds"
         ],
         "properties": {
@@ -32648,6 +33352,10 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "isMilestone": {
+            "type": "boolean",
+            "description": "Its tickets are milestones: one day, a diamond in the Gantt."
           },
           "isSubtask": {
             "type": "boolean"
@@ -33889,6 +34597,11 @@
             "type": "string",
             "description": "Id, key or former key of the other ticket."
           },
+          "lagDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of a dependency only: −365 to 365 working days; 0 by default."
+          },
           "relation": {
             "$ref": "#/components/schemas/IssueRelation",
             "description": "How the link reads from this ticket."
@@ -33897,6 +34610,7 @@
         "additionalProperties": false,
         "example": {
           "issue": "CRM-224",
+          "lagDays": 2,
           "relation": "blocks"
         }
       },
@@ -33916,6 +34630,10 @@
           "icon": {
             "type": "string",
             "description": "A Material Symbols name (`bug_report`)."
+          },
+          "isMilestone": {
+            "type": "boolean",
+            "description": "Its tickets are milestones (one day each); never with `isSubtask`."
           },
           "isSubtask": {
             "type": "boolean"
@@ -36151,6 +36869,7 @@
           "kind",
           "issueId",
           "issueKey",
+          "projectId",
           "actorId"
         ],
         "properties": {
@@ -36181,6 +36900,14 @@
               "null"
             ],
             "description": "`issue.updated`, `comment.created`…"
+          },
+          "projectId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The ticket's project (one the member sees): a Gantt follows the\nchanges of its projects (L12-US06)."
           },
           "topic": {
             "type": "string",
@@ -36895,6 +37622,183 @@
             ],
             "description": "The workflow it belonged to.",
             "example": "Standard workflow"
+          }
+        }
+      },
+      "Reschedule": {
+        "type": "object",
+        "description": "A ticket's new dates, and what its assignments do.",
+        "properties": {
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The new due date; `null`: none."
+          },
+          "force": {
+            "type": "boolean",
+            "description": "Writes despite overloads in blocking mode; needs `force_overload`."
+          },
+          "shift": {
+            "$ref": "#/components/schemas/RescheduleShift",
+            "description": "Only for a move (both dates it has by the same offset): its\nassignments follow; needs `assign_resources`."
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "The new start date; `null`: none."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "dueDate": "2027-03-12",
+          "force": false,
+          "shift": "calendar_days",
+          "startDate": "2027-03-08"
+        }
+      },
+      "ReschedulePreview": {
+        "type": "object",
+        "description": "What rescheduling a ticket would give, without writing it.",
+        "required": [
+          "assignmentCount",
+          "canShift",
+          "assignments",
+          "overloads",
+          "mode",
+          "blocked",
+          "forceable"
+        ],
+        "properties": {
+          "assignmentCount": {
+            "type": "integer",
+            "description": "Its assignments, all of them.",
+            "minimum": 0
+          },
+          "assignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RescheduledAssignment"
+            },
+            "description": "How they would move, by `shift`; empty when they stay."
+          },
+          "blocked": {
+            "type": "boolean",
+            "description": "The write would be refused (blocking mode, overloads, not forced)."
+          },
+          "canShift": {
+            "type": "boolean",
+            "description": "The member may shift them (`assign_resources`)."
+          },
+          "forceable": {
+            "type": "boolean",
+            "description": "The member may force it."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/OverloadMode"
+          },
+          "offsetDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The ticket's offset in calendar days; none for a resize.",
+            "example": 7
+          },
+          "overloads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OverloadDay"
+            },
+            "description": "The days the move would overload, by date, with their resource."
+          }
+        }
+      },
+      "ReschedulePreviewFields": {
+        "type": "object",
+        "description": "A ticket's new dates to preview, and what its assignments would do.",
+        "properties": {
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "shift": {
+            "$ref": "#/components/schemas/RescheduleShift"
+          },
+          "startDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "dueDate": "2027-03-12",
+          "shift": "working_days",
+          "startDate": "2027-03-08"
+        }
+      },
+      "RescheduleShift": {
+        "type": "string",
+        "description": "How the assignments follow the ticket.",
+        "enum": [
+          "none",
+          "calendar_days",
+          "working_days"
+        ]
+      },
+      "RescheduledAssignment": {
+        "type": "object",
+        "description": "An assignment as it would move.",
+        "required": [
+          "assignmentId",
+          "resourceId",
+          "resourceName",
+          "start",
+          "end",
+          "newStart",
+          "newEnd"
+        ],
+        "properties": {
+          "assignmentId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "end": {
+            "type": "string",
+            "format": "date"
+          },
+          "newEnd": {
+            "type": "string",
+            "format": "date"
+          },
+          "newStart": {
+            "type": "string",
+            "format": "date",
+            "description": "Its first and last day once moved."
+          },
+          "resourceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "resourceName": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string",
+            "format": "date",
+            "description": "Its first and last day now."
           }
         }
       },
@@ -41102,6 +42006,10 @@
     {
       "name": "search",
       "description": "Search of tickets with the query language"
+    },
+    {
+      "name": "gantt",
+      "description": "The Gantt chart: tickets of a query by project, with their dependencies"
     },
     {
       "name": "bulk-actions",

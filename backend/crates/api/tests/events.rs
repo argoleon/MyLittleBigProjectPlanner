@@ -4,7 +4,9 @@
 //! follow the ticket on the other; never those who do not see its project,
 //! nor another tenant; new notifications reach their recipient only; a
 //! browser that comes back resumes where it was, or is told to read
-//! everything again; no stream without a session.
+//! everything again; no stream without a session. A Gantt (L12-US06)
+//! hears of its project's tickets rescheduled, and of a dependency added
+//! or its lag changed from either end, with the ticket's project.
 
 #![allow(clippy::unwrap_used)]
 
@@ -64,14 +66,19 @@ async fn grant(db: &TestDb, api: &TestApi, tenant: &SeedTenant, node: &str, labe
 
 /// The project PLAT with the story PLAT-1; the project's id.
 async fn plat(api: &TestApi, tenant: &SeedTenant) -> String {
-    let body = json!({"type": "project", "name": "Identity platform", "key": "PLAT"});
+    project(api, tenant, "PLAT").await
+}
+
+/// The project `code` with the story `<code>-1`; the project's id.
+async fn project(api: &TestApi, tenant: &SeedTenant, code: &str) -> String {
+    let body = json!({"type": "project", "name": format!("Project {code}"), "key": code});
     let (status, node) = send(admin(api, tenant, Method::POST, "/api/v1/nodes").json(&body)).await;
     assert_eq!(status, 201, "{node}");
     let (_, form) = send(admin(
         api,
         tenant,
         Method::GET,
-        "/api/v1/projects/PLAT/issue-form",
+        &format!("/api/v1/projects/{code}/issue-form"),
     ))
     .await;
     let story = form["types"]
@@ -82,8 +89,15 @@ async fn plat(api: &TestApi, tenant: &SeedTenant) -> String {
         .unwrap()["id"]
         .clone();
     let (status, created) = send(
-        admin(api, tenant, Method::POST, "/api/v1/projects/PLAT/issues")
-            .json(&json!({"typeId": story, "summary": "OIDC"})),
+        admin(
+            api,
+            tenant,
+            Method::POST,
+            &format!("/api/v1/projects/{code}/issues"),
+        )
+        .json(
+            &json!({"typeId": story, "summary": "OIDC", "startDate": "2027-03-01", "dueDate": "2027-03-12"}),
+        ),
     )
     .await;
     assert_eq!(status, 201, "{created}");
@@ -260,10 +274,9 @@ async fn a_change_on_one_instance_reaches_those_who_see_it_on_the_other() {
             &json!(first.session(a).member.account_id)
         )
     );
-    assert!(
-        signal.data.get("recipients").is_none() && signal.data.get("projectId").is_none(),
-        "a signal, no data"
-    );
+    // A signal, no data: the ticket and its project (L12-US06), nothing of its fields.
+    assert!(signal.data.get("recipients").is_none() && signal.data.get("summary").is_none());
+    assert_eq!(signal.data["projectId"], json!(project));
     let change_id = signal.id.unwrap();
 
     // The admin mentions Hugo: the ticket changes, and Hugo has a notification.
@@ -349,4 +362,66 @@ async fn a_browser_too_far_behind_reads_everything_again_and_none_follows_withou
 
     let (status, _) = Follower::open(&api, a, &("nope".to_owned(), String::new()), None).await;
     assert_eq!(status, 401);
+}
+
+#[tokio::test]
+async fn a_gantt_hears_of_its_projects_tickets_rescheduled_and_of_their_dependencies_from_both_ends() {
+    let db = TestDb::new().await;
+    let first = common::start(&db, multi()).await;
+    let second = common::another_instance(&db, &first).await;
+    let a = &db.tenant_a;
+    let plat = project(&first, a, "PLAT").await;
+    project(&first, a, "CRM").await;
+    // Hugo sees PLAT only.
+    let (hugo, hugo_session) = member(&db, &first, a).await;
+    grant(&db, &first, a, &plat, "Contributor", hugo).await;
+    run_jobs(&first, &db).await;
+    let mut hugo_follows = Follower::open(&second, a, &hugo_session, None).await.1.unwrap();
+    assert_eq!(hugo_follows.expect().await.event, "ready");
+    let expect_on_plat = |signal: &Sse, kind: &str| {
+        assert_eq!(signal.event, "issue");
+        assert_eq!(
+            (
+                &signal.data["kind"],
+                &signal.data["issueKey"],
+                &signal.data["projectId"]
+            ),
+            (&json!(kind), &json!("PLAT-1"), &json!(plat)),
+            "{signal:?}"
+        );
+    };
+
+    // PLAT-1 rescheduled: its project's Gantt hears of it.
+    let (_, ticket) = send(admin(&first, a, Method::GET, "/api/v1/issues/PLAT-1")).await;
+    let body = json!({"startDate": "2027-03-08", "dueDate": "2027-03-19", "shift": "none", "force": false});
+    let (status, saved) = send(
+        admin(&first, a, Method::POST, "/api/v1/issues/PLAT-1/reschedule")
+            .header("if-match", format!("\"{}\"", ticket["version"]))
+            .json(&body),
+    )
+    .await;
+    assert_eq!(status, 200, "{saved}");
+    run_jobs(&first, &db).await;
+    expect_on_plat(&hugo_follows.expect().await, "issue.updated");
+
+    // CRM-1 blocks PLAT-1: Hugo hears of PLAT-1's end only, added then its lag changed.
+    let (_, plat_1) = send(admin(&first, a, Method::GET, "/api/v1/issues/PLAT-1")).await;
+    let (status, link) = send(
+        admin(&first, a, Method::POST, "/api/v1/issues/CRM-1/links")
+            .json(&json!({"relation": "blocks", "issue": plat_1["id"], "lagDays": 0})),
+    )
+    .await;
+    assert_eq!(status, 201, "{link}");
+    run_jobs(&first, &db).await;
+    expect_on_plat(&hugo_follows.expect().await, "issue.linked");
+    let path = format!("/api/v1/issues/CRM-1/links/{}", link["id"].as_str().unwrap());
+    let (status, changed) = send(admin(&first, a, Method::PATCH, &path).json(&json!({"lagDays": 2}))).await;
+    assert_eq!(status, 200, "{changed}");
+    run_jobs(&first, &db).await;
+    expect_on_plat(&hugo_follows.expect().await, "issue.link_changed");
+    assert_eq!(
+        hugo_follows.next(Duration::from_secs(2)).await,
+        None,
+        "nothing of CRM-1, a project he does not see"
+    );
 }

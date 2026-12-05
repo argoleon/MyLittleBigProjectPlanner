@@ -138,6 +138,10 @@ pub struct SignalView {
     issue_id: Option<Uuid>,
     #[schema(required = true)]
     issue_key: Option<String>,
+    /// The ticket's project (one the member sees): a Gantt follows the
+    /// changes of its projects (L12-US06).
+    #[schema(required = true)]
+    project_id: Option<Uuid>,
     /// Who changed it; the member's own changes come back too.
     #[schema(required = true)]
     actor_id: Option<Uuid>,
@@ -204,6 +208,7 @@ impl Viewer {
             kind: signal.kind.clone(),
             issue_id: signal.issue_id,
             issue_key: signal.issue_key.clone(),
+            project_id: signal.project_id,
             actor_id: signal.actor_id,
         };
         Event::default()

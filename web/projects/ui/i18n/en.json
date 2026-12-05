@@ -459,6 +459,8 @@
       "incorrect": "Incorrect value.",
       "mismatch": "The values do not match.",
       "before_start": "The end is before the start.",
+      "milestone_one_day": "A milestone is on one day: its start and due date are the same.",
+      "subtask": "A sub-task type cannot be a milestone type.",
       "not_allowed": "Not allowed here.",
       "not_found": "Not found.",
       "unknown_member": "Not a member of the organization.",
@@ -499,7 +501,8 @@
       "same_issue": "A ticket cannot be placed next to itself.",
       "day_limit": "Your time on this day would exceed 24 h.",
       "in_future": "Time is logged up to today, not ahead.",
-      "unknown_resource": "This resource does not exist or is inactive."
+      "unknown_resource": "This resource does not exist or is inactive.",
+      "not_a_dependency": "Only a dependency (blocks, depends on) has a lag."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -585,7 +588,8 @@
       "subtask_moves_with_parent": "A sub-task moves with its parent: move the parent instead."
     },
     "issue_link": {
-      "exists": "The two tickets already have this link."
+      "exists": "The two tickets already have this link.",
+      "cycle": "This dependency would close a cycle: a ticket would end up waiting for itself."
     },
     "attachment": {
       "too_large": "The file is larger than the maximum allowed.",
@@ -1161,6 +1165,7 @@
         "actions": "Actions"
       },
       "isSubtask": "Sub-task",
+      "isMilestone": "Milestone",
       "top": "At the top",
       "moveUp": "Move {{name}} up",
       "moveDown": "Move {{name}} down",
@@ -1186,6 +1191,8 @@
       },
       "subtask": "Sub-task type",
       "subtaskHint": "A sub-task always sits under a ticket of a parent type, and has none under it.",
+      "milestone": "Milestone type",
+      "milestoneHint": "Its tickets are milestones: one day, shown as a diamond on the Gantt. A sub-task type cannot be one.",
       "parents": "Allowed parent types",
       "parentsHint": "None: its tickets stay at the top.",
       "parentsRequired": "A sub-task type needs at least one parent type.",
@@ -1666,6 +1673,18 @@
         "duplicates": "Duplicates",
         "duplicated_by": "Duplicated by",
         "relates_to": "Relates to"
+      },
+      "lagOne": "Lag: {{ lag }} working day",
+      "lagMany": "Lag: {{ lag }} working days",
+      "changeLagOf": "Change the lag of the link with {{ key }}",
+      "lagDialog": {
+        "newTitle": "New dependency",
+        "changeTitle": "Change the lag",
+        "rule": "{{ successor }} starts once {{ predecessor }} is finished, after the lag.",
+        "lag": "Lag (working days)",
+        "hint": "Working days of the organization’s calendar after the predecessor ends; negative to let them overlap.",
+        "add": "Add",
+        "save": "Save"
       }
     },
     "picker": {
@@ -1761,7 +1780,13 @@
       "resourceReplaced": "replaced {{ old }} with {{ new }}",
       "timeLogged": "logged {{ duration }}",
       "seriesDetached": "detached this occurrence from “{{ name }}”",
-      "closedNotDone": "closed this missed occurrence automatically: not done"
+      "closedNotDone": "closed this missed occurrence automatically: not done",
+      "assignmentsShiftedLater": "moved its assignments {{ count }} days later ({{ unit }})",
+      "assignmentsShiftedEarlier": "moved its assignments {{ count }} days earlier ({{ unit }})",
+      "shiftUnits": {
+        "calendar_days": "same weekdays",
+        "working_days": "in each resource's working days"
+      }
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -3430,6 +3455,152 @@
       "kept": "Past and completed occurrences are kept, as are those edited on their own.",
       "changeNote": "An occurrence changed on its own is detached from the series; one the new rule no longer holds is deleted, unless someone worked on it.",
       "deleteNote": "Open occurrences nobody worked on are deleted; the others are kept, detached from the series."
+    }
+  },
+  "gantt": {
+    "title": "Gantt",
+    "project": "{{ count }} project",
+    "projects": "{{ count }} projects",
+    "ticket": "{{ count }} ticket",
+    "tickets": "{{ count }} tickets",
+    "today": "today: {{ date }}",
+    "queryLabel": "Tickets to plan",
+    "run": "Show",
+    "scale": {
+      "label": "Scale",
+      "day": "Day",
+      "week": "Week",
+      "month": "Month",
+      "quarter": "Quarter"
+    },
+    "showToday": "Today",
+    "weekLabel": "W{{ week }}",
+    "quarterLabel": "Q{{ quarter }}",
+    "none": "What do you want to plan?",
+    "noneHint": "Write a query, for instance project IN descendantsOf(\"PROG-X\") ORDER BY start, or open the Gantt of a project, a program or a portfolio.",
+    "empty": "No ticket matches this query",
+    "emptyHint": "Change the query to see tickets on the Gantt.",
+    "truncated": "Only the first {{ count }} tickets are shown: refine the query to see the others.",
+    "tableLabel": "Tickets of the Gantt",
+    "timelineLabel": "Timeline",
+    "milestone": "Milestone:",
+    "columns": {
+      "key": "Key",
+      "title": "Title",
+      "start": "Start",
+      "end": "End",
+      "assignee": "Assignee",
+      "predecessors": "Predecessors (lag)",
+      "violation": "Dependencies"
+    },
+    "reschedule": {
+      "title": "Move {{ key }}",
+      "dates": "From {{ from }} to {{ to }}.",
+      "choiceLabel": "What moves",
+      "withAssignments": "The dates and its assignments ({{ count }})",
+      "datesOnly": "The dates only: its assignments ({{ count }}) stay",
+      "cannotShift": "Moving assignments is reserved for roles that assign resources: only the dates will change.",
+      "unitLabel": "How the assignments move",
+      "units": {
+        "calendar_days": "Calendar days",
+        "working_days": "Working days"
+      },
+      "unitHints": {
+        "calendar_days": "Each segment moves as many days as the ticket: same weekdays.",
+        "working_days": "Each segment moves as many working days of its resource as the ticket's start: weekends, holidays and days off skipped."
+      },
+      "movedLabel": "Assignments moved",
+      "span": ": {{ start }} – {{ end }} → {{ newStart }} – {{ newEnd }}",
+      "blocked": "Capacity exceeded: the move cannot be saved with its assignments. Move the dates only, or choose other dates.",
+      "blockedForceable": "Capacity exceeded: the move cannot be saved with its assignments as it is. Move the dates only, choose other dates, or force the overload.",
+      "warning": "Capacity exceeded: the move will be saved and the overload flagged.",
+      "save": "Move",
+      "saved": "{{ ticket }} rescheduled.",
+      "savedWithAssignments": "{{ ticket }} rescheduled with its assignments.",
+      "refused": "{{ ticket }} was not rescheduled: {{ reason }}",
+      "changedMeanwhile": "{{ ticket }} was changed by someone else meanwhile: the Gantt shows it as it is now. Move it again if needed."
+    },
+    "dependencies": {
+      "violationsOne": "{{ count }} dependency not met",
+      "violationsMany": "{{ count }} dependencies not met",
+      "violation": "starts on {{ start }}, before {{ earliest }}: the earliest after {{ predecessor }} (lag {{ lag }}).",
+      "more": "And {{ count }} more, not listed.",
+      "saved": "Dependency {{ predecessor }} → {{ successor }} added.",
+      "dialog": {
+        "title": "Dependencies of {{ key }}",
+        "predecessors": "Waits for",
+        "successors": "Waited for by",
+        "none": "None.",
+        "notMet": "Not met",
+        "removeOf": "Remove the dependency with {{ key }}",
+        "removeTitle": "Remove this dependency?",
+        "removeMessage": "The dependency with {{ key }} will be removed.",
+        "add": "Add a dependency",
+        "roleLabel": "The ticket chosen",
+        "addPredecessor": "Is a predecessor",
+        "addSuccessor": "Is a successor",
+        "ticket": "Ticket of the Gantt",
+        "ticketHint": "Type a key or words of its title.",
+        "done": "Close"
+      }
+    },
+    "display": {
+      "label": "Display",
+      "chart": "Chart",
+      "table": "Table"
+    },
+    "tableView": {
+      "label": "Tickets of the Gantt, as a table",
+      "caption": "The Gantt's tickets with their dates, their predecessors and the dependencies not met",
+      "startOf": "Start of {{ key }}",
+      "dueOf": "End of {{ key }}",
+      "lag": "({{ lag }} d)",
+      "notMet": "Not met: earliest {{ earliest }}"
+    },
+    "keyboard": {
+      "title": "Keyboard shortcuts",
+      "intro": "In the list of the Gantt's tickets, on the left:",
+      "hint": "Up and down arrows: another ticket. Left and right arrows: move it, Shift with them: its end. Enter: save, Escape: cancel. D: its dependencies. Question mark: all shortcuts.",
+      "keys": {
+        "rows": "↑ ↓",
+        "pages": "Page up, Page down",
+        "ends": "Home, End",
+        "move": "← →",
+        "end": "Shift + ← →",
+        "save": "Enter",
+        "cancel": "Escape",
+        "dependencies": "D, Shift + F10, Menu",
+        "open": "Enter (nothing moved)",
+        "help": "?"
+      },
+      "does": {
+        "rows": "The previous or next ticket",
+        "pages": "A page of tickets up or down",
+        "ends": "The first or last ticket",
+        "move": "Moves the ticket a step earlier or later (a day, or a week at the month and quarter scales): previewed, not saved yet",
+        "end": "Moves its end date only",
+        "save": "Saves the move previewed, as a drop would",
+        "cancel": "Puts the ticket back",
+        "dependencies": "Its dependencies: list, add, remove",
+        "open": "Opens the ticket, or the project",
+        "help": "These shortcuts"
+      },
+      "dates": "from {{ start }} to {{ end }}",
+      "onDay": "on {{ date }}",
+      "noDates": "no dates",
+      "project": "project {{ name }}",
+      "assignee": "assigned to {{ name }}",
+      "unassigned": "unassigned",
+      "waitsFor": "waits for {{ keys }}",
+      "waitedFor": "{{ keys }} wait for it",
+      "notMet": "a dependency is not met",
+      "preview": "{{ key }} {{ dates }}: Enter to save, Escape to cancel.",
+      "cancelled": "{{ key }} put back.",
+      "readOnly": "{{ key }} cannot be changed here.",
+      "undated": "{{ key }} has no dates to move: give it some on the ticket or in the table view."
+    },
+    "live": {
+      "updated": "The Gantt was updated with other members’ changes."
     }
   }
 }

@@ -1,0 +1,80 @@
+<h2 mat-dialog-title>{{ 'gantt.dependencies.dialog.title' | transloco: { key: data.ticket.key } }}</h2>
+<mat-dialog-content class="content">
+  @if (errorKey(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+  }
+  @for (part of ['predecessor', 'successor']; track part) {
+    @let role = part === 'predecessor' ? 'predecessor' : 'successor';
+    @let entries = role === 'predecessor' ? predecessors() : successors();
+    <section class="part" [attr.aria-labelledby]="'deps-' + role">
+      <h3 class="part-title" [id]="'deps-' + role">
+        {{ (role === 'predecessor' ? 'gantt.dependencies.dialog.predecessors' : 'gantt.dependencies.dialog.successors') | transloco }}
+      </h3>
+      @if (entries.length === 0) {
+        <p class="empty">{{ 'gantt.dependencies.dialog.none' | transloco }}</p>
+      } @else {
+        <ul class="entries" [class]="role">
+          @for (entry of entries; track entry.linkId) {
+            <li class="entry">
+              <span class="key">{{ entry.ticket.key }}</span>
+              <span class="title">{{ entry.ticket.title }}</span>
+              @if (entry.lag) {
+                @let lag = lagText(entry.lag);
+                <span class="lag">{{ lag.key | transloco: lag.params }}</span>
+              }
+              @if (entry.violated) {
+                <span class="violated">{{ 'gantt.dependencies.dialog.notMet' | transloco }}</span>
+              }
+              <button
+                matIconButton
+                type="button"
+                class="remove"
+                [attr.aria-label]="'gantt.dependencies.dialog.removeOf' | transloco: { key: entry.ticket.key }"
+                (click)="remove(entry, role)"
+              >
+                <mat-icon aria-hidden="true">link_off</mat-icon>
+              </button>
+            </li>
+          }
+        </ul>
+      }
+    </section>
+  }
+
+  <form class="add" (submit)="$event.preventDefault(); add()" aria-labelledby="deps-add">
+    <h3 class="part-title" id="deps-add">{{ 'gantt.dependencies.dialog.add' | transloco }}</h3>
+    <mat-button-toggle-group
+      class="role"
+      [attr.aria-label]="'gantt.dependencies.dialog.roleLabel' | transloco"
+      [value]="role()"
+      (change)="setRole($event.value)"
+    >
+      <mat-button-toggle value="predecessor">{{ 'gantt.dependencies.dialog.addPredecessor' | transloco }}</mat-button-toggle>
+      <mat-button-toggle value="successor">{{ 'gantt.dependencies.dialog.addSuccessor' | transloco }}</mat-button-toggle>
+    </mat-button-toggle-group>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'gantt.dependencies.dialog.ticket' | transloco }}</mat-label>
+      <input #search matInput class="ticket" name="ticket" [matAutocomplete]="auto" [value]="query()" (input)="typed(search.value)" />
+      <mat-autocomplete #auto="matAutocomplete" [displayWith]="display" (optionSelected)="chosen($event)">
+        @for (ticket of suggestions(); track ticket.id) {
+          <mat-option [value]="ticket"><span class="key">{{ ticket.key }}</span> {{ ticket.title }}</mat-option>
+        } @empty {
+          <mat-option disabled>{{ 'issue.picker.noMatch' | transloco }}</mat-option>
+        }
+      </mat-autocomplete>
+      <mat-hint>{{ 'gantt.dependencies.dialog.ticketHint' | transloco }}</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'issue.links.lagDialog.lag' | transloco }}</mat-label>
+      <input matInput type="number" class="lag-input" name="lag" step="1" [min]="-maxLag" [max]="maxLag" [(ngModel)]="lag" aria-describedby="deps-lag-hint" />
+      <mat-hint id="deps-lag-hint">{{ 'issue.links.lagDialog.hint' | transloco }}</mat-hint>
+    </mat-form-field>
+    <button matButton="tonal" type="submit" class="confirm-add" [disabled]="saving() || !other()">
+      <mat-icon aria-hidden="true">add_link</mat-icon>
+      {{ 'issue.links.lagDialog.add' | transloco }}
+    </button>
+  </form>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="filled" type="button" class="done" (click)="close()">{{ 'gantt.dependencies.dialog.done' | transloco }}</button>
+</mat-dialog-actions>

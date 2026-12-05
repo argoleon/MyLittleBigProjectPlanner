@@ -14,6 +14,11 @@ export interface NewIssueLink {
   issue: string;
 
   /**
+   * Of a dependency only: −365 to 365 working days; 0 by default.
+   */
+  lagDays?: number;
+
+  /**
    * How the link reads from this ticket.
    */
   relation: IssueRelation;

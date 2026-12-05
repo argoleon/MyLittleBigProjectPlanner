@@ -32,6 +32,7 @@ pub mod events;
 pub mod exports;
 pub mod fields;
 pub mod full_text;
+pub mod gantt;
 pub mod grants;
 pub mod groups;
 pub mod health;

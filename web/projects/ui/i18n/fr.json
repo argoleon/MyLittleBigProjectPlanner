@@ -459,6 +459,8 @@
       "incorrect": "Valeur incorrecte.",
       "mismatch": "Les valeurs ne correspondent pas.",
       "before_start": "La fin précède le début.",
+      "milestone_one_day": "Un jalon tient sur un jour : son début et son échéance sont le même jour.",
+      "subtask": "Un type de sous-tâche ne peut pas être un type de jalon.",
       "not_allowed": "Pas autorisé ici.",
       "not_found": "Introuvable.",
       "unknown_member": "Ce n’est pas un membre de l’organisation.",
@@ -499,7 +501,8 @@
       "same_issue": "Un ticket ne peut pas être placé à côté de lui-même.",
       "day_limit": "Votre temps sur ce jour dépasserait 24 h.",
       "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance.",
-      "unknown_resource": "Cette ressource n’existe pas ou est inactive."
+      "unknown_resource": "Cette ressource n’existe pas ou est inactive.",
+      "not_a_dependency": "Seule une dépendance (bloque, dépend de) a un décalage."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -585,7 +588,8 @@
       "subtask_moves_with_parent": "Une sous-tâche se déplace avec son parent : déplacez plutôt le parent."
     },
     "issue_link": {
-      "exists": "Les deux tickets ont déjà ce lien."
+      "exists": "Les deux tickets ont déjà ce lien.",
+      "cycle": "Cette dépendance fermerait un cycle : un ticket finirait par s’attendre lui-même."
     },
     "attachment": {
       "too_large": "Le fichier dépasse la taille maximale autorisée.",
@@ -1161,6 +1165,7 @@
         "actions": "Actions"
       },
       "isSubtask": "Sous-tâche",
+      "isMilestone": "Jalon",
       "top": "Au sommet",
       "moveUp": "Monter {{name}}",
       "moveDown": "Descendre {{name}}",
@@ -1186,6 +1191,8 @@
       },
       "subtask": "Type sous-tâche",
       "subtaskHint": "Une sous-tâche se place toujours sous un ticket d’un type parent, et n’en a aucun sous elle.",
+      "milestone": "Type jalon",
+      "milestoneHint": "Ses tickets sont des jalons : un seul jour, un losange sur le Gantt. Un type sous-tâche ne peut pas l’être.",
       "parents": "Types parents autorisés",
       "parentsHint": "Aucun : ses tickets restent au sommet.",
       "parentsRequired": "Un type sous-tâche a au moins un type parent.",
@@ -1666,6 +1673,18 @@
         "duplicates": "Duplique",
         "duplicated_by": "Dupliqué par",
         "relates_to": "Lié à"
+      },
+      "lagOne": "Décalage : {{ lag }} jour ouvré",
+      "lagMany": "Décalage : {{ lag }} jours ouvrés",
+      "changeLagOf": "Modifier le décalage du lien avec {{ key }}",
+      "lagDialog": {
+        "newTitle": "Nouvelle dépendance",
+        "changeTitle": "Modifier le décalage",
+        "rule": "{{ successor }} commence une fois {{ predecessor }} terminé, après le décalage.",
+        "lag": "Décalage (jours ouvrés)",
+        "hint": "Jours ouvrés du calendrier de l’organisation après la fin du prédécesseur ; négatif pour les faire se chevaucher.",
+        "add": "Ajouter",
+        "save": "Enregistrer"
       }
     },
     "picker": {
@@ -1761,7 +1780,13 @@
       "resourceReplaced": "a remplacé {{ old }} par {{ new }}",
       "timeLogged": "a saisi {{ duration }}",
       "seriesDetached": "a détaché cette occurrence de « {{ name }} »",
-      "closedNotDone": "a fermé automatiquement cette occurrence manquée : non faite"
+      "closedNotDone": "a fermé automatiquement cette occurrence manquée : non faite",
+      "assignmentsShiftedLater": "a décalé ses affectations de {{ count }} jours plus tard ({{ unit }})",
+      "assignmentsShiftedEarlier": "a décalé ses affectations de {{ count }} jours plus tôt ({{ unit }})",
+      "shiftUnits": {
+        "calendar_days": "mêmes jours de la semaine",
+        "working_days": "en jours ouvrés de chaque ressource"
+      }
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -3430,6 +3455,152 @@
       "kept": "Les occurrences passées et terminées sont conservées, comme celles modifiées individuellement.",
       "changeNote": "Une occurrence modifiée seule est détachée de la série ; une occurrence que la nouvelle règle ne contient plus est supprimée, sauf si quelqu’un a travaillé dessus.",
       "deleteNote": "Les occurrences ouvertes sur lesquelles personne n’a travaillé sont supprimées ; les autres sont conservées, détachées de la série."
+    }
+  },
+  "gantt": {
+    "title": "Gantt",
+    "project": "{{ count }} projet",
+    "projects": "{{ count }} projets",
+    "ticket": "{{ count }} ticket",
+    "tickets": "{{ count }} tickets",
+    "today": "aujourd’hui : {{ date }}",
+    "queryLabel": "Tickets à planifier",
+    "run": "Afficher",
+    "scale": {
+      "label": "Échelle",
+      "day": "Jour",
+      "week": "Semaine",
+      "month": "Mois",
+      "quarter": "Trimestre"
+    },
+    "showToday": "Aujourd’hui",
+    "weekLabel": "S{{ week }}",
+    "quarterLabel": "T{{ quarter }}",
+    "none": "Que voulez-vous planifier ?",
+    "noneHint": "Saisissez une requête, par exemple project IN descendantsOf(\"PROG-X\") ORDER BY start, ou ouvrez le Gantt d’un projet, d’un programme ou d’un portefeuille.",
+    "empty": "Aucun ticket ne correspond à cette requête",
+    "emptyHint": "Modifiez la requête pour voir des tickets sur le Gantt.",
+    "truncated": "Seuls les {{ count }} premiers tickets sont affichés : affinez la requête pour voir les autres.",
+    "tableLabel": "Tickets du Gantt",
+    "timelineLabel": "Frise chronologique",
+    "milestone": "Jalon :",
+    "columns": {
+      "key": "Clé",
+      "title": "Titre",
+      "start": "Début",
+      "end": "Fin",
+      "assignee": "Resp.",
+      "predecessors": "Prédécesseurs (décalage)",
+      "violation": "Dépendances"
+    },
+    "reschedule": {
+      "title": "Déplacer {{ key }}",
+      "dates": "Du {{ from }} au {{ to }}.",
+      "choiceLabel": "Ce qui se déplace",
+      "withAssignments": "Les dates et ses affectations ({{ count }})",
+      "datesOnly": "Les dates seulement : ses affectations ({{ count }}) restent",
+      "cannotShift": "Déplacer les affectations est réservé aux rôles qui affectent des ressources : seules les dates changeront.",
+      "unitLabel": "Comment les affectations se déplacent",
+      "units": {
+        "calendar_days": "Jours calendaires",
+        "working_days": "Jours ouvrés"
+      },
+      "unitHints": {
+        "calendar_days": "Chaque segment se décale d'autant de jours que le ticket : mêmes jours de la semaine.",
+        "working_days": "Chaque segment se décale d'autant de jours ouvrés de sa ressource que le début du ticket : week-ends, jours fériés et jours non travaillés sautés."
+      },
+      "movedLabel": "Affectations déplacées",
+      "span": " : {{ start }} – {{ end }} → {{ newStart }} – {{ newEnd }}",
+      "blocked": "Capacité dépassée : le déplacement ne peut pas être enregistré avec ses affectations. Déplacez seulement les dates, ou choisissez d'autres dates.",
+      "blockedForceable": "Capacité dépassée : le déplacement ne peut pas être enregistré tel quel avec ses affectations. Déplacez seulement les dates, choisissez d'autres dates, ou forcez la surcharge.",
+      "warning": "Capacité dépassée : le déplacement sera enregistré et la surcharge signalée.",
+      "save": "Déplacer",
+      "saved": "{{ ticket }} replanifié.",
+      "savedWithAssignments": "{{ ticket }} replanifié avec ses affectations.",
+      "refused": "{{ ticket }} n'a pas été replanifié : {{ reason }}",
+      "changedMeanwhile": "{{ ticket }} a été modifié par quelqu’un d’autre entre-temps : le Gantt l’affiche tel qu’il est maintenant. Déplacez-le de nouveau si besoin."
+    },
+    "dependencies": {
+      "violationsOne": "{{ count }} dépendance non respectée",
+      "violationsMany": "{{ count }} dépendances non respectées",
+      "violation": "commence le {{ start }}, avant le {{ earliest }} : au plus tôt après {{ predecessor }} (décalage {{ lag }}).",
+      "more": "Et {{ count }} de plus, non listées.",
+      "saved": "Dépendance {{ predecessor }} → {{ successor }} ajoutée.",
+      "dialog": {
+        "title": "Dépendances de {{ key }}",
+        "predecessors": "Attend",
+        "successors": "Attendu par",
+        "none": "Aucune.",
+        "notMet": "Non respectée",
+        "removeOf": "Supprimer la dépendance avec {{ key }}",
+        "removeTitle": "Supprimer cette dépendance ?",
+        "removeMessage": "La dépendance avec {{ key }} sera supprimée.",
+        "add": "Ajouter une dépendance",
+        "roleLabel": "Le ticket choisi",
+        "addPredecessor": "Est un prédécesseur",
+        "addSuccessor": "Est un successeur",
+        "ticket": "Ticket du Gantt",
+        "ticketHint": "Saisissez une clé ou des mots de son titre.",
+        "done": "Fermer"
+      }
+    },
+    "display": {
+      "label": "Affichage",
+      "chart": "Diagramme",
+      "table": "Tableau"
+    },
+    "tableView": {
+      "label": "Tickets du Gantt, en tableau",
+      "caption": "Les tickets du Gantt avec leurs dates, leurs prédécesseurs et les dépendances non respectées",
+      "startOf": "Début de {{ key }}",
+      "dueOf": "Fin de {{ key }}",
+      "lag": "({{ lag }} j)",
+      "notMet": "Non respectée : au plus tôt le {{ earliest }}"
+    },
+    "keyboard": {
+      "title": "Raccourcis clavier",
+      "intro": "Dans la liste des tickets du Gantt, à gauche :",
+      "hint": "Flèches haut et bas : un autre ticket. Flèches gauche et droite : le déplacer, avec Maj : sa fin. Entrée : enregistrer, Échap : annuler. D : ses dépendances. Point d’interrogation : tous les raccourcis.",
+      "keys": {
+        "rows": "↑ ↓",
+        "pages": "Page préc., Page suiv.",
+        "ends": "Début, Fin",
+        "move": "← →",
+        "end": "Maj + ← →",
+        "save": "Entrée",
+        "cancel": "Échap",
+        "dependencies": "D, Maj + F10, Menu",
+        "open": "Entrée (rien de déplacé)",
+        "help": "?"
+      },
+      "does": {
+        "rows": "Le ticket précédent ou suivant",
+        "pages": "Une page de tickets plus haut ou plus bas",
+        "ends": "Le premier ou le dernier ticket",
+        "move": "Avance ou recule le ticket d’un pas (un jour, ou une semaine aux échelles mois et trimestre) : prévisualisé, pas encore enregistré",
+        "end": "Déplace seulement sa date de fin",
+        "save": "Enregistre le déplacement prévisualisé, comme un glisser-déposer",
+        "cancel": "Remet le ticket en place",
+        "dependencies": "Ses dépendances : liste, ajout, suppression",
+        "open": "Ouvre le ticket, ou le projet",
+        "help": "Ces raccourcis"
+      },
+      "dates": "du {{ start }} au {{ end }}",
+      "onDay": "le {{ date }}",
+      "noDates": "sans dates",
+      "project": "projet {{ name }}",
+      "assignee": "responsable {{ name }}",
+      "unassigned": "sans responsable",
+      "waitsFor": "attend {{ keys }}",
+      "waitedFor": "attendu par {{ keys }}",
+      "notMet": "une dépendance n’est pas respectée",
+      "preview": "{{ key }} {{ dates }} : Entrée pour enregistrer, Échap pour annuler.",
+      "cancelled": "{{ key }} remis en place.",
+      "readOnly": "{{ key }} ne peut pas être modifié ici.",
+      "undated": "{{ key }} n’a pas de dates à déplacer : donnez-lui-en sur le ticket ou dans la vue tableau."
+    },
+    "live": {
+      "updated": "Le Gantt a été mis à jour avec les modifications d’autres membres."
     }
   }
 }

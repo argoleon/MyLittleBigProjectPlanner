@@ -30,6 +30,7 @@ use crate::configs;
 use crate::day_capacity;
 use crate::events;
 use crate::forced_overloads;
+use crate::gantt;
 use crate::gdpr;
 use crate::grants;
 use crate::groups;
@@ -40,6 +41,7 @@ use crate::issue_changes;
 use crate::issue_comments;
 use crate::issue_history;
 use crate::issue_links;
+use crate::issue_reschedule;
 use crate::issue_transitions;
 use crate::issue_types;
 use crate::issues;
@@ -188,7 +190,7 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(issue_changes::edit_form))
         .routes(routes!(issue_links::search))
         .routes(routes!(issue_links::create))
-        .routes(routes!(issue_links::delete))
+        .routes(routes!(issue_links::delete, issue_links::update))
         .routes(routes!(issue_links::set_parent))
         .routes(routes!(issue_transitions::list, issue_transitions::run))
         .routes(routes!(issue_comments::list, issue_comments::create))
@@ -211,9 +213,12 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(issue_attachments::delete))
         .routes(routes!(issue_changes::move_plan))
         .routes(routes!(issue_changes::move_issue))
+        .routes(routes!(issue_reschedule::reschedule))
+        .routes(routes!(issue_reschedule::preview))
         .routes(routes!(issues::form))
         .routes(routes!(issues::mine))
         .routes(routes!(search::search))
+        .routes(routes!(gantt::gantt))
         .routes(routes!(bulk_actions::create))
         .routes(routes!(bulk_actions::options))
         .routes(routes!(bulk_actions::move_plan))
