@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-05
+
+Work package **L12 Gantt**: a multi-project Gantt of a query's tickets grouped by project, with milestones and summary bars, drawn on canvases with only what is in view (5,000 tickets, gated in CI); bars moved and resized with or without their assignments (calendar or working days, overloads checked), finish-to-start dependencies with a lag drawn on the chart and those not met flagged, cycles refused; keyboard use and an equivalent table view; other members' changes shown live.
+
 ### Added
 
 - **Multi-project Gantt** (#330)
@@ -575,6 +579,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.12.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.12.0
 [0.11.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.11.0
 [0.10.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.10.0
 [0.9.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.9.0
