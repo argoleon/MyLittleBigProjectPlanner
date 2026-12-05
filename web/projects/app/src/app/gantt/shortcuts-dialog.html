@@ -1,0 +1,17 @@
+<h2 mat-dialog-title>{{ 'gantt.keyboard.title' | transloco }}</h2>
+<mat-dialog-content>
+  <p class="intro">{{ 'gantt.keyboard.intro' | transloco }}</p>
+  <dl class="shortcuts">
+    @for (shortcut of shortcuts; track shortcut) {
+      <div class="shortcut">
+        <dt>
+          <kbd>{{ 'gantt.keyboard.keys.' + shortcut | transloco }}</kbd>
+        </dt>
+        <dd>{{ 'gantt.keyboard.does.' + shortcut | transloco }}</dd>
+      </div>
+    }
+  </dl>
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton="filled" type="button" mat-dialog-close>{{ 'gantt.dependencies.dialog.done' | transloco }}</button>
+</mat-dialog-actions>

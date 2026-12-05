@@ -11,7 +11,10 @@
  * working days, the overload by resource, forcing it, cancelling), and a
  * refusal putting the bar back. Dependencies (L12-US04): those not met
  * listed, one drawn saved with its lag and the chart read again in place,
- * a cycle refused.
+ * a cycle refused. Keyboard and table view (L12-US05): rows read and moved
+ * between with the keys, a move previewed then saved or put back, the
+ * dependencies listed, added and removed in their dialog, the shortcuts,
+ * and the table view in the address with its dates changed.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -21,8 +24,9 @@ import { RouterTestingHarness } from '@angular/router/testing';
 import { Gantt, GanttDrag, GanttTicket, GanttTimeline, dayOf, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
-import { LAST_QUERY_KEY, datesOf, ganttChart, ganttQueryOf, openingDay, scaleOf, withTicket } from './gantt-lines';
+import { LAST_QUERY_KEY, datesOf, dependenciesOf, ganttChart, ganttQueryOf, openingDay, scaleOf, withTicket } from './gantt-lines';
 import { GanttPage } from './gantt-page';
+import { ganttTableRows, shortLag } from './gantt-table';
 
 const TASK_TYPE = {
   id: 't-task',
@@ -158,6 +162,36 @@ describe('the Gantt rules', () => {
     expect(scaleOf(undefined)).toBe('week');
     expect(scaleOf('year')).toBe('week');
   });
+
+  it('gives each line its dependencies, by index, and the table its predecessors and first day allowed', () => {
+    const chart = ganttChart(GANTT);
+    expect(chart.dependencies).toEqual([
+      { id: 'l1', from: 1, to: 2, lag: 0, earliest: '2026-12-07', violated: false },
+      { id: 'l2', from: 2, to: 5, lag: 5, earliest: '2026-12-17', violated: true },
+    ]);
+    const milestone = dependenciesOf(chart, 2);
+    expect(milestone.predecessors.map((d) => d.id)).toEqual(['l1']);
+    expect(milestone.successors.map((d) => d.id)).toEqual(['l2']);
+    expect(dependenciesOf(chart, 3)).toEqual({ predecessors: [], successors: [] });
+
+    const rows = ganttTableRows(chart);
+    expect(rows.map((row) => [row.index, row.line.key])).toEqual(chart.lines.map((line, index) => [index, line.key]));
+    expect(rows[2].predecessors).toEqual([{ key: 'PLAT-142', lag: 0, violated: false }]);
+    expect(rows[2].earliest).toBeNull();
+    expect(rows[5].predecessors).toEqual([{ key: 'PLAT-150', lag: 5, violated: true }]);
+    // Several not met: the latest first day allowed.
+    const twice = ganttTableRows(
+      ganttChart({
+        ...GANTT,
+        dependencies: [
+          ...GANTT.dependencies,
+          { id: 'l3', predecessorId: 'i1', successorId: 'i4', lagDays: 0, earliestStart: '2026-12-21', violated: true },
+        ],
+      }),
+    );
+    expect(twice[5].earliest).toBe('2026-12-21');
+    expect([shortLag(0), shortLag(3), shortLag(-2)]).toEqual(['', '+3', '−2']);
+  });
 });
 
 describe('the Gantt screen', () => {
@@ -245,7 +279,8 @@ describe('the Gantt screen', () => {
     const lines = Array.from(page().querySelectorAll('.body [role="row"]'));
     expect(lines.map((line) => text(line.querySelector('.key')))).toEqual(['PLAT', 'PLAT-142', 'PLAT-150', 'PLAT-160', 'CRM', 'CRM-224']);
     expect(lines.map((line) => line.getAttribute('aria-rowindex'))).toEqual(['2', '3', '4', '5', '6', '7']);
-    expect(page().querySelector('[role="table"]')?.getAttribute('aria-rowcount')).toBe('7');
+    // A grid (L12-US05): the keys move from row to row.
+    expect(page().querySelector('[role="grid"]')?.getAttribute('aria-rowcount')).toBe('7');
     expect(lines[0].classList.contains('group')).toBe(true);
     expect(lines[0].querySelector('a')?.getAttribute('href')).toBe('/nodes/p-plat');
     expect(text(lines[0].querySelector('.summary'))).toBe('Identity platform');
@@ -268,7 +303,7 @@ describe('the Gantt screen', () => {
   it('keeps the scale in the address, the week by default', async () => {
     const { answered, page, click, settle } = await open(url(PROGRAM, '&scale=month'));
     await answered(GANTT);
-    const checked = () => page().querySelector('mat-button-toggle.mat-button-toggle-checked')?.textContent?.trim();
+    const checked = () => page().querySelector('.scales mat-button-toggle.mat-button-toggle-checked')?.textContent?.trim();
     expect(checked()).toBe('Month');
     await click(page().querySelector('mat-button-toggle.scale-quarter button'));
     await settle();
@@ -561,5 +596,272 @@ describe('the Gantt screen', () => {
     expect(lagDialog()).toBeNull();
     expect(text(page().querySelector('.notice'))).toBe('');
     expect(http.match((r) => r.url === '/api/v1/gantt')).toEqual([]);
+  });
+
+  /** The rows of the grid, and a key pressed where the focus is. */
+  function keyboard(page: () => Element, settle: () => Promise<void>) {
+    const rows = () => Array.from(page().querySelectorAll<HTMLElement>('.body [role="row"]'));
+    const press = async (key: string, init: KeyboardEventInit = {}) => {
+      const target = (document.activeElement as HTMLElement | null) ?? document.body;
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init }));
+      await settle();
+    };
+    const focus = async (index: number) => {
+      rows()[index].focus();
+      await settle();
+    };
+    return { rows, press, focus };
+  }
+
+  /** Waits for a dialog's closing animation. */
+  const closed = async (settle: () => Promise<void>) => {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await settle();
+  };
+
+  it('moves from row to row with the keys, each row read with its dates, assignee and dependencies', async () => {
+    const { answered, page, text, settle, timeline } = await open(url(PROGRAM));
+    await answered(GANTT);
+    const { rows, press, focus } = keyboard(page, settle);
+    // One stop in the tab order: the first row; the keys described.
+    expect(rows().map((row) => row.getAttribute('tabindex'))).toEqual(['0', '-1', '-1', '-1', '-1', '-1']);
+    expect(page().querySelector('[role="grid"]')?.getAttribute('aria-describedby')).toBe('gantt-keys-hint');
+    expect(text(page().querySelector('#gantt-keys-hint'))).toMatch(/^Up and down arrows: another ticket\./);
+    expect(rows()[0].getAttribute('aria-label')).toBe('PLAT, project Identity platform, from Nov 2 to Dec 18');
+    expect(rows()[2].getAttribute('aria-label')).toBe(
+      'PLAT-150, Milestone: OIDC in acceptance, on Dec 9, unassigned, waits for PLAT-142, CRM-224 wait for it',
+    );
+    expect(rows()[3].getAttribute('aria-label')).toBe('PLAT-160, Ticket PLAT-160, no dates, assigned to Lucas Bernard');
+    expect(rows()[5].getAttribute('aria-label')).toBe(
+      'CRM-224, Ticket CRM-224, from Dec 14 to Jan 22, assigned to Lucas Bernard, waits for PLAT-150, a dependency is not met',
+    );
+
+    await focus(0);
+    await press('ArrowDown');
+    expect(document.activeElement).toBe(rows()[1]);
+    expect(rows().map((row) => row.getAttribute('tabindex'))).toEqual(['-1', '0', '-1', '-1', '-1', '-1']);
+    // The timeline outlines the row focused.
+    expect(timeline().focusRow()).toBe(1);
+    await press('End');
+    expect(document.activeElement).toBe(rows()[5]);
+    await press('ArrowDown');
+    expect(document.activeElement).toBe(rows()[5]);
+    await press('Home');
+    expect(document.activeElement).toBe(rows()[0]);
+    await press('ArrowUp');
+    expect(document.activeElement).toBe(rows()[0]);
+    // With a modifier, the key is the browser's.
+    const back = new KeyboardEvent('keydown', { key: 'ArrowLeft', altKey: true, bubbles: true, cancelable: true });
+    rows()[0].dispatchEvent(back);
+    expect(back.defaultPrevented).toBe(false);
+
+    // "?": the shortcuts, documented.
+    await press('?');
+    const shortcuts = () => document.body.querySelector('app-gantt-shortcuts-dialog');
+    expect(text(shortcuts()?.querySelector('h2'))).toBe('Keyboard shortcuts');
+    expect(shortcuts()?.querySelectorAll('.shortcut')).toHaveLength(10);
+    expect(text(shortcuts()?.querySelector('.shortcut kbd'))).toBe('↑ ↓');
+    expect(text(shortcuts()?.querySelector('.shortcut dd'))).toBe('The previous or next ticket');
+    expect(await axeViolations(shortcuts()!)).toEqual([]);
+    (shortcuts()?.querySelector('button[mat-dialog-close]') as HTMLElement).click();
+    await closed(settle);
+    expect(shortcuts()).toBeNull();
+    // Also from the button above the chart.
+    (page().querySelector('button.shortcuts') as HTMLElement).click();
+    await settle();
+    expect(shortcuts()).not.toBeNull();
+    expect(await axeViolations(page())).toEqual([]);
+  });
+
+  it('previews a move with the arrows, saves it on Enter and puts it back on Escape', async () => {
+    const { answered, page, text, settle, timeline, asked } = await open(url(PROGRAM));
+    await answered(GANTT);
+    const { rows, press, focus } = keyboard(page, settle);
+    const preview = vi.spyOn(timeline(), 'preview');
+    const announced = () => text(page().querySelector('.announcement[aria-live="polite"]'));
+
+    // PLAT-142, two days later: a preview only.
+    await focus(1);
+    await press('ArrowRight');
+    await press('ArrowRight');
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ row: 1, mode: 'move', to: { start: dayOf('2026-11-11'), end: dayOf('2026-12-06') } }),
+    );
+    expect(announced()).toBe('PLAT-142 from Nov 11 to Dec 6: Enter to save, Escape to cancel.');
+    await press('Escape');
+    expect(preview).toHaveBeenLastCalledWith(null);
+    expect(announced()).toBe('PLAT-142 put back.');
+
+    // Its end a day earlier, then saved: as a drop would.
+    await press('ArrowLeft', { shiftKey: true });
+    expect(preview).toHaveBeenLastCalledWith(
+      expect.objectContaining({ row: 1, mode: 'end', to: { start: dayOf('2026-11-09'), end: dayOf('2026-12-03') } }),
+    );
+    await press('Enter');
+    const saved = await asked(RESCHEDULE);
+    expect(saved.request.headers.get('If-Match')).toBe('"1"');
+    expect(saved.request.body).toEqual({ startDate: '2026-11-09', dueDate: '2026-12-03', shift: 'none', force: false });
+    saved.flush({ id: 'i1', startDate: '2026-11-09', dueDate: '2026-12-03', version: 2 });
+    await settle();
+    expect(text(page().querySelector('.notice[role="status"]'))).toBe('PLAT-142 rescheduled.');
+    expect(Array.from(rows()[1].querySelectorAll('.date')).map((cell) => text(cell))).toEqual(['Nov 9', 'Dec 3']);
+    // Its dependencies: the chart read again.
+    await answered(withTicket(GANTT, 'i1', { startDate: '2026-11-09', dueDate: '2026-12-03' }, 2));
+
+    // A move previewed is put back when the focus leaves its row.
+    await press('ArrowRight');
+    await press('ArrowDown');
+    expect(preview).toHaveBeenLastCalledWith(null);
+
+    // Neither a project's ticket the reader may not edit, nor one without dates.
+    preview.mockClear();
+    await focus(5);
+    await press('ArrowRight');
+    expect(announced()).toBe('CRM-224 cannot be changed here.');
+    await focus(3);
+    await press('ArrowRight');
+    expect(announced()).toBe('PLAT-160 has no dates to move: give it some on the ticket or in the table view.');
+    expect(preview).not.toHaveBeenCalled();
+
+    // Enter with nothing moved opens the ticket, or the project.
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    await press('Enter');
+    expect(navigate).toHaveBeenCalledWith(['/issues', 'PLAT-160']);
+    await focus(0);
+    await press('Enter');
+    expect(navigate).toHaveBeenCalledWith(['/nodes', 'p-plat']);
+  });
+
+  const dependencies = () => document.body.querySelector('app-gantt-dependencies-dialog');
+
+  it('lists, adds and removes the dependencies of a ticket from the keyboard', async () => {
+    const { answered, page, text, texts, settle, asked, http } = await open(url(PROGRAM));
+    await answered(GANTT);
+    const { press, focus } = keyboard(page, settle);
+    await focus(2);
+    await press('d');
+    const within = (selector: string) => Array.from(dependencies()?.querySelectorAll(selector) ?? []).map((e) => text(e));
+    expect(text(dependencies()?.querySelector('h2'))).toBe('Dependencies of PLAT-150');
+    expect(within('.entries.predecessor .key')).toEqual(['PLAT-142']);
+    expect(within('.entries.successor .key')).toEqual(['CRM-224']);
+    expect(within('.entries.successor .lag')).toEqual(['Lag: +5 working days']);
+    expect(within('.entries.successor .violated')).toEqual(['Not met']);
+    expect(dependencies()?.querySelector('.entries.successor button.remove')?.getAttribute('aria-label')).toBe(
+      'Remove the dependency with CRM-224',
+    );
+    expect(await axeViolations(dependencies()!)).toEqual([]);
+
+    // PLAT-160 added as a predecessor, a day of lag: saved at once.
+    const input = dependencies()?.querySelector('input.ticket') as HTMLInputElement;
+    input.focus();
+    input.value = '160';
+    input.dispatchEvent(new Event('input'));
+    await settle();
+    const options = () => Array.from(document.querySelectorAll('mat-option'));
+    expect(options().map((o) => text(o))).toEqual(['PLAT-160 Ticket PLAT-160']);
+    (options()[0] as HTMLElement).click();
+    await settle();
+    const lag = dependencies()?.querySelector('input.lag-input') as HTMLInputElement;
+    lag.value = '1';
+    lag.dispatchEvent(new Event('input'));
+    await settle();
+    (dependencies()?.querySelector('button.confirm-add') as HTMLElement).click();
+    const added = await asked('/api/v1/issues/i3/links');
+    expect(added.request.body).toEqual({ relation: 'blocks', issue: 'i2', lagDays: 1 });
+    added.flush({ id: 'l9', relation: 'blocks', lagDays: 1, issue: {} }, { status: 201, statusText: 'Created' });
+    await settle();
+    expect(within('.entries.predecessor .key')).toEqual(['PLAT-142', 'PLAT-160']);
+
+    // CRM-224 removed, once confirmed.
+    (dependencies()?.querySelector('.entries.successor button.remove') as HTMLElement).click();
+    await settle();
+    const confirm = document.body.querySelector('ui-confirm-dialog')!;
+    expect(text(confirm.querySelector('h2'))).toBe('Remove this dependency?');
+    (confirm.querySelector('button[matButton="filled"]') as HTMLElement).click();
+    await closed(settle);
+    const removed = await asked('/api/v1/issues/i2/links/l2', 'DELETE');
+    removed.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    expect(dependencies()?.querySelector('.entries.successor')).toBeNull();
+    expect(text(dependencies()?.querySelector('[aria-labelledby="deps-successor"] .empty'))).toBe('None.');
+
+    // Closed: the chart read again, the focus back on its row, which follows
+    // its ticket when the projects come in another order (CRM first now).
+    (dependencies()?.querySelector('button.done') as HTMLElement).click();
+    await closed(settle);
+    expect(dependencies()).toBeNull();
+    const reread = await answered({ ...GANTT, projects: [GANTT.projects[1], GANTT.projects[0]] });
+    expect(reread.request.body).toEqual({ query: PROGRAM });
+    const focusable = () => page().querySelector('.body [role="row"][tabindex="0"]');
+    expect(texts('.body [role="row"] .key')).toEqual(['CRM', 'CRM-224', 'PLAT', 'PLAT-142', 'PLAT-150', 'PLAT-160']);
+    expect(text(focusable()?.querySelector('.key'))).toBe('PLAT-150');
+    expect(document.activeElement).toBe(focusable());
+
+    // Closed with nothing changed: nothing read again; a project has none.
+    await focus(4);
+    await press('ContextMenu');
+    expect(dependencies()).not.toBeNull();
+    dependencies()!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await closed(settle);
+    expect(dependencies()).toBeNull();
+    expect(http.match((r) => r.url === '/api/v1/gantt')).toEqual([]);
+    await focus(0);
+    await press('F10', { shiftKey: true });
+    expect(dependencies()).toBeNull();
+  });
+
+  it('shows the Gantt as a table, in the address, its dates changed as a resize would', async () => {
+    const { answered, page, text, texts, settle, asked, click } = await open(url(PROGRAM, '&view=table'));
+    // PLAT-150 two working days after PLAT-142, not met; only the first rows are in view.
+    await answered({
+      ...GANTT,
+      dependencies: [{ ...GANTT.dependencies[0], lagDays: 2, earliestStart: '2026-12-10', violated: true }, GANTT.dependencies[1]],
+    });
+    const table = () => page().querySelector('app-gantt-table');
+    expect(table()).not.toBeNull();
+    expect(page().querySelector('ui-gantt-timeline')).toBeNull();
+    expect(page().querySelector('.scales')).toBeNull();
+    expect(page().querySelector('.display mat-button-toggle.mat-button-toggle-checked')?.textContent?.trim()).toBe('Table');
+    expect(table()?.querySelector('cdk-virtual-scroll-viewport')?.getAttribute('aria-label')).toBe('Tickets of the Gantt, as a table');
+    expect(texts('app-gantt-table th')).toEqual(['Key', 'Title', 'Start', 'End', 'Assignee', 'Predecessors (lag)', 'Dependencies']);
+    // Virtualized: the rows in view drawn, all counted.
+    expect(table()?.querySelector('table')?.getAttribute('aria-rowcount')).toBe('7');
+    const rows = () => Array.from(table()?.querySelectorAll('tr.mat-mdc-row') ?? []);
+    expect(rows().map((row) => text(row.querySelector('.key')))).toEqual(['PLAT', 'PLAT-142', 'PLAT-150', 'PLAT-160']);
+    expect(rows().map((row) => row.getAttribute('aria-rowindex'))).toEqual(['2', '3', '4', '5']);
+    expect(rows().map((row) => text(row.querySelector('.predecessors')))).toEqual(['', '', 'PLAT-142 (+2 d)', '']);
+    expect(text(rows()[2].querySelector('.violation'))).toBe('warning Not met: earliest Dec 10, 2026');
+    expect(text(rows()[1].querySelector('.violation'))).toBe('');
+    // Dates the reader may change: a picker each; a project's read only.
+    expect(rows()[1].querySelector('input.date-input')?.getAttribute('aria-label')).toBe('Start of PLAT-142');
+    expect(rows()[1].querySelector('.due-date input')?.getAttribute('aria-label')).toBe('End of PLAT-142');
+    expect(rows()[0].querySelector('input.date-input')).toBeNull();
+    expect(text(rows()[0].querySelector('.start-date'))).toBe('Nov 2, 2026');
+    expect(await axeViolations(page())).toEqual([]);
+
+    // PLAT-142 starts later: its start only, with the version read.
+    const start = rows()[1].querySelector('.start-date input') as HTMLInputElement;
+    start.value = '11/12/2026';
+    start.dispatchEvent(new Event('input'));
+    // What is typed stays while the page checks for changes, until the field is left.
+    await settle();
+    expect(start.value).toBe('11/12/2026');
+    start.dispatchEvent(new Event('change'));
+    await settle();
+    const saved = await asked(RESCHEDULE);
+    expect(saved.request.headers.get('If-Match')).toBe('"1"');
+    expect(saved.request.body).toEqual({ startDate: '2026-11-12', dueDate: '2026-12-04', shift: 'none', force: false });
+    saved.flush({ id: 'i1', startDate: '2026-11-12', dueDate: '2026-12-04', version: 2 });
+    await settle();
+    expect(text(page().querySelector('.notice[role="status"]'))).toBe('PLAT-142 rescheduled.');
+    await answered(withTicket(GANTT, 'i1', { startDate: '2026-11-12', dueDate: '2026-12-04' }, 2));
+
+    // Back to the chart: the address says so.
+    await click(page().querySelector('.display mat-button-toggle.display-chart button'));
+    expect(decodeURIComponent(TestBed.inject(Router).url)).toBe(`/gantt?q=${PROGRAM}`);
+    expect(table()).toBeNull();
+    expect(page().querySelector('ui-gantt-timeline')).not.toBeNull();
+    await click(page().querySelector('.display mat-button-toggle.display-table button'));
+    expect(decodeURIComponent(TestBed.inject(Router).url)).toBe(`/gantt?q=${PROGRAM}&view=table`);
   });
 });

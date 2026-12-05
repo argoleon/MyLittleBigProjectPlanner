@@ -385,6 +385,60 @@ describe('GanttEngine', () => {
     gantt.destroy();
   });
 
+  it('outlines the row focused with the keyboard, shows a move previewed and brings a row into view', () => {
+    const calls: string[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      const layer = this.dataset['layer'] ?? '';
+      const target: Record<string, unknown> = { measureText: (text: string) => ({ width: text.length * 6 }) };
+      return new Proxy(target, {
+        get: (object, name: string) =>
+          name in object ? object[name] : (...args: unknown[]) => calls.push(`${layer}:${name}:${args.join(',')}`),
+        set: (object, name: string, value) => {
+          object[name] = value;
+          return true;
+        },
+      }) as unknown as CanvasRenderingContext2D;
+    } as never);
+    const { gantt, scroller, frames } = engine();
+    const start = dayOf('2027-03-01');
+    const rows: GanttRow[] = [
+      { kind: 'task', start, end: start + 4, editable: true },
+      { kind: 'task', start: start + 200, end: start + 204, editable: true },
+    ];
+    gantt.setScale('day');
+    gantt.setData(rows, [], null);
+    gantt.draw();
+    const outlines = () => calls.filter((call) => call.startsWith('overlay:strokeRect'));
+
+    // Row 1 focused: its band outlined on the overlay only.
+    calls.length = 0;
+    gantt.setFocus(1);
+    gantt.draw();
+    expect(frames.at(-1)?.layers).toEqual(['overlay']);
+    expect(outlines()).toEqual([`overlay:strokeRect:1,${GANTT_HEADER_HEIGHT + 36 + 1},1198,34`]);
+    calls.length = 0;
+    gantt.setFocus(null);
+    gantt.draw();
+    expect(outlines()).toEqual([]);
+
+    // Its bar, 200 days later, is far right: brought into view, a third in.
+    scroller.scrollLeft = 0;
+    gantt.revealRow(1);
+    expect(scroller.scrollLeft).toBe(xOf(start + 200, gantt.geometry) - 400);
+    // Already in view: left where it is.
+    const left = scroller.scrollLeft;
+    gantt.revealRow(1);
+    expect(scroller.scrollLeft).toBe(left);
+
+    // A move previewed shows as the ghost, until put back.
+    const drag: GanttDrag = { row: 0, mode: 'move', from: { start, end: start + 4 }, to: { start: start + 1, end: start + 5 }, days: 1 };
+    gantt.preview(drag);
+    expect(gantt.dragged).toEqual(drag);
+    gantt.preview(null);
+    expect(gantt.dragged).toBeNull();
+    gantt.destroy();
+  });
+
   it('paints with the colors of the theme’s tokens, never its own', () => {
     for (const property of [...Object.values(GANTT_COLORS), ...Object.values(GANTT_FONTS)]) {
       expect(property).toMatch(/^--(mat-sys|app-gantt)-[a-z-]+$/);
