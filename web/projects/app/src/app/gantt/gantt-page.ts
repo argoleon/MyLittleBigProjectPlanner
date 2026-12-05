@@ -14,6 +14,7 @@ import {
   untracked,
   viewChild,
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatDialog } from '@angular/material/dialog';
@@ -23,6 +24,7 @@ import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
   Api,
+  AuthService,
   Avatar,
   EmptyState,
   ErrorState,
@@ -34,6 +36,8 @@ import {
   LocalDatePipe,
   LocalNumberPipe,
   LocaleService,
+  Realtime,
+  RealtimeEvent,
   createIssueLink,
   dayOf,
   formatLocalDate,
@@ -53,6 +57,7 @@ import { ganttKeyAction, keyDrag, targetRow } from './gantt-keys';
 import {
   GanttLine,
   NewDates,
+  concernsGantt,
   datesOf,
   dependenciesOf,
   ganttChart,
@@ -72,6 +77,10 @@ const OVERSCAN = 8;
 const VIOLATIONS_LISTED = 50;
 /** The row height when the theme's token cannot be read. */
 const DEFAULT_ROW_HEIGHT = 36;
+/** How long the page waits for a burst of changes made elsewhere to end before reading again (L12-US06). */
+export const LIVE_DELAY_MS = 1_000;
+/** The polite status about other members' changes, at most this often. */
+export const LIVE_SAID_MS = 10_000;
 
 /**
  * The multi-project Gantt (mockup 02, specification §7, L12-US02): the
@@ -103,6 +112,12 @@ const DEFAULT_ROW_HEIGHT = 36;
  * ticket's dependencies (`GanttDependenciesDialog`); `?` lists them. The
  * same rows show as a table (`?view=table`, `GanttTable`) whose dates are
  * changed in place.
+ *
+ * Live (L12-US06): a real-time signal about one of its tickets or projects
+ * reads the chart again in place once the burst has ended
+ * (`LIVE_DELAY_MS`), after any gesture in progress; other members' changes
+ * are said politely, at most every `LIVE_SAID_MS`. A save racing a change
+ * made elsewhere is refused by its version, and says so.
  */
 @Component({
   selector: 'app-gantt-page',
@@ -139,6 +154,12 @@ export class GanttPage {
   private readonly transloco = inject(TranslocoService);
   private readonly locale = inject(LocaleService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly auth = inject(AuthService);
+  /** A re-read for changes made elsewhere, waiting for their burst to end. */
+  private liveTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Other members changed something since the last re-read: said once read again. */
+  private liveByOthers = false;
+  private liveSaidAt = 0;
   private readonly injector = inject(Injector);
   /** Left meanwhile (a dialog closed by the navigation): nothing to focus. */
   private destroyed = false;
@@ -234,7 +255,14 @@ export class GanttPage {
   protected readonly announcement = signal('');
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => (this.destroyed = true));
+    inject(DestroyRef).onDestroy(() => {
+      this.destroyed = true;
+      if (this.liveTimer) clearTimeout(this.liveTimer);
+    });
+    // Changes made elsewhere (L12-US06): the chart read again in place.
+    inject(Realtime)
+      .events.pipe(takeUntilDestroyed())
+      .subscribe((event) => this.onRealtime(event));
     // The address's query goes in the field; without one, the last one run here.
     effect(() => {
       const query = this.ran();
@@ -328,8 +356,68 @@ export class GanttPage {
 
   /** Reads the chart again in place, its value kept meanwhile: a change may have broken or met dependencies. */
   private refresh(): void {
+    // Changes made elsewhere waiting to be read: read now.
+    if (this.liveTimer) clearTimeout(this.liveTimer);
+    this.liveTimer = null;
     this.inPlace = true;
     this.gantt.reload();
+  }
+
+  /**
+   * A real-time signal: about one of the chart's tickets or projects (or
+   * everything to read again), the chart is read again once the burst of
+   * changes has ended. The member's own changes come back too: read again
+   * (another tab), but not said.
+   */
+  private onRealtime(event: RealtimeEvent): void {
+    if (event.type === 'notifications') return;
+    const gantt = this.data();
+    if (!gantt) return;
+    if (event.type === 'issue') {
+      if (!concernsGantt(gantt, event.signal)) return;
+      if (event.signal.actorId !== this.auth.session()?.account.id) this.liveByOthers = true;
+    }
+    this.liveSoon();
+  }
+
+  private liveSoon(): void {
+    if (this.liveTimer) clearTimeout(this.liveTimer);
+    this.liveTimer = setTimeout(() => {
+      this.liveTimer = null;
+      this.applyLive();
+    }, LIVE_DELAY_MS);
+  }
+
+  /** Reads the chart again for the changes made elsewhere, once no gesture of the member's is in progress. */
+  private applyLive(): void {
+    if (this.destroyed) return;
+    if (this.busy()) {
+      this.liveSoon();
+      return;
+    }
+    this.refresh();
+    if (this.liveByOthers && Date.now() - this.liveSaidAt >= LIVE_SAID_MS) {
+      this.liveSaidAt = Date.now();
+      this.announcement.set(this.transloco.translate('gantt.live.updated'));
+    }
+    this.liveByOthers = false;
+  }
+
+  /**
+   * A gesture of the member's that new data would interrupt: a bar dragged,
+   * dropped or previewed not yet saved, a dependency drawn, a dialog open,
+   * a save or a load under way, a date being typed in the table view. Its
+   * save carries the version read: a ticket changed meanwhile is refused.
+   */
+  private busy(): boolean {
+    return (
+      this.saving() ||
+      this.gantt.isLoading() ||
+      this.keyMove() !== null ||
+      this.dialog.openDialogs.length > 0 ||
+      (this.timeline()?.busy() ?? false) ||
+      this.host.nativeElement.querySelector('app-gantt-table .date-input:focus') !== null
+    );
   }
 
   protected setScale(scale: GanttScale): void {
@@ -637,10 +725,14 @@ export class GanttPage {
       if (this.chart()?.links.some((link) => link.from === index || link.to === index)) this.refresh();
       return true;
     } catch (error) {
+      if (isApiProblem(error) && error.status === 412) {
+        // Changed by someone else meanwhile (L12-US06): the chart as it is now, in place.
+        this.notice.set({ error: true, text: this.transloco.translate('gantt.reschedule.changedMeanwhile', { ticket }) });
+        this.refresh();
+        return false;
+      }
       const reason = this.transloco.translate(isApiProblem(error) ? error.translationKey : 'errors.unknown');
       this.notice.set({ error: true, text: this.transloco.translate('gantt.reschedule.refused', { ticket, reason }) });
-      // Changed meanwhile: the chart as it is now.
-      if (isApiProblem(error) && error.status === 412) this.retry();
       return false;
     } finally {
       this.saving.set(false);

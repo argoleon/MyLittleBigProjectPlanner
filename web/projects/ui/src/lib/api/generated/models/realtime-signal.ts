@@ -21,6 +21,12 @@ export interface RealtimeSignal {
   kind: (string | null);
 
   /**
+   * The ticket's project (one the member sees): a Gantt follows the
+   * changes of its projects (L12-US06).
+   */
+  projectId: (string | null);
+
+  /**
    * `issue` or `notifications`.
    */
   topic: string;

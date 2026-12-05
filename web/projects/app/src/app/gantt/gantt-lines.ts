@@ -69,6 +69,24 @@ export interface GanttChart {
   readonly violations: readonly GanttViolation[];
 }
 
+/** What a real-time signal names: a ticket, and its project. */
+export interface GanttSignal {
+  readonly issueId?: string | null;
+  readonly projectId?: string | null;
+}
+
+/**
+ * Whether a real-time signal concerns `gantt` (L12-US06): one of its
+ * tickets (rescheduled, linked, moved away, deleted…), or a ticket of one
+ * of its projects (created there, moved in…).
+ */
+export function concernsGantt(gantt: Gantt, signal: GanttSignal): boolean {
+  return (
+    (!!signal.issueId && gantt.rows.some((row) => row.id === signal.issueId)) ||
+    (!!signal.projectId && gantt.projects.some((project) => project.id === signal.projectId))
+  );
+}
+
 /** The dependencies of line `index`: those it waits for, and those waiting for it. */
 export function dependenciesOf(
   chart: GanttChart,

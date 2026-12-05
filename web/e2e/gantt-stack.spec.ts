@@ -10,7 +10,10 @@
  * asks its lag, is listed when not met, refuses a cycle, and shows on the
  * ticket's links, where its lag is changed. With the keyboard alone
  * (L12-US05), a ticket is moved and saved, its dependencies changed in
- * their dialog; the table view flags a start date changed too early.
+ * their dialog; the table view flags a start date changed too early. A
+ * second browser on the same Gantt (L12-US06) sees a bar moved and a
+ * ticket created within seconds, and a move it previews while the ticket
+ * changes is refused by its version and reported.
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -325,4 +328,75 @@ test('the Gantt is used with the keyboard alone, and as a table (L12-US05)', asy
   await expect(page.getByRole('status').filter({ hasText: `${first}-2 rescheduled.` })).toBeAttached();
   await expect(step2.locator('.violation')).toHaveText('warning Not met: earliest Mar 15, 2027');
   await expect(page.locator('section.violations')).toContainText(`${first}-2 Step 2 of ${first} starts on Mar 10, before Mar 15`);
+});
+
+/** Through the API, as the member signed in on `page`: `ticket` rescheduled to `start`–`due`, with its version. */
+async function rescheduleThroughApi(page: Page, ticket: string, start: string, due: string): Promise<void> {
+  await page.evaluate(
+    async ({ ticket, start, due }) => {
+      const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+      const read = (await (await fetch(`/api/v1/issues/${ticket}`)).json()) as { version: number };
+      const response = await fetch(`/api/v1/issues/${ticket}/reschedule`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrfToken, 'if-match': `"${read.version}"` },
+        body: JSON.stringify({ startDate: start, dueDate: due, shift: 'none', force: false }),
+      });
+      if (response.status !== 200) throw new Error(`${ticket}: ${response.status} ${await response.text()}`);
+    },
+    { ticket, start, due },
+  );
+}
+
+test('a Gantt follows the changes made in another browser, and reports a move racing one (L12-US06)', async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const program = `PR-${run}`;
+  const [first, second] = [`GR${run}`, `GS${run}`];
+  await signIn(page, adminEmail!, adminSecret!);
+  await page.goto('/');
+  await build(page, program, [first, second]);
+  const query = `/gantt?q=${encodeURIComponent(`project IN descendantsOf("${program}") ORDER BY start`)}&scale=day`;
+
+  // A second browser on the same Gantt.
+  const other = await browser.newContext();
+  const elsewhere = await other.newPage();
+  await signIn(elsewhere, adminEmail!, adminSecret!);
+  await page.goto(query);
+  await elsewhere.goto(query);
+  const row = (on: Page, ticket: string) =>
+    on.getByRole('grid', { name: 'Tickets of the Gantt' }).getByRole('row', { name: new RegExp(`^${ticket},`) });
+  await expect(row(page, `${first}-1`).locator('.date')).toHaveText(['Mar 1', 'Mar 12']);
+  await expect(row(elsewhere, `${first}-1`).locator('.date')).toHaveText(['Mar 1', 'Mar 12']);
+
+  // Moved here with the keys: seen there within seconds, without reloading.
+  await row(page, `${first}-1`).focus();
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status').filter({ hasText: `${first}-1 rescheduled.` })).toBeAttached();
+  await expect(row(elsewhere, `${first}-1`).locator('.date')).toHaveText(['Mar 2', 'Mar 13'], { timeout: 10_000 });
+
+  // A ticket of a project shown, created here: it appears there.
+  await page.evaluate(async (project) => {
+    const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+    const form = (await (await fetch(`/api/v1/projects/${project}/issue-form`)).json()) as { types: { id: string; key: string }[] };
+    const response = await fetch(`/api/v1/projects/${project}/issues`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrfToken, 'idempotency-key': crypto.randomUUID() },
+      body: JSON.stringify({ summary: `Step 3 of ${project}`, typeId: form.types.find((t) => t.key === 'task')?.id, startDate: '2027-03-29', dueDate: '2027-04-09' }),
+    });
+    if (response.status !== 201) throw new Error(`${response.status} ${await response.text()}`);
+  }, second);
+  await expect(row(elsewhere, `${second}-3`)).toBeVisible({ timeout: 10_000 });
+  expect(await accessibilityViolations(elsewhere)).toEqual([]);
+
+  // There, a move previewed with the keys while it is changed here: the
+  // change waits, Enter is refused by the version and says so.
+  await row(elsewhere, `${second}-1`).focus();
+  await elsewhere.keyboard.press('ArrowRight');
+  await rescheduleThroughApi(page, `${second}-1`, '2027-03-08', '2027-03-19');
+  await expect(row(elsewhere, `${second}-1`).locator('.date')).toHaveText(['Mar 1', 'Mar 12']);
+  await elsewhere.keyboard.press('Enter');
+  await expect(elsewhere.getByRole('status').filter({ hasText: `${second}-1 was changed by someone else meanwhile` })).toBeAttached();
+  await expect(row(elsewhere, `${second}-1`).locator('.date')).toHaveText(['Mar 8', 'Mar 19']);
+  await other.close();
 });

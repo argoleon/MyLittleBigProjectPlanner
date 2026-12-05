@@ -3517,7 +3517,8 @@
       "save": "Move",
       "saved": "{{ ticket }} rescheduled.",
       "savedWithAssignments": "{{ ticket }} rescheduled with its assignments.",
-      "refused": "{{ ticket }} was not rescheduled: {{ reason }}"
+      "refused": "{{ ticket }} was not rescheduled: {{ reason }}",
+      "changedMeanwhile": "{{ ticket }} was changed by someone else meanwhile: the Gantt shows it as it is now. Move it again if needed."
     },
     "dependencies": {
       "violationsOne": "{{ count }} dependency not met",
@@ -3597,6 +3598,9 @@
       "cancelled": "{{ key }} put back.",
       "readOnly": "{{ key }} cannot be changed here.",
       "undated": "{{ key }} has no dates to move: give it some on the ticket or in the table view."
+    },
+    "live": {
+      "updated": "The Gantt was updated with other members’ changes."
     }
   }
 }
