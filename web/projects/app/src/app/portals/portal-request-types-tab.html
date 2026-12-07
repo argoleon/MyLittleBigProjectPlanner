@@ -1,0 +1,142 @@
+<section class="section" aria-labelledby="request-types-title">
+  <div class="toolbar">
+    <div class="heading">
+      <h2 id="request-types-title" class="section-title">{{ 'portals.requestTypes.title' | transloco }}</h2>
+      <p class="intro">{{ 'portals.requestTypes.intro' | transloco }}</p>
+    </div>
+    <button matButton="filled" type="button" class="add" [disabled]="!items().length && requestTypes.isLoading()" (click)="edit(null)">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      {{ 'portals.requestTypes.add' | transloco }}
+    </button>
+  </div>
+  @if (notice(); as notice) {
+    <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+      {{ notice.key | transloco: notice.params }}
+    </p>
+  }
+  @if (requestTypes.isLoading() && !requestTypes.hasValue()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else if (requestTypes.error()) {
+    <ui-error-state [error]="requestTypes.error()" [headingLevel]="3" (retry)="requestTypes.reload()" />
+  } @else if (items().length === 0) {
+    <ui-empty-state icon="assignment_add" [title]="'portals.requestTypes.empty' | transloco" [message]="'portals.requestTypes.emptyHint' | transloco" [headingLevel]="3" />
+  } @else {
+    <div class="table-card">
+      <table
+        mat-table
+        [dataSource]="items()"
+        class="table"
+        cdkDropList
+        [cdkDropListData]="items()"
+        [cdkDropListDisabled]="moving()"
+        (cdkDropListDropped)="drop($event)"
+      >
+        <caption class="cdk-visually-hidden">{{ 'portals.requestTypes.caption' | transloco }}</caption>
+        <ng-container matColumnDef="handle">
+          <th mat-header-cell *matHeaderCellDef scope="col">
+            <span class="cdk-visually-hidden">{{ 'portals.requestTypes.columns.order' | transloco }}</span>
+          </th>
+          <td mat-cell *matCellDef="let item" class="handle-cell">
+            <mat-icon cdkDragHandle class="handle" aria-hidden="true">drag_indicator</mat-icon>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'portals.requestTypes.columns.name' | transloco }}</th>
+          <td mat-cell *matCellDef="let item">
+            <div class="name-cell">
+              <mat-icon class="type-icon" aria-hidden="true">{{ item.icon }}</mat-icon>
+              <div>
+                <div class="name">{{ item.name }}</div>
+                @if (item.description) {
+                  <div class="secondary">{{ item.description }}</div>
+                }
+                @if (item.availability !== 'available') {
+                  <div class="warning">{{ 'portals.requestTypes.availability.' + item.availability | transloco }}</div>
+                }
+              </div>
+            </div>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="issueType">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'portals.requestTypes.columns.issueType' | transloco }}</th>
+          <td mat-cell *matCellDef="let item">{{ item.issueType?.label ?? ('portals.requestTypes.issueTypeGone' | transloco) }}</td>
+        </ng-container>
+        <ng-container matColumnDef="fields">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'portals.requestTypes.columns.fields' | transloco }}</th>
+          <td mat-cell *matCellDef="let item">{{ 'portals.requestTypes.fieldCount' | transloco: { count: shownCount(item.fields) } }}</td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef scope="col">
+            <span class="cdk-visually-hidden">{{ 'portals.requestTypes.columns.actions' | transloco }}</span>
+          </th>
+          <td mat-cell *matCellDef="let item; let i = index" class="actions">
+            <button
+              matIconButton
+              type="button"
+              class="up"
+              [disabled]="i === 0 || moving()"
+              (click)="shift(item, -1)"
+              [attr.aria-label]="'portals.requestTypes.moveUp' | transloco: { name: item.name }"
+            >
+              <mat-icon aria-hidden="true">arrow_upward</mat-icon>
+            </button>
+            <button
+              matIconButton
+              type="button"
+              class="down"
+              [disabled]="i === items().length - 1 || moving()"
+              (click)="shift(item, 1)"
+              [attr.aria-label]="'portals.requestTypes.moveDown' | transloco: { name: item.name }"
+            >
+              <mat-icon aria-hidden="true">arrow_downward</mat-icon>
+            </button>
+            <button matIconButton type="button" class="edit" (click)="edit(item)" [attr.aria-label]="'portals.requestTypes.editOf' | transloco: { name: item.name }">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let item; columns: columns" cdkDrag [cdkDragData]="item"></tr>
+      </table>
+    </div>
+  }
+</section>
+
+<section class="section" aria-labelledby="status-labels-title">
+  <div class="heading">
+    <h2 id="status-labels-title" class="section-title">{{ 'portals.statusLabels.title' | transloco }}</h2>
+    <p class="intro">{{ 'portals.statusLabels.intro' | transloco }}</p>
+  </div>
+  @if (labelsNotice(); as notice) {
+    <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+      {{ notice.key | transloco }}
+    </p>
+  }
+  @if (statuses.isLoading() && !statuses.hasValue()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else if (statuses.error()) {
+    <ui-error-state [error]="statuses.error()" [headingLevel]="3" (retry)="statuses.reload()" />
+  } @else if (statuses.hasValue() && statuses.value().items.length === 0) {
+    <p class="intro">{{ 'portals.statusLabels.none' | transloco }}</p>
+  } @else if (statuses.hasValue()) {
+    <ul class="statuses">
+      @for (status of statuses.value().items; track status.statusId) {
+        <li class="status" [attr.data-status]="status.statusId">
+          <div class="status-name">
+            <span class="name">{{ status.status }}</span>
+            <span class="secondary">{{ status.workflow }} · {{ 'config.workflows.categories.' + status.category | transloco }}</span>
+            <span class="shown">{{ 'portals.statusLabels.shown' | transloco: { label: status.label } }}</span>
+          </div>
+          @if (labelForm(status); as form) {
+            <ui-translatable-input [group]="form" [label]="'portals.statusLabels.label' | transloco: { status: status.status }" [fallback]="null" [maxLength]="labelMax" />
+          }
+        </li>
+      }
+    </ul>
+    <div class="labels-actions">
+      <button matButton="filled" type="button" class="save-labels" [disabled]="savingLabels()" (click)="saveLabels()">
+        {{ 'portals.statusLabels.save' | transloco }}
+      </button>
+    </div>
+  }
+</section>

@@ -123,6 +123,10 @@ export class PortalGeneralTab {
     // The address of a published portal stays.
     if (portal.published) this.form.controls.slug.disable({ emitEvent: false });
     else this.form.controls.slug.enable({ emitEvent: false });
+    // The project of a portal with request types stays: they create
+    // tickets of its configuration's types.
+    if (portal.requestTypeCount > 0) this.form.controls.projectId.disable({ emitEvent: false });
+    else this.form.controls.projectId.enable({ emitEvent: false });
     if (this.dirty()) {
       this.baseline.set(generalValueOf(portal));
       return;

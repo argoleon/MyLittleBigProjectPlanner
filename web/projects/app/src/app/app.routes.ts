@@ -197,9 +197,13 @@ export const routes: Routes = [
             title: 'portals.tabs.general',
             loadComponent: () => import('./portals/portal-general-tab').then((m) => m.PortalGeneralTab),
           },
+          {
+            path: 'request-types',
+            title: 'portals.tabs.requestTypes',
+            loadComponent: () => import('./portals/portal-request-types-tab').then((m) => m.PortalRequestTypesTab),
+          },
           ...(
             [
-              ['request-types', 'portals.tabs.requestTypes', 'portals.upcoming.requestTypes'],
               ['appearance', 'portals.tabs.appearance', 'portals.upcoming.appearance'],
               ['emails', 'portals.tabs.emails', 'portals.upcoming.emails'],
             ] as const

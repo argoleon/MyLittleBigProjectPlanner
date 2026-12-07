@@ -502,7 +502,13 @@
       "day_limit": "Votre temps sur ce jour dépasserait 24 h.",
       "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance.",
       "unknown_resource": "Cette ressource n’existe pas ou est inactive.",
-      "not_a_dependency": "Seule une dépendance (bloque, dépend de) a un décalage."
+      "not_a_dependency": "Seule une dépendance (bloque, dépend de) a un décalage.",
+      "builtin_or_field_id": "Choisissez soit un champ intégré, soit un champ de la configuration.",
+      "locked": "Non modifiable tant que le portail a des types de demande.",
+      "missing_required": "Un champ exigé par la configuration manque.",
+      "not_offered": "Ce champ ne peut pas figurer sur un formulaire de portail pour ce type de ticket.",
+      "required_by_configuration": "La configuration du projet exige ce champ.",
+      "required_field_not_offerable": "Ce type de ticket exige un champ qu’un portail ne peut pas proposer."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -656,7 +662,11 @@
       "published": "Un portail publié ne peut pas être supprimé : dépubliez-le d’abord.",
       "option_not_allowed": "Une option n’est pas permise par le réglage d’accès du portail.",
       "sign_in_required": "Connectez-vous pour ouvrir ce portail.",
-      "access_denied": "Votre compte ne donne pas accès à ce portail."
+      "access_denied": "Votre compte ne donne pas accès à ce portail.",
+      "project_locked": "Le portail a des types de demande : son projet ne peut pas changer."
+    },
+    "request_type": {
+      "limit": "Ce portail a déjà le nombre maximal de types de demande (50)."
     }
   },
   "dialog": {
@@ -1360,6 +1370,7 @@
         "editTitle": "Modifier le statut",
         "category": "Catégorie",
         "portalLabel": "Libellé sur le portail",
+        "portalLabelHint": "Ce que les demandeurs voient sur les portails pour ce statut, sauf si un portail définit le sien. Vide : le libellé de sa catégorie (Reçue, En cours, Terminée) ; jamais le nom ci-dessus.",
         "initial": "Statut initial : les nouveaux tickets commencent ici",
         "isInitial": "Initial",
         "saved": "Statut enregistré dans « {{name}} ».",
@@ -3657,7 +3668,8 @@
       "slugLocked": "Fixe tant que le portail est publié.",
       "project": "Projet cible",
       "projectHint": "Les demandes deviennent des tickets de ce projet.",
-      "projectsLoading": "Chargement des projets"
+      "projectsLoading": "Chargement des projets",
+      "projectLocked": "Le portail a des types de demande : son projet ne change pas."
     },
     "tabs": {
       "general": "Général",
@@ -3696,9 +3708,87 @@
       "saved": "Les paramètres du portail sont enregistrés."
     },
     "upcoming": {
-      "requestTypes": "Les types de demande et leurs formulaires arrivent avec la prochaine étape du lot portail.",
       "appearance": "Le logo, les couleurs et le texte d’accueil arrivent avec la personnalisation du portail.",
       "emails": "Les notifications par email aux demandeurs arrivent avec une étape ultérieure du lot portail."
+    },
+    "requestTypes": {
+      "title": "Types de demande",
+      "intro": "Ce que les demandeurs choisissent sur le portail, dans cet ordre. Chacun crée des tickets d’un type du projet, avec un formulaire construit à partir des champs du projet.",
+      "add": "Ajouter",
+      "empty": "Aucun type de demande",
+      "emptyHint": "Ajoutez-en un pour que les demandeurs puissent envoyer des demandes sur ce portail.",
+      "caption": "Types de demande du portail",
+      "columns": {
+        "order": "Ordre",
+        "name": "Type de demande",
+        "issueType": "Type de ticket",
+        "fields": "Formulaire",
+        "actions": "Actions"
+      },
+      "fieldCount": "{{ count }} champ(s)",
+      "issueTypeGone": "Retiré de la configuration",
+      "availability": {
+        "issue_type_missing": "Masqué aux demandeurs : son type de ticket n’est plus disponible.",
+        "required_field_not_offerable": "Masqué aux demandeurs : la configuration exige un champ qu’un portail ne peut pas proposer."
+      },
+      "moveUp": "Monter {{ name }}",
+      "moveDown": "Descendre {{ name }}",
+      "editOf": "Modifier {{ name }}",
+      "moved": "{{ name }} est maintenant en position {{ position }}.",
+      "saved": "{{ name }} est enregistré.",
+      "removed": "{{ name }} est retiré.",
+      "addTitle": "Nouveau type de demande",
+      "editTitle": "Modifier le type de demande",
+      "name": "Nom",
+      "description": "Description",
+      "icon": "Icône",
+      "icons": {
+        "report": "Signalement",
+        "bug_report": "Anomalie",
+        "help": "Question",
+        "key": "Clé",
+        "devices": "Matériel",
+        "support_agent": "Assistance",
+        "build": "Réparation",
+        "lock_reset": "Mot de passe",
+        "person_add": "Nouvelle personne",
+        "shopping_cart": "Commande",
+        "description": "Document",
+        "event": "Événement",
+        "school": "Formation",
+        "campaign": "Annonce",
+        "lightbulb": "Idée",
+        "chat": "Conversation"
+      },
+      "issueType": "Type de ticket",
+      "issueTypeHint": "Les demandes deviennent des tickets de ce type.",
+      "typeNotOfferable": "(exige un champ qu’un portail ne peut pas proposer)",
+      "formTitle": "Formulaire",
+      "formHint": "Les champs que remplissent les demandeurs, dans cet ordre. Les champs exigés par la configuration du projet restent, et restent obligatoires.",
+      "alwaysRequired": "Toujours obligatoire",
+      "requiredByConfiguration": "Exigé par la configuration",
+      "required": "Obligatoire",
+      "customize": "Libellé et aide de {{ name }}",
+      "fieldUp": "Monter {{ name }}",
+      "fieldDown": "Descendre {{ name }}",
+      "fieldRemove": "Retirer {{ name }}",
+      "fieldLabel": "Libellé sur le formulaire",
+      "fieldHelp": "Texte d’aide",
+      "addField": "Ajouter un champ",
+      "droppedNotice": "{{ count }} champ(s) que la configuration du projet ne propose plus seront retirés à l’enregistrement.",
+      "save": "Enregistrer",
+      "remove": "Retirer",
+      "removeTitle": "Retirer {{ name }} ?",
+      "removeMessage": "Les demandeurs ne le trouveront plus sur le portail. Les tickets qu’il a créés restent dans leur projet."
+    },
+    "statusLabels": {
+      "title": "Libellés des statuts pour les demandeurs",
+      "intro": "Les demandeurs ne voient jamais les noms internes des statuts. Sans libellé ici, ils voient celui de la configuration du projet, sinon « Reçue », « En cours » ou « Terminée ».",
+      "none": "Les statuts apparaissent ici dès que le portail a un type de demande.",
+      "shown": "Les demandeurs voient : {{ label }}",
+      "label": "Libellé pour {{ status }}",
+      "save": "Enregistrer les libellés",
+      "saved": "Les libellés des statuts sont enregistrés."
     }
   },
   "portalSite": {
@@ -3706,6 +3796,8 @@
     "notFound": "Portail introuvable",
     "notFoundHint": "Vérifiez l’adresse qui vous a été transmise : ce portail n’existe pas, ou n’est pas ouvert.",
     "signInHint": "La connexion aux portails arrive bientôt ; les membres de l’organisation peuvent d’abord se connecter à l’application.",
-    "deniedHint": "Demandez l’accès à l’organisation qui vous a transmis l’adresse."
+    "deniedHint": "Demandez l’accès à l’organisation qui vous a transmis l’adresse.",
+    "requestTypes": "Choisissez un type de demande",
+    "noRequestTypes": "Aucun type de demande pour le moment : les demandes ouvrent bientôt."
   }
 }

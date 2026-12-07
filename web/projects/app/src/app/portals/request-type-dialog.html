@@ -1,0 +1,159 @@
+<h2 mat-dialog-title>{{ (data.requestType ? 'portals.requestTypes.editTitle' : 'portals.requestTypes.addTitle') | transloco }}</h2>
+<form [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <mat-dialog-content class="content">
+    @if (errorKey(); as errorKey) {
+      <p class="message error" role="alert">{{ errorKey | transloco }}</p>
+    }
+    @if (droppedCount > 0) {
+      <p class="message info" role="status">{{ 'portals.requestTypes.droppedNotice' | transloco: { count: droppedCount } }}</p>
+    }
+
+    <ui-translatable-input [group]="form.controls.nameTranslations" [label]="'portals.requestTypes.name' | transloco" [maxLength]="nameMax" />
+    <ui-translatable-input
+      [group]="form.controls.descriptionTranslations"
+      [label]="'portals.requestTypes.description' | transloco"
+      [fallback]="null"
+      [maxLength]="descriptionMax"
+    />
+
+    <div class="row">
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'portals.requestTypes.icon' | transloco }}</mat-label>
+        <mat-select formControlName="icon" required>
+          <mat-select-trigger class="trigger">
+            <mat-icon aria-hidden="true">{{ form.controls.icon.value }}</mat-icon>
+            {{ 'portals.requestTypes.icons.' + form.controls.icon.value | transloco }}
+          </mat-select-trigger>
+          @for (icon of icons; track icon) {
+            <mat-option [value]="icon">
+              <mat-icon aria-hidden="true">{{ icon }}</mat-icon>
+              {{ 'portals.requestTypes.icons.' + icon | transloco }}
+            </mat-option>
+          }
+        </mat-select>
+        @if (form.controls.icon.getError('api'); as key) {
+          <mat-error>{{ key | transloco }}</mat-error>
+        }
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'portals.requestTypes.issueType' | transloco }}</mat-label>
+        <mat-select formControlName="issueTypeId" required>
+          <mat-select-trigger class="trigger">
+            <mat-icon aria-hidden="true">{{ iconOf(form.controls.issueTypeId.value) }}</mat-icon>
+            {{ option()?.label }}
+          </mat-select-trigger>
+          @for (type of issueTypes; track type.id) {
+            <mat-option [value]="type.id" [disabled]="!type.offerable">
+              <mat-icon aria-hidden="true">{{ type.icon }}</mat-icon>
+              {{ type.label }}
+              @if (!type.offerable) {
+                <span class="secondary">{{ 'portals.requestTypes.typeNotOfferable' | transloco }}</span>
+              }
+            </mat-option>
+          }
+        </mat-select>
+        <mat-hint>{{ 'portals.requestTypes.issueTypeHint' | transloco }}</mat-hint>
+        @if (form.controls.issueTypeId.hasError('required')) {
+          <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+        } @else if (form.controls.issueTypeId.getError('api'); as key) {
+          <mat-error>{{ key | transloco }}</mat-error>
+        }
+      </mat-form-field>
+    </div>
+
+    <section class="fields" aria-labelledby="request-type-fields-title">
+      <div class="fields-header">
+        <h3 id="request-type-fields-title" class="fields-title">{{ 'portals.requestTypes.formTitle' | transloco }}</h3>
+        <p class="hint">{{ 'portals.requestTypes.formHint' | transloco }}</p>
+      </div>
+      <ol class="field-list">
+        @for (row of rows(); track row.value.key; let i = $index; let first = $first; let last = $last) {
+          <li class="field" [attr.data-key]="row.value.key">
+            <div class="field-line">
+              <div class="field-name">
+                <span class="field-label">{{ row.value.label }}</span>
+                @if (row.value.locked) {
+                  <span class="secondary">{{ (row.value.builtin === 'summary' ? 'portals.requestTypes.alwaysRequired' : 'portals.requestTypes.requiredByConfiguration') | transloco }}</span>
+                } @else if (row.value.kind) {
+                  <span class="secondary">{{ 'config.fields.kinds.' + row.value.kind | transloco }}</span>
+                }
+              </div>
+              <mat-slide-toggle [formControl]="row.required" class="required">
+                {{ 'portals.requestTypes.required' | transloco }}
+              </mat-slide-toggle>
+              <div class="field-actions">
+                <button
+                  matIconButton
+                  type="button"
+                  class="customize"
+                  [attr.aria-expanded]="customizing() === row.value.key"
+                  [attr.aria-controls]="'request-field-' + i"
+                  (click)="toggleCustomize(row)"
+                  [attr.aria-label]="'portals.requestTypes.customize' | transloco: { name: row.value.label }"
+                >
+                  <mat-icon aria-hidden="true">tune</mat-icon>
+                </button>
+                <button
+                  matIconButton
+                  type="button"
+                  class="up"
+                  [disabled]="first"
+                  (click)="move(i, -1)"
+                  [attr.aria-label]="'portals.requestTypes.fieldUp' | transloco: { name: row.value.label }"
+                >
+                  <mat-icon aria-hidden="true">arrow_upward</mat-icon>
+                </button>
+                <button
+                  matIconButton
+                  type="button"
+                  class="down"
+                  [disabled]="last"
+                  (click)="move(i, 1)"
+                  [attr.aria-label]="'portals.requestTypes.fieldDown' | transloco: { name: row.value.label }"
+                >
+                  <mat-icon aria-hidden="true">arrow_downward</mat-icon>
+                </button>
+                <button
+                  matIconButton
+                  type="button"
+                  class="remove"
+                  [disabled]="row.value.locked"
+                  (click)="remove(row)"
+                  [attr.aria-label]="'portals.requestTypes.fieldRemove' | transloco: { name: row.value.label }"
+                >
+                  <mat-icon aria-hidden="true">close</mat-icon>
+                </button>
+              </div>
+            </div>
+            @if (customizing() === row.value.key) {
+              <div class="customization" [id]="'request-field-' + i">
+                <ui-translatable-input [group]="row.label" [label]="'portals.requestTypes.fieldLabel' | transloco" [fallback]="null" [maxLength]="labelMax" />
+                <ui-translatable-input [group]="row.help" [label]="'portals.requestTypes.fieldHelp' | transloco" [fallback]="null" [maxLength]="helpMax" />
+              </div>
+            }
+          </li>
+        }
+      </ol>
+      @if (addable().length > 0 && rows().length < maxFields) {
+        <mat-form-field appearance="outline" class="add-field">
+          <mat-label>{{ 'portals.requestTypes.addField' | transloco }}</mat-label>
+          <mat-select #picker (selectionChange)="add($event.value); picker.value = null">
+            @for (offer of addable(); track offer.builtin ?? offer.fieldId) {
+              <mat-option [value]="offer.builtin ? 'builtin:' + offer.builtin : 'field:' + offer.fieldId">{{ offer.label }}</mat-option>
+            }
+          </mat-select>
+        </mat-form-field>
+      }
+    </section>
+  </mat-dialog-content>
+  <mat-dialog-actions class="actions">
+    @if (data.requestType; as requestType) {
+      <button matButton type="button" class="delete" [disabled]="saving()" (click)="removeRequestType(requestType)">
+        {{ 'portals.requestTypes.remove' | transloco }}
+      </button>
+    }
+    <span class="spacer"></span>
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" class="confirm" [disabled]="saving()">{{ 'portals.requestTypes.save' | transloco }}</button>
+  </mat-dialog-actions>
+</form>
