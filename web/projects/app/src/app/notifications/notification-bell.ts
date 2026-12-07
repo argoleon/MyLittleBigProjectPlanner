@@ -1,4 +1,4 @@
-import { Component, DestroyRef, inject } from '@angular/core';
+import { Component, DestroyRef, computed, inject } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatBadgeModule } from '@angular/material/badge';
 import { MatButtonModule } from '@angular/material/button';
@@ -28,12 +28,12 @@ export const UNREAD_POLL_MS = 60_000;
       matIconButton
       routerLink="/notifications"
       class="bell"
-      [attr.aria-label]="(center.unread() ? 'notifications.bellUnread' : 'notifications.bell') | transloco: { count: center.unread() }"
+      [attr.aria-label]="(center.unread() ? 'notifications.bellUnread' : 'notifications.bell') | transloco: { count: shown() }"
       [matTooltip]="'notifications.title' | transloco"
     >
       <mat-icon
         aria-hidden="true"
-        [matBadge]="center.unread() > 99 ? '99+' : center.unread()"
+        [matBadge]="shown()"
         [matBadgeHidden]="center.unread() === 0"
         matBadgeSize="small"
         matBadgeColor="warn"
@@ -45,6 +45,11 @@ export const UNREAD_POLL_MS = 60_000;
 })
 export class NotificationBell {
   protected readonly center = inject(NotificationCenter);
+  /** The count on the badge, and in the label: its accessible name holds what it shows (WCAG 2.5.3). */
+  protected readonly shown = computed(() => {
+    const unread = this.center.unread();
+    return unread > 99 ? '99+' : String(unread);
+  });
 
   constructor() {
     void this.center.refresh();
