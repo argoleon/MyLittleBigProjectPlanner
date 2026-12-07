@@ -1,0 +1,61 @@
+@use 'requests';
+
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+}
+
+.type-icon {
+  color: var(--mat-sys-primary);
+}
+
+.intro {
+  margin: 0 0 var(--app-space-4);
+  font: var(--mat-sys-body-large);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  max-width: 760px;
+}
+
+.required-note {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.field {
+  display: block;
+  width: 100%;
+}
+
+.rich {
+  margin-bottom: var(--app-space-3);
+}
+
+.help {
+  margin: var(--app-space-1) 0 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.attachments {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+}
+
+.picker {
+  display: none;
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}

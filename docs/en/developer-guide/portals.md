@@ -5,13 +5,15 @@ A portal (specification §11) is attached to a project and reached by requesters
 | Layer | File | Holds |
 | --- | --- | --- |
 | Rules | `backend/crates/domain/src/portals.rs` | Slug and settings validation, options allowed by a visibility, the access decision |
-| Rules | `backend/crates/domain/src/request_types.rs` | Fields a form may hold, request type validation, forms resolved against the configuration, public status labels |
+| Rules | `backend/crates/domain/src/request_types.rs` | Fields a form may hold, request type validation, forms resolved against the configuration, submissions checked against them, public status labels |
 | Table | `backend/migrations/20270101000001_portals.sql` | `portal`, its slug unique per tenant, the visibility constraints |
 | Table | `backend/migrations/20270102000001_request_types.sql` | `request_type` (its issue type checked by trigger), `portal_status_label` |
 | SQL | `backend/crates/infra/src/portals.rs`, `request_types.rs` | Portals; request types (limit, order, project lock) and status labels |
 | HTTP | `backend/crates/api/src/portals.rs`, `request_types.rs` | `/api/v1/portals/…` (administration), `GET /api/v1/portal/{slug}[/request-types]` (requesters) |
+| HTTP | `backend/crates/api/src/portal_requests.rs` | `/api/v1/portal/{slug}/requests/…`: submitting and following requests |
 | Visitor | `backend/crates/api/src/tenant.rs` | `PortalTx`: the tenant, and the member signed in if any |
-| Screens | `web/projects/app/src/app/portals/`, `web/projects/portal/src/app/site/` | Administration; the portal opened by its address |
+| Screens | `web/projects/app/src/app/portals/` | Administration |
+| Screens | `web/projects/portal/src/app/` | The portal: shell (`app.ts`), the portal open (`current-portal.ts`, `site/`), its request pages (`requests/`) |
 
 ## Who gets in
 
@@ -66,3 +68,23 @@ Requesters never see the internal name of a status. What they see is, in order (
 3. else the label of its category: Open, In progress, Done (fr: Reçue, En cours, Terminée).
 
 The statuses listed are those of the workflows the portal's request types use.
+
+## Requests
+
+A requester signed in submits and follows requests (L13-US03); requests without an account come with L13-US05. Every endpoint takes a `PortalTx`, calls `access`, then needs a member (`401 portal.sign_in_required` otherwise).
+
+- **Submitting** (`POST /api/v1/portal/{slug}/requests`, `Idempotency-Key`): the request type must be available on the portal (`unavailable` on `requestTypeId` otherwise). Its form is resolved now, and `domain::request_types::check_submission` refuses a field the form does not hold (`not_offered`) and a required one left out (`required`). The ticket is then created as the application creates one (`api::issues::insert`: validation, `issue.created` event, history, watchers), with the requester as reporter and the origin `portal` in its history. An archived project refuses requests (`node.archived`).
+- **My requests** (`GET …/requests`): every ticket the requester reported in the portal's project, newest first, whatever portal or screen created it (`infra::issues::reported_in`).
+- **A request** (`GET …/requests/{key}`): only a ticket of the portal's project reported by the requester (`domain::portals::reaches_request`); any other is a 404. Its status is the public label; its comments are the public ones only, never deleted ones; its attachments all, downloadable once clean.
+- **Replying** (`POST …/comments`): always public, without mentions (`mentions_not_allowed`), done requests included.
+- **Files** (`POST …/attachments`, then `…/uploaded`, then `GET …/content`): the same presigned upload and antivirus scan as in the application (`api::issue_attachments::{announce, complete, download_url}`), the requester completing only their own uploads.
+
+`GET /api/v1/portal/{slug}` tells the portal who is signed in (`viewer`: name, internal or not), or `null`.
+
+### The portal application
+
+- The routes of a portal are children of `:slug` (`site/portal-site-page.ts`), which loads the portal, shows why it does not open, and keeps it in `CurrentPortal` for the shell and the pages. Child routes read `slug` as an input: the router passes parameters down (`paramsInheritanceStrategy: 'always'`).
+- The portal is served under `/portal/`, the application's sign-in page at `/sign-in`: links to sign in are full addresses (`CurrentPortal.signInHref`), and the application goes back to a `/portal/…` return address with a full page load (`AuthService.follow`).
+- Custom fields use the shared `ui-field-input` (`ui/field-input`, an entry point of its own so that its Material modules stay out of the initial bundles) and the helpers of `ui/src/lib/forms/custom-fields.ts`; the application wraps it with its people pickers. API errors land on their fields with `placeApiErrors`.
+- Files picked on the form are uploaded once the request exists (`AttachmentUploader.uploadToRequest`); those that fail are named on the request's page.
+

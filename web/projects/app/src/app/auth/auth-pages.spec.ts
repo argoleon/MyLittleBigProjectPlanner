@@ -7,7 +7,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { provideApi, provideMaterialDefaults } from 'ui';
+import { LEAVE_APPLICATION, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { ForgotPasswordPage } from './forgot-password-page';
@@ -36,6 +36,7 @@ function problem(status: number, code: string, errors: object[] = []) {
 
 async function open(url: string) {
   localStorage.clear();
+  const leave = vi.fn<(url: string) => void>();
   TestBed.configureTestingModule({
     providers: [
       provideRouter(
@@ -51,6 +52,7 @@ async function open(url: string) {
       provideHttpClientTesting(),
       provideI18nTesting(),
       provideMaterialDefaults(),
+      { provide: LEAVE_APPLICATION, useValue: leave },
     ],
   });
   const harness = await RouterTestingHarness.create();
@@ -83,7 +85,7 @@ async function open(url: string) {
     return request;
   };
   const text = (selector: string) => element.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
-  return { harness, http, element, fill, submit, reply, text };
+  return { harness, http, element, fill, submit, reply, text, leave };
 }
 
 afterEach(() => TestBed.inject(HttpTestingController).verify());
@@ -119,6 +121,15 @@ describe('SignInPage', () => {
     await submit();
     await reply('/api/v1/auth/sign-in', problem(429, 'too_many_requests'), 429);
     expect(text('[role="alert"]')).toBe('Too many attempts. Try again in a few minutes.');
+  });
+
+  it('goes back to the request portal it was opened from, with a full page load', async () => {
+    const { fill, submit, reply, leave } = await openSignIn('/sign-in?returnUrl=%2Fportal%2Fit-support%2Frequests');
+    fill('email', 'lucas.bernard@acme.example');
+    fill('password', 'correct horse battery');
+    await submit();
+    await reply('/api/v1/auth/sign-in', SESSION);
+    expect(leave).toHaveBeenCalledWith('/portal/it-support/requests');
   });
 
   it('never follows a return URL to another site', async () => {
