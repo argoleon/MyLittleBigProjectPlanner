@@ -1770,7 +1770,8 @@
       "via": {
         "mcp": "via MCP",
         "api": "via the API",
-        "import": "by import"
+        "import": "by import",
+        "portal": "via the portal"
       },
       "fields": {
         "type": "the type",

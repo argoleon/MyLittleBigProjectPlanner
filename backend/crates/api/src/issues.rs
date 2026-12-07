@@ -790,8 +790,144 @@ pub(crate) async fn visible_issue(
     Ok((issue, project))
 }
 
-/// The custom field values of `body`, read as the fields take them; the
-/// field errors otherwise.
+/// A new ticket, as its request gives it: what [`insert`] creates.
+pub(crate) struct Creation<'a> {
+    pub project_id: Uuid,
+    pub project_key: &'a str,
+    pub type_id: Uuid,
+    pub summary: &'a str,
+    /// The rich text document (Tiptap JSON), already read.
+    pub description: Option<&'a serde_json::Value>,
+    pub priority: Priority,
+    pub parent_id: Option<Uuid>,
+    /// The parent found for `parent_id`; None also when there is none.
+    pub parent: Option<Parent>,
+    pub reporter_id: Uuid,
+    pub assignee_id: Option<Uuid>,
+    pub start_date: Option<Date>,
+    pub due_date: Option<Date>,
+    /// Custom field values, by field `item_id`, as the request gives them.
+    pub fields: &'a BTreeMap<Uuid, serde_json::Value>,
+}
+
+/// Creates the ticket `new` in its project, whose published configuration
+/// is `content`, on behalf of `author`, the field errors `errors` already
+/// found by the caller included: checks its type, summary, parent, dates
+/// and custom fields at creation, gives it the next key and the initial
+/// status of its type's workflow, writes `issue.created` to the event
+/// outbox, records it in its history and has its reporter and assignee
+/// follow it. The caller checks who may create it.
+pub(crate) async fn insert(
+    conn: &mut sqlx::PgConnection,
+    content: &Content,
+    author: infra::audit::Author,
+    new: &Creation<'_>,
+    mut errors: Vec<FieldError>,
+) -> Result<Issue, Problem> {
+    let values = read_fields(new.fields).unwrap_or_else(|e| {
+        errors.extend(e);
+        BTreeMap::new()
+    });
+    let type_ids = type_ids_of(&content.fields);
+    let defs = field_defs(&content.fields, &type_ids);
+    let dates_in_order = match (new.start_date, new.due_date) {
+        (Some(start), Some(due)) => start <= due,
+        _ => true,
+    };
+    let milestone = content
+        .types
+        .iter()
+        .any(|t| t.item_id == new.type_id && t.is_milestone);
+    let checked = NewIssue {
+        type_id: new.type_id.as_u128(),
+        summary: new.summary,
+        parent: new.parent,
+        dates_in_order,
+        milestone_on_one_day: !milestone || one_day(new.start_date, new.due_date),
+        fields: &values,
+    };
+    if let Err(e) = validate_new(&checked, &content.type_nodes(), &defs) {
+        // An unknown parent is already named; it is not missing too.
+        let parent_named = errors.iter().any(|e| e.field == "parentId");
+        errors.extend(e.into_iter().filter(|e| !(parent_named && e.field == "parentId")));
+    }
+    let unknown = unknown_references(conn, &content.fields, &values, &errors).await?;
+    errors.extend(unknown);
+    if !errors.is_empty() {
+        // A field the caller found missing may be missing for the ticket too.
+        let mut seen = BTreeSet::new();
+        errors.retain(|e| seen.insert((e.field.clone(), e.code)));
+        return Err(Problem::validation(errors));
+    }
+    let issue_type = content
+        .types
+        .iter()
+        .find(|t| t.item_id == new.type_id)
+        .ok_or_else(|| Problem::validation(vec![FieldError::new("typeId", "not_found")]))?;
+    let status = issue_type
+        .workflow_id
+        .and_then(|w| content.workflows.statuses_of(w).find(|s| s.is_initial))
+        .ok_or(Problem::new(ErrorCode::WorkflowInvalid))?
+        .item_id;
+    // Only the values given, by field id.
+    let stored: serde_json::Map<String, serde_json::Value> = new
+        .fields
+        .iter()
+        .filter(|(id, _)| values.get(&id.as_u128()).is_some_and(|v| !v.is_empty()))
+        .map(|(id, json)| (id.to_string(), json.clone()))
+        .collect();
+    let stored = serde_json::Value::Object(stored);
+    let issue = repo::create(
+        conn,
+        &repo::NewIssue {
+            id: infra::id::new_id(),
+            project_id: new.project_id,
+            project_key: new.project_key,
+            type_id: new.type_id,
+            status_id: status,
+            parent_id: new.parent_id,
+            summary: new.summary,
+            description: new.description,
+            priority: new.priority.as_str(),
+            reporter_id: new.reporter_id,
+            assignee_id: new.assignee_id,
+            start_date: new.start_date,
+            due_date: new.due_date,
+            fields: &stored,
+        },
+    )
+    .await?;
+    infra::outbox::record(
+        conn,
+        &infra::outbox::Event {
+            kind: "issue.created",
+            aggregate_type: "issue",
+            aggregate_id: issue.id,
+            payload: serde_json::json!({
+                "key": issue.key,
+                "projectId": new.project_id,
+                "typeId": issue.type_id,
+                "assigneeId": issue.assignee_id,
+            }),
+            actor_id: author.actor_id,
+        },
+    )
+    .await?;
+    infra::audit::record(
+        conn,
+        issue.id,
+        author,
+        &[infra::audit::Entry::action(domain::audit::Action::Created)],
+    )
+    .await?;
+    // Its reporter and its assignee follow it.
+    infra::watchers::watch(conn, issue.id, new.reporter_id).await?;
+    if let Some(assignee) = issue.assignee_id {
+        infra::watchers::watch(conn, issue.id, assignee).await?;
+    }
+    Ok(issue)
+}
+
 /// `POST /api/v1/projects/{key}/issues`: idempotent with `Idempotency-Key`.
 #[utoipa::path(
     post,
@@ -841,10 +977,6 @@ pub async fn create(
     let content = Content::of(&mut tx, project.id).await?;
 
     let mut errors = Vec::new();
-    let values = read_fields(&body.fields).unwrap_or_else(|e| {
-        errors.extend(e);
-        BTreeMap::new()
-    });
     let parent = match body.parent_id {
         None => None,
         Some(id) => match repo::find(&mut tx, id).await? {
@@ -860,20 +992,10 @@ pub async fn create(
     };
     let description = match &body.description {
         None => None,
-        Some(json) => match infra::rich_text::parse(json) {
-            Ok(doc) => match doc.validate() {
-                Ok(()) if doc.is_empty() => None,
-                Ok(()) => Some(infra::rich_text::to_json(&doc)),
-                Err(refusal) => {
-                    errors.push(FieldError::new("description", refusal.code()));
-                    None
-                }
-            },
-            Err(_) => {
-                errors.push(FieldError::new("description", "invalid"));
-                None
-            }
-        },
+        Some(json) => infra::tickets::read_description(json).unwrap_or_else(|e| {
+            errors.push(e);
+            None
+        }),
     };
     if let Some(assignee) = body.assignee_id
         && infra::rule_references::members(&mut tx, &[assignee])
@@ -882,101 +1004,30 @@ pub async fn create(
     {
         errors.push(FieldError::new("assigneeId", "unknown_member"));
     }
-    let type_ids = type_ids_of(&content.fields);
-    let defs = field_defs(&content.fields, &type_ids);
-    let dates_in_order = match (body.start_date, body.due_date) {
-        (Some(start), Some(due)) => start <= due,
-        _ => true,
-    };
-    let milestone = content
-        .types
-        .iter()
-        .any(|t| t.item_id == body.type_id && t.is_milestone);
-    let new = NewIssue {
-        type_id: body.type_id.as_u128(),
-        summary: &body.summary,
-        parent,
-        dates_in_order,
-        milestone_on_one_day: !milestone || one_day(body.start_date, body.due_date),
-        fields: &values,
-    };
-    if let Err(e) = validate_new(&new, &content.type_nodes(), &defs) {
-        // An unknown parent is already named; it is not missing too.
-        let parent_named = errors.iter().any(|e| e.field == "parentId");
-        errors.extend(e.into_iter().filter(|e| !(parent_named && e.field == "parentId")));
-    }
-    let unknown = unknown_references(&mut tx, &content.fields, &values, &errors).await?;
-    errors.extend(unknown);
-    if !errors.is_empty() {
-        return Err(Problem::validation(errors));
-    }
-    let issue_type = content
-        .types
-        .iter()
-        .find(|t| t.item_id == body.type_id)
-        .ok_or_else(|| Problem::validation(vec![FieldError::new("typeId", "not_found")]))?;
-    let status = issue_type
-        .workflow_id
-        .and_then(|w| content.workflows.statuses_of(w).find(|s| s.is_initial))
-        .ok_or(Problem::new(ErrorCode::WorkflowInvalid))?
-        .item_id;
-    // Only the values given, by field id.
-    let stored: serde_json::Map<String, serde_json::Value> = body
-        .fields
-        .iter()
-        .filter(|(id, _)| values.get(&id.as_u128()).is_some_and(|v| !v.is_empty()))
-        .map(|(id, json)| (id.to_string(), json.clone()))
-        .collect();
-    let stored = serde_json::Value::Object(stored);
     let actor = tx.account_id();
-    let priority = body.priority.map_or(Priority::default(), Priority::from);
-    let issue = repo::create(
+    let author = tx.author();
+    let issue = insert(
         &mut tx,
-        &repo::NewIssue {
-            id: infra::id::new_id(),
+        &content,
+        author,
+        &Creation {
             project_id: project.id,
             project_key: &project.key,
             type_id: body.type_id,
-            status_id: status,
-            parent_id: body.parent_id,
             summary: &body.summary,
             description: description.as_ref(),
-            priority: priority.as_str(),
+            priority: body.priority.map_or(Priority::default(), Priority::from),
+            parent_id: body.parent_id,
+            parent,
             reporter_id: actor,
             assignee_id: body.assignee_id,
             start_date: body.start_date,
             due_date: body.due_date,
-            fields: &stored,
+            fields: &body.fields,
         },
+        errors,
     )
     .await?;
-    infra::outbox::record(
-        &mut tx,
-        &infra::outbox::Event {
-            kind: "issue.created",
-            aggregate_type: "issue",
-            aggregate_id: issue.id,
-            payload: serde_json::json!({
-                "key": issue.key,
-                "projectId": project.id,
-                "typeId": issue.type_id,
-                "assigneeId": issue.assignee_id,
-            }),
-            actor_id: Some(actor),
-        },
-    )
-    .await?;
-    crate::issue_history::record(
-        &mut tx,
-        issue.id,
-        &[infra::audit::Entry::action(domain::audit::Action::Created)],
-    )
-    .await?;
-    // Its reporter and its assignee follow it.
-    infra::watchers::watch(&mut tx, issue.id, actor).await?;
-    if let Some(assignee) = issue.assignee_id {
-        infra::watchers::watch(&mut tx, issue.id, assignee).await?;
-    }
     tracing::info!(target: "audit", actor = %actor, issue = %issue.id, key = %issue.key, "ticket created");
     let language = Language::of(&tx, &accept);
     let location = format!("/api/v1/issues/{}", issue.key);

@@ -11,5 +11,6 @@ export const ACTIVITY_ORIGIN: ActivityOrigin[] = [
   'api',
   'mcp',
   'import',
-  'system'
+  'system',
+  'portal'
 ];

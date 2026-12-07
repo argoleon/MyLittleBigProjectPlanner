@@ -351,7 +351,7 @@ pub async fn download(
     };
     let format = Format::parse(&export.format).unwrap_or_default();
     let url = storage.download_url(
-        &browser_host(&state, &tx, &headers),
+        &browser_host(&state, tx.slug(), &headers),
         key,
         format.content_type(),
         &infra::storage::content_disposition("attachment", &export.file_name),
