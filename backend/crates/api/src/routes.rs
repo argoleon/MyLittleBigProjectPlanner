@@ -55,6 +55,7 @@ use crate::notification_rules;
 use crate::notifications;
 use crate::openapi;
 use crate::platform;
+use crate::portal_requests;
 use crate::portals;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::query_assist;
@@ -327,6 +328,12 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
             request_types::set_status_labels
         ))
         .routes(routes!(request_types::portal_list))
+        .routes(routes!(portal_requests::list, portal_requests::submit))
+        .routes(routes!(portal_requests::read))
+        .routes(routes!(portal_requests::comment))
+        .routes(routes!(portal_requests::attach))
+        .routes(routes!(portal_requests::uploaded))
+        .routes(routes!(portal_requests::download))
         .routes(routes!(saved_filters::list, saved_filters::create))
         .routes(routes!(saved_filters::share_groups))
         .routes(routes!(

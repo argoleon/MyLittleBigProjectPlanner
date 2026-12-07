@@ -116,6 +116,7 @@ pub enum OriginView {
     Mcp,
     Import,
     System,
+    Portal,
 }
 
 impl From<Origin> for OriginView {
@@ -126,6 +127,7 @@ impl From<Origin> for OriginView {
             Origin::Mcp => Self::Mcp,
             Origin::Import => Self::Import,
             Origin::System => Self::System,
+            Origin::Portal => Self::Portal,
         }
     }
 }

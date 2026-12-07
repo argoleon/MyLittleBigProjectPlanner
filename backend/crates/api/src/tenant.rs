@@ -325,6 +325,11 @@ impl PortalTx {
         self.inner.tenant_id
     }
 
+    /// The tenant's slug, part of its host name.
+    pub fn slug(&self) -> &str {
+        &self.inner.slug
+    }
+
     /// The tenant's default language, fallback of translated labels.
     pub fn default_locale(&self) -> &str {
         &self.inner.default_locale

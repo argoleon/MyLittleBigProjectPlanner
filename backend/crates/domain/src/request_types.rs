@@ -429,6 +429,34 @@ pub fn validate_status_labels(labels: &[(u128, Labels)], known: &[u128]) -> Resu
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 
+/// What a requester filled in (L13-US03): the fields given a value, built-in
+/// or of the configuration. The summary counts once it holds more than
+/// spaces, the description once it holds text.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Submitted {
+    pub given: BTreeSet<FieldRef>,
+}
+
+/// Why a request does not fit the `form` of its request type, by field: a
+/// value for a field the form does not hold (`not_offered`), or none for a
+/// field it requires (`required`). The ticket's own rules (the
+/// configuration's) are checked when it is created.
+pub fn check_submission(form: &[Effective<'_>], submitted: &Submitted) -> Vec<(FieldRef, &'static str)> {
+    let on_form: BTreeSet<FieldRef> = form.iter().map(|e| e.field).collect();
+    let mut refusals: Vec<(FieldRef, &'static str)> = submitted
+        .given
+        .iter()
+        .filter(|field| !on_form.contains(field))
+        .map(|field| (*field, "not_offered"))
+        .collect();
+    refusals.extend(
+        form.iter()
+            .filter(|e| e.required && !submitted.given.contains(&e.field))
+            .map(|e| (e.field, "required")),
+    );
+    refusals
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -900,5 +928,82 @@ mod tests {
             ]
         );
         assert_eq!(validate_status_labels(&[(1, Labels::new())], &[1]), Ok(()));
+    }
+
+    fn submitted(fields: &[FieldRef]) -> Submitted {
+        Submitted {
+            given: fields.iter().copied().collect(),
+        }
+    }
+
+    #[test]
+    fn a_submission_fills_the_required_fields_of_its_form_and_no_other() {
+        let items = valid_items();
+        let empty = Labels::new();
+        let all = fields();
+        let form = effective(&items, Some(&TYPES[0]), &all, &empty).unwrap();
+        let summary = FieldRef::Builtin(Builtin::Summary);
+        let description = FieldRef::Builtin(Builtin::Description);
+        assert_eq!(
+            check_submission(&form, &submitted(&[summary, FieldRef::Custom(REQUIRED_TEXT)])),
+            vec![]
+        );
+        assert_eq!(
+            check_submission(
+                &form,
+                &submitted(&[
+                    summary,
+                    description,
+                    FieldRef::Custom(REQUIRED_TEXT),
+                    FieldRef::Custom(TEXT)
+                ])
+            ),
+            vec![]
+        );
+        // Nothing given: the summary and the required field are missing.
+        assert_eq!(
+            check_submission(&form, &submitted(&[])),
+            vec![
+                (summary, "required"),
+                (FieldRef::Custom(REQUIRED_TEXT), "required")
+            ]
+        );
+        // Fields off the form are refused, even ones the type has.
+        assert_eq!(
+            check_submission(
+                &form,
+                &submitted(&[
+                    summary,
+                    FieldRef::Custom(REQUIRED_TEXT),
+                    FieldRef::Builtin(Builtin::Priority),
+                    FieldRef::Custom(HIDDEN_TEXT),
+                    FieldRef::Custom(99),
+                ])
+            ),
+            vec![
+                (FieldRef::Builtin(Builtin::Priority), "not_offered"),
+                (FieldRef::Custom(HIDDEN_TEXT), "not_offered"),
+                (FieldRef::Custom(99), "not_offered"),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_submission_follows_the_form_as_the_configuration_has_it_now() {
+        // Set optional, then required by the configuration: required.
+        let items = vec![summary(), item(FieldRef::Custom(TEXT), false)];
+        let all = vec![
+            field(TEXT, Kind::ShortText, every_type(&REQUIRED_RULE)),
+            field(REQUIRED_TEXT, Kind::SingleSelect, every_type(&REQUIRED_RULE)),
+        ];
+        let empty = Labels::new();
+        let form = effective(&items, Some(&TYPES[0]), &all, &empty).unwrap();
+        assert_eq!(
+            check_submission(&form, &submitted(&[FieldRef::Builtin(Builtin::Summary)])),
+            vec![
+                (FieldRef::Custom(TEXT), "required"),
+                (FieldRef::Custom(REQUIRED_TEXT), "required"),
+            ]
+        );
     }
 }

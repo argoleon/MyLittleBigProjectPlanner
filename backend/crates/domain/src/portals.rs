@@ -190,9 +190,34 @@ pub fn access(portal: PortalAccess, visitor: Visitor) -> Access {
     }
 }
 
+/// Whether a requester (`account`) reaches, on a portal whose project is
+/// `portal_project`, the ticket of `project` reported by `reporter`: only
+/// the tickets they reported in that project (L13-US03), whatever their
+/// permissions on projects.
+pub fn reaches_request(project: u128, reporter: Option<u128>, portal_project: u128, account: u128) -> bool {
+    project == portal_project && reporter == Some(account)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_requester_reaches_only_the_tickets_they_reported_in_the_portal_project() {
+        let (portal_project, other_project, me, someone) = (1, 2, 10, 11);
+        assert!(reaches_request(portal_project, Some(me), portal_project, me));
+        // Someone else's, even in the same project.
+        assert!(!reaches_request(
+            portal_project,
+            Some(someone),
+            portal_project,
+            me
+        ));
+        // Theirs, in another project.
+        assert!(!reaches_request(other_project, Some(me), portal_project, me));
+        // A reporter erased.
+        assert!(!reaches_request(portal_project, None, portal_project, me));
+    }
 
     fn input(visibility: Visibility, anonymous: bool, signup: bool) -> PortalInput {
         PortalInput {

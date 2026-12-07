@@ -436,6 +436,43 @@ pub async fn id_of_key(conn: &mut PgConnection, key: &str) -> Result<Option<Uuid
     .await
 }
 
+/// The tickets `reporter` reported in `project`, newest first, `limit` per
+/// page after `after`: a requester's requests on a portal (L13-US03).
+pub async fn reported_in(
+    conn: &mut PgConnection,
+    project: Uuid,
+    reporter: Uuid,
+    after: Option<Keyset>,
+    limit: usize,
+) -> Result<Page<Issue>, sqlx::Error> {
+    let rows = sqlx::query_as!(
+        Row,
+        r#"
+        SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,
+               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.assignee_id,
+               app_member_name(i.assignee_id) AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
+               i.version
+        FROM issue i
+        WHERE i.reporter_id = $1 AND i.project_id = $2
+          AND ($3::timestamptz IS NULL OR (i.created_at, i.id) < ($3, $4))
+        ORDER BY i.created_at DESC, i.id DESC
+        LIMIT $5
+        "#,
+        reporter,
+        project,
+        after.map(|k| k.created_at),
+        after.map(|k| k.id),
+        i64::try_from(limit + 1).unwrap_or(i64::MAX)
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(page_from_rows(
+        rows.into_iter().map(Issue::from).collect(),
+        limit,
+        Issue::keyset,
+    ))
+}
+
 /// The tickets assigned to `account` or reported by them, newest first,
 /// `limit` per page after `after`.
 pub async fn of_account(

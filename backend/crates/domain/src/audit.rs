@@ -23,10 +23,19 @@ pub enum Origin {
     Import,
     /// A background job (configuration migration…), on nobody's behalf.
     System,
+    /// A request portal, for a requester (L13).
+    Portal,
 }
 
 impl Origin {
-    pub const ALL: [Self; 5] = [Self::Interface, Self::Api, Self::Mcp, Self::Import, Self::System];
+    pub const ALL: [Self; 6] = [
+        Self::Interface,
+        Self::Api,
+        Self::Mcp,
+        Self::Import,
+        Self::System,
+        Self::Portal,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -35,6 +44,7 @@ impl Origin {
             Self::Mcp => "mcp",
             Self::Import => "import",
             Self::System => "system",
+            Self::Portal => "portal",
         }
     }
 
