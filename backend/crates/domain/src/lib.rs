@@ -45,6 +45,7 @@ pub mod notify;
 pub mod oidc;
 pub mod overload;
 pub mod permissions;
+pub mod portals;
 pub mod query;
 pub mod rank;
 pub mod recurrence;

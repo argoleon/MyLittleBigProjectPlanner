@@ -63,6 +63,7 @@ pub mod overload;
 pub mod pagination;
 pub mod permissions;
 pub mod platform;
+pub mod portals;
 pub mod query_suggestions;
 pub mod rate_limit;
 pub mod recurring_series;

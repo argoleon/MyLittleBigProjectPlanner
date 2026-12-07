@@ -125,5 +125,11 @@ export const ERROR_CODE: ErrorCode[] = [
   'attachment.not_uploaded',
   'attachment.not_scanned',
   'storage.unavailable',
-  'query.invalid'
+  'query.invalid',
+  'portal.slug_taken',
+  'portal.slug_locked',
+  'portal.published',
+  'portal.option_not_allowed',
+  'portal.sign_in_required',
+  'portal.access_denied'
 ];
