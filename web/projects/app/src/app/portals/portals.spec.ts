@@ -3,21 +3,26 @@
  * level and the real translations: the rules of the settings, the portals
  * list, creation with a suggested address, the settings page (publish,
  * unpublish, delete) and its General tab (visibility and options, address
- * fixed while published, saving with the version, errors), accessibility.
+ * fixed while published, project fixed with request types, saving with the
+ * version, errors); the request types (L13-US02): the rules of their forms,
+ * the list reordered, the editor (required fields locked, fields offered
+ * per type, labels, removal) and the public status labels; accessibility.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Node, Portal, provideApi, provideMaterialDefaults } from 'ui';
+import { Node, Portal, PortalStatusLabel, RequestType, RequestTypeOption, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { PortalGeneralTab } from './portal-general-tab';
+import { PortalRequestTypesTab } from './portal-request-types-tab';
 import { PortalSettingsPage } from './portal-settings-page';
 import { PortalUpcomingTab } from './portal-upcoming-tab';
 import { PortalsPage } from './portals-page';
 import { allowsAnonymous, allowsSelfSignup, bodyOf, generalValueOf, sameValue, slugFromName } from './portals';
+import { addable, fieldsBody, newRow, refKey, reorderedIds, rowsFor, shownCount } from './request-types';
 
 const PROJECT_ID = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7a01';
 const OTHER_ID = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7a02';
@@ -33,6 +38,7 @@ const SUPPORT: Portal = {
   published: false,
   publishedAt: null,
   createdAt: '2026-12-07T09:00:00Z',
+  requestTypeCount: 0,
   version: 3,
 };
 const SUPPLIERS: Portal = {
@@ -409,6 +415,13 @@ describe('PortalSettingsPage', () => {
     expect(deleted.request.headers.get('If-Match')).toBe('"3"');
   });
 
+  it('keeps the project of a portal that has request types', async () => {
+    const { form, text } = await open({ ...SUPPORT, requestTypeCount: 2 });
+    const project = form()!.querySelector('mat-select[formcontrolname="projectId"]')!;
+    expect(project.getAttribute('aria-disabled')).toBe('true');
+    expect(text(project.closest('mat-form-field')!.querySelector('mat-hint'))).toBe('The portal has request types: its project stays.');
+  });
+
   it('shows the tabs still to come, and a portal that cannot be read', async () => {
     const upcoming = await open(SUPPORT, 'appearance');
     expect(upcoming.text(upcoming.root().querySelector('ui-empty-state'))).toContain('Logo, colors and welcome text');
@@ -416,5 +429,327 @@ describe('PortalSettingsPage', () => {
     TestBed.resetTestingModule();
     const missing = await open(null);
     expect(missing.root().querySelector('ui-error-state')).not.toBeNull();
+  });
+});
+
+const TASK = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b01';
+const BUG = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b02';
+const EPIC = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b03';
+const APPLICATION = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7c01';
+const NOTES = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7c02';
+const GONE = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7c03';
+const BUILTINS: RequestTypeOption['fields'] = [
+  { builtin: 'summary', label: 'Summary', requiredByConfiguration: true },
+  { builtin: 'description', label: 'Description', requiredByConfiguration: false },
+  { builtin: 'priority', label: 'Priority', requiredByConfiguration: false },
+  { builtin: 'due_date', label: 'Due date', requiredByConfiguration: false },
+];
+const OPTIONS: { issueTypes: RequestTypeOption[] } = {
+  issueTypes: [
+    { id: EPIC, label: 'Epic', icon: 'bolt', color: 'epic', offerable: false, fields: [] },
+    { id: TASK, label: 'Task', icon: 'task_alt', color: 'task', offerable: true, fields: BUILTINS },
+    {
+      id: BUG,
+      label: 'Bug',
+      icon: 'bug_report',
+      color: 'bug',
+      offerable: true,
+      fields: [
+        ...BUILTINS,
+        { fieldId: APPLICATION, label: 'Application', kind: 'single_select', requiredByConfiguration: true },
+        { fieldId: NOTES, label: 'Notes', kind: 'short_text', requiredByConfiguration: false },
+      ],
+    },
+  ],
+};
+function requestField(field: Partial<RequestType['fields'][number]>): RequestType['fields'][number] {
+  return { dropped: false, required: false, requiredByConfiguration: false, labelTranslations: {}, helpTranslations: {}, ...field };
+}
+const INCIDENT: RequestType = {
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7e01',
+  name: 'Report an incident',
+  nameTranslations: { fr: 'Signaler un incident', en: 'Report an incident' },
+  description: 'Something does not work.',
+  descriptionTranslations: { en: 'Something does not work.' },
+  icon: 'report',
+  issueTypeId: BUG,
+  issueType: { id: BUG, label: 'Bug', icon: 'bug_report', color: 'bug' },
+  fields: [
+    requestField({ builtin: 'summary', label: 'Summary', required: true, requiredByConfiguration: true }),
+    requestField({ fieldId: APPLICATION, label: 'Application', required: true, requiredByConfiguration: true, kind: 'single_select' }),
+    requestField({ fieldId: NOTES, label: 'Notes', kind: 'short_text', helpTranslations: { en: 'Anything else?' } }),
+    requestField({ fieldId: GONE, label: 'Old field', dropped: true }),
+  ],
+  availability: 'available',
+  position: 0,
+  version: 2,
+};
+const QUESTION: RequestType = {
+  ...INCIDENT,
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7e02',
+  name: 'Ask a question',
+  nameTranslations: { en: 'Ask a question' },
+  description: null,
+  descriptionTranslations: {},
+  icon: 'help',
+  issueTypeId: TASK,
+  issueType: { id: TASK, label: 'Task', icon: 'task_alt', color: 'task' },
+  fields: [requestField({ builtin: 'summary', label: 'Summary', required: true, requiredByConfiguration: true })],
+  availability: 'required_field_not_offerable',
+  position: 1,
+  version: 1,
+};
+const TODO = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7f01';
+const DOING = '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7f02';
+const STATUSES: { items: PortalStatusLabel[] } = {
+  items: [
+    { statusId: TODO, workflow: 'Standard workflow', status: 'To do', category: 'todo', configurationLabel: 'Received', labelTranslations: {}, label: 'Received' },
+    {
+      statusId: DOING,
+      workflow: 'Standard workflow',
+      status: 'Doing',
+      category: 'in_progress',
+      configurationLabel: null,
+      labelTranslations: { en: 'Being handled' },
+      label: 'Being handled',
+    },
+  ],
+};
+
+describe('request type rules', () => {
+  const bug = OPTIONS.issueTypes[2];
+
+  it('starts a new form with the summary, the required fields and the description', () => {
+    const rows = rowsFor(bug);
+    expect(rows.map((r) => [r.key, r.locked, r.required])).toEqual([
+      ['builtin:summary', true, true],
+      ['builtin:description', false, false],
+      [`field:${APPLICATION}`, true, true],
+    ]);
+    expect(addable(bug, rows).map((o) => o.label)).toEqual(['Priority', 'Due date', 'Notes']);
+    expect(addable(null, rows)).toEqual([]);
+  });
+
+  it('keeps the fields still offered, in their order, then adds the required ones', () => {
+    const rows = rowsFor(bug, INCIDENT.fields);
+    expect(rows.map((r) => r.key)).toEqual(['builtin:summary', `field:${APPLICATION}`, `field:${NOTES}`]);
+    expect(rows[2].helpTranslations).toEqual({ en: 'Anything else?' });
+    // Moved to tasks: Application and Notes are not offered there.
+    expect(rowsFor(OPTIONS.issueTypes[1], rows).map((r) => r.key)).toEqual(['builtin:summary']);
+    const back = rowsFor(bug, [{ builtin: 'due_date', required: true }]);
+    expect(back.map((r) => [r.key, r.required])).toEqual([
+      ['builtin:due_date', true],
+      ['builtin:summary', true],
+      [`field:${APPLICATION}`, true],
+    ]);
+  });
+
+  it('sends each field as a built-in one or a configuration field, required when locked', () => {
+    const rows = [...rowsFor(bug), newRow(bug.fields[5])];
+    rows[2] = { ...rows[2], required: false };
+    expect(fieldsBody(rows)).toEqual([
+      { builtin: 'summary', required: true, labelTranslations: {}, helpTranslations: {} },
+      { builtin: 'description', required: false, labelTranslations: {}, helpTranslations: {} },
+      { fieldId: APPLICATION, required: true, labelTranslations: {}, helpTranslations: {} },
+      { fieldId: NOTES, required: false, labelTranslations: {}, helpTranslations: {} },
+    ]);
+    expect(refKey({ builtin: 'priority' })).toBe('builtin:priority');
+    expect(refKey({ fieldId: NOTES })).toBe(`field:${NOTES}`);
+  });
+
+  it('reorders ids and counts the fields shown', () => {
+    expect(reorderedIds([{ id: 'a' }, { id: 'b' }, { id: 'c' }], 0, 2)).toEqual(['b', 'c', 'a']);
+    expect(shownCount(INCIDENT.fields)).toBe(3);
+  });
+});
+
+describe('PortalRequestTypesTab', () => {
+  const base = `/api/v1/portals/${SUPPORT.id}`;
+  const isList = (url: string, method: string) => url === `${base}/request-types` && method === 'GET';
+  const isOptions = (url: string) => url === `${base}/request-type-options`;
+  const isStatuses = (url: string, method: string) => url === `${base}/status-labels` && method === 'GET';
+  const isRequestType = (id: string, method: string) => (url: string, m: string) => url === `${base}/request-types/${id}` && m === method;
+
+  async function open(items: RequestType[] = [INCIDENT, QUESTION]) {
+    const kit = setup([
+      {
+        path: 'portals/:id',
+        component: PortalSettingsPage,
+        children: [{ path: 'request-types', component: PortalRequestTypesTab }],
+      },
+    ]);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(`/portals/${SUPPORT.id}/request-types`);
+    await kit.reply(isPortal(SUPPORT.id), { ...SUPPORT, requestTypeCount: items.length });
+    await kit.reply(isList, { items });
+    await kit.reply(isOptions, OPTIONS);
+    await kit.reply(isStatuses, items.length ? STATUSES : { items: [] });
+    const tab = () => kit.root().querySelector('app-portal-request-types-tab')!;
+    const labels = () => tab().querySelector('section[aria-labelledby="status-labels-title"]')!;
+    const rows = () => Array.from(tab().querySelectorAll('tr[mat-row]'));
+    const select = async (selector: string, option: string) => {
+      await kit.click(kit.dialog().querySelector(`${selector} .mat-mdc-select-trigger`));
+      await kit.click(Array.from(document.querySelectorAll('mat-option')).find((o) => kit.text(o)?.endsWith(option)) ?? null);
+    };
+    const fieldKeys = () => Array.from(kit.dialog().querySelectorAll('li.field')).map((f) => f.getAttribute('data-key'));
+    const field = (key: string) => kit.dialog().querySelector(`li.field[data-key="${key}"]`)!;
+    return { ...kit, harness, tab, labels, rows, select, fieldKeys, field };
+  }
+
+  afterEach(() => {
+    TestBed.inject(MatDialog).closeAll();
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('lists the request types in their order and moves them with the arrow buttons', async () => {
+    const { rows, text, click, reply, tab, harness } = await open();
+    expect(rows().map((r) => Array.from(r.querySelectorAll('td')).slice(2, 4).map((c) => text(c)))).toEqual([
+      ['Bug', '3 field(s)'],
+      ['Task', '1 field(s)'],
+    ]);
+    expect(rows().map((r) => [text(r.querySelector('.type-icon')), text(r.querySelector('.name')), text(r.querySelector('.secondary'))])).toEqual([
+      ['report', 'Report an incident', 'Something does not work.'],
+      ['help', 'Ask a question', undefined],
+    ]);
+    expect(text(rows()[1].querySelector('.warning'))).toBe('Hidden from requesters: the configuration requires a field a portal cannot offer.');
+    expect(rows()[0].querySelector('.warning')).toBeNull();
+    expect(rows()[0].querySelector<HTMLButtonElement>('button.up')!.disabled).toBe(true);
+    expect(rows()[1].querySelector<HTMLButtonElement>('button.down')!.disabled).toBe(true);
+    expect(await axeViolations(harness.routeNativeElement!.parentElement!)).toEqual([]);
+
+    await click(rows()[0].querySelector('button.down'));
+    const moved = await reply((url, method) => url === `${base}/request-types/order` && method === 'PUT', {
+      items: [{ ...QUESTION, position: 0 }, { ...INCIDENT, position: 1 }],
+    });
+    expect(moved.request.body).toEqual({ ids: [QUESTION.id, INCIDENT.id] });
+    expect(text(tab().querySelector('[role="status"]'))).toBe('Report an incident is now in position 2.');
+    expect(rows().map((r) => text(r.querySelector('.name')))).toEqual(['Ask a question', 'Report an incident']);
+  });
+
+  it('says when there is no request type yet, nor statuses', async () => {
+    const { tab, text, labels } = await open([]);
+    expect(text(tab().querySelector('ui-empty-state'))).toContain('No request type yet');
+    expect(Array.from(labels().querySelectorAll('.intro')).map((p) => text(p))).toContain(
+      'The statuses appear here once the portal has a request type.',
+    );
+    expect(labels().querySelector('button.save-labels')).toBeNull();
+  });
+
+  it('adds a request type: the fields offered follow the ticket type, required ones locked', async () => {
+    const { tab, button, click, dialog, select, fieldKeys, field, type, reply, closed, text, http } = await open();
+    await click(button('Add', tab()));
+    expect(text(dialog().querySelector('h2'))).toBe('New request type');
+    // The first type a form can use: tasks (epics require a field a portal cannot offer).
+    expect(fieldKeys()).toEqual(['builtin:summary', 'builtin:description']);
+    await select('mat-select[formcontrolname="issueTypeId"]', 'Bug');
+    expect(fieldKeys()).toEqual(['builtin:summary', 'builtin:description', `field:${APPLICATION}`]);
+    const application = field(`field:${APPLICATION}`);
+    expect(text(application.querySelector('.secondary'))).toBe('Required by the configuration');
+    expect(application.querySelector<HTMLButtonElement>('button[role="switch"]')!.disabled).toBe(true);
+    expect(application.querySelector<HTMLButtonElement>('button.remove')!.disabled).toBe(true);
+    expect(text(field('builtin:summary').querySelector('.secondary'))).toBe('Always required');
+    expect(field('builtin:summary').querySelector<HTMLButtonElement>('button.remove')!.disabled).toBe(true);
+
+    await click(field('builtin:description').querySelector('button.remove'));
+    await select('.add-field', 'Notes');
+    expect(fieldKeys()).toEqual(['builtin:summary', `field:${APPLICATION}`, `field:${NOTES}`]);
+    await click(field(`field:${NOTES}`).querySelector('button[role="switch"]'));
+    await click(field(`field:${NOTES}`).querySelector('button.up'));
+    const customize = field(`field:${NOTES}`).querySelector('button.customize')!;
+    await click(customize);
+    expect(customize.getAttribute('aria-expanded')).toBe('true');
+    await type(field(`field:${NOTES}`).querySelector('.customization input[lang="en"]'), 'Details');
+
+    // The name is required in French, the fallback language.
+    await click(dialog().querySelector('button[type="submit"]'));
+    expect(http.match((r) => r.method === 'POST')).toEqual([]);
+    const name = dialog().querySelector('ui-translatable-input')!;
+    await type(name.querySelector('input[lang="fr"]'), 'Signaler un incident');
+    await type(name.querySelector('input[lang="en"]'), 'Report an incident');
+    await click(dialog().querySelector('button[type="submit"]'));
+    const created = await reply((url, method) => url === `${base}/request-types` && method === 'POST', INCIDENT, 201);
+    expect(created.request.headers.get('Idempotency-Key')).toBeTruthy();
+    expect(created.request.body).toEqual({
+      nameTranslations: { fr: 'Signaler un incident', en: 'Report an incident' },
+      descriptionTranslations: {},
+      icon: 'report',
+      issueTypeId: BUG,
+      fields: [
+        { builtin: 'summary', required: true, labelTranslations: {}, helpTranslations: {} },
+        { fieldId: NOTES, required: true, labelTranslations: { en: 'Details' }, helpTranslations: {} },
+        { fieldId: APPLICATION, required: true, labelTranslations: {}, helpTranslations: {} },
+      ],
+    });
+    await closed();
+    await reply(isList, { items: [INCIDENT, QUESTION] });
+    await reply(isStatuses, STATUSES);
+    await reply(isPortal(SUPPORT.id), { ...SUPPORT, requestTypeCount: 2 });
+    expect(text(tab().querySelector('[role="status"]'))).toBe('Report an incident is saved.');
+  });
+
+  it('edits a request type with its version, leaving out the fields no longer offered', async () => {
+    const { rows, click, dialog, fieldKeys, reply, text, type } = await open();
+    await click(rows()[0].querySelector('button.edit'));
+    expect(text(dialog().querySelector('h2'))).toBe('Edit the request type');
+    expect(text(dialog().querySelector('[role="status"]'))).toBe(
+      '1 field(s) no longer offered by the project configuration will be removed when you save.',
+    );
+    expect(fieldKeys()).toEqual(['builtin:summary', `field:${APPLICATION}`, `field:${NOTES}`]);
+
+    await click(dialog().querySelector('button[type="submit"]'));
+    const refused = await reply(
+      isRequestType(INCIDENT.id, 'PUT'),
+      problem(400, 'validation_failed', [{ field: 'nameTranslations.en', code: 'too_long' }]),
+      400,
+    );
+    expect(refused.request.headers.get('If-Match')).toBe('"2"');
+    expect((refused.request.body as { fields: object[] }).fields).toEqual([
+      { builtin: 'summary', required: true, labelTranslations: {}, helpTranslations: {} },
+      { fieldId: APPLICATION, required: true, labelTranslations: {}, helpTranslations: {} },
+      { fieldId: NOTES, required: false, labelTranslations: {}, helpTranslations: { en: 'Anything else?' } },
+    ]);
+    expect(text(dialog().querySelector('mat-error'))).toBe('The text is too long.');
+
+    // Corrected, the name is sent again.
+    await type(dialog().querySelector('ui-translatable-input input[lang="en"]'), 'Incident');
+    await click(dialog().querySelector('button[type="submit"]'));
+    await reply(isRequestType(INCIDENT.id, 'PUT'), problem(412, 'precondition_failed'), 412);
+    expect(text(dialog().querySelector('[role="alert"]'))).toContain('changed this item in the meantime');
+  });
+
+  it('removes a request type after confirmation', async () => {
+    const { rows, click, dialog, button, reply, closed, text, tab } = await open();
+    await click(rows()[1].querySelector('button.edit'));
+    await click(button('Remove', dialog()));
+    expect(text(dialog().querySelector('h2'))).toBe('Remove Ask a question?');
+    await click(button('Remove', dialog()));
+    await closed();
+    const removed = await reply(isRequestType(QUESTION.id, 'DELETE'), null, 204);
+    expect(removed.request.headers.get('If-Match')).toBe('"1"');
+    await closed();
+    await reply(isList, { items: [INCIDENT] });
+    await reply(isStatuses, STATUSES);
+    await reply(isPortal(SUPPORT.id), { ...SUPPORT, requestTypeCount: 1 });
+    expect(text(tab().querySelector('[role="status"]'))).toBe('Ask a question is removed.');
+    expect(rows().length).toBe(1);
+  });
+
+  it('sets the labels requesters see for the statuses', async () => {
+    const { labels, text, type, click, reply } = await open();
+    const statuses = () => Array.from(labels().querySelectorAll('li.status'));
+    expect(statuses().map((s) => text(s.querySelector('.shown')))).toEqual(['Requesters see: Received', 'Requesters see: Being handled']);
+    expect(text(statuses()[1].querySelector('.secondary'))).toBe('Standard workflow · In progress');
+    await type(statuses()[0].querySelector('input[lang="fr"]'), 'Reçue par l’équipe');
+    await click(labels().querySelector('button.save-labels'));
+    const saved = await reply((url, method) => url === `${base}/status-labels` && method === 'PUT', {
+      items: [{ ...STATUSES.items[0], labelTranslations: { fr: 'Reçue par l’équipe' } }, STATUSES.items[1]],
+    });
+    expect(saved.request.body).toEqual({
+      labels: [
+        { statusId: TODO, labelTranslations: { fr: 'Reçue par l’équipe' } },
+        { statusId: DOING, labelTranslations: { en: 'Being handled' } },
+      ],
+    });
+    expect(text(labels().querySelector('[role="status"]'))).toBe('The status labels are saved.');
   });
 });

@@ -177,6 +177,7 @@ export interface StatusDialogData {
           [fallback]="null"
           [maxLength]="60"
         />
+        <p class="intro">{{ 'config.workflows.status.portalLabelHint' | transloco }}</p>
         <mat-slide-toggle formControlName="isInitial">{{ 'config.workflows.status.initial' | transloco }}</mat-slide-toggle>
       </mat-dialog-content>
       <mat-dialog-actions align="end">
