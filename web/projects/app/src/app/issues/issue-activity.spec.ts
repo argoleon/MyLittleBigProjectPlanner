@@ -84,6 +84,7 @@ const ENTRIES: ActivityEntry[] = [
     field: 'description',
     old: null,
     new: { kind: 'richText', text: null, html: '<p>The new text</p>' },
+    origin: 'portal',
     createdAt: '2026-11-03T15:05:00Z',
   }),
   entry('e1', { action: 'created', actor: null, origin: 'system', createdAt: '2026-11-02T08:00:00Z' }),
@@ -166,14 +167,14 @@ describe('the Activity tab of the ticket page', () => {
 
   afterEach(() => TestBed.inject(MatDialog).closeAll());
 
-  it('shows the activity first, newest first, as sentences with their date, MCP marked', async () => {
+  it('shows the activity first, newest first, as sentences with their date, MCP and the portal marked', async () => {
     const { tabs, texts, panel, text } = await openTicket();
     expect(texts('[role="tab"]', tabs())).toEqual(['Activity', 'Comments (3)', 'Time spent (0 h)']);
     expect(tabs().querySelector('[role="tab"][aria-selected="true"]')?.textContent?.trim()).toBe('Activity');
     expect(texts('.entry .sentence')).toEqual([
       'Camille Martin changed Application: Directory → Mail via MCP',
       'Lucas Bernard changed the status: To do → In progress',
-      'Lucas Bernard changed the description',
+      'Lucas Bernard changed the description via the portal',
       'The system created the ticket',
     ]);
     expect(texts('.entry .avatar')).toEqual(['CM', 'LB', 'LB', 'TS']);

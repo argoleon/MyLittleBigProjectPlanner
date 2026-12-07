@@ -315,6 +315,7 @@ export type { PortalSite } from './models/portal-site';
 export type { PortalStatusLabel } from './models/portal-status-label';
 export type { PortalStatusLabelFields } from './models/portal-status-label-fields';
 export type { PortalStatusLabels } from './models/portal-status-labels';
+export type { PortalViewer } from './models/portal-viewer';
 export type { PortalVisibility } from './models/portal-visibility';
 export type { PostFunctionKind } from './models/post-function-kind';
 export type { Problem } from './models/problem';
