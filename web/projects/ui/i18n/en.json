@@ -649,6 +649,14 @@
       "name_taken": "This project already has a version with this name.",
       "not_unreleased": "This version is released or archived already.",
       "not_released": "This version is not released."
+    },
+    "portal": {
+      "slug_taken": "Another portal of the organization has this address.",
+      "slug_locked": "The address of a published portal does not change: unpublish it first.",
+      "published": "A published portal cannot be deleted: unpublish it first.",
+      "option_not_allowed": "An option is not allowed by the portal’s access setting.",
+      "sign_in_required": "Sign in to open this portal.",
+      "access_denied": "Your account does not give access to this portal."
     }
   },
   "dialog": {
@@ -3602,5 +3610,102 @@
     "live": {
       "updated": "The Gantt was updated with other members’ changes."
     }
+  },
+  "portals": {
+    "new": "New portal",
+    "loading": "Loading the portals",
+    "empty": "No portal yet",
+    "emptyHint": "A portal gives requesters a dedicated entry point to a project: create one, choose who can reach it, then publish it.",
+    "caption": "Portals of the organization",
+    "columns": {
+      "name": "Portal",
+      "project": "Target project",
+      "visibility": "Access",
+      "state": "State"
+    },
+    "state": {
+      "published": "Published",
+      "draft": "Draft"
+    },
+    "visibility": {
+      "public": {
+        "label": "Public",
+        "hint": "Everyone, including without an account"
+      },
+      "authenticated": {
+        "label": "Authenticated",
+        "hint": "Any account, internal or external"
+      },
+      "internal": {
+        "label": "Internal",
+        "hint": "Internal accounts, through the organization's SSO"
+      },
+      "invitation_only": {
+        "label": "Invitation only",
+        "hint": "Invited customers or suppliers only"
+      }
+    },
+    "create": {
+      "title": "New portal",
+      "submit": "Create"
+    },
+    "fields": {
+      "name": "Name",
+      "slug": "Address",
+      "slugHint": "Lower-case letters, digits and hyphens.",
+      "slugFormat": "2 to 40 lower-case letters, digits and single hyphens, not at either end.",
+      "slugLocked": "Fixed while the portal is published.",
+      "project": "Target project",
+      "projectHint": "Requests become tickets of this project.",
+      "projectsLoading": "Loading the projects"
+    },
+    "tabs": {
+      "general": "General",
+      "requestTypes": "Request types",
+      "appearance": "Appearance",
+      "emails": "Emails"
+    },
+    "settings": {
+      "breadcrumb": "Breadcrumb",
+      "project": "Target project: {{ name }} ({{ key }})",
+      "view": "View the portal",
+      "preview": "Preview the portal",
+      "newWindow": "(opens in a new window)",
+      "publish": "Publish",
+      "unpublish": "Unpublish",
+      "delete": "Delete",
+      "tabsLabel": "Portal settings",
+      "unpublishTitle": "Unpublish {{ name }}?",
+      "unpublishMessage": "Requesters will no longer reach the portal: its address will answer “not found” until it is published again.",
+      "deleteTitle": "Delete {{ name }}?",
+      "deleteMessage": "The portal and its settings are deleted. The tickets it created stay in their project.",
+      "published": "The portal is published: requesters can reach it.",
+      "unpublished": "The portal is unpublished: requesters no longer reach it."
+    },
+    "general": {
+      "accessTitle": "Who can access the portal?",
+      "anonymous": "Allow requests without an account",
+      "anonymousHint": "Email required, signed tracking link, automatic anti-bot check.",
+      "anonymousPublicOnly": "Only a public portal accepts requests without an account.",
+      "selfSignup": "Open sign-up for external accounts",
+      "selfSignupHint": "Otherwise, by invitation only.",
+      "selfSignupNotAllowed": "Only a public or authenticated portal lets external accounts sign up.",
+      "identityTitle": "Name and address",
+      "unsaved": "Unsaved changes",
+      "save": "Save",
+      "saved": "The portal settings are saved."
+    },
+    "upcoming": {
+      "requestTypes": "Request types and their forms come with the next step of the portal work package.",
+      "appearance": "Logo, colors and welcome text come with the portal customization.",
+      "emails": "Email notifications to requesters come with a later step of the portal work package."
+    }
+  },
+  "portalSite": {
+    "preview": "Preview: this portal is not published, only the organization's admins see it.",
+    "notFound": "Portal not found",
+    "notFoundHint": "Check the address you were given: this portal does not exist, or is not open.",
+    "signInHint": "Signing in to portals comes soon; members of the organization can sign in to the application first.",
+    "deniedHint": "Ask the organization that sent you the address for access."
   }
 }

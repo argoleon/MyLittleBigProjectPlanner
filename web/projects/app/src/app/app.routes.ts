@@ -4,6 +4,7 @@ import { authGuard, signedOutGuard, stageGuard } from 'ui';
 import { adminHomeGuard } from './admin/admin-tabs';
 import { MainLayout } from './layout/main-layout';
 import { NAVIGATION } from './navigation';
+import { tenantAdminGuard } from './portals/portals';
 
 /**
  * The pages before signing in, then every screen of signed-in members
@@ -50,7 +51,7 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       // Screens not built yet show "coming soon".
-      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/gantt', '/portfolios', '/search', '/tickets', '/time', '/workload'].includes(item.route)).map((item) => ({
+      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/gantt', '/portals', '/portfolios', '/search', '/tickets', '/time', '/workload'].includes(item.route)).map((item) => ({
         path: item.route.slice(1),
         pathMatch: 'full' as const,
         title: item.labelKey,
@@ -177,6 +178,38 @@ export const routes: Routes = [
         path: 'portfolios',
         title: 'nav.portfolios',
         loadComponent: () => import('./hierarchy/portfolios-page').then((m) => m.PortfoliosPage),
+      },
+      {
+        path: 'portals',
+        pathMatch: 'full',
+        title: 'nav.portals',
+        canActivate: [tenantAdminGuard],
+        loadComponent: () => import('./portals/portals-page').then((m) => m.PortalsPage),
+      },
+      {
+        path: 'portals/:id',
+        canActivate: [tenantAdminGuard],
+        loadComponent: () => import('./portals/portal-settings-page').then((m) => m.PortalSettingsPage),
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'general' },
+          {
+            path: 'general',
+            title: 'portals.tabs.general',
+            loadComponent: () => import('./portals/portal-general-tab').then((m) => m.PortalGeneralTab),
+          },
+          ...(
+            [
+              ['request-types', 'portals.tabs.requestTypes', 'portals.upcoming.requestTypes'],
+              ['appearance', 'portals.tabs.appearance', 'portals.upcoming.appearance'],
+              ['emails', 'portals.tabs.emails', 'portals.upcoming.emails'],
+            ] as const
+          ).map(([path, title, messageKey]) => ({
+            path,
+            title,
+            data: { messageKey },
+            loadComponent: () => import('./portals/portal-upcoming-tab').then((m) => m.PortalUpcomingTab),
+          })),
+        ],
       },
       {
         // The view of a node; its settings are the routes below.
