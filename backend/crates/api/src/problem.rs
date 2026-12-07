@@ -162,11 +162,18 @@ pub enum ErrorCode {
     StorageUnavailable,
     // Query language (L06).
     QueryInvalid,
+    // Request portals (L13).
+    PortalSlugTaken,
+    PortalSlugLocked,
+    PortalPublished,
+    PortalOptionNotAllowed,
+    PortalSignInRequired,
+    PortalAccessDenied,
 }
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 119] = [
+    pub const ALL: [Self; 125] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -286,6 +293,12 @@ impl ErrorCode {
         Self::AttachmentNotScanned,
         Self::StorageUnavailable,
         Self::QueryInvalid,
+        Self::PortalSlugTaken,
+        Self::PortalSlugLocked,
+        Self::PortalPublished,
+        Self::PortalOptionNotAllowed,
+        Self::PortalSignInRequired,
+        Self::PortalAccessDenied,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -409,6 +422,12 @@ impl ErrorCode {
             Self::AttachmentNotScanned => "attachment.not_scanned",
             Self::StorageUnavailable => "storage.unavailable",
             Self::QueryInvalid => "query.invalid",
+            Self::PortalSlugTaken => "portal.slug_taken",
+            Self::PortalSlugLocked => "portal.slug_locked",
+            Self::PortalPublished => "portal.published",
+            Self::PortalOptionNotAllowed => "portal.option_not_allowed",
+            Self::PortalSignInRequired => "portal.sign_in_required",
+            Self::PortalAccessDenied => "portal.access_denied",
         }
     }
 
@@ -420,22 +439,25 @@ impl ErrorCode {
             | Self::InvalidJson
             | Self::InvalidQuery
             | Self::QueryInvalid
+            | Self::PortalOptionNotAllowed
             | Self::IdempotencyKeyInvalid
             | Self::AuthResetTokenInvalid
             | Self::TenantConfirmationMismatch
             | Self::AuthOidcFailed
             | Self::AuthSwitchFailed
             | Self::InvitationInvalid => StatusCode::BAD_REQUEST,
-            Self::Unauthenticated | Self::AuthInvalidCredentials | Self::AuthInvalidCode => {
-                StatusCode::UNAUTHORIZED
-            }
+            Self::Unauthenticated
+            | Self::AuthInvalidCredentials
+            | Self::AuthInvalidCode
+            | Self::PortalSignInRequired => StatusCode::UNAUTHORIZED,
             Self::Forbidden
             | Self::PermissionDenied
             | Self::AccountReauthenticationRequired
             | Self::CsrfInvalid
             | Self::AuthSsoRequired
             | Self::AuthOidcNoMember
-            | Self::AuthOidcEmailUnverified => StatusCode::FORBIDDEN,
+            | Self::AuthOidcEmailUnverified
+            | Self::PortalAccessDenied => StatusCode::FORBIDDEN,
             Self::OidcProviderUnreachable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
@@ -520,7 +542,10 @@ impl ErrorCode {
             | Self::IssueLinkExists
             | Self::IssueLinkCycle
             | Self::AttachmentNotUploaded
-            | Self::AttachmentNotScanned => StatusCode::CONFLICT,
+            | Self::AttachmentNotScanned
+            | Self::PortalSlugTaken
+            | Self::PortalSlugLocked
+            | Self::PortalPublished => StatusCode::CONFLICT,
             Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
             Self::PayloadTooLarge | Self::AttachmentTooLarge | Self::AttachmentQuotaExceeded => {
                 StatusCode::PAYLOAD_TOO_LARGE
@@ -675,6 +700,14 @@ impl ErrorCode {
             }
             Self::StorageUnavailable => "The file storage is not available",
             Self::QueryInvalid => "The query cannot be run",
+            Self::PortalSlugTaken => "Another portal of the organization has this address",
+            Self::PortalSlugLocked => "The address of a published portal does not change: unpublish it first",
+            Self::PortalPublished => "A published portal cannot be deleted: unpublish it first",
+            Self::PortalOptionNotAllowed => {
+                "An option the portal's visibility does not allow is on: see errors"
+            }
+            Self::PortalSignInRequired => "Sign in to open this portal",
+            Self::PortalAccessDenied => "Your account does not give access to this portal",
         }
     }
 
@@ -1103,7 +1136,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 112] = [
+        let expected: [(ErrorCode, u16); 118] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1211,6 +1244,12 @@ mod tests {
             (ErrorCode::AttachmentNotScanned, 409),
             (ErrorCode::StorageUnavailable, 503),
             (ErrorCode::QueryInvalid, 400),
+            (ErrorCode::PortalSlugTaken, 409),
+            (ErrorCode::PortalSlugLocked, 409),
+            (ErrorCode::PortalPublished, 409),
+            (ErrorCode::PortalOptionNotAllowed, 400),
+            (ErrorCode::PortalSignInRequired, 401),
+            (ErrorCode::PortalAccessDenied, 403),
             (ErrorCode::AssignmentResourceTaken, 409),
             (ErrorCode::AssignmentSegmentsOverlap, 409),
             (ErrorCode::AssignmentOutsideIssueDates, 409),

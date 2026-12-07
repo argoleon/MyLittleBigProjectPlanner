@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE portal\n            SET published_at = CASE WHEN $2 THEN now() END, version = version + 1\n            WHERE id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c27b9986f6ff60dc273147a1b93720dc1333d3f20f9902dcf186db51aee99e0f"
+}

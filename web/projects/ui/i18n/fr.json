@@ -649,6 +649,14 @@
       "name_taken": "Ce projet a déjà une version de ce nom.",
       "not_unreleased": "Cette version est déjà publiée ou archivée.",
       "not_released": "Cette version n’est pas publiée."
+    },
+    "portal": {
+      "slug_taken": "Un autre portail de l’organisation a déjà cette adresse.",
+      "slug_locked": "L’adresse d’un portail publié ne change pas : dépubliez-le d’abord.",
+      "published": "Un portail publié ne peut pas être supprimé : dépubliez-le d’abord.",
+      "option_not_allowed": "Une option n’est pas permise par le réglage d’accès du portail.",
+      "sign_in_required": "Connectez-vous pour ouvrir ce portail.",
+      "access_denied": "Votre compte ne donne pas accès à ce portail."
     }
   },
   "dialog": {
@@ -3602,5 +3610,102 @@
     "live": {
       "updated": "Le Gantt a été mis à jour avec les modifications d’autres membres."
     }
+  },
+  "portals": {
+    "new": "Nouveau portail",
+    "loading": "Chargement des portails",
+    "empty": "Aucun portail pour l’instant",
+    "emptyHint": "Un portail offre aux demandeurs une entrée dédiée vers un projet : créez-en un, choisissez qui peut y accéder, puis publiez-le.",
+    "caption": "Portails de l’organisation",
+    "columns": {
+      "name": "Portail",
+      "project": "Projet cible",
+      "visibility": "Accès",
+      "state": "État"
+    },
+    "state": {
+      "published": "Publié",
+      "draft": "Brouillon"
+    },
+    "visibility": {
+      "public": {
+        "label": "Public",
+        "hint": "Tout le monde, y compris sans compte"
+      },
+      "authenticated": {
+        "label": "Authentifié",
+        "hint": "Tout compte, interne ou externe"
+      },
+      "internal": {
+        "label": "Interne",
+        "hint": "Comptes internes, via le SSO de l’organisation"
+      },
+      "invitation_only": {
+        "label": "Sur invitation",
+        "hint": "Clients ou fournisseurs invités uniquement"
+      }
+    },
+    "create": {
+      "title": "Nouveau portail",
+      "submit": "Créer"
+    },
+    "fields": {
+      "name": "Nom",
+      "slug": "Adresse",
+      "slugHint": "Lettres minuscules, chiffres et tirets.",
+      "slugFormat": "2 à 40 lettres minuscules, chiffres et tirets simples, pas aux extrémités.",
+      "slugLocked": "Fixe tant que le portail est publié.",
+      "project": "Projet cible",
+      "projectHint": "Les demandes deviennent des tickets de ce projet.",
+      "projectsLoading": "Chargement des projets"
+    },
+    "tabs": {
+      "general": "Général",
+      "requestTypes": "Types de demande",
+      "appearance": "Apparence",
+      "emails": "Emails"
+    },
+    "settings": {
+      "breadcrumb": "Fil d’Ariane",
+      "project": "Projet cible : {{ name }} ({{ key }})",
+      "view": "Voir le portail",
+      "preview": "Prévisualiser le portail",
+      "newWindow": "(s’ouvre dans une nouvelle fenêtre)",
+      "publish": "Publier",
+      "unpublish": "Dépublier",
+      "delete": "Supprimer",
+      "tabsLabel": "Paramètres du portail",
+      "unpublishTitle": "Dépublier {{ name }} ?",
+      "unpublishMessage": "Les demandeurs n’accéderont plus au portail : son adresse répondra « introuvable » jusqu’à sa prochaine publication.",
+      "deleteTitle": "Supprimer {{ name }} ?",
+      "deleteMessage": "Le portail et ses paramètres sont supprimés. Les tickets qu’il a créés restent dans leur projet.",
+      "published": "Le portail est publié : les demandeurs peuvent y accéder.",
+      "unpublished": "Le portail est dépublié : les demandeurs n’y accèdent plus."
+    },
+    "general": {
+      "accessTitle": "Qui peut accéder au portail ?",
+      "anonymous": "Autoriser les demandes sans compte",
+      "anonymousHint": "Email obligatoire, lien de suivi signé, vérification anti-robot automatique.",
+      "anonymousPublicOnly": "Seul un portail public accepte les demandes sans compte.",
+      "selfSignup": "Inscription libre des comptes externes",
+      "selfSignupHint": "Sinon, uniquement sur invitation.",
+      "selfSignupNotAllowed": "Seul un portail public ou authentifié permet l’inscription des comptes externes.",
+      "identityTitle": "Nom et adresse",
+      "unsaved": "Modifications non enregistrées",
+      "save": "Enregistrer",
+      "saved": "Les paramètres du portail sont enregistrés."
+    },
+    "upcoming": {
+      "requestTypes": "Les types de demande et leurs formulaires arrivent avec la prochaine étape du lot portail.",
+      "appearance": "Le logo, les couleurs et le texte d’accueil arrivent avec la personnalisation du portail.",
+      "emails": "Les notifications par email aux demandeurs arrivent avec une étape ultérieure du lot portail."
+    }
+  },
+  "portalSite": {
+    "preview": "Aperçu : ce portail n’est pas publié, seuls les administrateurs de l’organisation le voient.",
+    "notFound": "Portail introuvable",
+    "notFoundHint": "Vérifiez l’adresse qui vous a été transmise : ce portail n’existe pas, ou n’est pas ouvert.",
+    "signInHint": "La connexion aux portails arrive bientôt ; les membres de l’organisation peuvent d’abord se connecter à l’application.",
+    "deniedHint": "Demandez l’accès à l’organisation qui vous a transmis l’adresse."
   }
 }

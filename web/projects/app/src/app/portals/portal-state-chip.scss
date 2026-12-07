@@ -1,0 +1,21 @@
+:host {
+  display: inline-flex;
+  vertical-align: middle;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 var(--app-space-2);
+  border-radius: var(--mat-sys-corner-small);
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+  white-space: nowrap;
+
+  &.published {
+    background: var(--app-success-container);
+    color: var(--app-on-success-container);
+  }
+}

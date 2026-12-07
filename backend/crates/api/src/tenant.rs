@@ -308,3 +308,72 @@ impl DerefMut for StagedTenantTx {
         &mut self.0
     }
 }
+
+/// A database transaction bound to the request's tenant on behalf of
+/// whoever opens the request portal (L13): an active member of the tenant,
+/// internal or external, whose session is complete; or nobody. A missing,
+/// expired or half-open session counts as nobody; each portal decides with
+/// [`domain::portals::access`] whom it lets in.
+#[derive(Debug)]
+pub struct PortalTx {
+    inner: PublicTenantTx,
+    member: Option<Member>,
+}
+
+impl PortalTx {
+    pub fn tenant_id(&self) -> Uuid {
+        self.inner.tenant_id
+    }
+
+    /// The tenant's default language, fallback of translated labels.
+    pub fn default_locale(&self) -> &str {
+        &self.inner.default_locale
+    }
+
+    /// The signed-in member, if any.
+    pub fn member(&self) -> Option<&Member> {
+        self.member.as_ref()
+    }
+
+    pub async fn commit(self) -> Result<(), Problem> {
+        self.inner.commit().await
+    }
+}
+
+impl Deref for PortalTx {
+    type Target = PgConnection;
+    fn deref(&self) -> &PgConnection {
+        &self.inner
+    }
+}
+
+impl DerefMut for PortalTx {
+    fn deref_mut(&mut self) -> &mut PgConnection {
+        &mut self.inner
+    }
+}
+
+impl FromRequestParts<AppState> for PortalTx {
+    type Rejection = Problem;
+
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
+        let session = match state.auth.session_of(parts, inner.tenant_id).await {
+            Ok((_, session)) => Some(session),
+            // No session in this tenant: an anonymous visitor.
+            Err(problem) if problem.code == ErrorCode::Unauthenticated => None,
+            // A wrong CSRF token, or the session store down.
+            Err(problem) => return Err(problem),
+        };
+        let member = match session.filter(|s| s.stage == SessionStage::Complete) {
+            Some(session) => infra::accounts::find(&mut inner, session.account_id)
+                .await?
+                .filter(|member| member.active),
+            None => None,
+        };
+        if let Some(member) = &member {
+            infra::db::set_account(&mut inner, member.account_id).await?;
+        }
+        Ok(Self { inner, member })
+    }
+}
