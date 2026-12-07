@@ -21,6 +21,13 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - The portal home lists its request types in the requester's language. The target project of a portal with request types no longer changes.
   - `GET|POST /api/v1/portals/{id}/request-types`, `GET|PUT|DELETE /api/v1/portals/{id}/request-types/{requestTypeId}` (`If-Match`), `PUT /api/v1/portals/{id}/request-types/order`, `GET /api/v1/portals/{id}/request-type-options`, `GET|PUT /api/v1/portals/{id}/status-labels`, `GET /api/v1/portal/{slug}/request-types`; error codes `portal.project_locked`, `request_type.limit`; field errors `not_allowed` (`issueTypeId`), `missing_required`, `required_by_configuration`, `not_offered`.
 
+- **Requests on portals** (#359)
+  - The portal shows its name and who is signed in, with **My requests** and **Sign out**, or **Sign in**: the application's sign-in page brings the requester back to the portal page they came from. Requests need an account until requests without one come (next steps of the lot).
+  - The portal home lists the request types as cards; each opens its **form**, built from the request type in its order (summary, description, priority, due date and custom fields, with their labels, help and required marks), with files to attach. The ticket is created in the portal's project, the requester as its reporter; files are then uploaded to it and scanned by the antivirus.
+  - **My requests** lists every ticket the requester reported in the portal's project, newest first, with the status label requesters see. A request shows its status, description, files (downloadable once found clean) and its **public** comments only; the requester replies, and attaches files, even once it is done. In the application, the activity of a ticket says what came “via the portal”.
+  - Custom field inputs and the placement of API errors on form fields move to the shared library, for the application and the portal alike.
+  - `GET|POST /api/v1/portal/{slug}/requests`, `GET /api/v1/portal/{slug}/requests/{key}`, `POST /api/v1/portal/{slug}/requests/{key}/comments`, `POST /api/v1/portal/{slug}/requests/{key}/attachments`, `POST …/attachments/{attachmentId}/uploaded`, `GET …/attachments/{attachmentId}/content` (requesters signed in; `Idempotency-Key` on submission); `viewer` on `GET /api/v1/portal/{slug}`; history origin `portal`; field errors `unavailable` (`requestTypeId`), `not_offered`, `mentions_not_allowed`.
+
 ### Fixed
 
 - The notification bell's accessible name says the count its badge shows: "99+" beyond 99 unread, instead of the exact number (WCAG 2.5.3, *Label in Name*).

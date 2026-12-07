@@ -42,7 +42,7 @@
     },
     "portalHome": {
       "title": "Bienvenue sur le portail",
-      "message": "Les formulaires de demande arrivent avec un prochain lot."
+      "message": "Ouvrez l’adresse du portail qui vous a été transmise."
     }
   },
   "status": {
@@ -508,7 +508,9 @@
       "missing_required": "Un champ exigé par la configuration manque.",
       "not_offered": "Ce champ ne peut pas figurer sur un formulaire de portail pour ce type de ticket.",
       "required_by_configuration": "La configuration du projet exige ce champ.",
-      "required_field_not_offerable": "Ce type de ticket exige un champ qu’un portail ne peut pas proposer."
+      "required_field_not_offerable": "Ce type de ticket exige un champ qu’un portail ne peut pas proposer.",
+      "unavailable": "N’est plus disponible.",
+      "mentions_not_allowed": "Les mentions ne sont pas autorisées ici."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -3796,9 +3798,58 @@
     "preview": "Aperçu : ce portail n’est pas publié, seuls les administrateurs de l’organisation le voient.",
     "notFound": "Portail introuvable",
     "notFoundHint": "Vérifiez l’adresse qui vous a été transmise : ce portail n’existe pas, ou n’est pas ouvert.",
-    "signInHint": "La connexion aux portails arrive bientôt ; les membres de l’organisation peuvent d’abord se connecter à l’application.",
+    "signInHint": "Connectez-vous avec votre compte : vous revenez ici ensuite.",
     "deniedHint": "Demandez l’accès à l’organisation qui vous a transmis l’adresse.",
     "requestTypes": "Choisissez un type de demande",
-    "noRequestTypes": "Aucun type de demande pour le moment : les demandes ouvrent bientôt."
+    "noRequestTypes": "Les demandes ouvrent dès que l’équipe ajoute un type de demande.",
+    "title": "Accueil",
+    "intro": "Choisissez un type de demande : l’équipe assure le suivi de votre demande ici.",
+    "signIn": "Se connecter",
+    "noRequestTypesTitle": "Aucun type de demande pour le moment",
+    "myRequestsHint": "Connecté en tant que {{ name }} : suivez vos demandes et répondez à l’équipe.",
+    "openMyRequests": "Voir mes demandes",
+    "haveAccount": "Vous avez un compte ?",
+    "haveAccountHint": "Connectez-vous pour envoyer des demandes et les retrouver au même endroit."
+  },
+  "portalRequests": {
+    "title": "Mes demandes",
+    "new": "Nouvelle demande",
+    "signIn": "Connectez-vous pour voir vos demandes",
+    "empty": "Aucune demande pour le moment",
+    "emptyHint": "Les demandes que vous envoyez sont listées ici, avec leur statut.",
+    "key": "Numéro",
+    "summary": "Résumé",
+    "status": "Statut",
+    "updatedAt": "Mise à jour",
+    "more": "Afficher plus"
+  },
+  "portalRequest": {
+    "title": "Demande",
+    "sentOn": "{{ key }} · envoyée le {{ date }}",
+    "notFound": "Demande introuvable",
+    "notFoundHint": "Elle n’existe pas, ou ce n’est pas l’une de vos demandes.",
+    "new": {
+      "title": "Nouvelle demande",
+      "back": "Types de demande",
+      "signIn": "Connectez-vous pour envoyer une demande",
+      "signInHint": "Les demandes s’envoient avec un compte : vous revenez à ce formulaire ensuite.",
+      "requiredNote": "Les champs marqués * sont obligatoires.",
+      "submit": "Envoyer la demande",
+      "sending": "Envoi de la demande",
+      "gone": "Type de demande indisponible",
+      "goneHint": "Ce type de demande n’est plus proposé sur le portail."
+    },
+    "attachments": {
+      "title": "Pièces jointes",
+      "unpick": "Retirer {{ name }}",
+      "failed": "Non jointes : {{ names }}."
+    },
+    "comments": {
+      "title": "Échanges",
+      "empty": "Aucun message pour le moment.",
+      "you": "Vous",
+      "add": "Votre réponse",
+      "send": "Envoyer"
+    }
   }
 }

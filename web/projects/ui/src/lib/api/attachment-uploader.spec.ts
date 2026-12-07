@@ -2,7 +2,8 @@
  * Tests of the attachment uploader (L05-US05), the API and the storage
  * mocked at the HTTP level: a file announced, sent to the presigned URL
  * with its progress and without the application's CSRF header, then said
- * uploaded; a refusal of the API, and a failed upload.
+ * uploaded; a refusal of the API, and a failed upload. A requester
+ * attaches files to their request on a portal the same way (L13-US03).
  */
 import { HttpBackend, HttpEventType } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -91,5 +92,20 @@ describe('AttachmentUploader', () => {
     (await next(http, (_, method) => method === 'PUT')).flush('Forbidden', { status: 403, statusText: 'Forbidden' });
     const error = await failed;
     expect(error instanceof UploadFailed && error.status).toBe(403);
+  });
+
+  it('attaches a file to a request of the requester on a portal', async () => {
+    const { uploader, http } = setUp();
+    const file = new File(['hello'], 'screen.png', { type: 'image/png' });
+    const done = uploader.uploadToRequest('it-support', 'SUP-7', file);
+
+    const announce = await next(http, (url, method) => url === '/api/v1/portal/it-support/requests/SUP-7/attachments' && method === 'POST');
+    expect(announce.request.body).toEqual({ name: 'screen.png', size: 5, mediaType: 'image/png' });
+    const attachment = { id: 'f2', name: 'screen.png', size: 5, mediaType: 'image/png', status: 'pending', mine: true, createdAt: '2026-12-08T09:00:00Z' };
+    announce.flush({ attachment, uploadUrl: UPLOAD_URL }, { status: 201, statusText: 'Created' });
+    (await next(http, (url, method) => url === UPLOAD_URL && method === 'PUT')).flush('', { status: 200, statusText: 'OK' });
+    const complete = await next(http, (url, method) => url === '/api/v1/portal/it-support/requests/SUP-7/attachments/f2/uploaded' && method === 'POST');
+    complete.flush({ ...attachment, status: 'scanning' });
+    expect((await done).status).toBe('scanning');
   });
 });

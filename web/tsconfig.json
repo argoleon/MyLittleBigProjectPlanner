@@ -17,7 +17,8 @@
     "paths": {
       "ui": ["./projects/ui/src/public-api.ts"],
       "ui/testing": ["./projects/ui/src/testing.ts"],
-      "ui/rich-text": ["./projects/ui/src/rich-text.ts"]
+      "ui/rich-text": ["./projects/ui/src/rich-text.ts"],
+      "ui/field-input": ["./projects/ui/src/field-input.ts"]
     }
   },
   "angularCompilerOptions": {
