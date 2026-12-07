@@ -21,6 +21,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
   - The portal home lists its request types in the requester's language. The target project of a portal with request types no longer changes.
   - `GET|POST /api/v1/portals/{id}/request-types`, `GET|PUT|DELETE /api/v1/portals/{id}/request-types/{requestTypeId}` (`If-Match`), `PUT /api/v1/portals/{id}/request-types/order`, `GET /api/v1/portals/{id}/request-type-options`, `GET|PUT /api/v1/portals/{id}/status-labels`, `GET /api/v1/portal/{slug}/request-types`; error codes `portal.project_locked`, `request_type.limit`; field errors `not_allowed` (`issueTypeId`), `missing_required`, `required_by_configuration`, `not_offered`.
 
+### Fixed
+
+- The notification bell's accessible name says the count its badge shows: "99+" beyond 99 unread, instead of the exact number (WCAG 2.5.3, *Label in Name*).
+
 ## [0.12.0] - 2026-12-05
 
 Work package **L12 Gantt**: a multi-project Gantt of a query's tickets grouped by project, with milestones and summary bars, drawn on canvases with only what is in view (5,000 tickets, gated in CI); bars moved and resized with or without their assignments (calendar or working days, overloads checked), finish-to-start dependencies with a lag drawn on the chart and those not met flagged, cycles refused; keyboard use and an equivalent table view; other members' changes shown live.
