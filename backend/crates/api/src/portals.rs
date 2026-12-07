@@ -510,6 +510,19 @@ pub struct PortalSite {
     self_signup_enabled: bool,
     /// Opened by a tenant admin while unpublished: requesters do not reach it yet.
     preview: bool,
+    /// The requester signed in; None for an anonymous visitor.
+    #[schema(required = true)]
+    viewer: Option<PortalViewer>,
+}
+
+/// The requester signed in on a portal.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalViewer {
+    #[schema(example = "Camille Martin")]
+    name: String,
+    /// An internal account, which also reaches the application.
+    internal: bool,
 }
 
 /// Who opens the portal, as [`access`](domain::portals::access) sees them.
@@ -568,6 +581,10 @@ pub(crate) async fn open(tx: &mut PortalTx, slug: &str) -> Result<Portal, Proble
 )]
 pub async fn site(mut tx: PortalTx, ApiPath(slug): ApiPath<String>) -> Result<ApiJson<PortalSite>, Problem> {
     let portal = open(&mut tx, &slug).await?;
+    let viewer = tx.member().map(|m| PortalViewer {
+        name: m.display_name.clone(),
+        internal: m.account_type == AccountType::Internal,
+    });
     tx.commit().await?;
     Ok(ApiJson(PortalSite {
         preview: !portal.published(),
@@ -576,6 +593,7 @@ pub async fn site(mut tx: PortalTx, ApiPath(slug): ApiPath<String>) -> Result<Ap
         visibility: portal.visibility.into(),
         anonymous_enabled: portal.anonymous_enabled,
         self_signup_enabled: portal.self_signup_enabled,
+        viewer,
     }))
 }
 

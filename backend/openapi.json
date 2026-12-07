@@ -39354,7 +39354,8 @@
           "visibility",
           "anonymousEnabled",
           "selfSignupEnabled",
-          "preview"
+          "preview",
+          "viewer"
         ],
         "properties": {
           "anonymousEnabled": {
@@ -39376,6 +39377,17 @@
           "slug": {
             "type": "string",
             "example": "it-support"
+          },
+          "viewer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortalViewer",
+                "description": "The requester signed in; None for an anonymous visitor."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "visibility": {
             "$ref": "#/components/schemas/PortalVisibility"
@@ -39464,6 +39476,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "PortalViewer": {
+        "type": "object",
+        "description": "The requester signed in on a portal.",
+        "required": [
+          "name",
+          "internal"
+        ],
+        "properties": {
+          "internal": {
+            "type": "boolean",
+            "description": "An internal account, which also reaches the application."
+          },
+          "name": {
+            "type": "string",
+            "example": "Camille Martin"
+          }
+        }
       },
       "PortalVisibility": {
         "type": "string",
