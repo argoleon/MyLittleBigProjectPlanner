@@ -2,7 +2,9 @@
  * Portals on the production stack, nothing mocked (L13-US01): the tenant
  * admin creates a portal on a project, previews the draft, publishes it,
  * changes who reaches it, and a visitor without an account sees the effect
- * at /portal/<slug>; unpublished, it is not found again, then deleted.
+ * at /portal/<slug>; unpublished, it is not found again, then deleted. A
+ * request type (L13-US02), added with the form the project's configuration
+ * offers, is what the visitor chooses from.
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -38,7 +40,7 @@ async function project(page: Page, key: string): Promise<void> {
   }, key);
 }
 
-test('create a portal, publish it, set who reaches it, unpublish and delete it', async ({ browser }) => {
+test('create a portal with a request type, publish it, set who reaches it, unpublish and delete it', async ({ browser }) => {
   test.setTimeout(120_000);
   const stamp = Date.now();
   const key = `PT${stamp.toString(36).toUpperCase().slice(-6)}`;
@@ -67,6 +69,23 @@ test('create a portal, publish it, set who reaches it, unpublish and delete it',
   await expect(admin.getByRole('switch', { name: 'Allow requests without an account' })).toBeDisabled();
   expect(await accessibilityViolations(admin), 'portal settings').toEqual([]);
 
+  // A request type, its form starting with the fields the configuration offers.
+  await admin.locator('a[mat-tab-link]', { hasText: 'Request types' }).click();
+  await expect(admin.getByRole('heading', { name: 'No request type yet' })).toBeVisible();
+  await admin.getByRole('button', { name: 'Add' }).click();
+  const editor = admin.getByRole('dialog');
+  await expect(editor.getByRole('heading', { name: 'New request type' })).toBeVisible();
+  await expect(editor.locator('li.field[data-key="builtin:summary"]')).toContainText('Always required');
+  await editor.getByRole('textbox', { name: 'Name (Français)', exact: true }).fill('Signaler un incident');
+  await editor.getByRole('textbox', { name: 'Name (English)', exact: true }).fill('Report an incident');
+  await editor.getByRole('button', { name: 'Save' }).click();
+  await expect(admin.getByRole('status').filter({ hasText: 'Report an incident is saved.' })).toBeVisible();
+  await expect(admin.getByRole('row', { name: /Report an incident/ })).toBeVisible();
+  expect(await accessibilityViolations(admin), 'request types').toEqual([]);
+  // With a request type, the portal keeps its project.
+  await admin.locator('a[mat-tab-link]', { hasText: 'General' }).click();
+  await expect(admin.getByRole('combobox', { name: 'Target project' })).toBeDisabled();
+
   // A visitor without an account: the draft does not exist; the admin previews it.
   const visitor = await (await browser.newContext()).newPage();
   await visitor.context().addInitScript(() => localStorage.setItem('mlbpp.language', 'en'));
@@ -92,6 +111,8 @@ test('create a portal, publish it, set who reaches it, unpublish and delete it',
   await expect(admin.getByRole('status').filter({ hasText: 'The portal settings are saved.' })).toBeVisible();
   await visitor.reload();
   await expect(visitor.getByRole('heading', { level: 1 })).toHaveText(name);
+  await expect(visitor.getByRole('heading', { name: 'Choose a request type' })).toBeVisible();
+  await expect(visitor.locator('.request-type-name')).toHaveText(['Report an incident']);
   expect(await accessibilityViolations(visitor), 'portal').toEqual([]);
 
   // Unpublished: not found again; then deleted.

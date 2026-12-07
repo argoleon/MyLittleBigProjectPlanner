@@ -69,6 +69,7 @@ pub mod rate_limit;
 pub mod recurring_series;
 pub mod reference_items;
 pub mod replacement;
+pub mod request_types;
 pub mod resources;
 pub mod rich_text;
 pub mod roles;

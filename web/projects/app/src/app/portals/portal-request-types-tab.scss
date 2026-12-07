@@ -1,0 +1,130 @@
+@use '../admin/admin-shared';
+
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-6);
+}
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-3) var(--app-space-4);
+}
+
+.heading {
+  flex: 1 1 320px;
+}
+
+.section-title {
+  margin: 0 0 var(--app-space-1);
+  font: var(--mat-sys-title-medium);
+}
+
+.intro {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.add {
+  margin-inline-start: auto;
+}
+
+.table-card {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.table {
+  min-width: 640px;
+  background: transparent;
+}
+
+.handle-cell {
+  width: 32px;
+}
+
+.handle {
+  cursor: grab;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.name-cell {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+  padding: var(--app-space-2) 0;
+}
+
+.type-icon {
+  color: var(--mat-sys-primary);
+}
+
+.name {
+  font: var(--mat-sys-body-large);
+}
+
+.secondary {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.warning {
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-error);
+}
+
+.actions {
+  white-space: nowrap;
+  text-align: end;
+}
+
+.statuses {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.status {
+  display: grid;
+  grid-template-columns: minmax(180px, 1fr) minmax(0, 2fr);
+  gap: var(--app-space-3);
+  align-items: start;
+  padding: var(--app-space-3) var(--app-space-4) var(--app-space-1);
+
+  & + & {
+    border-top: 1px solid var(--mat-sys-outline-variant);
+  }
+
+  @media (width < 720px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.status-name {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+}
+
+.shown {
+  font: var(--mat-sys-body-small);
+}
+
+.labels-actions {
+  display: flex;
+  justify-content: flex-end;
+}

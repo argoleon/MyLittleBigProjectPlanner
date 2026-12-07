@@ -29,6 +29,11 @@ export interface Portal {
    * When it was last published.
    */
   publishedAt: (string | null);
+
+  /**
+   * Its request types: while it has some, its project stays.
+   */
+  requestTypeCount: number;
   selfSignupEnabled: boolean;
   slug: string;
   version: number;
