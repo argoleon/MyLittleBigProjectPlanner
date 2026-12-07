@@ -120,15 +120,15 @@
     <p class="intro">{{ 'portals.statusLabels.none' | transloco }}</p>
   } @else if (statuses.hasValue()) {
     <ul class="statuses">
-      @for (status of statuses.value().items; track status.statusId) {
-        <li class="status" [attr.data-status]="status.statusId">
+      @for (entry of statuses.value().items; track entry.statusId) {
+        <li class="status" [attr.data-status]="entry.statusId">
           <div class="status-name">
-            <span class="name">{{ status.status }}</span>
-            <span class="secondary">{{ status.workflow }} · {{ 'config.workflows.categories.' + status.category | transloco }}</span>
-            <span class="shown">{{ 'portals.statusLabels.shown' | transloco: { label: status.label } }}</span>
+            <span class="name">{{ entry.status }}</span>
+            <span class="secondary">{{ entry.workflow }} · {{ 'config.workflows.categories.' + entry.category | transloco }}</span>
+            <span class="shown">{{ 'portals.statusLabels.shown' | transloco: { label: entry.label } }}</span>
           </div>
-          @if (labelForm(status); as form) {
-            <ui-translatable-input [group]="form" [label]="'portals.statusLabels.label' | transloco: { status: status.status }" [fallback]="null" [maxLength]="labelMax" />
+          @if (labelForm(entry); as form) {
+            <ui-translatable-input [group]="form" [label]="'portals.statusLabels.label' | transloco: { status: entry.status }" [fallback]="null" [maxLength]="labelMax" />
           }
         </li>
       }
