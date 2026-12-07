@@ -179,8 +179,8 @@ describe('App', () => {
     http.verify();
   });
 
-  it('renders the shell with every entry of the navigation', async () => {
-    const { fixture } = await boot();
+  it('renders the shell with every entry of the navigation for a tenant admin', async () => {
+    const { fixture } = await boot(null, { session: { ...SESSION, account: { ...SESSION.account, tenantRole: 'tenant_admin' } } });
     const labels = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('nav a [matListItemTitle]')).map(
       (e) => e.textContent,
     );
@@ -198,6 +198,17 @@ describe('App', () => {
       'Dashboards',
       'Administration',
     ]);
+  });
+
+  it('shows the portals to tenant admins only (L13-US01)', async () => {
+    const { fixture } = await boot();
+    expect(query(fixture, 'nav a[href="/portals"]')).toBeNull();
+    expect(Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('nav a [matListItemTitle]'))).toHaveLength(
+      NAVIGATION.length - 1,
+    );
+    // Typed in, the address leads home.
+    await navigate(fixture, '/portals');
+    expect(TestBed.inject(Router).url).toBe('/');
   });
 
   it('shows the current tenant loaded through the API client', async () => {
@@ -262,13 +273,13 @@ describe('App', () => {
     expect(query(fixture, 'main h1')?.textContent).toBe('Home');
     expect(document.title).toBe('Home · My Little Big Project Planner');
 
-    query(fixture, 'nav a[href="/portals"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    query(fixture, 'nav a[href="/dashboards"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await fixture.whenStable();
-    expect(TestBed.inject(Router).url).toBe('/portals');
-    expect(query(fixture, 'main h1')?.textContent).toBe('Portals');
+    expect(TestBed.inject(Router).url).toBe('/dashboards');
+    expect(query(fixture, 'main h1')?.textContent).toBe('Dashboards');
     expect(query(fixture, 'main [role="heading"]')?.textContent).toBe('Coming soon');
-    expect(query(fixture, 'nav a[aria-current="page"]')?.getAttribute('href')).toBe('/portals');
-    expect(document.title).toBe('Portals · My Little Big Project Planner');
+    expect(query(fixture, 'nav a[aria-current="page"]')?.getAttribute('href')).toBe('/dashboards');
+    expect(document.title).toBe('Dashboards · My Little Big Project Planner');
 
     await navigate(fixture, '/gantt');
     expect(query(fixture, 'main h1')?.textContent).toBe('Gantt');
@@ -288,9 +299,9 @@ describe('App', () => {
   });
 
   it('sends signed-out visitors to the sign-in page, then back where they were going', async () => {
-    const { fixture } = await boot(TENANT, { url: '/portals', session: null });
+    const { fixture } = await boot(TENANT, { url: '/dashboards', session: null });
     const router = TestBed.inject(Router);
-    expect(router.url).toBe('/sign-in?returnUrl=%2Fportals');
+    expect(router.url).toBe('/sign-in?returnUrl=%2Fdashboards');
     expect(query(fixture, 'main h1')?.textContent).toBe('Sign in');
     expect(query(fixture, '.subtitle')?.textContent?.trim()).toBe('Organization: Acme Industrie');
     expect(query(fixture, 'ui-shell')).toBeNull();
@@ -307,12 +318,12 @@ describe('App', () => {
     await answerFrame([ACME]);
     await fixture.whenStable();
 
-    expect(router.url).toBe('/portals');
-    expect(query(fixture, 'main h1')?.textContent).toBe('Portals');
+    expect(router.url).toBe('/dashboards');
+    expect(query(fixture, 'main h1')?.textContent).toBe('Dashboards');
   });
 
   it('asks for the second factor after the password, then goes where the member was going', async () => {
-    const { fixture } = await boot(TENANT, { url: '/portals', session: null });
+    const { fixture } = await boot(TENANT, { url: '/dashboards', session: null });
     const router = TestBed.inject(Router);
     const input = (name: string) => query(fixture, `input[formcontrolname="${name}"]`) as HTMLInputElement;
     input('email').value = 'lucas.bernard@acme.example';
@@ -322,7 +333,7 @@ describe('App', () => {
     (query(fixture, 'button[type="submit"]') as HTMLButtonElement).click();
     await answer('/api/v1/auth/sign-in', { ...SESSION, stage: 'mfa_challenge' });
     await fixture.whenStable();
-    expect(router.url).toBe('/sign-in/verify?returnUrl=%2Fportals');
+    expect(router.url).toBe('/sign-in/verify?returnUrl=%2Fdashboards');
     expect(query(fixture, 'main h1')?.textContent).toBe('Two-step verification');
 
     // The application stays closed meanwhile.
