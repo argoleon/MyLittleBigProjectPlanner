@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO request_type\n            (id, tenant_id, portal_id, issue_type_id, name, description, icon, position, fields, created_by)\n        SELECT $1, app_current_tenant(), $2, $3, $4, $5, $6,\n               coalesce((SELECT max(position) + 1 FROM request_type WHERE portal_id = $2), 0), $7, $8\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "208087de5e39b920da02edb5fc297b95125346a71d68a53ac0f91aa62c6ec880"
+}

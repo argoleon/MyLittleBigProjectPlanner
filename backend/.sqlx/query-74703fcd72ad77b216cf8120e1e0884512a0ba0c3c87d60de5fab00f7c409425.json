@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT p.id, p.name, p.slug, p.visibility, p.anonymous_enabled, p.self_signup_enabled,\n               p.published_at, p.created_at, p.version,\n               n.id AS project_id, n.key AS project_key, n.name AS project_name,\n               (n.archived_at IS NOT NULL) AS \"project_archived!\"\n        FROM portal p\n        JOIN node n ON n.id = p.project_id\n        WHERE p.id = $1\n        ",
+  "query": "\n        SELECT p.id, p.name, p.slug, p.visibility, p.anonymous_enabled, p.self_signup_enabled,\n               p.published_at, p.created_at, p.version,\n               n.id AS project_id, n.key AS project_key, n.name AS project_name,\n               (n.archived_at IS NOT NULL) AS \"project_archived!\",\n               (SELECT count(*) FROM request_type r WHERE r.portal_id = p.id) AS \"request_type_count!\"\n        FROM portal p\n        JOIN node n ON n.id = p.project_id\n        WHERE p.id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -140,6 +140,12 @@
         "name": "project_archived!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 13,
+        "name": "request_type_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
       }
     ],
     "parameters": {
@@ -160,8 +166,9 @@
       false,
       false,
       false,
+      null,
       null
     ]
   },
-  "hash": "c7116d10eec65ab2b49446f5621ac089ee6aebd2dbc1dbf6173aaf94efb07b90"
+  "hash": "74703fcd72ad77b216cf8120e1e0884512a0ba0c3c87d60de5fab00f7c409425"
 }

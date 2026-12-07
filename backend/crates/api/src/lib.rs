@@ -58,6 +58,7 @@ pub mod query_assist;
 pub mod recurring_series;
 pub mod reference_items;
 pub mod remaining_work;
+pub mod request_types;
 pub mod resource_replacement;
 pub mod resources;
 pub mod roles;
