@@ -4,6 +4,15 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- **Request portals: creation and access** (#349)
+  - **Portals** in the navigation, for tenant admins only: the organization's portals with their target project, access and state; **New portal** creates a draft from a name, an address (`/portal/<slug>`, suggested from the name) and a project.
+  - A portal's settings (tabs General, Request types, Appearance, Emails; the last three come with the next steps of the lot). **General** sets who reaches it: **Public** (everyone, without an account if requests without an account are allowed), **Authenticated** (any account of the organization, internal or external), **Internal** (internal accounts) or **Invitation only** (invited accounts, invitations coming with the external accounts). Requests without an account are for public portals only, open sign-up for public and authenticated ones: the other combinations are turned off and refused.
+  - **Publish** opens the portal to requesters; unpublished, its address answers “not found” to everyone but tenant admins, who preview it. The address of a published portal stays; the target project must be a live project; only an unpublished portal is deleted, the tickets it created staying in their project.
+  - At `/portal/<slug>`, the portal says whether the visitor gets in, must sign in, or is refused.
+  - `GET|POST /api/v1/portals`, `GET|PUT|DELETE /api/v1/portals/{id}`, `PUT /api/v1/portals/{id}/publication` (tenant admins, `If-Match`), `GET /api/v1/portal/{slug}` (for requesters, with or without a session); error codes `portal.slug_taken`, `portal.slug_locked`, `portal.published`, `portal.option_not_allowed`, `portal.sign_in_required`, `portal.access_denied`.
+
 ## [0.12.0] - 2026-12-05
 
 Work package **L12 Gantt**: a multi-project Gantt of a query's tickets grouped by project, with milestones and summary bars, drawn on canvases with only what is in view (5,000 tickets, gated in CI); bars moved and resized with or without their assignments (calendar or working days, overloads checked), finish-to-start dependencies with a lag drawn on the chart and those not met flagged, cycles refused; keyboard use and an equivalent table view; other members' changes shown live.

@@ -1,0 +1,95 @@
+@if (portal(); as portal) {
+  <form [formGroup]="form" (ngSubmit)="save(portal)" novalidate class="form">
+    @if (notice(); as notice) {
+      <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+        {{ notice.key | transloco }}
+      </p>
+    }
+
+    <section class="card" aria-labelledby="portal-access-title">
+      <h2 id="portal-access-title" class="card-title">{{ 'portals.general.accessTitle' | transloco }}</h2>
+      <mat-radio-group formControlName="visibility" class="visibilities" aria-labelledby="portal-access-title">
+        @for (visibility of visibilities; track visibility) {
+          <mat-radio-button [value]="visibility" class="visibility" [attr.data-visibility]="visibility">
+            <span class="visibility-label">{{ 'portals.visibility.' + visibility + '.label' | transloco }}</span>
+            <span class="visibility-hint">{{ 'portals.visibility.' + visibility + '.hint' | transloco }}</span>
+          </mat-radio-button>
+        }
+      </mat-radio-group>
+      @if (form.controls.visibility.getError('api'); as key) {
+        <p class="field-error" role="alert">{{ key | transloco }}</p>
+      }
+
+      <div class="option">
+        <mat-slide-toggle formControlName="anonymousEnabled" labelPosition="before" class="toggle" aria-describedby="portal-anonymous-hint">
+          <span class="option-label">{{ 'portals.general.anonymous' | transloco }}</span>
+        </mat-slide-toggle>
+        <p id="portal-anonymous-hint" class="option-hint">
+          {{ (form.controls.anonymousEnabled.disabled ? 'portals.general.anonymousPublicOnly' : 'portals.general.anonymousHint') | transloco }}
+        </p>
+        @if (form.controls.anonymousEnabled.getError('api'); as key) {
+          <p class="field-error" role="alert">{{ key | transloco }}</p>
+        }
+      </div>
+
+      <div class="option">
+        <mat-slide-toggle formControlName="selfSignupEnabled" labelPosition="before" class="toggle" aria-describedby="portal-signup-hint">
+          <span class="option-label">{{ 'portals.general.selfSignup' | transloco }}</span>
+        </mat-slide-toggle>
+        <p id="portal-signup-hint" class="option-hint">
+          {{ (form.controls.selfSignupEnabled.disabled ? 'portals.general.selfSignupNotAllowed' : 'portals.general.selfSignupHint') | transloco }}
+        </p>
+        @if (form.controls.selfSignupEnabled.getError('api'); as key) {
+          <p class="field-error" role="alert">{{ key | transloco }}</p>
+        }
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="portal-identity-title">
+      <h2 id="portal-identity-title" class="card-title">{{ 'portals.general.identityTitle' | transloco }}</h2>
+      <div class="row">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'portals.fields.name' | transloco }}</mat-label>
+          <input matInput formControlName="name" [maxlength]="nameMax" required />
+          @if (form.controls.name.hasError('required')) {
+            <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+          } @else if (form.controls.name.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'portals.fields.slug' | transloco }}</mat-label>
+          <span matTextPrefix>/portal/</span>
+          <input matInput formControlName="slug" [maxlength]="slugMax" required />
+          <mat-hint>{{ (portal.published ? 'portals.fields.slugLocked' : 'portals.fields.slugHint') | transloco }}</mat-hint>
+          @if (form.controls.slug.hasError('required')) {
+            <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+          } @else if (form.controls.slug.hasError('pattern') || form.controls.slug.hasError('minlength')) {
+            <mat-error>{{ 'portals.fields.slugFormat' | transloco }}</mat-error>
+          } @else if (form.controls.slug.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+      </div>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'portals.fields.project' | transloco }}</mat-label>
+        <mat-select formControlName="projectId" required>
+          @for (project of projectChoices(); track project.id) {
+            <mat-option [value]="project.id">{{ project.label }}</mat-option>
+          }
+        </mat-select>
+        <mat-hint>{{ 'portals.fields.projectHint' | transloco }}</mat-hint>
+        @if (form.controls.projectId.getError('api'); as key) {
+          <mat-error>{{ key | transloco }}</mat-error>
+        }
+      </mat-form-field>
+    </section>
+
+    <div class="actions">
+      @if (dirty()) {
+        <span class="unsaved">{{ 'portals.general.unsaved' | transloco }}</span>
+      }
+      <button matButton="filled" type="submit" class="save" [disabled]="saving()">{{ 'portals.general.save' | transloco }}</button>
+    </div>
+  </form>
+}
