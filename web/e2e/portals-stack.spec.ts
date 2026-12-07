@@ -76,8 +76,8 @@ test('create a portal with a request type, publish it, set who reaches it, unpub
   const editor = admin.getByRole('dialog');
   await expect(editor.getByRole('heading', { name: 'New request type' })).toBeVisible();
   await expect(editor.locator('li.field[data-key="builtin:summary"]')).toContainText('Always required');
-  await editor.getByLabel(/^Name \(Français\)/).fill('Signaler un incident');
-  await editor.getByLabel(/^Name \(English\)/).fill('Report an incident');
+  await editor.getByRole('textbox', { name: 'Name (Français)', exact: true }).fill('Signaler un incident');
+  await editor.getByRole('textbox', { name: 'Name (English)', exact: true }).fill('Report an incident');
   await editor.getByRole('button', { name: 'Save' }).click();
   await expect(admin.getByRole('status').filter({ hasText: 'Report an incident is saved.' })).toBeVisible();
   await expect(admin.getByRole('row', { name: /Report an incident/ })).toBeVisible();

@@ -42,11 +42,11 @@
             <mat-icon aria-hidden="true">{{ iconOf(form.controls.issueTypeId.value) }}</mat-icon>
             {{ option()?.label }}
           </mat-select-trigger>
-          @for (type of issueTypes; track type.id) {
-            <mat-option [value]="type.id" [disabled]="!type.offerable">
-              <mat-icon aria-hidden="true">{{ type.icon }}</mat-icon>
-              {{ type.label }}
-              @if (!type.offerable) {
+          @for (issueType of issueTypes; track issueType.id) {
+            <mat-option [value]="issueType.id" [disabled]="!issueType.offerable">
+              <mat-icon aria-hidden="true">{{ issueType.icon }}</mat-icon>
+              {{ issueType.label }}
+              @if (!issueType.offerable) {
                 <span class="secondary">{{ 'portals.requestTypes.typeNotOfferable' | transloco }}</span>
               }
             </mat-option>
