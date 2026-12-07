@@ -80,8 +80,8 @@ test('create a portal, publish it, set who reaches it, unpublish and delete it',
 
   // Published and internal: the visitor is asked to sign in.
   await admin.getByRole('button', { name: 'Publish' }).click();
-  await expect(admin.getByRole('status')).toHaveText('The portal is published: requesters can reach it.');
-  await expect(admin.getByLabel('Address')).toBeDisabled();
+  await expect(admin.getByRole('status').filter({ hasText: 'The portal is published: requesters can reach it.' })).toBeVisible();
+  await expect(admin.getByRole('textbox', { name: 'Address' })).toBeDisabled();
   await visitor.reload();
   await expect(visitor.getByRole('heading', { name: 'Sign in to open this portal.' })).toBeVisible();
 
@@ -89,7 +89,7 @@ test('create a portal, publish it, set who reaches it, unpublish and delete it',
   await admin.getByRole('radio', { name: /^Public/ }).check();
   await admin.getByRole('switch', { name: 'Allow requests without an account' }).click();
   await admin.getByRole('button', { name: 'Save' }).click();
-  await expect(admin.getByRole('status')).toHaveText('The portal settings are saved.');
+  await expect(admin.getByRole('status').filter({ hasText: 'The portal settings are saved.' })).toBeVisible();
   await visitor.reload();
   await expect(visitor.getByRole('heading', { level: 1 })).toHaveText(name);
   expect(await accessibilityViolations(visitor), 'portal').toEqual([]);
@@ -97,7 +97,7 @@ test('create a portal, publish it, set who reaches it, unpublish and delete it',
   // Unpublished: not found again; then deleted.
   await admin.getByRole('button', { name: 'Unpublish' }).click();
   await admin.getByRole('dialog').getByRole('button', { name: 'Unpublish' }).click();
-  await expect(admin.getByRole('status')).toHaveText('The portal is unpublished: requesters no longer reach it.');
+  await expect(admin.getByRole('status').filter({ hasText: 'The portal is unpublished: requesters no longer reach it.' })).toBeVisible();
   await visitor.reload();
   await expect(visitor.getByRole('heading', { name: 'Portal not found' })).toBeVisible();
   await admin.getByRole('button', { name: 'Delete' }).click();
