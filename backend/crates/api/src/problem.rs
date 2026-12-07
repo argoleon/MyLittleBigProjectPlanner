@@ -169,11 +169,13 @@ pub enum ErrorCode {
     PortalOptionNotAllowed,
     PortalSignInRequired,
     PortalAccessDenied,
+    PortalProjectLocked,
+    RequestTypeLimit,
 }
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 125] = [
+    pub const ALL: [Self; 127] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -299,6 +301,8 @@ impl ErrorCode {
         Self::PortalOptionNotAllowed,
         Self::PortalSignInRequired,
         Self::PortalAccessDenied,
+        Self::PortalProjectLocked,
+        Self::RequestTypeLimit,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -425,6 +429,8 @@ impl ErrorCode {
             Self::PortalSlugTaken => "portal.slug_taken",
             Self::PortalSlugLocked => "portal.slug_locked",
             Self::PortalPublished => "portal.published",
+            Self::PortalProjectLocked => "portal.project_locked",
+            Self::RequestTypeLimit => "request_type.limit",
             Self::PortalOptionNotAllowed => "portal.option_not_allowed",
             Self::PortalSignInRequired => "portal.sign_in_required",
             Self::PortalAccessDenied => "portal.access_denied",
@@ -545,7 +551,9 @@ impl ErrorCode {
             | Self::AttachmentNotScanned
             | Self::PortalSlugTaken
             | Self::PortalSlugLocked
-            | Self::PortalPublished => StatusCode::CONFLICT,
+            | Self::PortalPublished
+            | Self::PortalProjectLocked
+            | Self::RequestTypeLimit => StatusCode::CONFLICT,
             Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
             Self::PayloadTooLarge | Self::AttachmentTooLarge | Self::AttachmentQuotaExceeded => {
                 StatusCode::PAYLOAD_TOO_LARGE
@@ -703,6 +711,8 @@ impl ErrorCode {
             Self::PortalSlugTaken => "Another portal of the organization has this address",
             Self::PortalSlugLocked => "The address of a published portal does not change: unpublish it first",
             Self::PortalPublished => "A published portal cannot be deleted: unpublish it first",
+            Self::PortalProjectLocked => "The project of a portal with request types cannot change",
+            Self::RequestTypeLimit => "This portal has the maximum number of request types",
             Self::PortalOptionNotAllowed => {
                 "An option the portal's visibility does not allow is on: see errors"
             }
@@ -1136,7 +1146,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 118] = [
+        let expected: [(ErrorCode, u16); 120] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1250,6 +1260,8 @@ mod tests {
             (ErrorCode::PortalOptionNotAllowed, 400),
             (ErrorCode::PortalSignInRequired, 401),
             (ErrorCode::PortalAccessDenied, 403),
+            (ErrorCode::PortalProjectLocked, 409),
+            (ErrorCode::RequestTypeLimit, 409),
             (ErrorCode::AssignmentResourceTaken, 409),
             (ErrorCode::AssignmentSegmentsOverlap, 409),
             (ErrorCode::AssignmentOutsideIssueDates, 409),

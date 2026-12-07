@@ -1,0 +1,99 @@
+@use '../admin/admin-shared';
+
+.content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--app-space-3);
+}
+
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.secondary {
+  margin-left: var(--app-space-2);
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.fields-title {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+}
+
+.hint {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.field-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+.field + .field {
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.field-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+  min-height: 56px;
+  padding: 0 var(--app-space-2) 0 var(--app-space-4);
+}
+
+.field-name {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.field-label {
+  font: var(--mat-sys-body-large);
+}
+
+.field-actions {
+  display: flex;
+}
+
+.customization {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  padding: var(--app-space-2) var(--app-space-4) var(--app-space-3);
+}
+
+.add-field {
+  max-width: 320px;
+}
+
+.actions {
+  display: flex;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.delete {
+  color: var(--mat-sys-error);
+}

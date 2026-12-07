@@ -1,8 +1,9 @@
 /**
- * Tests of a portal opened by its address (L13-US01), the API mocked at the
- * HTTP level and the real translations: the portal let in, previewed by a
- * tenant admin, unknown or unpublished, sign-in required, access denied,
- * another failure; accessibility.
+ * Tests of a portal opened by its address (L13-US01, US02), the API mocked
+ * at the HTTP level and the real translations: the portal let in with its
+ * request types in the visitor's language, previewed by a tenant admin,
+ * unknown or unpublished, sign-in required, access denied, another failure;
+ * accessibility.
  */
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -26,7 +27,14 @@ function problem(status: number, code: string) {
   return { type: `urn:mlbpp:problem:${code}`, title: code, status, code };
 }
 
-async function open(body: object, status = 200) {
+const REQUEST_TYPES = {
+  items: [
+    { id: 'rt-1', name: 'Report an incident', description: 'Something does not work.', icon: 'report', fields: [] },
+    { id: 'rt-2', name: 'Ask a question', icon: 'help', fields: [] },
+  ],
+};
+
+async function open(body: object, status = 200, requestTypes: object = { items: [] }) {
   localStorage.clear();
   TestBed.configureTestingModule({
     providers: [
@@ -41,20 +49,47 @@ async function open(body: object, status = 200) {
   await harness.navigateByUrl('/it-support');
   const http = TestBed.inject(HttpTestingController);
   http.expectOne('/api/v1/portal/it-support').flush(body, { status, statusText: status < 400 ? 'OK' : 'Error' });
+  let listed: string | null = null;
+  if (status < 400) {
+    // Once in, the page asks for the request types.
+    let requests = http.match('/api/v1/portal/it-support/request-types');
+    for (let i = 0; i < 50 && requests.length === 0; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      TestBed.tick();
+      requests = http.match('/api/v1/portal/it-support/request-types');
+    }
+    expect(requests.length).toBe(1);
+    listed = requests[0].request.headers.get('Accept-Language');
+    requests[0].flush(requestTypes);
+  }
   await harness.fixture.whenStable();
   const element = harness.routeNativeElement as HTMLElement;
   const text = (selector: string) => element.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
-  return { element, text, http };
+  return { element, text, http, listed };
 }
 
 describe('PortalSitePage', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
-  it('shows the portal the visitor is let in', async () => {
-    const { element, text } = await open(SITE);
+  it('shows the portal the visitor is let in, with its request types in their language', async () => {
+    const { element, text, listed } = await open(SITE, 200, REQUEST_TYPES);
     expect(text('h1')).toBe('IT support');
     expect(element.querySelector('[role="status"]')).toBeNull();
+    expect(listed).toBe('en');
+    expect(text('h2')).toBe('Choose a request type');
+    const cards = Array.from(element.querySelectorAll('.request-type')).map((t) =>
+      Array.from(t.children).map((part) => part.textContent?.trim()),
+    );
+    expect(cards).toEqual([
+      ['report', 'Report an incident', 'Something does not work.'],
+      ['help', 'Ask a question'],
+    ]);
     expect(await axeViolations(element)).toEqual([]);
+  });
+
+  it('says when the portal has no request type yet', async () => {
+    const { text } = await open(SITE);
+    expect(text('ui-empty-state')).toContain('No request type yet');
   });
 
   it('says a tenant admin sees an unpublished portal as a preview', async () => {

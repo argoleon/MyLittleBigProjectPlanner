@@ -78,7 +78,7 @@
             <mat-option [value]="project.id">{{ project.label }}</mat-option>
           }
         </mat-select>
-        <mat-hint>{{ 'portals.fields.projectHint' | transloco }}</mat-hint>
+        <mat-hint>{{ (portal.requestTypeCount > 0 ? 'portals.fields.projectLocked' : 'portals.fields.projectHint') | transloco }}</mat-hint>
         @if (form.controls.projectId.getError('api'); as key) {
           <mat-error>{{ key | transloco }}</mat-error>
         }

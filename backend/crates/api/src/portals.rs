@@ -27,7 +27,7 @@ pub const TAG: &str = "portals";
 const PATH: &str = "/api/v1/portals";
 
 /// 403 unless the signed-in member is a tenant admin.
-fn require_tenant_admin(tx: &TenantTx) -> Result<(), Problem> {
+pub(crate) fn require_tenant_admin(tx: &TenantTx) -> Result<(), Problem> {
     if tx.member().tenant_role == TenantRole::TenantAdmin {
         Ok(())
     } else {
@@ -113,6 +113,9 @@ pub struct PortalView {
     published_at: Option<OffsetDateTime>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
+    /// Its request types: while it has some, its project stays.
+    #[schema(example = 4)]
+    request_type_count: i64,
     #[schema(example = 1)]
     version: i64,
 }
@@ -136,6 +139,7 @@ impl From<Portal> for PortalView {
             self_signup_enabled: portal.self_signup_enabled,
             published_at: portal.published_at,
             created_at: portal.created_at,
+            request_type_count: portal.request_type_count,
             version: portal.version,
         }
     }
@@ -219,17 +223,19 @@ fn conflict_problem(conflict: WriteConflict) -> Problem {
         WriteConflict::NoProject => Problem::validation(vec![FieldError::new("projectId", "not_found")]),
         WriteConflict::ProjectArchived => Problem::new(ErrorCode::NodeArchived),
         WriteConflict::Published => Problem::new(ErrorCode::PortalPublished),
+        WriteConflict::ProjectLocked => Problem::new(ErrorCode::PortalProjectLocked)
+            .with_errors(vec![FieldError::new("projectId", "locked")]),
     }
 }
 
-fn with_etag(mut response: Response, version: i64) -> Response {
+pub(crate) fn with_etag(mut response: Response, version: i64) -> Response {
     response
         .headers_mut()
         .insert(axum::http::header::ETAG, etag(version));
     response
 }
 
-const FORBIDDEN: &str = "`forbidden`: not a tenant admin; or `csrf.invalid`";
+pub(crate) const FORBIDDEN: &str = "`forbidden`: not a tenant admin; or `csrf.invalid`";
 
 /// `GET /api/v1/portals`.
 #[utoipa::path(
@@ -357,7 +363,8 @@ pub async fn read(
     tag = TAG,
     operation_id = "updatePortal",
     summary = "Change a portal's settings",
-    description = "Tenant admins. The slug stays while the portal is published.",
+    description = "Tenant admins. The slug stays while the portal is published, the project while it has \
+                   request types.",
     params(
         ("id" = Uuid, Path, description = "Id of the portal"),
         ("If-Match" = String, Header, description = "ETag of the version being replaced, or `*`"),
@@ -373,6 +380,7 @@ pub async fn read(
         (status = 403, description = FORBIDDEN, body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such portal in this organization", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`portal.slug_taken`; `portal.slug_locked`: published, the slug stays; \
+                                      `portal.project_locked`: it has request types, the project stays; \
                                       `node.archived`: the new project is archived", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The portal changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -519,6 +527,25 @@ fn visitor(tx: &PortalTx) -> Visitor {
     }
 }
 
+/// The portal at `slug`, if the visitor of `tx` gets in; else the problem
+/// that says why not (sign in, refused, or 404 for an unpublished portal).
+pub(crate) async fn open(tx: &mut PortalTx, slug: &str) -> Result<Portal, Problem> {
+    let portal = repo::find_by_slug(tx, slug)
+        .await?
+        .ok_or_else(|| Problem::new(ErrorCode::NotFound))?;
+    let gate = PortalAccess {
+        visibility: portal.visibility,
+        published: portal.published(),
+        anonymous_enabled: portal.anonymous_enabled,
+    };
+    match domain::portals::access(gate, visitor(tx)) {
+        Access::Granted => Ok(portal),
+        Access::SignInRequired => Err(Problem::new(ErrorCode::PortalSignInRequired)),
+        Access::Denied => Err(Problem::new(ErrorCode::PortalAccessDenied)),
+        Access::NotFound => Err(Problem::new(ErrorCode::NotFound)),
+    }
+}
+
 /// `GET /api/v1/portal/{slug}`.
 #[utoipa::path(
     get,
@@ -540,20 +567,7 @@ fn visitor(tx: &PortalTx) -> Visitor {
     )
 )]
 pub async fn site(mut tx: PortalTx, ApiPath(slug): ApiPath<String>) -> Result<ApiJson<PortalSite>, Problem> {
-    let portal = repo::find_by_slug(&mut tx, &slug)
-        .await?
-        .ok_or_else(|| Problem::new(ErrorCode::NotFound))?;
-    let gate = PortalAccess {
-        visibility: portal.visibility,
-        published: portal.published(),
-        anonymous_enabled: portal.anonymous_enabled,
-    };
-    match domain::portals::access(gate, visitor(&tx)) {
-        Access::Granted => {}
-        Access::SignInRequired => return Err(Problem::new(ErrorCode::PortalSignInRequired)),
-        Access::Denied => return Err(Problem::new(ErrorCode::PortalAccessDenied)),
-        Access::NotFound => return Err(Problem::new(ErrorCode::NotFound)),
-    }
+    let portal = open(&mut tx, &slug).await?;
     tx.commit().await?;
     Ok(ApiJson(PortalSite {
         preview: !portal.published(),

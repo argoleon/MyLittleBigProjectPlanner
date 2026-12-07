@@ -23,6 +23,8 @@ pub struct Portal {
     pub published_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     pub version: i64,
+    /// Its request types: while it has some, its project stays.
+    pub request_type_count: i64,
 }
 
 impl Portal {
@@ -55,6 +57,9 @@ pub enum WriteConflict {
     SlugLocked,
     /// A published portal is not deleted: unpublish it first.
     Published,
+    /// The project of a portal with request types does not change: they
+    /// create tickets of its configuration's types.
+    ProjectLocked,
 }
 
 pub type WriteResult<T> = Result<Result<T, WriteConflict>, sqlx::Error>;
@@ -73,6 +78,7 @@ struct Row {
     project_key: Option<String>,
     project_name: String,
     project_archived: bool,
+    request_type_count: i64,
 }
 
 impl From<Row> for Portal {
@@ -94,6 +100,7 @@ impl From<Row> for Portal {
             published_at: row.published_at,
             created_at: row.created_at,
             version: row.version,
+            request_type_count: row.request_type_count,
         }
     }
 }
@@ -106,7 +113,8 @@ pub async fn list(conn: &mut PgConnection) -> Result<Vec<Portal>, sqlx::Error> {
         SELECT p.id, p.name, p.slug, p.visibility, p.anonymous_enabled, p.self_signup_enabled,
                p.published_at, p.created_at, p.version,
                n.id AS project_id, n.key AS project_key, n.name AS project_name,
-               (n.archived_at IS NOT NULL) AS "project_archived!"
+               (n.archived_at IS NOT NULL) AS "project_archived!",
+               (SELECT count(*) FROM request_type r WHERE r.portal_id = p.id) AS "request_type_count!"
         FROM portal p
         JOIN node n ON n.id = p.project_id
         ORDER BY lower(p.name), p.id
@@ -125,7 +133,8 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Portal>, s
         SELECT p.id, p.name, p.slug, p.visibility, p.anonymous_enabled, p.self_signup_enabled,
                p.published_at, p.created_at, p.version,
                n.id AS project_id, n.key AS project_key, n.name AS project_name,
-               (n.archived_at IS NOT NULL) AS "project_archived!"
+               (n.archived_at IS NOT NULL) AS "project_archived!",
+               (SELECT count(*) FROM request_type r WHERE r.portal_id = p.id) AS "request_type_count!"
         FROM portal p
         JOIN node n ON n.id = p.project_id
         WHERE p.id = $1
@@ -145,7 +154,8 @@ pub async fn find_by_slug(conn: &mut PgConnection, slug: &str) -> Result<Option<
         SELECT p.id, p.name, p.slug, p.visibility, p.anonymous_enabled, p.self_signup_enabled,
                p.published_at, p.created_at, p.version,
                n.id AS project_id, n.key AS project_key, n.name AS project_name,
-               (n.archived_at IS NOT NULL) AS "project_archived!"
+               (n.archived_at IS NOT NULL) AS "project_archived!",
+               (SELECT count(*) FROM request_type r WHERE r.portal_id = p.id) AS "request_type_count!"
         FROM portal p
         JOIN node n ON n.id = p.project_id
         WHERE p.slug = $1
@@ -164,6 +174,16 @@ async fn project_state(conn: &mut PgConnection, project_id: Uuid) -> Result<Opti
         project_id
     )
     .fetch_optional(conn)
+    .await
+}
+
+/// Whether the portal `id` has request types.
+async fn has_request_types(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM request_type WHERE portal_id = $1) AS "exists!""#,
+        id
+    )
+    .fetch_one(conn)
     .await
 }
 
@@ -216,7 +236,7 @@ pub async fn insert(
 
 /// Replaces the portal `id`, if its version is one of `expected_versions`
 /// (`None`: any). The slug of a published portal stays; a project change
-/// needs a live project, unless the project stays the same.
+/// needs a live project, and a portal without request types.
 pub async fn update(
     conn: &mut PgConnection,
     id: Uuid,
@@ -233,10 +253,13 @@ pub async fn update(
     if current.published_at.is_some() && current.slug != input.slug() {
         return Ok(Err(WriteConflict::SlugLocked));
     }
-    if current.project_id != project_id
-        && let Some(conflict) = check_project(conn, project_id).await?
-    {
-        return Ok(Err(conflict));
+    if current.project_id != project_id {
+        if let Some(conflict) = check_project(conn, project_id).await? {
+            return Ok(Err(conflict));
+        }
+        if has_request_types(conn, id).await? {
+            return Ok(Err(WriteConflict::ProjectLocked));
+        }
     }
     let updated = sqlx::query!(
         r#"
