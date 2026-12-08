@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO magic_link (id, tenant_id, account_id, portal_id, token_hash, expires_at)\n        VALUES ($1, app_current_tenant(), $2, $3, $4, $5)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b788ff6d8eb573d4d10d1853ac3d79d560253783aea17896774ecf0ff5e441d3"
+}

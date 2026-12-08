@@ -108,6 +108,13 @@ pub async fn erase_in_tenant(
     sqlx::query!("DELETE FROM invitation WHERE email = $1", email)
         .execute(&mut *conn)
         .await?;
+    // Accepted portal invitations and magic links go with the membership.
+    sqlx::query!("DELETE FROM portal_invitation WHERE email = $1", email)
+        .execute(&mut *conn)
+        .await?;
+    sqlx::query!("DELETE FROM portal_sign_up WHERE email = $1", email)
+        .execute(&mut *conn)
+        .await?;
     sqlx::query!(
         "DELETE FROM job WHERE kind = $1 AND status = 'queued' AND lower(payload ->> 'to') = $2",
         crate::email::EMAIL_JOB,
@@ -147,7 +154,8 @@ pub trait ErasureStep: Send + Sync {
     fn run<'a>(&'a self, conn: &'a mut PgConnection, member: &'a ErasedMember) -> StepFuture<'a>;
 }
 
-/// Invitations the member sent no longer name them.
+/// Invitations the member sent, to the tenant or to a portal, no longer
+/// name them.
 struct InvitationsSent;
 
 impl ErasureStep for InvitationsSent {
@@ -161,9 +169,15 @@ impl ErasureStep for InvitationsSent {
                 "UPDATE invitation SET invited_by = NULL WHERE invited_by = $1",
                 member.account_id
             )
+            .execute(&mut *conn)
+            .await?;
+            let portal = sqlx::query!(
+                "UPDATE portal_invitation SET invited_by = NULL WHERE invited_by = $1",
+                member.account_id
+            )
             .execute(conn)
             .await?;
-            Ok(done.rows_affected())
+            Ok(done.rows_affected() + portal.rows_affected())
         })
     }
 }

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE portal_invitation SET invited_by = NULL WHERE invited_by = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0c7293f5115b1d203c7c8e230171527eff2821eb599c22f3efc67677919bcc72"
+}

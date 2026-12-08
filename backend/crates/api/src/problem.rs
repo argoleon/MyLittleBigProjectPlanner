@@ -171,11 +171,18 @@ pub enum ErrorCode {
     PortalAccessDenied,
     PortalProjectLocked,
     RequestTypeLimit,
+    PortalInvitationPending,
+    PortalInvitationAccepted,
+    PortalInvitationClosed,
+    PortalInvitationsNotAllowed,
+    PortalLinkInvalid,
+    PortalSignUpDisabled,
+    PortalOrganizationSignIn,
 }
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 127] = [
+    pub const ALL: [Self; 134] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -303,6 +310,13 @@ impl ErrorCode {
         Self::PortalAccessDenied,
         Self::PortalProjectLocked,
         Self::RequestTypeLimit,
+        Self::PortalInvitationPending,
+        Self::PortalInvitationAccepted,
+        Self::PortalInvitationClosed,
+        Self::PortalInvitationsNotAllowed,
+        Self::PortalLinkInvalid,
+        Self::PortalSignUpDisabled,
+        Self::PortalOrganizationSignIn,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -431,6 +445,13 @@ impl ErrorCode {
             Self::PortalPublished => "portal.published",
             Self::PortalProjectLocked => "portal.project_locked",
             Self::RequestTypeLimit => "request_type.limit",
+            Self::PortalInvitationPending => "portal_invitation.pending",
+            Self::PortalInvitationAccepted => "portal_invitation.accepted",
+            Self::PortalInvitationClosed => "portal_invitation.closed",
+            Self::PortalInvitationsNotAllowed => "portal.invitations_not_allowed",
+            Self::PortalLinkInvalid => "portal.link_invalid",
+            Self::PortalSignUpDisabled => "portal.sign_up_disabled",
+            Self::PortalOrganizationSignIn => "portal.organization_sign_in",
             Self::PortalOptionNotAllowed => "portal.option_not_allowed",
             Self::PortalSignInRequired => "portal.sign_in_required",
             Self::PortalAccessDenied => "portal.access_denied",
@@ -446,6 +467,7 @@ impl ErrorCode {
             | Self::InvalidQuery
             | Self::QueryInvalid
             | Self::PortalOptionNotAllowed
+            | Self::PortalLinkInvalid
             | Self::IdempotencyKeyInvalid
             | Self::AuthResetTokenInvalid
             | Self::TenantConfirmationMismatch
@@ -463,7 +485,9 @@ impl ErrorCode {
             | Self::AuthSsoRequired
             | Self::AuthOidcNoMember
             | Self::AuthOidcEmailUnverified
-            | Self::PortalAccessDenied => StatusCode::FORBIDDEN,
+            | Self::PortalAccessDenied
+            | Self::PortalSignUpDisabled
+            | Self::PortalOrganizationSignIn => StatusCode::FORBIDDEN,
             Self::OidcProviderUnreachable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
@@ -553,7 +577,11 @@ impl ErrorCode {
             | Self::PortalSlugLocked
             | Self::PortalPublished
             | Self::PortalProjectLocked
-            | Self::RequestTypeLimit => StatusCode::CONFLICT,
+            | Self::RequestTypeLimit
+            | Self::PortalInvitationPending
+            | Self::PortalInvitationAccepted
+            | Self::PortalInvitationClosed
+            | Self::PortalInvitationsNotAllowed => StatusCode::CONFLICT,
             Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
             Self::PayloadTooLarge | Self::AttachmentTooLarge | Self::AttachmentQuotaExceeded => {
                 StatusCode::PAYLOAD_TOO_LARGE
@@ -713,6 +741,15 @@ impl ErrorCode {
             Self::PortalPublished => "A published portal cannot be deleted: unpublish it first",
             Self::PortalProjectLocked => "The project of a portal with request types cannot change",
             Self::RequestTypeLimit => "This portal has the maximum number of request types",
+            Self::PortalInvitationPending => {
+                "This email has an open invitation to the portal: send it again instead"
+            }
+            Self::PortalInvitationAccepted => "This email accepted an invitation to the portal already",
+            Self::PortalInvitationClosed => "This invitation is accepted or revoked: it cannot be sent again",
+            Self::PortalInvitationsNotAllowed => "An internal portal takes no invitations",
+            Self::PortalLinkInvalid => "This link is invalid, expired or already used",
+            Self::PortalSignUpDisabled => "This portal does not take sign-ups",
+            Self::PortalOrganizationSignIn => "Sign in with your organization account",
             Self::PortalOptionNotAllowed => {
                 "An option the portal's visibility does not allow is on: see errors"
             }
@@ -1146,7 +1183,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 120] = [
+        let expected: [(ErrorCode, u16); 127] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1262,6 +1299,13 @@ mod tests {
             (ErrorCode::PortalAccessDenied, 403),
             (ErrorCode::PortalProjectLocked, 409),
             (ErrorCode::RequestTypeLimit, 409),
+            (ErrorCode::PortalInvitationPending, 409),
+            (ErrorCode::PortalInvitationAccepted, 409),
+            (ErrorCode::PortalInvitationClosed, 409),
+            (ErrorCode::PortalInvitationsNotAllowed, 409),
+            (ErrorCode::PortalLinkInvalid, 400),
+            (ErrorCode::PortalSignUpDisabled, 403),
+            (ErrorCode::PortalOrganizationSignIn, 403),
             (ErrorCode::AssignmentResourceTaken, 409),
             (ErrorCode::AssignmentSegmentsOverlap, 409),
             (ErrorCode::AssignmentOutsideIssueDates, 409),

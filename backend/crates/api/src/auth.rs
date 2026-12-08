@@ -401,7 +401,7 @@ fn required(fields: &[(&'static str, &str)]) -> Result<(), Problem> {
 
 /// Whether `password` matches `hash`, off the async runtime. Without a hash,
 /// spends the same time anyway: timing reveals nothing.
-async fn check_password(password: String, hash: Option<String>) -> Result<bool, Problem> {
+pub(crate) async fn check_password(password: String, hash: Option<String>) -> Result<bool, Problem> {
     Ok(tokio::task::spawn_blocking(move || match hash {
         Some(hash) => credentials::verify_password(&password, &hash),
         None => {

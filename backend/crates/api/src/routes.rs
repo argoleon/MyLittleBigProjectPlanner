@@ -55,6 +55,8 @@ use crate::notification_rules;
 use crate::notifications;
 use crate::openapi;
 use crate::platform;
+use crate::portal_auth;
+use crate::portal_invitations;
 use crate::portal_requests;
 use crate::portals;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
@@ -345,6 +347,19 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(portals::read, portals::update, portals::delete))
         .routes(routes!(portals::set_publication))
         .routes(routes!(portals::site))
+        .routes(routes!(portal_invitations::list, portal_invitations::create))
+        .routes(routes!(portal_invitations::resend))
+        .routes(routes!(portal_invitations::revoke))
+        .routes(routes!(portal_invitations::preview))
+        .routes(routes!(portal_invitations::accept))
+        .routes(routes!(portal_auth::sign_up))
+        .routes(routes!(portal_auth::sign_up_preview))
+        .routes(routes!(portal_auth::complete_sign_up))
+        .routes(routes!(portal_auth::sign_in))
+        .routes(routes!(portal_auth::request_magic_link))
+        .routes(routes!(portal_auth::magic_link_sign_in))
+        .routes(routes!(portal_auth::request_password_reset))
+        .routes(routes!(portal_auth::sign_out))
         .routes(routes!(request_types::list, request_types::create))
         .routes(routes!(
             request_types::read,

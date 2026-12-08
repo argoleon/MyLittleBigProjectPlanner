@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE portal_invitation SET token_hash = $4, expires_at = $5, version = version + 1\n        WHERE portal_id = $1 AND id = $2 AND status = 'pending'\n          AND ($3::bigint[] IS NULL OR version = ANY($3))\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "portal_invitation",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8Array",
+        "Bytea",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e5011dd78da321672449cfb4120e4beff292e6401a5e4008f7e6b28eaa9f0da4"
+}
