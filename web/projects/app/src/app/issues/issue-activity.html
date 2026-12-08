@@ -13,7 +13,7 @@
           <p class="sentence">
             <span class="who">{{ item.sentence.who }}</span>
             {{ item.sentence.what }}
-            @if (item.entry.origin === 'mcp' || item.entry.origin === 'api' || item.entry.origin === 'import') {
+            @if (item.entry.origin !== 'interface' && item.entry.origin !== 'system') {
               <span class="origin" [attr.data-origin]="item.entry.origin">
                 @if (item.entry.origin === 'mcp') {
                   <mat-icon aria-hidden="true">smart_toy</mat-icon>

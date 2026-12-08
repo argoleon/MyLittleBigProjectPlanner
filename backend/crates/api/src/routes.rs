@@ -55,6 +55,7 @@ use crate::notification_rules;
 use crate::notifications;
 use crate::openapi;
 use crate::platform;
+use crate::portal_requests;
 use crate::portals;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::query_assist;
@@ -115,8 +116,22 @@ async fn ready(State(state): State<AppState>) -> impl IntoResponse {
 
 /// Every documented route, with the contract they make up.
 pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
-    let v1 = OpenApiRouter::new()
-        .routes(routes!(ping))
+    // One function per area: a debug build gives every temporary of a
+    // chain its own stack slot, and a single chain of every route grew
+    // past the stack of test threads.
+    let v1 = OpenApiRouter::new();
+    let v1 = account_routes(v1);
+    let v1 = hierarchy_routes(v1);
+    let v1 = ticket_routes(v1);
+    let v1 = planning_routes(v1);
+    let v1 = portal_routes(v1);
+    let v1 = security_routes(v1);
+    OpenApiRouter::with_openapi(openapi::base()).nest("/api/v1", v1)
+}
+
+/// Accounts, sessions, members, groups and roles.
+fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    v1.routes(routes!(ping))
         .routes(routes!(current_tenant))
         .routes(routes!(auth::sign_in))
         .routes(routes!(auth::sign_out))
@@ -149,7 +164,11 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(groups::read, groups::update, groups::delete))
         .routes(routes!(groups::add_member, groups::remove_member))
         .routes(routes!(roles::list, roles::create))
-        .routes(routes!(nodes::list, nodes::create))
+}
+
+/// Portfolios, programs and projects, access grants and configurations.
+fn hierarchy_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    v1.routes(routes!(nodes::list, nodes::create))
         .routes(routes!(nodes::read, nodes::update))
         .routes(routes!(nodes::set_confidentiality))
         .routes(routes!(nodes::set_archiving))
@@ -187,7 +206,11 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
             config_fields::update,
             config_fields::delete
         ))
-        .routes(routes!(issues::create))
+}
+
+/// Tickets and what hangs on them: links, comments, files, boards, sprints, versions.
+fn ticket_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    v1.routes(routes!(issues::create))
         .routes(routes!(issues::read, issue_changes::update))
         .routes(routes!(issue_changes::edit_form))
         .routes(routes!(issue_links::search))
@@ -249,7 +272,11 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(versions::unrelease))
         .routes(routes!(versions::release_notes))
         .routes(routes!(versions::set_fix_versions))
-        .routes(routes!(time_entries::list, time_entries::create))
+}
+
+/// Time, resources, calendars, assignments, capacity and workload.
+fn planning_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    v1.routes(routes!(time_entries::list, time_entries::create))
         .routes(routes!(time_entries::update, time_entries::delete))
         .routes(routes!(time_entries::mine))
         .routes(routes!(remaining_work::update))
@@ -310,7 +337,11 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
         .routes(routes!(teams::list, teams::create))
         .routes(routes!(teams::read, teams::update, teams::delete))
         .routes(routes!(teams::add_member, teams::remove_member))
-        .routes(routes!(portals::list, portals::create))
+}
+
+/// Portals and requests, saved filters, notification rules, screens and workflows.
+fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    v1.routes(routes!(portals::list, portals::create))
         .routes(routes!(portals::read, portals::update, portals::delete))
         .routes(routes!(portals::set_publication))
         .routes(routes!(portals::site))
@@ -327,6 +358,12 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
             request_types::set_status_labels
         ))
         .routes(routes!(request_types::portal_list))
+        .routes(routes!(portal_requests::list, portal_requests::submit))
+        .routes(routes!(portal_requests::read))
+        .routes(routes!(portal_requests::comment))
+        .routes(routes!(portal_requests::attach))
+        .routes(routes!(portal_requests::uploaded))
+        .routes(routes!(portal_requests::download))
         .routes(routes!(saved_filters::list, saved_filters::create))
         .routes(routes!(saved_filters::share_groups))
         .routes(routes!(
@@ -356,7 +393,11 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
             workflows::update_transition,
             workflows::delete_transition
         ))
-        .routes(routes!(mfa::status))
+}
+
+/// Two-step verification, identity providers, the platform and reference items.
+fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    v1.routes(routes!(mfa::status))
         .routes(routes!(mfa::setup))
         .routes(routes!(mfa::confirm))
         .routes(routes!(mfa::disable))
@@ -378,8 +419,7 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
             reference_items::read,
             reference_items::update,
             reference_items::delete
-        ));
-    OpenApiRouter::with_openapi(openapi::base()).nest("/api/v1", v1)
+        ))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

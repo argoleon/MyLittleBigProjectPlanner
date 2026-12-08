@@ -52,6 +52,7 @@ pub mod openapi;
 pub mod pagination;
 pub mod permissions;
 pub mod platform;
+pub mod portal_requests;
 pub mod portals;
 pub mod problem;
 pub mod query_assist;
