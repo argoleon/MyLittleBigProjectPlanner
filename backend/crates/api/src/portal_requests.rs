@@ -7,7 +7,8 @@
 //! A requester reaches a ticket only through a portal whose project holds
 //! it, and only if they reported it ([`domain::portals::reaches_request`]):
 //! never through their permissions on projects. Internal comments never
-//! leave the application. Requests without an account come with L13-US05.
+//! leave the application. Requests without an account and their tracking
+//! links are in [`crate::anonymous_requests`] (L13-US05).
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -85,7 +86,7 @@ pub struct NewRequestBody {
 #[schema(as = PortalCommentBody)]
 pub struct CommentBody {
     /// A rich text document (Tiptap JSON), without mentions.
-    content: serde_json::Value,
+    pub(crate) content: serde_json::Value,
 }
 
 /// Where a request stands, as requesters see it.
@@ -199,8 +200,27 @@ fn requester(tx: &PortalTx) -> Result<Uuid, Problem> {
         .ok_or_else(|| Problem::new(ErrorCode::PortalSignInRequired))
 }
 
+/// The comment `content` of a requester: a rich text document, not empty,
+/// without mentions (requesters do not see the team's names).
+pub(crate) fn requester_doc(content: &serde_json::Value) -> Result<domain::rich_text::Doc, Problem> {
+    let doc = infra::rich_text::parse(content)
+        .map_err(|_| Problem::validation(vec![FieldError::new("content", "invalid")]))?;
+    doc.validate()
+        .map_err(|refusal| Problem::validation(vec![FieldError::new("content", refusal.code())]))?;
+    if doc.is_empty() {
+        return Err(Problem::validation(vec![FieldError::new("content", "required")]));
+    }
+    if !doc.mentions().is_empty() {
+        return Err(Problem::validation(vec![FieldError::new(
+            "content",
+            "mentions_not_allowed",
+        )]));
+    }
+    Ok(doc)
+}
+
 /// 409 `node.archived` when the portal's project takes no more changes.
-fn ensure_open(portal: &Portal) -> Result<(), Problem> {
+pub(crate) fn ensure_open(portal: &Portal) -> Result<(), Problem> {
     if domain::hierarchy::accepts_changes(portal.project.archived) {
         Ok(())
     } else {
@@ -227,13 +247,13 @@ async fn request_of(tx: &mut PortalTx, portal: &Portal, account: Uuid, key: &str
 }
 
 /// Reads the public labels of the statuses of a portal.
-struct Statuses {
+pub(crate) struct Statuses {
     config: Config,
     portal_labels: BTreeMap<Uuid, Labels>,
 }
 
 impl Statuses {
-    async fn of(tx: &mut PortalTx, portal: &Portal) -> Result<Self, Problem> {
+    pub(crate) async fn of(tx: &mut infra::sqlx::PgConnection, portal: &Portal) -> Result<Self, Problem> {
         let config = Config::of(tx, portal).await?;
         let portal_labels = request_types_repo::status_labels(tx, portal.id).await?;
         Ok(Self {
@@ -270,20 +290,48 @@ impl Statuses {
     }
 }
 
-fn comment_view(comment: Comment, account: Uuid) -> CommentView {
+/// Who reads a request on the portal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Viewer {
+    /// The requester signed in.
+    Account(Uuid),
+    /// A requester without an account, through a tracking link.
+    Requester(Uuid),
+}
+
+impl Viewer {
+    fn wrote(self, comment: &Comment) -> bool {
+        match self {
+            Self::Account(account) => comment.author_id == Some(account),
+            // Written through the link, attached to an account since or not.
+            Self::Requester(requester) => comment.anonymous_requester_id == Some(requester),
+        }
+    }
+
+    fn uploaded(self, attachment: &Attachment) -> bool {
+        match self {
+            Self::Account(account) => attachment.uploaded_by == Some(account),
+            // Files come from accounts only.
+            Self::Requester(_) => false,
+        }
+    }
+}
+
+pub(crate) fn comment_view(comment: Comment, viewer: Viewer) -> CommentView {
     CommentView {
         id: comment.id,
-        mine: comment.author_id == Some(account),
-        author: comment.author_name,
+        mine: viewer.wrote(&comment),
+        // A requester without an account goes by their email, if not erased.
+        author: comment.author_name.or(comment.anonymous_requester_email),
         html: comment.content_html.unwrap_or_default(),
         created_at: comment.created_at,
     }
 }
 
-fn attachment_view(attachment: Attachment, account: Uuid) -> AttachmentView {
+fn attachment_view(attachment: Attachment, viewer: Viewer) -> AttachmentView {
     AttachmentView {
         id: attachment.id,
-        mine: attachment.uploaded_by == Some(account),
+        mine: viewer.uploaded(&attachment),
         name: attachment.name,
         size: attachment.size,
         media_type: attachment.media_type,
@@ -292,12 +340,12 @@ fn attachment_view(attachment: Attachment, account: Uuid) -> AttachmentView {
     }
 }
 
-async fn request_view(
-    tx: &mut PortalTx,
+pub(crate) async fn request_view(
+    tx: &mut infra::sqlx::PgConnection,
     statuses: &Statuses,
     language: &Language,
     issue: Issue,
-    account: Uuid,
+    viewer: Viewer,
 ) -> Result<RequestView, Problem> {
     let comments = infra::comments::of_issue(tx, issue.id, true).await?;
     let attachments = infra::attachments::of_issue(tx, issue.id).await?;
@@ -317,11 +365,11 @@ async fn request_view(
         comments: comments
             .into_iter()
             .filter(|c| c.deleted_at.is_none())
-            .map(|c| comment_view(c, account))
+            .map(|c| comment_view(c, viewer))
             .collect(),
         attachments: attachments
             .into_iter()
-            .map(|a| attachment_view(a, account))
+            .map(|a| attachment_view(a, viewer))
             .collect(),
     })
 }
@@ -365,6 +413,66 @@ fn path_of(field: FieldRef) -> String {
         FieldRef::Builtin(Builtin::DueDate) => "dueDate".to_owned(),
         FieldRef::Custom(id) => format!("fields.{}", Uuid::from_u128(id)),
     }
+}
+
+/// Creates the ticket of the request `body` on `portal`, whose project still
+/// takes changes, with `reporter` as its reporter (none: a request without
+/// an account): the form of its request type, resolved against the project
+/// configuration as it is now, says which fields it takes and which are
+/// required; the ticket's own rules then apply.
+pub(crate) async fn create(
+    conn: &mut infra::sqlx::PgConnection,
+    portal: &Portal,
+    statuses: &Statuses,
+    body: &NewRequestBody,
+    reporter: Option<Uuid>,
+) -> Result<Issue, Problem> {
+    let unknown_type = || Problem::validation(vec![FieldError::new("requestTypeId", "not_found")]);
+    let request_type = request_types_repo::find(conn, portal.id, body.request_type_id)
+        .await?
+        .ok_or_else(unknown_type)?;
+    let fields = statuses.config.fields();
+    let empty = Labels::new();
+    let form = effective(
+        &request_type.items,
+        statuses.config.type_info(request_type.issue_type_id),
+        &fields,
+        &empty,
+    )
+    .map_err(|_| Problem::validation(vec![FieldError::new("requestTypeId", "unavailable")]))?;
+    let mut errors = Vec::new();
+    let (given, description) = submitted(body, &mut errors);
+    errors.extend(
+        check_submission(&form, &given)
+            .into_iter()
+            .map(|(field, code)| FieldError::new(path_of(field), code)),
+    );
+    let author = infra::audit::Author {
+        actor_id: reporter,
+        origin: Origin::Portal,
+    };
+    insert(
+        conn,
+        &statuses.config.content,
+        author,
+        &Creation {
+            project_id: portal.project.id,
+            project_key: &portal.project.key,
+            type_id: request_type.issue_type_id,
+            summary: &body.summary,
+            description: description.as_ref(),
+            priority: body.priority.map_or(Priority::default(), Priority::from),
+            parent_id: None,
+            parent: None,
+            reporter_id: reporter,
+            assignee_id: None,
+            start_date: None,
+            due_date: body.due_date,
+            fields: &body.fields,
+        },
+        errors,
+    )
+    .await
 }
 
 /// `POST /api/v1/portal/{slug}/requests`: idempotent with `Idempotency-Key`.
@@ -415,57 +523,12 @@ pub async fn submit(
     };
     ensure_open(&portal)?;
     let statuses = Statuses::of(&mut tx, &portal).await?;
-    let unknown_type = || Problem::validation(vec![FieldError::new("requestTypeId", "not_found")]);
-    let request_type = request_types_repo::find(&mut tx, portal.id, body.request_type_id)
-        .await?
-        .ok_or_else(unknown_type)?;
-    let fields = statuses.config.fields();
-    let empty = Labels::new();
-    let form = effective(
-        &request_type.items,
-        statuses.config.type_info(request_type.issue_type_id),
-        &fields,
-        &empty,
-    )
-    .map_err(|_| Problem::validation(vec![FieldError::new("requestTypeId", "unavailable")]))?;
-    let mut errors = Vec::new();
-    let (given, description) = submitted(&body, &mut errors);
-    errors.extend(
-        check_submission(&form, &given)
-            .into_iter()
-            .map(|(field, code)| FieldError::new(path_of(field), code)),
-    );
-    let author = infra::audit::Author {
-        actor_id: Some(account),
-        origin: Origin::Portal,
-    };
-    let issue = insert(
-        &mut tx,
-        &statuses.config.content,
-        author,
-        &Creation {
-            project_id: portal.project.id,
-            project_key: &portal.project.key,
-            type_id: request_type.issue_type_id,
-            summary: &body.summary,
-            description: description.as_ref(),
-            priority: body.priority.map_or(Priority::default(), Priority::from),
-            parent_id: None,
-            parent: None,
-            reporter_id: account,
-            assignee_id: None,
-            start_date: None,
-            due_date: body.due_date,
-            fields: &body.fields,
-        },
-        errors,
-    )
-    .await?;
+    let issue = create(&mut tx, &portal, &statuses, &body, Some(account)).await?;
     tracing::info!(target: "audit", actor = %account, issue = %issue.id, portal = %portal.id, "request submitted");
     let language = Language::negotiated(tx.default_locale(), &accept);
     let location = format!("/api/v1/portal/{slug}/requests/{}", issue.key);
     let version = issue.version;
-    let view = request_view(&mut tx, &statuses, &language, issue, account).await?;
+    let view = request_view(&mut tx, &statuses, &language, issue, Viewer::Account(account)).await?;
     let response =
         idempotency::created(&mut tx, idempotency_key.as_deref(), &view, location, version).await?;
     tx.commit().await?;
@@ -565,7 +628,7 @@ pub async fn read(
     let issue = request_of(&mut tx, &portal, account, &key).await?;
     let statuses = Statuses::of(&mut tx, &portal).await?;
     let language = Language::negotiated(tx.default_locale(), &accept);
-    let view = request_view(&mut tx, &statuses, &language, issue, account).await?;
+    let view = request_view(&mut tx, &statuses, &language, issue, Viewer::Account(account)).await?;
     tx.commit().await?;
     Ok(localized(&language, ApiJson(view)))
 }
@@ -605,19 +668,7 @@ pub async fn comment(
     let account = requester(&tx)?;
     let issue = request_of(&mut tx, &portal, account, &key).await?;
     ensure_open(&portal)?;
-    let doc = infra::rich_text::parse(&body.content)
-        .map_err(|_| Problem::validation(vec![FieldError::new("content", "invalid")]))?;
-    doc.validate()
-        .map_err(|refusal| Problem::validation(vec![FieldError::new("content", refusal.code())]))?;
-    if doc.is_empty() {
-        return Err(Problem::validation(vec![FieldError::new("content", "required")]));
-    }
-    if !doc.mentions().is_empty() {
-        return Err(Problem::validation(vec![FieldError::new(
-            "content",
-            "mentions_not_allowed",
-        )]));
-    }
+    let doc = requester_doc(&body.content)?;
     let author = infra::audit::Author {
         actor_id: Some(account),
         origin: Origin::Portal,
@@ -634,7 +685,11 @@ pub async fn comment(
     .await?;
     tracing::info!(target: "audit", actor = %account, issue = %issue.id, comment = %comment.id, "request commented");
     tx.commit().await?;
-    Ok((StatusCode::CREATED, ApiJson(comment_view(comment, account))).into_response())
+    Ok((
+        StatusCode::CREATED,
+        ApiJson(comment_view(comment, Viewer::Account(account))),
+    )
+        .into_response())
 }
 
 /// `POST /api/v1/portal/{slug}/requests/{key}/attachments`.
@@ -683,7 +738,7 @@ pub async fn attach(
     Ok((
         StatusCode::CREATED,
         ApiJson(UploadView {
-            attachment: attachment_view(attachment, account),
+            attachment: attachment_view(attachment, Viewer::Account(account)),
             upload_url,
         }),
     )
@@ -735,7 +790,7 @@ pub async fn uploaded(
     };
     let updated = complete(&mut tx, storage, &issue, attachment, author).await?;
     tx.commit().await?;
-    Ok(ApiJson(attachment_view(updated, account)))
+    Ok(ApiJson(attachment_view(updated, Viewer::Account(account))))
 }
 
 /// `GET /api/v1/portal/{slug}/requests/{key}/attachments/{attachmentId}/content`.

@@ -259,6 +259,19 @@ pub(crate) async fn join(
         // A member was found above.
         (_, None) => None,
     };
+    // The email is proven: the requests it sent without an account are the
+    // account's now (L13-US05).
+    if let Some(account_id) = account_id {
+        let attached = infra::anonymous_requests::attach(conn, email, account_id).await?;
+        if !attached.is_empty() {
+            tracing::info!(
+                target: "audit",
+                account = %account_id,
+                tickets = attached.len(),
+                "anonymous requests attached to the account of their email"
+            );
+        }
+    }
     Ok((joining, account_id))
 }
 

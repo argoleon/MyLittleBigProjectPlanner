@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS \"author_name?\", c.visibility, c.source, c.content,\n               c.content_html, c.mentions, c.edited_at, c.deleted_at, c.created_at, c.version\n        FROM comment c\n        WHERE c.issue_id = $1 AND (NOT $2 OR c.visibility = 'public')\n        ORDER BY c.created_at, c.id\n        ",
+  "query": "\n        SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS \"author_name?\",\n               c.anonymous_requester_id, r.email AS \"anonymous_requester_email?\", c.visibility, c.source, c.content,\n               c.content_html, c.mentions, c.edited_at, c.deleted_at, c.created_at, c.version\n        FROM comment c LEFT JOIN anonymous_requester r ON r.id = c.anonymous_requester_id\n        WHERE c.issue_id = $1 AND (NOT $2 OR c.visibility = 'public')\n        ORDER BY c.created_at, c.id\n        ",
   "describe": {
     "columns": [
       {
@@ -44,6 +44,28 @@
       },
       {
         "ordinal": 4,
+        "name": "anonymous_requester_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "anonymous_requester_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "anonymous_requester_email?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "anonymous_requester",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "visibility",
         "type_info": "Text",
         "origin": {
@@ -54,7 +76,7 @@
         }
       },
       {
-        "ordinal": 5,
+        "ordinal": 7,
         "name": "source",
         "type_info": "Text",
         "origin": {
@@ -65,7 +87,7 @@
         }
       },
       {
-        "ordinal": 6,
+        "ordinal": 8,
         "name": "content",
         "type_info": "Jsonb",
         "origin": {
@@ -76,7 +98,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "content_html",
         "type_info": "Text",
         "origin": {
@@ -87,7 +109,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "mentions",
         "type_info": "UuidArray",
         "origin": {
@@ -98,7 +120,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 11,
         "name": "edited_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -109,7 +131,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 12,
         "name": "deleted_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -120,7 +142,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 13,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -131,7 +153,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 14,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -153,6 +175,8 @@
       false,
       true,
       null,
+      true,
+      true,
       false,
       false,
       true,
@@ -164,5 +188,5 @@
       false
     ]
   },
-  "hash": "1a11b34298da9fe0aab211da46c398551119bcf8c395046b05c74da8bcb1c9ac"
+  "hash": "b530a47bc6342f17c938d49b36cd3cc5d094ce026094395cf6b415d74a3e763c"
 }

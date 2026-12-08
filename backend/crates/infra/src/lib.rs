@@ -4,6 +4,7 @@
 pub mod absences;
 pub mod accounts;
 pub mod aggregates;
+pub mod anonymous_requests;
 pub mod antivirus;
 pub mod assignments;
 pub mod attachments;
@@ -15,6 +16,7 @@ pub mod bootstrap;
 pub mod bulk_actions;
 pub mod calendars;
 pub mod capacity;
+pub mod captcha;
 pub mod comments;
 pub mod config;
 pub mod config_migrations;

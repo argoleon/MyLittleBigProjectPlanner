@@ -11632,6 +11632,180 @@
         ]
       }
     },
+    "/api/v1/portal/{slug}/anonymous-requests": {
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Submit a request without an account",
+        "description": "On a published public portal with anonymous access. Checks, in this order, the honeypot (`website`, empty), the captcha (each challenge works once: ask for another after any error), the email, the limits per address and per email (`PORTAL_ANONYMOUS_HOURLY_LIMIT` requests received an hour, 5 by default), then the form as `submitPortalRequest` does. The ticket has no reporter but the requester of the email, and the origin `portal` in its history; a tracking link to it is emailed, never answered.",
+        "operationId": "submitAnonymousPortalRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the email",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AnonymousRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Received: the tracking link is emailed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnonymousRequestReceipt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`portal.submission_rejected` (honeypot), `captcha.invalid`, or `validation_failed`: `email`, or a field of `request` as for `submitPortalRequest`, prefixed with `request.`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.anonymous_disabled`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such published portal",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`, with `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/captcha": {
+      "get": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "A captcha challenge for a request without an account",
+        "description": "On a published public portal with anonymous access: a proof-of-work challenge, valid 10 minutes and once, to solve before `submitAnonymousPortalRequest`. Limited per address.",
+        "operationId": "getPortalCaptcha",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The challenge",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptchaChallenge"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.anonymous_disabled`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such published portal",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`, with `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/v1/portal/{slug}/entrance": {
       "get": {
         "tags": [
@@ -13321,6 +13495,296 @@
           },
           "404": {
             "description": "No such published portal",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`, with `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/tracking": {
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "The request a tracking link opens",
+        "description": "With the token of the emailed link (in the body, so that it is never logged), on the published portal it was sent from: the one ticket of the link, with the public label of its status, its public comments and its files. The link proves the email: the requester's tickets without a reporter go to the active member of that email, if any.",
+        "operationId": "getTrackedRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingTokenBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TrackedRequest"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.tracking_link_invalid`: unknown, tampered or revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such published portal",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`, with `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/tracking/attachments/{attachmentId}/content": {
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Download a file of a request through its tracking link",
+        "description": "Once the antivirus found the file clean: the address to download it from, for 15 minutes (a token cannot travel in a link's address, so the answer is not a redirection).",
+        "operationId": "downloadTrackedRequestAttachment",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "description": "Id of the attachment",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingTokenBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Where to download it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DownloadLink"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.tracking_link_invalid`: unknown, tampered or revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such published portal, or attachment of the request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`attachment.not_scanned`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`, with `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`storage.unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/tracking/comments": {
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Comment on a request through its tracking link",
+        "description": "Its requester, whatever its status: a public comment, seen by the team and through the link. Mentions are refused. Recorded in its history with the origin `portal`; writes `comment.created` to the event outbox.",
+        "operationId": "commentTrackedRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TrackingCommentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalComment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `content` (`required`, `invalid`, `mentions_not_allowed`, or a rich text code)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.tracking_link_invalid`: unknown, tampered or revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such published portal",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -25926,6 +26390,71 @@
         ]
       }
     },
+    "/api/v1/tenant/anonymous-requesters/erasure": {
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Erase a requester without an account by their email",
+        "description": "Tenant admins only (GDPR). The email is removed and every tracking link of the requester stops working; their tickets and comments stay, without the email. Tickets already attached to an account keep it.",
+        "operationId": "eraseAnonymousRequester",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequesterErasureBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Erased"
+          },
+          "400": {
+            "description": "`validation_failed`: `email` (`required`, `email`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No requester without an account has this email",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/tenant/auth-policy": {
       "get": {
         "tags": [
@@ -30616,6 +31145,71 @@
           "duration"
         ]
       },
+      "AnonymousRequestBody": {
+        "type": "object",
+        "description": "A request without an account.",
+        "required": [
+          "email",
+          "captcha",
+          "request"
+        ],
+        "properties": {
+          "captcha": {
+            "$ref": "#/components/schemas/CaptchaSolution"
+          },
+          "email": {
+            "type": "string",
+            "description": "Where the tracking link goes.",
+            "example": "m.roche@example.org"
+          },
+          "request": {
+            "$ref": "#/components/schemas/NewPortalRequestBody"
+          },
+          "website": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The invisible field of the form: a person leaves it empty."
+          }
+        },
+        "additionalProperties": false
+      },
+      "AnonymousRequestReceipt": {
+        "type": "object",
+        "description": "A request without an account received: its tracking link is emailed.",
+        "required": [
+          "key",
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Where the tracking link went."
+          },
+          "key": {
+            "type": "string",
+            "example": "SUP-42"
+          }
+        }
+      },
+      "AnonymousRequesterView": {
+        "type": "object",
+        "description": "Who sent a request without an account on a portal (L13-US05).",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None once the requester was erased.",
+            "example": "m.roche@example.org"
+          }
+        }
+      },
       "AssignTarget": {
         "type": "string",
         "description": "Whom the Assign post-function assigns the ticket to.",
@@ -33194,6 +33788,61 @@
           }
         }
       },
+      "CaptchaChallenge": {
+        "type": "object",
+        "description": "A captcha challenge: find a nonce whose hash starts with `difficulty`\nzero bits.",
+        "required": [
+          "id",
+          "salt",
+          "difficulty",
+          "algorithm",
+          "expiresAt"
+        ],
+        "properties": {
+          "algorithm": {
+            "type": "string",
+            "example": "SHA-256"
+          },
+          "difficulty": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Zero bits SHA-256 of `\"{salt}:{nonce}\"` starts with, `nonce` being a\ndecimal number of 1 to 20 digits.",
+            "example": 18,
+            "minimum": 0
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "description": "Sent back with the solution."
+          },
+          "salt": {
+            "type": "string"
+          }
+        }
+      },
+      "CaptchaSolution": {
+        "type": "object",
+        "description": "The solution of a captcha challenge.",
+        "required": [
+          "id",
+          "nonce"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The `id` of the challenge."
+          },
+          "nonce": {
+            "type": "string",
+            "description": "A decimal number.",
+            "example": "104729"
+          }
+        },
+        "additionalProperties": false
+      },
       "CommentBody": {
         "type": "object",
         "description": "A comment to write, or what an edit makes of it.",
@@ -33614,6 +34263,19 @@
           "non_working"
         ]
       },
+      "DownloadLink": {
+        "type": "object",
+        "description": "Where to download a file.",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "A presigned URL of the file, served as a download, for 15 minutes."
+          }
+        }
+      },
       "EpicProgress": {
         "type": "object",
         "description": "How far an epic is: the tickets under it the member sees (sub-tasks\nleft out) by status category.",
@@ -33691,7 +34353,7 @@
       },
       "ErrorCode": {
         "type": "string",
-        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `issue_link.cycle` | 409 | This dependency would close a cycle: a ticket would wait for itself |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n| `portal.slug_taken` | 409 | Another portal of the organization has this address |\n| `portal.slug_locked` | 409 | The address of a published portal does not change: unpublish it first |\n| `portal.published` | 409 | A published portal cannot be deleted: unpublish it first |\n| `portal.option_not_allowed` | 400 | An option the portal's visibility does not allow is on: see errors |\n| `portal.sign_in_required` | 401 | Sign in to open this portal |\n| `portal.access_denied` | 403 | Your account does not give access to this portal |\n| `portal.project_locked` | 409 | The project of a portal with request types cannot change |\n| `request_type.limit` | 409 | This portal has the maximum number of request types |\n| `portal_invitation.pending` | 409 | This email has an open invitation to the portal: send it again instead |\n| `portal_invitation.accepted` | 409 | This email accepted an invitation to the portal already |\n| `portal_invitation.closed` | 409 | This invitation is accepted or revoked: it cannot be sent again |\n| `portal.invitations_not_allowed` | 409 | An internal portal takes no invitations |\n| `portal.link_invalid` | 400 | This link is invalid, expired or already used |\n| `portal.sign_up_disabled` | 403 | This portal does not take sign-ups |\n| `portal.organization_sign_in` | 403 | Sign in with your organization account |\n",
+        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `issue_link.cycle` | 409 | This dependency would close a cycle: a ticket would wait for itself |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n| `portal.slug_taken` | 409 | Another portal of the organization has this address |\n| `portal.slug_locked` | 409 | The address of a published portal does not change: unpublish it first |\n| `portal.published` | 409 | A published portal cannot be deleted: unpublish it first |\n| `portal.option_not_allowed` | 400 | An option the portal's visibility does not allow is on: see errors |\n| `portal.sign_in_required` | 401 | Sign in to open this portal |\n| `portal.access_denied` | 403 | Your account does not give access to this portal |\n| `portal.project_locked` | 409 | The project of a portal with request types cannot change |\n| `request_type.limit` | 409 | This portal has the maximum number of request types |\n| `portal_invitation.pending` | 409 | This email has an open invitation to the portal: send it again instead |\n| `portal_invitation.accepted` | 409 | This email accepted an invitation to the portal already |\n| `portal_invitation.closed` | 409 | This invitation is accepted or revoked: it cannot be sent again |\n| `portal.invitations_not_allowed` | 409 | An internal portal takes no invitations |\n| `portal.link_invalid` | 400 | This link is invalid, expired or already used |\n| `portal.sign_up_disabled` | 403 | This portal does not take sign-ups |\n| `portal.organization_sign_in` | 403 | Sign in with your organization account |\n| `portal.anonymous_disabled` | 403 | This portal does not take requests without an account |\n| `portal.submission_rejected` | 400 | This request was rejected |\n| `captcha.invalid` | 400 | The anti-spam check failed or expired: try again |\n| `portal.tracking_link_invalid` | 403 | This tracking link is invalid or no longer works |\n",
         "enum": [
           "bad_request",
           "validation_failed",
@@ -33826,7 +34488,11 @@
           "portal.invitations_not_allowed",
           "portal.link_invalid",
           "portal.sign_up_disabled",
-          "portal.organization_sign_in"
+          "portal.organization_sign_in",
+          "portal.anonymous_disabled",
+          "portal.submission_rejected",
+          "captcha.invalid",
+          "portal.tracking_link_invalid"
         ]
       },
       "ExceptionList": {
@@ -35446,6 +36112,7 @@
           "descriptionHtml",
           "priority",
           "reporter",
+          "anonymousRequester",
           "assignee",
           "startDate",
           "dueDate",
@@ -35457,6 +36124,17 @@
           "version"
         ],
         "properties": {
+          "anonymousRequester": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnonymousRequesterView",
+                "description": "Sent on a portal without an account: who sent it; `null` otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "assignee": {
             "oneOf": [
               {
@@ -35757,6 +36435,7 @@
         "required": [
           "id",
           "author",
+          "anonymousRequester",
           "visibility",
           "byTransition",
           "content",
@@ -35769,11 +36448,22 @@
           "canDelete"
         ],
         "properties": {
+          "anonymousRequester": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AnonymousRequesterView",
+                "description": "Written on a portal without an account (L13-US05): who wrote it;\n`null` otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "author": {
             "oneOf": [
               {
                 "$ref": "#/components/schemas/IssuePerson",
-                "description": "None: an erased account."
+                "description": "None: an erased account, or a requester without an account."
               },
               {
                 "type": "null"
@@ -42750,6 +43440,20 @@
         },
         "additionalProperties": false
       },
+      "RequesterErasureBody": {
+        "type": "object",
+        "description": "An anonymous requester to erase.",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "example": "m.roche@example.org"
+          }
+        },
+        "additionalProperties": false
+      },
       "Reschedule": {
         "type": "object",
         "description": "A ticket's new dates, and what its assignments do.",
@@ -45808,6 +46512,54 @@
             "description": "Its Monday."
           }
         }
+      },
+      "TrackedRequest": {
+        "type": "object",
+        "description": "The request a tracking link opens.",
+        "required": [
+          "email",
+          "request"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The email of its requester."
+          },
+          "request": {
+            "$ref": "#/components/schemas/PortalRequest"
+          }
+        }
+      },
+      "TrackingCommentBody": {
+        "type": "object",
+        "description": "A comment through a tracking link.",
+        "required": [
+          "token",
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "description": "A rich text document (Tiptap JSON), without mentions."
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "TrackingTokenBody": {
+        "type": "object",
+        "description": "The token of a tracking link.",
+        "required": [
+          "token"
+        ],
+        "properties": {
+          "token": {
+            "type": "string",
+            "description": "The `token` parameter of the link."
+          }
+        },
+        "additionalProperties": false
       },
       "TransitionConditions": {
         "type": "object",

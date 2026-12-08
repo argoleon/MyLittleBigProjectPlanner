@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE anonymous_requester SET verified_at = now() WHERE id = $1 AND verified_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef28c9cb834975fc391c9646663d3ea24a5d8e9b2eab9505ef0fd7c67a054163"
+}
