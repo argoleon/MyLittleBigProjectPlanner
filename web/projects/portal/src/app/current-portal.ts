@@ -5,7 +5,7 @@ import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 import { PortalSite, StatusCategory, WorkflowCategory } from 'ui';
 
-/** Where the application signs people in; it sends them back to `returnUrl`. */
+/** Where the application signs its members in; it sends them back to `returnUrl`. */
 export const SIGN_IN_PAGE = '/sign-in';
 
 /**
@@ -32,10 +32,14 @@ export class CurrentPortal {
   );
 
   /**
-   * The sign-in page of the application, coming back to the page shown:
-   * a full address of this host (`/portal/<slug>/…`), outside the portal.
+   * The portal's sign-in page (L13-US04), coming back to the page shown;
+   * members of the organization go on from there to its own sign-in.
    */
-  readonly signInHref = computed(() => `${SIGN_IN_PAGE}?returnUrl=${encodeURIComponent(this.location.prepareExternalUrl(this.url()))}`);
+  readonly signInHref = computed(() => {
+    const url = this.url();
+    const slug = url.split(/[/?#]/)[1] ?? '';
+    return `${this.location.prepareExternalUrl(`/${slug}/sign-in`)}?returnUrl=${encodeURIComponent(url)}`;
+  });
 
   /** The full address of `path` of the portal (`/<slug>` → `/portal/<slug>`). */
   hrefOf(path: string): string {

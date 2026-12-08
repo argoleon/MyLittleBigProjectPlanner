@@ -133,5 +133,12 @@ export const ERROR_CODE: ErrorCode[] = [
   'portal.sign_in_required',
   'portal.access_denied',
   'portal.project_locked',
-  'request_type.limit'
+  'request_type.limit',
+  'portal_invitation.pending',
+  'portal_invitation.accepted',
+  'portal_invitation.closed',
+  'portal.invitations_not_allowed',
+  'portal.link_invalid',
+  'portal.sign_up_disabled',
+  'portal.organization_sign_in'
 ];

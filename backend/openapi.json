@@ -11632,6 +11632,55 @@
         ]
       }
     },
+    "/api/v1/portal/{slug}/entrance": {
+      "get": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "The entrance of a portal",
+        "description": "Its name and whether it takes sign-ups, for its sign-in and sign-up pages: anyone may ask, whoever the portal lets in. Tenant admins also reach unpublished portals.",
+        "operationId": "getPortalEntrance",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The entrance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalEntrance"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal, or not published",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {},
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/portal/{slug}/invitation": {
       "post": {
         "tags": [
@@ -40265,6 +40314,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "PortalEntrance": {
+        "type": "object",
+        "description": "What the sign-in and sign-up pages of a portal show before anyone signs in.",
+        "required": [
+          "name",
+          "selfSignupEnabled"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "example": "IT support"
+          },
+          "selfSignupEnabled": {
+            "type": "boolean",
+            "description": "External accounts may sign themselves up."
+          }
+        }
       },
       "PortalEntry": {
         "type": "object",

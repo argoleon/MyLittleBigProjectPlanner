@@ -6,7 +6,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Api, LEAVE_APPLICATION, LanguageMenu, ThemeMenu, signOut } from 'ui';
+import { Api, LEAVE_APPLICATION, LanguageMenu, ThemeMenu, signOutOfPortal } from 'ui';
 
 import { CurrentPortal } from './current-portal';
 
@@ -77,7 +77,7 @@ export class App {
   /** Signs out, then opens the portal again from scratch, as a visitor without an account. */
   protected async signOut(slug: string): Promise<void> {
     try {
-      await this.api.invoke(signOut);
+      await this.api.invoke(signOutOfPortal, { slug });
     } catch {
       // The session ends anyway on this side; the server forgets it later.
     }

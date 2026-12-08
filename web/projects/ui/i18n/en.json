@@ -665,10 +665,19 @@
       "option_not_allowed": "An option is not allowed by the portal’s access setting.",
       "sign_in_required": "Sign in to open this portal.",
       "access_denied": "Your account does not give access to this portal.",
-      "project_locked": "The portal has request types: its project cannot change."
+      "project_locked": "The portal has request types: its project cannot change.",
+      "link_invalid": "This link is invalid, expired or already used.",
+      "sign_up_disabled": "This portal does not take sign-ups: ask its team for an invitation.",
+      "organization_sign_in": "This is an account of the organization: sign in with your organization account.",
+      "invitations_not_allowed": "An internal portal takes no invitations."
     },
     "request_type": {
       "limit": "This portal has the maximum number of request types (50)."
+    },
+    "portal_invitation": {
+      "pending": "This email already has a pending invitation: send it again instead.",
+      "accepted": "This email already accepted an invitation to this portal.",
+      "closed": "This invitation was revoked: invite the email again."
     }
   },
   "dialog": {
@@ -3678,7 +3687,8 @@
       "general": "General",
       "requestTypes": "Request types",
       "appearance": "Appearance",
-      "emails": "Emails"
+      "emails": "Emails",
+      "invitations": "Invitations"
     },
     "settings": {
       "breadcrumb": "Breadcrumb",
@@ -3850,6 +3860,123 @@
       "you": "You",
       "add": "Your reply",
       "send": "Send"
+    }
+  },
+  "portalInvitations": {
+    "intro": "Invite customers and suppliers by email. Accepting gives them an account for this portal; on an invitation-only portal, only invited accounts get in.",
+    "internal": "An internal portal takes no invitations: the organization’s internal members already reach it.",
+    "invite": "Invite",
+    "search": "Search",
+    "searchPlaceholder": "Email",
+    "caption": "Invitations to the portal",
+    "columns": {
+      "email": "Email",
+      "status": "Status",
+      "invitedBy": "Invited by",
+      "actions": "Actions"
+    },
+    "sentOn": "Sent on {{ date }}",
+    "acceptedBy": "Accepted by {{ name }} on {{ date }}",
+    "actionsOf": "Actions for {{ email }}",
+    "resend": "Send again",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke the invitation of {{ email }}?",
+    "revokeMessage": "Its link stops working. If it was accepted, the account no longer gets into an invitation-only portal; the account itself stays.",
+    "invited": "Invitation sent to {{ email }}.",
+    "resent": "Invitation sent again to {{ email }}.",
+    "revoked": "Invitation of {{ email }} revoked.",
+    "empty": "No invitation yet",
+    "emptyHint": "Invite the people who will use this portal: they receive a link by email.",
+    "loadMore": "Show more",
+    "dialog": {
+      "title": "Invite to the portal",
+      "email": "Email",
+      "hint": "They receive a link valid for 7 days.",
+      "submit": "Send the invitation"
+    }
+  },
+  "portalInvitation": {
+    "status": {
+      "label": "Status:",
+      "pending": "Pending",
+      "expired": "Expired",
+      "accepted": "Accepted",
+      "revoked": "Revoked"
+    }
+  },
+  "portalAccount": {
+    "email": "Email",
+    "password": "Password",
+    "confirmation": "Confirm the password",
+    "mismatch": "The two passwords differ.",
+    "passwordHint": "At least 12 characters.",
+    "backToSignIn": "Back to sign-in",
+    "signIn": {
+      "pageTitle": "Sign in",
+      "title": "Sign in to {{ portal }}",
+      "intro": "With the account you use on this portal.",
+      "forgotPassword": "Forgot your password?",
+      "submit": "Sign in",
+      "or": "or",
+      "magicLink": "Email me a sign-in link",
+      "linkSent": "If {{ email }} has an account for this portal, a sign-in link is on its way. It works for 15 minutes.",
+      "noAccount": "No account yet?",
+      "signUp": "Create an account"
+    },
+    "organization": {
+      "question": "Member of the organization?",
+      "action": "Sign in with your organization account"
+    },
+    "signUp": {
+      "pageTitle": "Create an account",
+      "title": "Create your account for {{ portal }}",
+      "intro": "Enter your email: you will receive a link to confirm it, then choose your name and password.",
+      "submit": "Send the link",
+      "sent": "A link is on its way to {{ email }}: open it within 24 hours to finish creating your account.",
+      "haveAccount": "Already have an account?",
+      "signIn": "Sign in"
+    },
+    "join": {
+      "missingToken": "This page opens from the link of an email.",
+      "displayName": "Your name",
+      "password": "Choose a password",
+      "existingAccount": "You already have an account with this email: your password stays the same.",
+      "internalAccount": "This email is an account of the organization: you will sign in with it.",
+      "organization": "Done: your organization account now opens {{ portal }}. Sign in with it.",
+      "signIn": "Go to the sign-in page",
+      "invitation": {
+        "title": "Join the portal",
+        "intro": "{{ inviter }} invites you to the {{ portal }} portal, to submit and follow your requests.",
+        "introNoInviter": "You are invited to the {{ portal }} portal, to submit and follow your requests.",
+        "submit": "Accept the invitation",
+        "again": "Ask the person who invited you for a new invitation."
+      },
+      "sign_up": {
+        "title": "Finish creating your account",
+        "introNoInviter": "One last step: choose how you will sign in to {{ portal }}.",
+        "submit": "Create my account",
+        "again": "Sign up again"
+      }
+    },
+    "magicLink": {
+      "title": "Sign in with a link",
+      "intro": "Your link is ready: sign in to the portal.",
+      "submit": "Sign in",
+      "again": "Ask for a new link"
+    },
+    "forgotPassword": {
+      "title": "Forgot your password",
+      "intro": "Enter the email of your account: you will receive a link to choose a new password.",
+      "submit": "Send the link",
+      "sent": "If {{ email }} has an account for this portal, a link to choose a new password is on its way. It works for one hour."
+    },
+    "resetPassword": {
+      "title": "Choose a new password",
+      "intro": "Your new password replaces the old one and signs your other sessions out.",
+      "password": "New password",
+      "submit": "Save the password",
+      "done": "Your password has been changed. Sign in with the new one.",
+      "again": "Ask for a new link"
     }
   }
 }

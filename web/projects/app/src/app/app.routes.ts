@@ -202,6 +202,11 @@ export const routes: Routes = [
             title: 'portals.tabs.requestTypes',
             loadComponent: () => import('./portals/portal-request-types-tab').then((m) => m.PortalRequestTypesTab),
           },
+          {
+            path: 'invitations',
+            title: 'portals.tabs.invitations',
+            loadComponent: () => import('./portals/portal-invitations-tab').then((m) => m.PortalInvitationsTab),
+          },
           ...(
             [
               ['appearance', 'portals.tabs.appearance', 'portals.upcoming.appearance'],

@@ -43,7 +43,7 @@ describe('Portal', () => {
     const { text, element } = await openSite(SIGNED_OUT);
     expect(text('header .brand-name')).toBe('IT support');
     expect(element.querySelector('header .brand-name')?.getAttribute('href')).toBe('/it-support');
-    expect(element.querySelector('header a.sign-in')?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fit-support');
+    expect(element.querySelector('header a.sign-in')?.getAttribute('href')).toBe('/it-support/sign-in?returnUrl=%2Fit-support');
     expect(element.querySelector('header .account')).toBeNull();
     expect(await axeViolations(element)).toEqual([]);
   });
@@ -59,7 +59,7 @@ describe('Portal', () => {
     expect(menu.querySelector('.who')?.textContent?.trim()).toBe('Marie Roche');
     expect(menu.querySelector('a[mat-menu-item]')?.getAttribute('href')).toBe('/it-support/requests');
     menu.querySelector<HTMLButtonElement>('button.sign-out')!.click();
-    await respond('POST', '/api/v1/auth/sign-out', null, 204);
+    await respond('POST', '/api/v1/portal/it-support/sign-out', null, 204);
     expect(left).toEqual(['/it-support']);
   });
 });
