@@ -525,18 +525,32 @@ pub struct PortalViewer {
     internal: bool,
 }
 
-/// Who opens the portal, as [`access`](domain::portals::access) sees them.
-/// Invitations come with L13-US04: nobody is invited yet.
-fn visitor(tx: &PortalTx) -> Visitor {
-    match tx.member() {
-        None => Visitor::Anonymous,
-        Some(member) => match member.account_type {
-            AccountType::Internal => Visitor::Internal {
-                tenant_admin: member.tenant_role == TenantRole::TenantAdmin,
-                invited: false,
-            },
-            AccountType::External => Visitor::External { invited: false },
+/// Who opens `portal`, as [`access`](domain::portals::access) sees them:
+/// invited when they accepted an invitation to it, not revoked since.
+async fn visitor(tx: &mut PortalTx, portal: &Portal) -> Result<Visitor, Problem> {
+    let Some(member) = tx.member() else {
+        return Ok(Visitor::Anonymous);
+    };
+    let (account_id, account_type) = (member.account_id, member.account_type);
+    let tenant_admin = member.tenant_role == TenantRole::TenantAdmin;
+    // Only an invitation-only portal asks.
+    let invited = portal.visibility == Visibility::InvitationOnly
+        && infra::portal_accounts::is_invited(tx, portal.id, account_id).await?;
+    Ok(match account_type {
+        AccountType::Internal => Visitor::Internal {
+            tenant_admin,
+            invited,
         },
+        AccountType::External => Visitor::External { invited },
+    })
+}
+
+/// What `portal` says of itself to decide access.
+pub(crate) fn gate(portal: &Portal) -> PortalAccess {
+    PortalAccess {
+        visibility: portal.visibility,
+        published: portal.published(),
+        anonymous_enabled: portal.anonymous_enabled,
     }
 }
 
@@ -546,12 +560,8 @@ pub(crate) async fn open(tx: &mut PortalTx, slug: &str) -> Result<Portal, Proble
     let portal = repo::find_by_slug(tx, slug)
         .await?
         .ok_or_else(|| Problem::new(ErrorCode::NotFound))?;
-    let gate = PortalAccess {
-        visibility: portal.visibility,
-        published: portal.published(),
-        anonymous_enabled: portal.anonymous_enabled,
-    };
-    match domain::portals::access(gate, visitor(tx)) {
+    let visitor = visitor(tx, &portal).await?;
+    match domain::portals::access(gate(&portal), visitor) {
         Access::Granted => Ok(portal),
         Access::SignInRequired => Err(Problem::new(ErrorCode::PortalSignInRequired)),
         Access::Denied => Err(Problem::new(ErrorCode::PortalAccessDenied)),

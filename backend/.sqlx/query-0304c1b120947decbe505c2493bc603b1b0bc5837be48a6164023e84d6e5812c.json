@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE portal_sign_up SET used_at = now(), version = version + 1\n        WHERE id = $1 AND used_at IS NULL AND expires_at > now()\n        RETURNING email\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal_sign_up",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "0304c1b120947decbe505c2493bc603b1b0bc5837be48a6164023e84d6e5812c"
+}
