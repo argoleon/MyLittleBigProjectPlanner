@@ -34,6 +34,7 @@ export class PortalContext {
 export const PORTAL_TABS = [
   { path: 'general', labelKey: 'portals.tabs.general' },
   { path: 'request-types', labelKey: 'portals.tabs.requestTypes' },
+  { path: 'invitations', labelKey: 'portals.tabs.invitations' },
   { path: 'appearance', labelKey: 'portals.tabs.appearance' },
   { path: 'emails', labelKey: 'portals.tabs.emails' },
 ] as const;

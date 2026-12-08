@@ -6,17 +6,20 @@
  * fixed while published, project fixed with request types, saving with the
  * version, errors); the request types (L13-US02): the rules of their forms,
  * the list reordered, the editor (required fields locked, fields offered
- * per type, labels, removal) and the public status labels; accessibility.
+ * per type, labels, removal) and the public status labels; the
+ * invitations (L13-US04): list, invite, send again, revoke, internal
+ * portals; accessibility.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Node, Portal, PortalStatusLabel, RequestType, RequestTypeOption, provideApi, provideMaterialDefaults } from 'ui';
+import { Node, Portal, PortalInvitation, PortalStatusLabel, RequestType, RequestTypeOption, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { PortalGeneralTab } from './portal-general-tab';
+import { PortalInvitationsTab, invitationActions } from './portal-invitations-tab';
 import { PortalRequestTypesTab } from './portal-request-types-tab';
 import { PortalSettingsPage } from './portal-settings-page';
 import { PortalUpcomingTab } from './portal-upcoming-tab';
@@ -297,6 +300,7 @@ describe('PortalSettingsPage', () => {
     expect(Array.from(root().querySelectorAll('a[mat-tab-link]')).map((t) => text(t))).toEqual([
       'General',
       'Request types',
+      'Invitations',
       'Appearance',
       'Emails',
     ]);
@@ -751,5 +755,144 @@ describe('PortalRequestTypesTab', () => {
       ],
     });
     expect(text(labels().querySelector('[role="status"]'))).toBe('The status labels are saved.');
+  });
+});
+
+const PENDING: PortalInvitation = {
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7e01',
+  email: 'ana@client.example',
+  status: 'pending',
+  expiresAt: '2026-12-14T09:00:00Z',
+  invitedBy: 'Alice Admin',
+  acceptedBy: null,
+  acceptedAt: null,
+  createdAt: '2026-12-07T09:00:00Z',
+  version: 1,
+};
+const ACCEPTED: PortalInvitation = {
+  ...PENDING,
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7e02',
+  email: 'bob@client.example',
+  status: 'accepted',
+  acceptedBy: 'Bob Client',
+  acceptedAt: '2026-12-08T09:00:00Z',
+  invitedBy: null,
+  version: 2,
+};
+const REVOKED: PortalInvitation = { ...PENDING, id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7e03', email: 'eve@client.example', status: 'revoked' };
+
+describe('invitation rules', () => {
+  it('offers to send again what is not accepted nor revoked, and to revoke what is not revoked yet', () => {
+    expect(invitationActions(PENDING)).toEqual({ resend: true, revoke: true });
+    expect(invitationActions({ ...PENDING, status: 'expired' })).toEqual({ resend: true, revoke: true });
+    expect(invitationActions(ACCEPTED)).toEqual({ resend: false, revoke: true });
+    expect(invitationActions(REVOKED)).toEqual({ resend: false, revoke: false });
+  });
+});
+
+describe('PortalInvitationsTab', () => {
+  const base = `/api/v1/portals/${SUPPORT.id}/invitations`;
+  const isList = (url: string, method: string) => url.startsWith(`${base}?`) && method === 'GET';
+
+  async function open(portal: Portal = SUPPORT, page: { items: PortalInvitation[]; nextCursor: string | null } = { items: [PENDING, ACCEPTED, REVOKED], nextCursor: null }) {
+    const kit = setup([
+      {
+        path: 'portals/:id',
+        component: PortalSettingsPage,
+        children: [{ path: 'invitations', component: PortalInvitationsTab }],
+      },
+    ]);
+    const harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(`/portals/${SUPPORT.id}/invitations`);
+    await kit.reply(isPortal(SUPPORT.id), portal);
+    const listed = await kit.reply(isList, page);
+    const tab = () => kit.root().querySelector('app-portal-invitations-tab')!;
+    const rows = () => Array.from(tab().querySelectorAll('tr[mat-row]'));
+    const menuItems = async (row: Element) => {
+      await kit.click(row.querySelector('button[aria-label^="Actions"]'));
+      const panel = Array.from(document.querySelectorAll('.mat-mdc-menu-panel')).at(-1);
+      return Array.from(panel?.querySelectorAll('[mat-menu-item]') ?? []);
+    };
+    return { ...kit, harness, tab, rows, menuItems, listed };
+  }
+
+  afterEach(() => {
+    TestBed.inject(MatDialog).closeAll();
+    TestBed.inject(HttpTestingController).verify();
+  });
+
+  it('lists the invitations with their status, and only the actions each allows', async () => {
+    const { rows, text, tab, listed, menuItems, harness } = await open();
+    expect(listed.request.urlWithParams).toBe(`${base}?limit=50`);
+    expect(text(tab().querySelector('.intro'))).toContain('Invite customers and suppliers by email.');
+    expect(
+      rows().map((r) => [text(r.querySelector('.name')), text(r.querySelector('.secondary')), ...Array.from(r.querySelectorAll('td')).slice(1, 3).map((c) => text(c))]),
+    ).toEqual([
+      ['ana@client.example', 'Sent on Dec 7, 2026', 'Status: Pending', 'Alice Admin'],
+      ['bob@client.example', 'Accepted by Bob Client on Dec 8, 2026', 'Status: Accepted', '–'],
+      ['eve@client.example', 'Sent on Dec 7, 2026', 'Status: Revoked', 'Alice Admin'],
+    ]);
+    expect(rows()[2].querySelector('button[aria-label^="Actions"]')).toBeNull();
+    expect(await axeViolations(harness.routeNativeElement!.parentElement!)).toEqual([]);
+    expect((await menuItems(rows()[1])).map((i) => text(i))).toEqual(['cancel Revoke']);
+  });
+
+  it('invites an email, and keeps a refusal in the dialog', async () => {
+    const { tab, click, type, dialog, reply, text, closed, button } = await open(SUPPORT, { items: [], nextCursor: null });
+    expect(text(tab().querySelector('ui-empty-state'))).toContain('No invitation yet');
+    await click(button('person_add Invite'));
+    await click(dialog().querySelector('button[type="submit"]'));
+    expect(text(dialog().querySelector('mat-error'))).toBe('This field is required.');
+
+    await type(dialog().querySelector('input[type="email"]'), ' ana@client.example ');
+    await click(dialog().querySelector('button[type="submit"]'));
+    const refused = await reply((url, method) => url === base && method === 'POST', problem(409, 'portal_invitation.pending'), 409);
+    expect(refused.request.body).toEqual({ email: 'ana@client.example' });
+    expect(text(dialog().querySelector('[role="alert"]'))).toBe('This email already has a pending invitation: send it again instead.');
+
+    await click(dialog().querySelector('button[type="submit"]'));
+    await reply((url, method) => url === base && method === 'POST', PENDING, 201);
+    await closed();
+    await reply(isList, { items: [PENDING], nextCursor: null });
+    expect(text(tab().querySelector('[role="status"]'))).toBe('Invitation sent to ana@client.example.');
+  });
+
+  it('sends an invitation again and revokes one after confirmation', async () => {
+    const { rows, click, reply, text, tab, menuItems, dialog, button, closed } = await open();
+    await click((await menuItems(rows()[0])).find((i) => text(i) === 'send Send again') ?? null);
+    await reply((url, method) => url === `${base}/${PENDING.id}/resend` && method === 'POST', { ...PENDING, version: 2 });
+    await reply(isList, { items: [PENDING, ACCEPTED], nextCursor: null });
+    expect(text(tab().querySelector('[role="status"]'))).toBe('Invitation sent again to ana@client.example.');
+
+    await click((await menuItems(rows()[1])).find((i) => text(i) === 'cancel Revoke') ?? null);
+    expect(text(dialog().querySelector('h2'))).toBe('Revoke the invitation of bob@client.example?');
+    await click(button('Revoke', dialog()));
+    await closed();
+    const revoked = await reply((url, method) => url === `${base}/${ACCEPTED.id}` && method === 'DELETE', null, 204);
+    expect(revoked.request.headers.get('If-Match')).toBe('"2"');
+    await reply(isList, { items: [PENDING], nextCursor: null });
+    expect(text(tab().querySelector('[role="status"]'))).toBe('Invitation of bob@client.example revoked.');
+  });
+
+  it('searches and shows more pages', async () => {
+    const { tab, type, reply, rows, click, button, settle } = await open(SUPPORT, { items: [PENDING], nextCursor: 'next' });
+    await click(button('Show more'));
+    const more = await reply(isList, { items: [ACCEPTED], nextCursor: null });
+    expect(more.request.urlWithParams).toBe(`${base}?limit=50&cursor=next`);
+    expect(rows().length).toBe(2);
+    expect(button('Show more')).toBeNull();
+
+    await type(tab().querySelector('input[type="search"]'), 'bob');
+    await new Promise((resolve) => setTimeout(resolve, 350));
+    await settle();
+    const searched = await reply(isList, { items: [ACCEPTED], nextCursor: null });
+    expect(searched.request.urlWithParams).toBe(`${base}?search=bob&limit=50`);
+    expect(rows().length).toBe(1);
+  });
+
+  it('explains that an internal portal takes no invitations', async () => {
+    const { tab, text, button } = await open({ ...SUPPORT, visibility: 'internal' }, { items: [], nextCursor: null });
+    expect(text(tab().querySelector('.intro'))).toContain('An internal portal takes no invitations');
+    expect(button('person_add Invite')).toBeNull();
   });
 });

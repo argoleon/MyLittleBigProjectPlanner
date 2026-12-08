@@ -499,7 +499,7 @@ async fn the_visibility_decides_who_opens_a_published_portal() {
         ("public", false, [&sign_in, &ok, &ok]),
         ("authenticated", false, [&sign_in, &ok, &ok]),
         ("internal", false, [&sign_in, &ok, &denied]),
-        // Invitations come with L13-US04: nobody is invited yet.
+        // Nobody is invited here (invitations: tests/portal_accounts.rs).
         ("invitation_only", false, [&sign_in, &denied, &denied]),
     ];
     for (visibility, anonymous, [as_anonymous, as_internal, as_external]) in cases {

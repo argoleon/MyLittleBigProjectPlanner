@@ -134,6 +134,6 @@ describe('RequestPage', () => {
 
   it('asks a visitor without an account to sign in, coming back to the request', async () => {
     const { main } = await openRequest(SIGNED_OUT);
-    expect(main().querySelector('ui-empty-state a')?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fit-support%2Frequests%2FSUP-7');
+    expect(main().querySelector('ui-empty-state a')?.getAttribute('href')).toBe('/it-support/sign-in?returnUrl=%2Fit-support%2Frequests%2FSUP-7');
   });
 });

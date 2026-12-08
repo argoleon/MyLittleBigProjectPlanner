@@ -12,6 +12,45 @@ export const routes: Routes = [
     title: 'page.portalHome.title',
     loadComponent: () => import('./home/home-page').then((m) => m.HomePage),
   },
+  // Signing in and up (L13-US04): open to whoever the portal lets in, so
+  // outside the portal's page, which requires access.
+  {
+    path: ':slug/sign-in',
+    title: 'portalAccount.signIn.pageTitle',
+    loadComponent: () => import('./account/sign-in-page').then((m) => m.SignInPage),
+  },
+  {
+    path: ':slug/sign-up',
+    title: 'portalAccount.signUp.pageTitle',
+    loadComponent: () => import('./account/sign-up-page').then((m) => m.SignUpPage),
+  },
+  {
+    path: ':slug/accept-invitation',
+    title: 'portalAccount.join.invitation.title',
+    data: { kind: 'invitation' },
+    loadComponent: () => import('./account/join-page').then((m) => m.JoinPage),
+  },
+  {
+    path: ':slug/verify-email',
+    title: 'portalAccount.join.sign_up.title',
+    data: { kind: 'sign_up' },
+    loadComponent: () => import('./account/join-page').then((m) => m.JoinPage),
+  },
+  {
+    path: ':slug/magic-link',
+    title: 'portalAccount.magicLink.title',
+    loadComponent: () => import('./account/magic-link-page').then((m) => m.MagicLinkPage),
+  },
+  {
+    path: ':slug/forgot-password',
+    title: 'portalAccount.forgotPassword.title',
+    loadComponent: () => import('./account/password-pages').then((m) => m.ForgotPasswordPage),
+  },
+  {
+    path: ':slug/reset-password',
+    title: 'portalAccount.resetPassword.title',
+    loadComponent: () => import('./account/password-pages').then((m) => m.ResetPasswordPage),
+  },
   {
     path: ':slug',
     loadComponent: () => import('./site/portal-site-page').then((m) => m.PortalSitePage),

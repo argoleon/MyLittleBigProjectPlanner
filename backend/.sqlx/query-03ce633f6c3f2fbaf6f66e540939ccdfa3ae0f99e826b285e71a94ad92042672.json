@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE portal_invitation SET status = 'revoked', version = version + 1\n        WHERE portal_id = $1 AND id = $2 AND status IN ('pending', 'accepted')\n          AND ($3::bigint[] IS NULL OR version = ANY($3))\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "03ce633f6c3f2fbaf6f66e540939ccdfa3ae0f99e826b285e71a94ad92042672"
+}

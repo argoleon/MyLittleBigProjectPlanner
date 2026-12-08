@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE portal_invitation\n        SET status = 'accepted', account_id = $2, accepted_at = now(), version = version + 1\n        WHERE id = $1 AND status = 'pending' AND expires_at > now()\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6a1387019062b99503446e2bb271b8b3ad0a5e72b9343596e3d587304b986bc8"
+}
