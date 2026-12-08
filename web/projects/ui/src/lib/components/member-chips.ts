@@ -38,3 +38,22 @@ export class AccountTypeChip {
 export class MemberStatusChip {
   readonly state = input.required<MemberState>();
 }
+
+/** Where an invitation to a portal stands. */
+export type PortalInvitationState = 'pending' | 'expired' | 'accepted' | 'revoked';
+
+/** Label of a portal invitation's status (`--app-member-*` tokens). */
+@Component({
+  selector: 'ui-portal-invitation-status-chip',
+  imports: [TranslocoPipe],
+  template: `
+    <span class="chip" [attr.data-state]="state()">
+      <span class="cdk-visually-hidden">{{ 'portalInvitation.status.label' | transloco }} </span
+      >{{ 'portalInvitation.status.' + state() | transloco }}
+    </span>
+  `,
+  styleUrls: ['./chip.scss', './member-chips.scss'],
+})
+export class PortalInvitationStatusChip {
+  readonly state = input.required<PortalInvitationState>();
+}

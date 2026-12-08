@@ -318,6 +318,54 @@ fn checked_email(raw: &str) -> Result<String, Problem> {
 
 const LINK_INVALID: &str = "`portal.link_invalid`: unknown, expired or already used";
 
+// --- Entrance -------------------------------------------------------------------
+
+/// What the sign-in and sign-up pages of a portal show before anyone signs in.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalEntrance {
+    #[schema(example = "IT support")]
+    name: String,
+    /// External accounts may sign themselves up.
+    self_signup_enabled: bool,
+}
+
+/// `GET /api/v1/portal/{slug}/entrance`.
+#[utoipa::path(
+    get,
+    path = "/portal/{slug}/entrance",
+    tag = TAG,
+    operation_id = "getPortalEntrance",
+    summary = "The entrance of a portal",
+    description = "Its name and whether it takes sign-ups, for its sign-in and sign-up pages: anyone may \
+                   ask, whoever the portal lets in. Tenant admins also reach unpublished portals.",
+    security((), ("session" = [])),
+    params(("slug" = String, Path, description = "Slug of the portal")),
+    responses(
+        (status = 200, description = "The entrance", body = PortalEntrance),
+        (status = 404, description = "No such portal, or not published", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn entrance(
+    mut tx: PortalTx,
+    ApiPath(slug): ApiPath<String>,
+) -> Result<ApiJson<PortalEntrance>, Problem> {
+    let portal = infra::portals::find_by_slug(&mut tx, &slug)
+        .await?
+        .ok_or_else(|| Problem::new(ErrorCode::NotFound))?;
+    let admin = tx
+        .member()
+        .is_some_and(|m| m.tenant_role == TenantRole::TenantAdmin && m.account_type.reaches_internal_app());
+    if !admin && access(gate(&portal), Visitor::Anonymous) == Access::NotFound {
+        return Err(Problem::new(ErrorCode::NotFound));
+    }
+    tx.commit().await?;
+    Ok(ApiJson(PortalEntrance {
+        name: portal.name,
+        self_signup_enabled: portal.self_signup_enabled,
+    }))
+}
+
 // --- Sign-up --------------------------------------------------------------------
 
 /// `POST /api/v1/portal/{slug}/sign-up`.

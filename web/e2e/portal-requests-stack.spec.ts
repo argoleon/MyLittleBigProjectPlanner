@@ -7,8 +7,9 @@
  * comment, and replies. The portal pages are checked with axe at desktop
  * and mobile widths.
  *
- * The requester is the stack's second internal member: external accounts
- * sign in to portals with L13-US04.
+ * The requester is the stack's second internal member: from the portal's
+ * sign-in page, they go on to the organization's (external accounts are
+ * covered by portal-accounts-stack.spec.ts).
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and the member, and passes E2E_ADMIN_EMAIL, E2E_ADMIN_SECRET,
@@ -107,6 +108,9 @@ test('a requester submits a request on a portal and follows it; the team answers
   await requester.goto(`/portal/${slug}`);
   await expect(requester.getByRole('heading', { name: 'Sign in to open this portal.' })).toBeVisible();
   await requester.locator('main').getByRole('link', { name: 'Sign in' }).click();
+  // The portal's sign-in page is for external accounts: a member goes on to the organization's.
+  await expect(requester).toHaveURL(new RegExp(`/portal/${slug}/sign-in\\?returnUrl=`));
+  await requester.getByRole('link', { name: 'Sign in with your organization account' }).click();
   await expect(requester).toHaveURL(/\/sign-in\?returnUrl=%2Fportal%2F/);
   await signIn(requester, requesterEmail!, requesterSecret!);
   await expect(requester).toHaveURL(new RegExp(`/portal/${slug}$`));

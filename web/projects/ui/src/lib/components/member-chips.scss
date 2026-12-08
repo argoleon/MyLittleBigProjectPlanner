@@ -8,18 +8,21 @@
   --chip-on: var(--app-account-external-on);
 }
 
-[data-state='active'] {
+[data-state='active'],
+[data-state='accepted'] {
   --chip-container: var(--app-member-active-container);
   --chip-on: var(--app-member-active-on);
 }
 
-[data-state='invited'] {
+[data-state='invited'],
+[data-state='pending'] {
   --chip-container: var(--app-member-invited-container);
   --chip-on: var(--app-member-invited-on);
 }
 
 [data-state='suspended'],
-[data-state='expired'] {
+[data-state='expired'],
+[data-state='revoked'] {
   --chip-container: var(--app-member-blocked-container);
   --chip-on: var(--app-member-blocked-on);
 }

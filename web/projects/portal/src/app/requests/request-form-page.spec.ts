@@ -171,7 +171,7 @@ describe('RequestFormPage', () => {
   it('asks a visitor without an account to sign in, coming back to the form', async () => {
     const { main, element } = await openForm(SIGNED_OUT);
     expect(main().querySelector('form')).toBeNull();
-    expect(main().querySelector('ui-empty-state a')?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fit-support%2Fnew%2Frt-1');
+    expect(main().querySelector('ui-empty-state a')?.getAttribute('href')).toBe('/it-support/sign-in?returnUrl=%2Fit-support%2Fnew%2Frt-1');
     expect(await axeViolations(element)).toEqual([]);
   });
 

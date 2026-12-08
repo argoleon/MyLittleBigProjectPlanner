@@ -352,6 +352,7 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(portal_invitations::revoke))
         .routes(routes!(portal_invitations::preview))
         .routes(routes!(portal_invitations::accept))
+        .routes(routes!(portal_auth::entrance))
         .routes(routes!(portal_auth::sign_up))
         .routes(routes!(portal_auth::sign_up_preview))
         .routes(routes!(portal_auth::complete_sign_up))

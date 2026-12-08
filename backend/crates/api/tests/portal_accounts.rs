@@ -430,11 +430,19 @@ async fn self_sign_up_needs_the_portal_option_and_a_verified_email() {
     let portal = portal(&api, a, "authenticated", false).await;
     let newcomer = email("leroy");
 
+    let (status, entrance) = send(api.anonymous(Method::GET, a, &format!("{SITE}/entrance"))).await;
+    assert_eq!(status, 200, "{entrance}");
+    assert_eq!(
+        entrance,
+        json!({"name": "IT support", "selfSignupEnabled": false})
+    );
     let (status, body) = send(public(&api, a, "sign-up", &json!({"email": newcomer}))).await;
     assert_problem(status, &body, 403, "portal.sign_up_disabled");
     assert!(queued(&db, &newcomer).await.is_empty());
 
     set_access(&api, a, &portal, "authenticated", true).await;
+    let (_, entrance) = send(api.anonymous(Method::GET, a, &format!("{SITE}/entrance"))).await;
+    assert_eq!(entrance["selfSignupEnabled"], true);
     let (status, body) = send(public(&api, a, "sign-up", &json!({"email": "nope"}))).await;
     assert_problem(status, &body, 400, "validation_failed");
     let (status, _) = send(public(&api, a, "sign-up", &json!({"email": newcomer}))).await;
@@ -644,6 +652,13 @@ async fn the_portal_password_signs_in_external_accounts_only() {
     assert_eq!(status, 200);
     let (status, _) = send(public(&api, a, "sign-in", &right)).await;
     assert_eq!(status, 404);
+    let entrance = format!("{SITE}/entrance");
+    assert_eq!(send(api.anonymous(Method::GET, a, &entrance)).await.0, 404);
+    assert_eq!(
+        send(api.request(Method::GET, a, &entrance)).await.0,
+        200,
+        "admin preview"
+    );
 }
 
 #[tokio::test]

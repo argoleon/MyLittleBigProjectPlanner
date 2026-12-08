@@ -11,9 +11,14 @@ A portal (specification §11) is attached to a project and reached by requesters
 | SQL | `backend/crates/infra/src/portals.rs`, `request_types.rs` | Portals; request types (limit, order, project lock) and status labels |
 | HTTP | `backend/crates/api/src/portals.rs`, `request_types.rs` | `/api/v1/portals/…` (administration), `GET /api/v1/portal/{slug}[/request-types]` (requesters) |
 | HTTP | `backend/crates/api/src/portal_requests.rs` | `/api/v1/portal/{slug}/requests/…`: submitting and following requests |
+| Rules | `backend/crates/domain/src/portal_accounts.rs` | Link lifetimes, which portals take invitations, what proving an email does to an account, who signs in on a portal |
+| Table | `backend/migrations/20270104000001_portal_accounts.sql` | `portal_invitation`, `portal_sign_up`, `magic_link`, the erasure trigger |
+| SQL | `backend/crates/infra/src/portal_accounts.rs` | Invitations (renewed, revoked, accepted), sign-up and magic links (single use) |
+| HTTP | `backend/crates/api/src/portal_invitations.rs` | `/api/v1/portals/{id}/invitations/…` (administration), `/api/v1/portal/{slug}/invitation[/accept]` |
+| HTTP | `backend/crates/api/src/portal_auth.rs` | `/api/v1/portal/{slug}/entrance`, `sign-up[/verification,/complete]`, `sign-in`, `magic-link[/sign-in]`, `password-reset`, `sign-out` |
 | Visitor | `backend/crates/api/src/tenant.rs` | `PortalTx`: the tenant, and the member signed in if any |
 | Screens | `web/projects/app/src/app/portals/` | Administration |
-| Screens | `web/projects/portal/src/app/` | The portal: shell (`app.ts`), the portal open (`current-portal.ts`, `site/`), its request pages (`requests/`) |
+| Screens | `web/projects/portal/src/app/` | The portal: shell (`app.ts`), the portal open (`current-portal.ts`, `site/`), its request pages (`requests/`), its account pages (`account/`) |
 
 ## Who gets in
 
@@ -29,11 +34,21 @@ A portal (specification §11) is attached to a project and reached by requesters
 - A tenant admin gets into every portal, unpublished ones included (preview).
 - Anyone else gets a 404 for an unpublished portal, as for one that does not exist.
 - "Sign in" is `401 portal.sign_in_required`, "refused" `403 portal.access_denied`.
-- Invitations are stored with the external accounts (L13-US04); until then nobody is invited.
+- "Invited" means an accepted invitation to this portal that was not revoked since (`infra::portal_accounts::is_invited`).
 
 `PortalTx` treats a missing, ended or half-open session (two-step verification pending) as no account, and accepts external members, which `TenantTx` refuses. A new requester endpoint takes a `PortalTx`, finds the portal by its slug and calls `access` before anything else.
 
-## Settings rules
+## External accounts (L13-US04)
+
+External accounts (customers, suppliers) sign in on the portal only: `TenantTx` refuses them on every internal route (`403`), which `an_external_session_is_refused_on_every_internal_route` checks against the whole OpenAPI contract.
+
+- **Invitations**: a tenant admin invites an email to a public, authenticated or invitation-only portal (`portal.invitations_not_allowed` for an internal one). The link is valid 7 days; sending again renews it; inviting a revoked or expired email again reuses its row. A pending one gives `portal_invitation.pending`, an accepted one `portal_invitation.accepted`. Revoking an accepted invitation removes the account's access to an invitation-only portal; the account stays a member.
+- **Self sign-up**: on a portal with self sign-up on, an email receives a link valid 24 hours. The answer is the same whether or not the email has an account (no enumeration); an existing account receives a "you already have an account" email instead.
+- **Proving the email** (accepting an invitation, finishing a sign-up) depends on who holds the email (`domain::portal_accounts::joining`): nobody, a new external account with a name and a password; an account of another tenant, it joins this one as external, with its password; an external member, it is signed in; an internal member, it is told to sign in through the organization; a suspended member, refused. An external account is signed in right away.
+- **Signing in**: with a password (`sign-in`, the same rate limits as the application's) or with a link valid 15 minutes, single use (`magic-link`, then `magic-link/sign-in` once the button is pressed: mail scanners open links). Both only sign in external members: an internal member's right password gives `403 portal.organization_sign_in`, and a magic link is never sent to one.
+- **Password reset** reuses `password_reset`; the link points to `/portal/<slug>/reset-password` and the page confirms with `/auth/password-reset/confirm`.
+- Every link is stored as the SHA-256 of its token. Erasing an account deletes the invitations and sign-ups of its email (trigger `forget_portal_emails`, and `erase_in_tenant`); its magic links go with its membership.
+
 
 - The slug is 2 to 40 lower-case letters, digits and single hyphens, unique in the tenant; it does not change while the portal is published (`portal.slug_locked`).
 - Anonymous access needs a public portal, self sign-up a public or authenticated one: the API refuses other combinations (`portal.option_not_allowed`), and so do the table's constraints.
@@ -84,7 +99,8 @@ A requester signed in submits and follows requests (L13-US03); requests without 
 ### The portal application
 
 - The routes of a portal are children of `:slug` (`site/portal-site-page.ts`), which loads the portal, shows why it does not open, and keeps it in `CurrentPortal` for the shell and the pages. Child routes read `slug` as an input: the router passes parameters down (`paramsInheritanceStrategy: 'always'`).
-- The portal is served under `/portal/`, the application's sign-in page at `/sign-in`: links to sign in are full addresses (`CurrentPortal.signInHref`), and the application goes back to a `/portal/…` return address with a full page load (`AuthService.follow`).
+- The account pages (`account/`: `sign-in`, `sign-up`, `accept-invitation`, `verify-email`, `magic-link`, `forgot-password`, `reset-password`) are top-level `:slug/<page>` routes, outside `PortalSitePage`: they open for visitors the portal does not let in yet. They read the portal's name and whether it takes sign-ups from `GET /portal/{slug}/entrance`.
+- "Sign in" leads to the portal's sign-in page (`CurrentPortal.signInHref`); a member of the organization goes on from there to the application's sign-in page at `/sign-in` (a full address), which goes back to a `/portal/…` return address with a full page load (`AuthService.follow`). The return address is kept within the portal (`returnPath`).
 - Custom fields use the shared `ui-field-input` (`ui/field-input`, an entry point of its own so that its Material modules stay out of the initial bundles) and the helpers of `ui/src/lib/forms/custom-fields.ts`; the application wraps it with its people pickers. API errors land on their fields with `placeApiErrors`.
 - Files picked on the form are uploaded once the request exists (`AttachmentUploader.uploadToRequest`); those that fail are named on the request's page.
 
