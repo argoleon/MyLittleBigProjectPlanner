@@ -11713,6 +11713,792 @@
         ]
       }
     },
+    "/api/v1/portal/{slug}/requests": {
+      "get": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "The requests of the requester signed in",
+        "description": "The tickets the requester reported in the portal's project, newest first, with the public label of their status.",
+        "operationId": "listPortalRequests",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "Page size, from 1 to 200 (default 50).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 200,
+              "minimum": 1
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "description": "`nextCursor` of the previous page.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page of requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalRequestPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid `limit` or `cursor`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`portal.sign_in_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.access_denied`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal, or not published",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Submit a request on a portal",
+        "description": "A requester signed in who gets into the portal (see `getPortalSite`). Creates a ticket of the request type's issue type in the portal's project, with the requester as its reporter: the form, resolved against the project configuration as it is now, says which fields it takes and which are required; the ticket's own rules then apply. Recorded in its history with the origin `portal`; writes `issue.created` to the event outbox.",
+        "operationId": "submitPortalRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique key of this submission, 1 to 255 visible ASCII characters",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewPortalRequestBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Submitted",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL of the request, by its key"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalRequest"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `requestTypeId` (`not_found`, `unavailable`), `summary`, `description`, `priority`, `dueDate` or `fields.{id}` (`required`, `not_offered`, or a value code)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`portal.sign_in_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.access_denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal, or not published",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`, or `idempotency_key.in_flight`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`Idempotency-Key` already used for another request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/requests/{key}": {
+      "get": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "A request of the requester signed in",
+        "description": "One of the tickets the requester reported in the portal's project, by its key or a former key: the public label of its status, its public comments (never the internal ones) and its attachments.",
+        "operationId": "getPortalRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the ticket (`SUP-42`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalRequest"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`portal.sign_in_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.access_denied`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal, or no such request of the requester",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/requests/{key}/attachments": {
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Announce a file to attach to a request",
+        "description": "The requester who reported it. As for a ticket (`createIssueAttachment`): checks the size against the maximum and the organization's quota, then answers the URL to `PUT` the file to; call `…/uploaded` once it is.",
+        "operationId": "createPortalRequestAttachment",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the ticket (`SUP-42`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewAttachmentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The attachment, pending its upload",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalAttachmentUpload"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `name` `required`, `size` `empty`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`portal.sign_in_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.access_denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal, or no such request of the requester",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "`attachment.too_large`, or `attachment.quota_exceeded`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`storage.unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/requests/{key}/attachments/{attachmentId}/content": {
+      "get": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Download a file attached to a request",
+        "description": "The requester who reported it, once the antivirus found the file clean: redirects (303) to it in the storage, served as a download, for 15 minutes.",
+        "operationId": "downloadPortalRequestAttachment",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the ticket (`SUP-42`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "description": "Id of the attachment",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "303": {
+            "description": "To the file",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "A presigned URL of the file"
+              }
+            }
+          },
+          "401": {
+            "description": "`portal.sign_in_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.access_denied`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal, request of the requester, or attachment of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`attachment.not_scanned`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`storage.unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/requests/{key}/attachments/{attachmentId}/uploaded": {
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Tell that a file attached to a request was uploaded",
+        "description": "Its uploader, the requester. As for a ticket (`completeIssueAttachment`), recorded in its history with the origin `portal`.",
+        "operationId": "completePortalRequestAttachment",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the ticket (`SUP-42`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "description": "Id of the attachment",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The attachment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalAttachment"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`portal.sign_in_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.access_denied`, `permission.denied` (not its uploader), or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal, request of the requester, or attachment of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`attachment.not_uploaded`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "`storage.unavailable`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/portal/{slug}/requests/{key}/comments": {
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Comment on a request",
+        "description": "The requester who reported it, whatever its status: a public comment, seen by the team and on the portal. Mentions are refused. Has the requester follow the ticket, records it in its history with the origin `portal` and writes `comment.created` to the event outbox.",
+        "operationId": "commentPortalRequest",
+        "parameters": [
+          {
+            "name": "slug",
+            "in": "path",
+            "description": "Slug of the portal",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the ticket (`SUP-42`)",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalCommentBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The comment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalComment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `content` (`required`, `invalid`, `mentions_not_allowed`, or a rich text code)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`portal.sign_in_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`portal.access_denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal, or no such request of the requester",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/portals": {
       "get": {
         "tags": [
@@ -28513,7 +29299,8 @@
           "api",
           "mcp",
           "import",
-          "system"
+          "system",
+          "portal"
         ]
       },
       "ActivityPage": {
@@ -36446,6 +37233,76 @@
           "roleId": "0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7a01"
         }
       },
+      "NewPortalRequestBody": {
+        "type": "object",
+        "description": "A request submitted on a portal.",
+        "required": [
+          "requestTypeId",
+          "summary"
+        ],
+        "properties": {
+          "description": {
+            "description": "A rich text document (Tiptap JSON), if the form holds the description."
+          },
+          "dueDate": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date",
+            "description": "If the form holds the due date."
+          },
+          "fields": {
+            "type": "object",
+            "description": "Values of the configuration fields the form holds, by field id, as\nthe field takes them.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          "priority": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/IssuePriority",
+                "description": "If the form holds the priority; `medium` otherwise."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requestTypeId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "A request type of the portal."
+          },
+          "summary": {
+            "type": "string",
+            "description": "1 to 255 characters."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "description": {
+            "content": [
+              {
+                "content": [
+                  {
+                    "text": "Since this morning.",
+                    "type": "text"
+                  }
+                ],
+                "type": "paragraph"
+              }
+            ],
+            "type": "doc"
+          },
+          "fields": {},
+          "requestTypeId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a",
+          "summary": "I cannot open my mailbox"
+        }
+      },
       "NewTenant": {
         "type": "object",
         "description": "Body of `POST`: the tenant's host name label and its settings.",
@@ -38067,6 +38924,113 @@
           }
         }
       },
+      "PortalAttachment": {
+        "type": "object",
+        "description": "A file attached to a request.",
+        "required": [
+          "id",
+          "name",
+          "size",
+          "mediaType",
+          "status",
+          "mine",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mediaType": {
+            "type": "string"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Uploaded by the requester reading."
+          },
+          "name": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64",
+            "description": "In bytes."
+          },
+          "status": {
+            "$ref": "#/components/schemas/AttachmentStatus"
+          }
+        }
+      },
+      "PortalAttachmentUpload": {
+        "type": "object",
+        "description": "A file announced, and where to upload it.",
+        "required": [
+          "attachment",
+          "uploadUrl"
+        ],
+        "properties": {
+          "attachment": {
+            "$ref": "#/components/schemas/PortalAttachment"
+          },
+          "uploadUrl": {
+            "type": "string",
+            "description": "`PUT` the file here, with its exact size, within 15 minutes."
+          }
+        }
+      },
+      "PortalComment": {
+        "type": "object",
+        "description": "A public comment of a request.",
+        "required": [
+          "id",
+          "author",
+          "mine",
+          "html",
+          "createdAt"
+        ],
+        "properties": {
+          "author": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None: an erased account."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "html": {
+            "type": "string",
+            "description": "Sanitized HTML."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mine": {
+            "type": "boolean",
+            "description": "Written by the requester reading."
+          }
+        }
+      },
+      "PortalCommentBody": {
+        "type": "object",
+        "description": "A comment of a requester.",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "description": "A rich text document (Tiptap JSON), without mentions."
+          }
+        },
+        "additionalProperties": false
+      },
       "PortalFields": {
         "type": "object",
         "description": "A portal to create, or its new settings.",
@@ -38156,6 +39120,61 @@
           }
         }
       },
+      "PortalRequest": {
+        "type": "object",
+        "description": "A request of the requester reading, with its public comments.",
+        "required": [
+          "key",
+          "summary",
+          "descriptionHtml",
+          "status",
+          "createdAt",
+          "updatedAt",
+          "comments",
+          "attachments"
+        ],
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalAttachment"
+            },
+            "description": "Files uploaded, oldest first, with their scan status."
+          },
+          "comments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalComment"
+            },
+            "description": "Public comments only, oldest first."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "descriptionHtml": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Sanitized HTML of the description."
+          },
+          "key": {
+            "type": "string",
+            "example": "SUP-42"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PortalRequestStatus"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
       "PortalRequestField": {
         "type": "object",
         "description": "A field of a form, as requesters get it.",
@@ -38198,6 +39217,78 @@
           },
           "required": {
             "type": "boolean"
+          }
+        }
+      },
+      "PortalRequestPage": {
+        "type": "object",
+        "description": "A page of a requester's requests, newest first.",
+        "required": [
+          "items",
+          "nextCursor"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalRequestSummary"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None on the last page."
+          }
+        }
+      },
+      "PortalRequestStatus": {
+        "type": "object",
+        "description": "Where a request stands, as requesters see it.",
+        "required": [
+          "label",
+          "category"
+        ],
+        "properties": {
+          "category": {
+            "$ref": "#/components/schemas/WorkflowCategory"
+          },
+          "label": {
+            "type": "string",
+            "description": "The public label of its status, never its internal name.",
+            "example": "In progress"
+          }
+        }
+      },
+      "PortalRequestSummary": {
+        "type": "object",
+        "description": "A request in the list of a requester's requests.",
+        "required": [
+          "key",
+          "summary",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "key": {
+            "type": "string",
+            "example": "SUP-42"
+          },
+          "status": {
+            "$ref": "#/components/schemas/PortalRequestStatus"
+          },
+          "summary": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -38263,7 +39354,8 @@
           "visibility",
           "anonymousEnabled",
           "selfSignupEnabled",
-          "preview"
+          "preview",
+          "viewer"
         ],
         "properties": {
           "anonymousEnabled": {
@@ -38285,6 +39377,17 @@
           "slug": {
             "type": "string",
             "example": "it-support"
+          },
+          "viewer": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PortalViewer",
+                "description": "The requester signed in; None for an anonymous visitor."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "visibility": {
             "$ref": "#/components/schemas/PortalVisibility"
@@ -38373,6 +39476,24 @@
           }
         },
         "additionalProperties": false
+      },
+      "PortalViewer": {
+        "type": "object",
+        "description": "The requester signed in on a portal.",
+        "required": [
+          "name",
+          "internal"
+        ],
+        "properties": {
+          "internal": {
+            "type": "boolean",
+            "description": "An internal account, which also reaches the application."
+          },
+          "name": {
+            "type": "string",
+            "example": "Camille Martin"
+          }
+        }
       },
       "PortalVisibility": {
         "type": "string",

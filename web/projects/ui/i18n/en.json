@@ -42,7 +42,7 @@
     },
     "portalHome": {
       "title": "Welcome to the portal",
-      "message": "Request forms come with a later work package."
+      "message": "Open the address of the portal you were given."
     }
   },
   "status": {
@@ -508,7 +508,9 @@
       "missing_required": "A field the configuration requires is missing.",
       "not_offered": "This field cannot be on a portal form for this ticket type.",
       "required_by_configuration": "The project configuration requires this field.",
-      "required_field_not_offerable": "This ticket type requires a field a portal cannot offer."
+      "required_field_not_offerable": "This ticket type requires a field a portal cannot offer.",
+      "unavailable": "No longer available.",
+      "mentions_not_allowed": "Mentions are not allowed here."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -1770,7 +1772,8 @@
       "via": {
         "mcp": "via MCP",
         "api": "via the API",
-        "import": "by import"
+        "import": "by import",
+        "portal": "via the portal"
       },
       "fields": {
         "type": "the type",
@@ -3795,9 +3798,58 @@
     "preview": "Preview: this portal is not published, only the organization's admins see it.",
     "notFound": "Portal not found",
     "notFoundHint": "Check the address you were given: this portal does not exist, or is not open.",
-    "signInHint": "Signing in to portals comes soon; members of the organization can sign in to the application first.",
+    "signInHint": "Sign in with your account: you come back here afterwards.",
     "deniedHint": "Ask the organization that sent you the address for access.",
     "requestTypes": "Choose a request type",
-    "noRequestTypes": "No request type yet: requests open soon."
+    "noRequestTypes": "Requests open once the team adds a request type.",
+    "title": "Home",
+    "intro": "Choose a request type: the team follows your request up here.",
+    "signIn": "Sign in",
+    "noRequestTypesTitle": "No request type yet",
+    "myRequestsHint": "Signed in as {{ name }}: follow your requests and reply to the team.",
+    "openMyRequests": "See my requests",
+    "haveAccount": "Have an account?",
+    "haveAccountHint": "Sign in to submit requests and follow them in one place."
+  },
+  "portalRequests": {
+    "title": "My requests",
+    "new": "New request",
+    "signIn": "Sign in to see your requests",
+    "empty": "No request yet",
+    "emptyHint": "The requests you submit are listed here, with their status.",
+    "key": "Number",
+    "summary": "Summary",
+    "status": "Status",
+    "updatedAt": "Updated",
+    "more": "Show more"
+  },
+  "portalRequest": {
+    "title": "Request",
+    "sentOn": "{{ key }} · sent on {{ date }}",
+    "notFound": "Request not found",
+    "notFoundHint": "It does not exist, or it is not one of your requests.",
+    "new": {
+      "title": "New request",
+      "back": "Request types",
+      "signIn": "Sign in to submit a request",
+      "signInHint": "Requests are submitted with an account: you come back to this form afterwards.",
+      "requiredNote": "Fields marked * are required.",
+      "submit": "Send the request",
+      "sending": "Sending the request",
+      "gone": "Request type not available",
+      "goneHint": "This request type is no longer offered on the portal."
+    },
+    "attachments": {
+      "title": "Attachments",
+      "unpick": "Remove {{ name }}",
+      "failed": "Not attached: {{ names }}."
+    },
+    "comments": {
+      "title": "Conversation",
+      "empty": "No message yet.",
+      "you": "You",
+      "add": "Your reply",
+      "send": "Send"
+    }
   }
 }

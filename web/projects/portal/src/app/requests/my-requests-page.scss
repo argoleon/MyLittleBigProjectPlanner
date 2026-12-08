@@ -1,0 +1,45 @@
+@use 'requests';
+
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  margin-bottom: var(--app-space-4);
+
+  .title {
+    margin: 0;
+  }
+}
+
+.table-scroll {
+  overflow-x: auto;
+}
+
+.requests {
+  width: 100%;
+}
+
+.request-key {
+  font: var(--mat-sys-label-large);
+  color: var(--mat-sys-primary);
+}
+
+.summary {
+  min-width: 200px;
+}
+
+.date {
+  white-space: nowrap;
+}
+
+.more {
+  margin-top: var(--app-space-4);
+}
+
+.load-error {
+  margin: var(--app-space-3) 0 0;
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-medium);
+}

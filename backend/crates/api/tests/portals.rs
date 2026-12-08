@@ -310,7 +310,7 @@ async fn publishing_opens_the_portal_and_fixes_its_slug_until_unpublished() {
         site,
         json!({
             "slug": "help", "name": "IT support", "visibility": "public",
-            "anonymousEnabled": true, "selfSignupEnabled": true, "preview": false
+            "anonymousEnabled": true, "selfSignupEnabled": true, "preview": false, "viewer": null
         })
     );
 
@@ -518,6 +518,8 @@ async fn the_visibility_decides_who_opens_a_published_portal() {
         // The tenant admin always gets in.
         let (status, site) = send(admin(&api, a, Method::GET, "/api/v1/portal/help")).await;
         assert_eq!((status, &site["visibility"]), (200, &json!(visibility)));
+        assert_eq!(site["viewer"]["internal"], true);
+        assert!(site["viewer"]["name"].is_string(), "{site}");
     }
     // An unknown or ended session is an anonymous visitor.
     let ended = ("no-such-session".to_owned(), "x".to_owned());
@@ -531,4 +533,11 @@ async fn the_visibility_decides_who_opens_a_published_portal() {
         .await
         .unwrap();
     assert_eq!(open(&api, a, Some(&session)).await, sign_in);
+
+    // Who is signed in, if anyone.
+    set_access(&api, a, &portal, "public", true).await;
+    let (_, site) = send(api.anonymous(Method::GET, a, "/api/v1/portal/help")).await;
+    assert_eq!(site["viewer"], Value::Null);
+    let (_, site) = send(by(&api, a, &external, Method::GET, "/api/v1/portal/help")).await;
+    assert_eq!(site["viewer"]["internal"], false);
 }

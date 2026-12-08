@@ -402,14 +402,14 @@ pub struct PortalRequestTypeList {
 }
 
 /// The configuration a portal's forms are resolved against.
-struct Config {
-    content: Content,
+pub(crate) struct Config {
+    pub(crate) content: Content,
     type_ids: Vec<Vec<u128>>,
     types: Vec<TypeInfo>,
 }
 
 impl Config {
-    async fn of(conn: &mut infra::sqlx::PgConnection, portal: &Portal) -> Result<Self, Problem> {
+    pub(crate) async fn of(conn: &mut infra::sqlx::PgConnection, portal: &Portal) -> Result<Self, Problem> {
         let content = Content::of(conn, portal.project.id).await?;
         let type_ids = type_ids_of(&content.fields);
         let types = content
@@ -428,7 +428,7 @@ impl Config {
         })
     }
 
-    fn fields(&self) -> Vec<ConfigField<'_>> {
+    pub(crate) fn fields(&self) -> Vec<ConfigField<'_>> {
         self.content
             .fields
             .iter()
@@ -446,7 +446,7 @@ impl Config {
             .collect()
     }
 
-    fn type_info(&self, id: Uuid) -> Option<&TypeInfo> {
+    pub(crate) fn type_info(&self, id: Uuid) -> Option<&TypeInfo> {
         self.types.iter().find(|t| t.id == id.as_u128())
     }
 
@@ -676,7 +676,7 @@ fn checked(config: &Config, body: &RequestTypeBody) -> Result<Vec<Item>, Problem
     Ok(items)
 }
 
-fn localized(language: &Language, response: impl IntoResponse) -> Response {
+pub(crate) fn localized(language: &Language, response: impl IntoResponse) -> Response {
     let mut response = response.into_response();
     language.headers(&mut response);
     response

@@ -3,30 +3,13 @@
   @case ('checkbox') {
     <div class="checkbox">
       <mat-checkbox [formControl]="control()">{{ label() }}</mat-checkbox>
+      @if (hint(); as text) {
+        <p class="hint">{{ text }}</p>
+      }
       @if (errorKey(); as key) {
         <p class="error" role="alert">{{ key | transloco }}</p>
       }
     </div>
-  }
-  @case ('user') {
-    <app-people-picker
-      [formControl]="control()"
-      [projectKey]="projectKey()"
-      [label]="label()"
-      [multiple]="f.multiple === true"
-      [required]="required()"
-      [error]="errorKey()"
-    />
-  }
-  @case ('group') {
-    <app-people-picker
-      [formControl]="control()"
-      [projectKey]="projectKey()"
-      [label]="label()"
-      kind="group"
-      [required]="required()"
-      [error]="errorKey()"
-    />
   }
   @case ('labels') {
     <mat-form-field appearance="outline" class="field">
@@ -48,6 +31,9 @@
         [matChipInputSeparatorKeyCodes]="separators"
         (matChipInputTokenEnd)="addLabel($event)"
       />
+      @if (hint(); as text) {
+        <mat-hint>{{ text }}</mat-hint>
+      }
       <mat-error>{{ errorKey() ?? '' | transloco }}</mat-error>
     </mat-form-field>
   }
@@ -69,6 +55,8 @@
         </mat-select>
         @if (errorKey(); as key) {
           <mat-hint class="error" role="alert">{{ key | transloco }}</mat-hint>
+        } @else if (hint(); as text) {
+          <mat-hint>{{ text }}</mat-hint>
         }
       </mat-form-field>
       @if (children().length > 0) {
@@ -93,6 +81,9 @@
       <mat-label>{{ label() }}</mat-label>
       <input matInput type="number" [formControl]="control()" [required]="required()" [step]="step()" [min]="f.min ?? null" [max]="f.max ?? null" />
       <span matTextSuffix>{{ f.unit ? ('issue.fields.unit.' + f.unit | transloco) : '' }}</span>
+      @if (hint(); as text) {
+        <mat-hint>{{ text }}</mat-hint>
+      }
       <mat-error>{{ errorKey() ?? '' | transloco }}</mat-error>
     </mat-form-field>
   }
@@ -102,6 +93,9 @@
       <input matInput [matDatepicker]="picker" [formControl]="control()" [required]="required()" />
       <mat-datepicker-toggle matIconSuffix [for]="picker" />
       <mat-datepicker #picker />
+      @if (hint(); as text) {
+        <mat-hint>{{ text }}</mat-hint>
+      }
       <mat-error>{{ errorKey() ?? '' | transloco }}</mat-error>
     </mat-form-field>
   }
@@ -144,6 +138,9 @@
         @default {
           <input matInput [formControl]="control()" [required]="required()" [attr.maxlength]="f.maxLength ?? null" />
         }
+      }
+      @if (hint(); as text) {
+        <mat-hint>{{ text }}</mat-hint>
       }
       <mat-error>{{ errorKey() ?? '' | transloco }}</mat-error>
     </mat-form-field>

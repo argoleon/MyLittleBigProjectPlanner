@@ -1,0 +1,58 @@
+// Shared by the request pages of the portal.
+
+.back {
+  margin: 0 0 var(--app-space-3) calc(-1 * var(--app-space-3));
+}
+
+.title {
+  margin: 0 0 var(--app-space-3);
+  font: var(--mat-sys-headline-medium);
+}
+
+.section-title {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.message {
+  margin: 0;
+  padding: var(--app-space-3) var(--app-space-4);
+  border-radius: var(--mat-sys-corner-medium);
+  font: var(--mat-sys-body-medium);
+
+  &.error {
+    background: var(--mat-sys-error-container);
+    color: var(--mat-sys-on-error-container);
+  }
+
+  &.info {
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+}
+
+.files {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.file {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  font: var(--mat-sys-body-medium);
+}
+
+.file-name {
+  overflow-wrap: anywhere;
+}
+
+.file-size,
+.file-status {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}

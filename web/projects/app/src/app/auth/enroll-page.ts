@@ -1,7 +1,6 @@
 import { Component, inject, input } from '@angular/core';
-import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AuthLayout, isSafeReturnUrl } from 'ui';
+import { AuthLayout, AuthService } from 'ui';
 
 import { MfaEnrollment } from './mfa-enrollment';
 
@@ -25,10 +24,9 @@ export class EnrollPage {
   /** Page to show once signed in (query parameter). */
   readonly returnUrl = input<string>();
 
-  private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
   protected async continue(): Promise<void> {
-    const target = this.returnUrl();
-    await this.router.navigateByUrl(isSafeReturnUrl(target) ? target : '/');
+    await this.auth.follow(this.returnUrl());
   }
 }

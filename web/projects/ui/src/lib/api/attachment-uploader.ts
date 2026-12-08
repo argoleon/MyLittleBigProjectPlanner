@@ -6,7 +6,10 @@ import { filter, lastValueFrom, tap } from 'rxjs';
 import { Api } from './generated/api';
 import { completeIssueAttachment } from './generated/fn/issues/complete-issue-attachment';
 import { createIssueAttachment } from './generated/fn/issues/create-issue-attachment';
+import { completePortalRequestAttachment } from './generated/fn/portals/complete-portal-request-attachment';
+import { createPortalRequestAttachment } from './generated/fn/portals/create-portal-request-attachment';
 import { IssueAttachment } from './generated/models/issue-attachment';
+import { PortalAttachment } from './generated/models/portal-attachment';
 
 /**
  * The HTTP backend of uploads to the storage: XMLHttpRequest, the only one
@@ -51,10 +54,30 @@ export class AttachmentUploader {
       idOrKey: issueId,
       body: { name: file.name, size: file.size, mediaType: file.type || undefined },
     });
+    await this.send(announced.uploadUrl, file, progress);
+    return this.api.invoke(completeIssueAttachment, { idOrKey: issueId, attachmentId: announced.attachment.id });
+  }
+
+  /**
+   * Attaches `file` to the request `key` of the requester signed in on the
+   * portal `slug` (L13-US03), the same way.
+   */
+  async uploadToRequest(slug: string, key: string, file: File, progress: (sent: number) => void = () => undefined): Promise<PortalAttachment> {
+    const announced = await this.api.invoke(createPortalRequestAttachment, {
+      slug,
+      key,
+      body: { name: file.name, size: file.size, mediaType: file.type || undefined },
+    });
+    await this.send(announced.uploadUrl, file, progress);
+    return this.api.invoke(completePortalRequestAttachment, { slug, key, attachmentId: announced.attachment.id });
+  }
+
+  /** Sends `file` to the storage at the presigned `url`. */
+  private async send(url: string, file: File, progress: (sent: number) => void): Promise<void> {
     progress(0);
     try {
       await lastValueFrom(
-        this.storage.put(announced.uploadUrl, file, { observe: 'events', reportProgress: true, responseType: 'text' }).pipe(
+        this.storage.put(url, file, { observe: 'events', reportProgress: true, responseType: 'text' }).pipe(
           tap((event) => {
             if (event.type === HttpEventType.UploadProgress && event.total) progress(event.loaded / event.total);
           }),
@@ -65,6 +88,5 @@ export class AttachmentUploader {
       throw new UploadFailed((error as { status?: number }).status ?? 0);
     }
     progress(1);
-    return this.api.invoke(completeIssueAttachment, { idOrKey: issueId, attachmentId: announced.attachment.id });
   }
 }

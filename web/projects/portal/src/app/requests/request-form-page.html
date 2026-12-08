@@ -1,0 +1,136 @@
+<nav class="back">
+  <a matButton routerLink="../..">
+    <mat-icon aria-hidden="true">arrow_back</mat-icon>
+    {{ 'portalRequest.new.back' | transloco }}
+  </a>
+</nav>
+
+@if (requestType() === undefined) {
+  @if (requestTypes.error()) {
+    <ui-error-state [error]="requestTypes.error()" [headingLevel]="1" (retry)="requestTypes.reload()" />
+  } @else {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  }
+} @else if (requestType(); as type) {
+  <h1 class="title">
+    <mat-icon class="type-icon" aria-hidden="true">{{ type.icon }}</mat-icon>
+    {{ type.name }}
+  </h1>
+  @if (type.description) {
+    <p class="intro">{{ type.description }}</p>
+  }
+
+  @if (!portal.viewer()) {
+    <ui-empty-state icon="login" [headingLevel]="2" [title]="'portalRequest.new.signIn' | transloco" [message]="'portalRequest.new.signInHint' | transloco">
+      <a matButton="filled" [href]="portal.signInHref()">{{ 'portalSite.signIn' | transloco }}</a>
+    </ui-empty-state>
+  } @else {
+    <form class="card" novalidate (submit)="$event.preventDefault(); submit(type)">
+      <p class="required-note">{{ 'portalRequest.new.requiredNote' | transloco }}</p>
+      @if (errorKey(); as key) {
+        <p class="message error" role="alert">{{ key | transloco }}</p>
+      }
+
+      @for (entry of type.fields; track entry.builtin ?? entry.field?.fieldId) {
+        @switch (entry.builtin) {
+          @case ('summary') {
+            <mat-form-field appearance="outline" class="field">
+              <mat-label>{{ entry.label ?? ('issue.dialog.summary' | transloco) }}</mat-label>
+              <input matInput [formControl]="form.controls.summary" required [attr.maxlength]="summaryMax" />
+              @if (entry.help) {
+                <mat-hint>{{ entry.help }}</mat-hint>
+              }
+              <mat-error>{{ error(form.controls.summary) ?? '' | transloco }}</mat-error>
+            </mat-form-field>
+          }
+          @case ('description') {
+            <div class="field rich">
+              <ui-rich-text-editor
+                [formControl]="form.controls.description"
+                [label]="(entry.label ?? ('issue.dialog.description' | transloco)) + (entry.required ? ' *' : '')"
+                [invalid]="!!error(form.controls.description)"
+              />
+              @if (error(form.controls.description); as key) {
+                <p class="message error" role="alert">{{ key | transloco }}</p>
+              } @else if (entry.help) {
+                <p class="help">{{ entry.help }}</p>
+              }
+            </div>
+          }
+          @case ('priority') {
+            <mat-form-field appearance="outline" class="field">
+              <mat-label>{{ entry.label ?? ('issue.dialog.priority' | transloco) }}</mat-label>
+              <mat-select [formControl]="form.controls.priority" [required]="entry.required">
+                @if (!entry.required) {
+                  <mat-option [value]="null">{{ 'issue.fields.none' | transloco }}</mat-option>
+                }
+                @for (priority of priorities; track priority) {
+                  <mat-option [value]="priority">{{ 'priority.' + priority | transloco }}</mat-option>
+                }
+              </mat-select>
+              @if (entry.help) {
+                <mat-hint>{{ entry.help }}</mat-hint>
+              }
+              <mat-error>{{ error(form.controls.priority) ?? '' | transloco }}</mat-error>
+            </mat-form-field>
+          }
+          @case ('due_date') {
+            <mat-form-field appearance="outline" class="field">
+              <mat-label>{{ entry.label ?? ('issue.dialog.dueDate' | transloco) }}</mat-label>
+              <input matInput [matDatepicker]="duePicker" [formControl]="form.controls.dueDate" [required]="entry.required" />
+              <mat-datepicker-toggle matIconSuffix [for]="duePicker" />
+              <mat-datepicker #duePicker />
+              @if (entry.help) {
+                <mat-hint>{{ entry.help }}</mat-hint>
+              }
+              <mat-error>{{ error(form.controls.dueDate) ?? '' | transloco }}</mat-error>
+            </mat-form-field>
+          }
+          @default {
+            @if (formFieldOf(entry); as field) {
+              <ui-field-input class="field" [field]="field" [control]="fieldControl(field)" [hint]="entry.help" />
+            }
+          }
+        }
+      }
+
+      <section class="attachments" aria-labelledby="attachments-title">
+        <h2 id="attachments-title" class="section-title">{{ 'portalRequest.attachments.title' | transloco }}</h2>
+        <p class="help">{{ 'issue.attachments.hint' | transloco }}</p>
+        @if (files().length > 0) {
+          <ul class="files">
+            @for (file of files(); track $index) {
+              <li class="file">
+                <mat-icon aria-hidden="true">draft</mat-icon>
+                <span class="file-name">{{ file.name }}</span>
+                <span class="file-size">{{ size(file.size) }}</span>
+                <button matIconButton type="button" [attr.aria-label]="'portalRequest.attachments.unpick' | transloco: { name: file.name }" (click)="unpick($index)">
+                  <mat-icon aria-hidden="true">close</mat-icon>
+                </button>
+              </li>
+            }
+          </ul>
+        }
+        <input #picker type="file" multiple class="picker" tabindex="-1" aria-hidden="true" (change)="pick(picker)" />
+        <button matButton="outlined" type="button" class="pick" (click)="picker.click()">
+          <mat-icon aria-hidden="true">attach_file</mat-icon>
+          {{ 'issue.attachments.pick' | transloco }}
+        </button>
+      </section>
+
+      <div class="actions">
+        <button matButton="filled" type="submit" class="submit" [disabled]="submitting()">
+          <mat-icon aria-hidden="true">send</mat-icon>
+          {{ 'portalRequest.new.submit' | transloco }}
+        </button>
+      </div>
+      @if (submitting()) {
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'portalRequest.new.sending' | transloco" />
+      }
+    </form>
+  }
+} @else {
+  <ui-empty-state icon="help_center" [headingLevel]="1" [title]="'portalRequest.new.gone' | transloco" [message]="'portalRequest.new.goneHint' | transloco">
+    <a matButton="filled" routerLink="../..">{{ 'portalRequest.new.back' | transloco }}</a>
+  </ui-empty-state>
+}
