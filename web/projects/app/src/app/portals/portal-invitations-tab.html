@@ -1,0 +1,108 @@
+<div class="toolbar">
+  <p class="intro">
+    {{ (internal() ? 'portalInvitations.internal' : 'portalInvitations.intro') | transloco }}
+  </p>
+  @if (!internal()) {
+    <button matButton="filled" type="button" class="invite" (click)="invite()">
+      <mat-icon aria-hidden="true">person_add</mat-icon>
+      {{ 'portalInvitations.invite' | transloco }}
+    </button>
+  }
+</div>
+<mat-form-field appearance="outline" class="search" subscriptSizing="dynamic">
+  <mat-label>{{ 'portalInvitations.search' | transloco }}</mat-label>
+  <mat-icon matPrefix aria-hidden="true">search</mat-icon>
+  <input matInput type="search" [formControl]="searchControl" [placeholder]="'portalInvitations.searchPlaceholder' | transloco" />
+</mat-form-field>
+
+@if (notice(); as notice) {
+  <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+    {{ notice.key | transloco: notice.params }}
+  </p>
+}
+
+@if (invitations.isLoading() && rows().length === 0) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else if (invitations.error()) {
+  <ui-error-state [error]="invitations.error()" [headingLevel]="2" (retry)="invitations.reload()" />
+} @else if (rows().length === 0) {
+  <ui-empty-state icon="mail" [title]="'portalInvitations.empty' | transloco" [message]="'portalInvitations.emptyHint' | transloco" />
+} @else {
+  <div class="table-card">
+    <table mat-table [dataSource]="rows()" [trackBy]="trackRow" class="table">
+      <caption class="cdk-visually-hidden">{{ 'portalInvitations.caption' | transloco }}</caption>
+
+      <ng-container matColumnDef="email">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'portalInvitations.columns.email' | transloco }}</th>
+        <td mat-cell *matCellDef="let row">
+          <span class="name">{{ row.email }}</span>
+          @if (row.status === 'accepted' && row.acceptedAt) {
+            <span class="secondary">
+              {{ 'portalInvitations.acceptedBy' | transloco: { name: row.acceptedBy ?? row.email, date: (row.acceptedAt | instant: { dateStyle: 'medium' }) } }}
+            </span>
+          } @else {
+            <span class="secondary">{{ 'portalInvitations.sentOn' | transloco: { date: (row.createdAt | instant: { dateStyle: 'medium' }) } }}</span>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="status">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'portalInvitations.columns.status' | transloco }}</th>
+        <td mat-cell *matCellDef="let row"><ui-portal-invitation-status-chip [state]="row.status" /></td>
+      </ng-container>
+
+      <ng-container matColumnDef="invitedBy">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'portalInvitations.columns.invitedBy' | transloco }}</th>
+        <td mat-cell *matCellDef="let row">
+          @if (row.invitedBy) {
+            {{ row.invitedBy }}
+          } @else {
+            <span aria-hidden="true">–</span>
+          }
+        </td>
+      </ng-container>
+
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef scope="col">
+          <span class="cdk-visually-hidden">{{ 'portalInvitations.columns.actions' | transloco }}</span>
+        </th>
+        <td mat-cell *matCellDef="let row" class="actions">
+          @let actions = actionsOf(row);
+          @if (actions.resend || actions.revoke) {
+            <button
+              matIconButton
+              type="button"
+              [matMenuTriggerFor]="menu"
+              [id]="actionsId(row)"
+              [attr.aria-label]="'portalInvitations.actionsOf' | transloco: { email: row.email }"
+            >
+              <mat-icon aria-hidden="true">more_vert</mat-icon>
+            </button>
+            <mat-menu #menu="matMenu">
+              @if (actions.resend && !internal()) {
+                <button mat-menu-item type="button" (click)="resend(row)">
+                  <mat-icon aria-hidden="true">send</mat-icon>
+                  {{ 'portalInvitations.resend' | transloco }}
+                </button>
+              }
+              @if (actions.revoke) {
+                <button mat-menu-item type="button" (click)="revoke(row)">
+                  <mat-icon aria-hidden="true">cancel</mat-icon>
+                  {{ 'portalInvitations.revoke' | transloco }}
+                </button>
+              }
+            </mat-menu>
+          }
+        </td>
+      </ng-container>
+
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let row; columns: columns"></tr>
+    </table>
+  </div>
+  @if (nextCursor()) {
+    <button matButton="outlined" type="button" class="more" [disabled]="loadingMore()" (click)="loadMore()">
+      {{ 'portalInvitations.loadMore' | transloco }}
+    </button>
+  }
+}

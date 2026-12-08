@@ -76,7 +76,7 @@ describe('MyRequestsPage', () => {
   it('asks a visitor without an account to sign in, coming back to their requests', async () => {
     const { element } = await openList(SIGNED_OUT);
     expect(element.querySelector('main table')).toBeNull();
-    expect(element.querySelector('main ui-empty-state a')?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fit-support%2Frequests');
+    expect(element.querySelector('main ui-empty-state a')?.getAttribute('href')).toBe('/it-support/sign-in?returnUrl=%2Fit-support%2Frequests');
     expect(await axeViolations(element)).toEqual([]);
   });
 });

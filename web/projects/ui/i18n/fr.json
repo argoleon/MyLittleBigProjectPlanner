@@ -665,10 +665,19 @@
       "option_not_allowed": "Une option n’est pas permise par le réglage d’accès du portail.",
       "sign_in_required": "Connectez-vous pour ouvrir ce portail.",
       "access_denied": "Votre compte ne donne pas accès à ce portail.",
-      "project_locked": "Le portail a des types de demande : son projet ne peut pas changer."
+      "project_locked": "Le portail a des types de demande : son projet ne peut pas changer.",
+      "link_invalid": "Ce lien est invalide, expiré ou déjà utilisé.",
+      "sign_up_disabled": "Ce portail ne prend pas d’inscriptions : demandez une invitation à son équipe.",
+      "organization_sign_in": "Ce compte est un compte de l’organisation : connectez-vous avec votre compte de l’organisation.",
+      "invitations_not_allowed": "Un portail interne ne prend pas d’invitations."
     },
     "request_type": {
       "limit": "Ce portail a déjà le nombre maximal de types de demande (50)."
+    },
+    "portal_invitation": {
+      "pending": "Cette adresse a déjà une invitation en attente : renvoyez-la plutôt.",
+      "accepted": "Cette adresse a déjà accepté une invitation à ce portail.",
+      "closed": "Cette invitation a été révoquée : invitez de nouveau l’adresse."
     }
   },
   "dialog": {
@@ -3678,7 +3687,8 @@
       "general": "Général",
       "requestTypes": "Types de demande",
       "appearance": "Apparence",
-      "emails": "Emails"
+      "emails": "Emails",
+      "invitations": "Invitations"
     },
     "settings": {
       "breadcrumb": "Fil d’Ariane",
@@ -3850,6 +3860,123 @@
       "you": "Vous",
       "add": "Votre réponse",
       "send": "Envoyer"
+    }
+  },
+  "portalInvitations": {
+    "intro": "Invitez clients et fournisseurs par e-mail. En acceptant, ils obtiennent un compte pour ce portail ; sur un portail sur invitation, seuls les comptes invités entrent.",
+    "internal": "Un portail interne ne prend pas d’invitations : les membres internes de l’organisation y accèdent déjà.",
+    "invite": "Inviter",
+    "search": "Rechercher",
+    "searchPlaceholder": "Adresse e-mail",
+    "caption": "Invitations au portail",
+    "columns": {
+      "email": "Adresse e-mail",
+      "status": "Statut",
+      "invitedBy": "Invité par",
+      "actions": "Actions"
+    },
+    "sentOn": "Envoyée le {{ date }}",
+    "acceptedBy": "Acceptée par {{ name }} le {{ date }}",
+    "actionsOf": "Actions pour {{ email }}",
+    "resend": "Renvoyer",
+    "revoke": "Révoquer",
+    "revokeTitle": "Révoquer l’invitation de {{ email }} ?",
+    "revokeMessage": "Son lien cesse de fonctionner. Si elle a été acceptée, le compte n’entre plus sur un portail sur invitation ; le compte lui-même reste.",
+    "invited": "Invitation envoyée à {{ email }}.",
+    "resent": "Invitation renvoyée à {{ email }}.",
+    "revoked": "Invitation de {{ email }} révoquée.",
+    "empty": "Aucune invitation pour l’instant",
+    "emptyHint": "Invitez les personnes qui utiliseront ce portail : elles reçoivent un lien par e-mail.",
+    "loadMore": "Afficher plus",
+    "dialog": {
+      "title": "Inviter sur le portail",
+      "email": "Adresse e-mail",
+      "hint": "La personne reçoit un lien valable 7 jours.",
+      "submit": "Envoyer l’invitation"
+    }
+  },
+  "portalInvitation": {
+    "status": {
+      "label": "Statut :",
+      "pending": "En attente",
+      "expired": "Expirée",
+      "accepted": "Acceptée",
+      "revoked": "Révoquée"
+    }
+  },
+  "portalAccount": {
+    "email": "Adresse e-mail",
+    "password": "Mot de passe",
+    "confirmation": "Confirmez le mot de passe",
+    "mismatch": "Les deux mots de passe diffèrent.",
+    "passwordHint": "Au moins 12 caractères.",
+    "backToSignIn": "Retour à la connexion",
+    "signIn": {
+      "pageTitle": "Connexion",
+      "title": "Connexion à {{ portal }}",
+      "intro": "Avec le compte que vous utilisez sur ce portail.",
+      "forgotPassword": "Mot de passe oublié ?",
+      "submit": "Se connecter",
+      "or": "ou",
+      "magicLink": "Recevoir un lien de connexion par e-mail",
+      "linkSent": "Si {{ email }} a un compte pour ce portail, un lien de connexion est en route. Il fonctionne 15 minutes.",
+      "noAccount": "Pas encore de compte ?",
+      "signUp": "Créer un compte"
+    },
+    "organization": {
+      "question": "Membre de l’organisation ?",
+      "action": "Se connecter avec le compte de l’organisation"
+    },
+    "signUp": {
+      "pageTitle": "Créer un compte",
+      "title": "Créez votre compte pour {{ portal }}",
+      "intro": "Saisissez votre adresse e-mail : vous recevrez un lien pour la confirmer, puis choisirez votre nom et votre mot de passe.",
+      "submit": "Envoyer le lien",
+      "sent": "Un lien est en route vers {{ email }} : ouvrez-le dans les 24 heures pour terminer la création de votre compte.",
+      "haveAccount": "Déjà un compte ?",
+      "signIn": "Se connecter"
+    },
+    "join": {
+      "missingToken": "Cette page s’ouvre depuis le lien d’un e-mail.",
+      "displayName": "Votre nom",
+      "password": "Choisissez un mot de passe",
+      "existingAccount": "Vous avez déjà un compte avec cette adresse : votre mot de passe reste le même.",
+      "internalAccount": "Cette adresse est un compte de l’organisation : vous vous connecterez avec lui.",
+      "organization": "C’est fait : votre compte de l’organisation ouvre maintenant {{ portal }}. Connectez-vous avec lui.",
+      "signIn": "Aller à la page de connexion",
+      "invitation": {
+        "title": "Rejoindre le portail",
+        "intro": "{{ inviter }} vous invite sur le portail {{ portal }}, pour soumettre et suivre vos demandes.",
+        "introNoInviter": "Vous êtes invité sur le portail {{ portal }}, pour soumettre et suivre vos demandes.",
+        "submit": "Accepter l’invitation",
+        "again": "Demandez une nouvelle invitation à la personne qui vous a invité."
+      },
+      "sign_up": {
+        "title": "Terminez la création de votre compte",
+        "introNoInviter": "Dernière étape : choisissez comment vous vous connecterez à {{ portal }}.",
+        "submit": "Créer mon compte",
+        "again": "S’inscrire de nouveau"
+      }
+    },
+    "magicLink": {
+      "title": "Connexion par lien",
+      "intro": "Votre lien est prêt : connectez-vous au portail.",
+      "submit": "Se connecter",
+      "again": "Demander un nouveau lien"
+    },
+    "forgotPassword": {
+      "title": "Mot de passe oublié",
+      "intro": "Saisissez l’adresse e-mail de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe.",
+      "submit": "Envoyer le lien",
+      "sent": "Si {{ email }} a un compte pour ce portail, un lien pour choisir un nouveau mot de passe est en route. Il fonctionne une heure."
+    },
+    "resetPassword": {
+      "title": "Choisissez un nouveau mot de passe",
+      "intro": "Le nouveau mot de passe remplace l’ancien et déconnecte vos autres sessions.",
+      "password": "Nouveau mot de passe",
+      "submit": "Enregistrer le mot de passe",
+      "done": "Votre mot de passe a été changé. Connectez-vous avec le nouveau.",
+      "again": "Demander un nouveau lien"
     }
   }
 }

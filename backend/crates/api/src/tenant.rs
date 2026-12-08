@@ -317,6 +317,8 @@ impl DerefMut for StagedTenantTx {
 #[derive(Debug)]
 pub struct PortalTx {
     inner: PublicTenantTx,
+    /// The token of the request's session, if any (signing out).
+    session_token: Option<String>,
     member: Option<Member>,
 }
 
@@ -338,6 +340,11 @@ impl PortalTx {
     /// The signed-in member, if any.
     pub fn member(&self) -> Option<&Member> {
         self.member.as_ref()
+    }
+
+    /// The token of the request's session, complete or not, if any.
+    pub(crate) fn session_token(&self) -> Option<&str> {
+        self.session_token.as_deref()
     }
 
     pub async fn commit(self) -> Result<(), Problem> {
@@ -363,10 +370,10 @@ impl FromRequestParts<AppState> for PortalTx {
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
         let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
-        let session = match state.auth.session_of(parts, inner.tenant_id).await {
-            Ok((_, session)) => Some(session),
+        let (session_token, session) = match state.auth.session_of(parts, inner.tenant_id).await {
+            Ok((token, session)) => (Some(token), Some(session)),
             // No session in this tenant: an anonymous visitor.
-            Err(problem) if problem.code == ErrorCode::Unauthenticated => None,
+            Err(problem) if problem.code == ErrorCode::Unauthenticated => (None, None),
             // A wrong CSRF token, or the session store down.
             Err(problem) => return Err(problem),
         };
@@ -379,6 +386,10 @@ impl FromRequestParts<AppState> for PortalTx {
         if let Some(member) = &member {
             infra::db::set_account(&mut inner, member.account_id).await?;
         }
-        Ok(Self { inner, member })
+        Ok(Self {
+            inner,
+            session_token,
+            member,
+        })
     }
 }

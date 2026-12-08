@@ -1,0 +1,72 @@
+<section class="card" aria-labelledby="join-title">
+  <h1 class="title" id="join-title">{{ 'portalAccount.join.' + kind() + '.title' | transloco }}</h1>
+
+  @if (!token()) {
+    <p class="message error" role="alert">{{ 'portalAccount.join.missingToken' | transloco }}</p>
+  } @else if (loading()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else if (organization()) {
+    <p class="message info" role="status">{{ 'portalAccount.join.organization' | transloco: { portal: preview()?.portalName ?? '' } }}</p>
+    <a class="secondary-action" matButton="filled" [href]="organizationHref()">{{ 'portalAccount.organization.action' | transloco }}</a>
+  } @else if (preview(); as preview) {
+    <p class="subtitle">
+      @if (kind() === 'invitation' && preview.invitedBy) {
+        {{ 'portalAccount.join.invitation.intro' | transloco: { inviter: preview.invitedBy, portal: preview.portalName } }}
+      } @else {
+        {{ 'portalAccount.join.' + kind() + '.introNoInviter' | transloco: { portal: preview.portalName } }}
+      }
+    </p>
+    @if (errorKey(); as key) {
+      <p class="message error" role="alert">{{ key | transloco }}</p>
+    }
+    <form class="form" [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <mat-form-field class="field" appearance="outline">
+        <mat-label>{{ 'portalAccount.email' | transloco }}</mat-label>
+        <input matInput [value]="preview.email" readonly />
+      </mat-form-field>
+      @if (preview.newAccount) {
+        <mat-form-field class="field" appearance="outline">
+          <mat-label>{{ 'portalAccount.join.displayName' | transloco }}</mat-label>
+          <input matInput formControlName="displayName" autocomplete="name" required />
+          @if (form.controls.displayName.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          } @else {
+            <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field class="field" appearance="outline">
+          <mat-label>{{ 'portalAccount.join.password' | transloco }}</mat-label>
+          <input matInput type="password" formControlName="password" autocomplete="new-password" required />
+          <mat-hint>{{ 'portalAccount.passwordHint' | transloco }}</mat-hint>
+          @if (form.controls.password.hasError('required')) {
+            <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+          } @else if (form.controls.password.hasError('minlength')) {
+            <mat-error>{{ 'errors.field.too_short' | transloco }}</mat-error>
+          } @else if (form.controls.password.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field class="field" appearance="outline">
+          <mat-label>{{ 'portalAccount.confirmation' | transloco }}</mat-label>
+          <input matInput type="password" formControlName="confirmation" autocomplete="new-password" required />
+          <mat-error>{{ 'portalAccount.mismatch' | transloco }}</mat-error>
+        </mat-form-field>
+      } @else if (preview.organizationSignIn) {
+        <p class="hint">{{ 'portalAccount.join.internalAccount' | transloco }}</p>
+      } @else {
+        <p class="hint">{{ 'portalAccount.join.existingAccount' | transloco }}</p>
+      }
+      <button class="submit" matButton="filled" type="submit" [disabled]="submitting()">
+        {{ 'portalAccount.join.' + kind() + '.submit' | transloco }}
+      </button>
+    </form>
+  } @else if (errorKey(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+    @if (kind() === 'sign_up') {
+      <a class="link" [routerLink]="['/', slug(), 'sign-up']">{{ 'portalAccount.join.sign_up.again' | transloco }}</a>
+    } @else {
+      <p class="hint">{{ 'portalAccount.join.invitation.again' | transloco }}</p>
+    }
+    <a class="link" [routerLink]="['/', slug(), 'sign-in']">{{ 'portalAccount.join.signIn' | transloco }}</a>
+  }
+</section>

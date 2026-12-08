@@ -65,7 +65,7 @@ describe('PortalSitePage and its home', () => {
   it('offers a visitor without an account to sign in, coming back to the portal', async () => {
     const { element, text } = await home(SIGNED_OUT);
     expect(text('aside h2')).toBe('Have an account?');
-    expect(element.querySelector('aside a')?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fit-support');
+    expect(element.querySelector('aside a')?.getAttribute('href')).toBe('/it-support/sign-in?returnUrl=%2Fit-support');
     expect(await axeViolations(element)).toEqual([]);
   });
 
@@ -106,7 +106,7 @@ describe('PortalSitePage and its home', () => {
   it('leads to sign in when the portal requires it', async () => {
     const { element, respond } = await openPortal('/it-support/requests');
     await respond('GET', '/api/v1/portal/it-support', problem(401, 'portal.sign_in_required'), 401);
-    expect(element.querySelector('main a.sign-in')?.getAttribute('href')).toBe('/sign-in?returnUrl=%2Fit-support%2Frequests');
+    expect(element.querySelector('main a.sign-in')?.getAttribute('href')).toBe('/it-support/sign-in?returnUrl=%2Fit-support%2Frequests');
   });
 
   it('offers to retry after another failure', async () => {
