@@ -422,7 +422,7 @@ async fn an_uploaded_file_is_scanned_by_the_queue_and_its_upload_removed_when_in
             summary: "Ticket",
             description: None,
             priority: "medium",
-            reporter_id: admin,
+            reporter_id: Some(admin),
             assignee_id: None,
             start_date: None,
             due_date: None,

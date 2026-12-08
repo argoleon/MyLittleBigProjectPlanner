@@ -29,6 +29,11 @@ pub struct Comment {
     pub issue_id: Uuid,
     pub author_id: Option<Uuid>,
     pub author_name: Option<String>,
+    /// Written on a portal without an account (L13-US05): the requester,
+    /// kept once its tickets are attached to the account of its email.
+    pub anonymous_requester_id: Option<Uuid>,
+    /// The email of that requester; None once erased.
+    pub anonymous_requester_email: Option<String>,
     pub visibility: Visibility,
     pub source: Source,
     /// The rich text document; none once deleted.
@@ -55,6 +60,8 @@ struct Row {
     issue_id: Uuid,
     author_id: Option<Uuid>,
     author_name: Option<String>,
+    anonymous_requester_id: Option<Uuid>,
+    anonymous_requester_email: Option<String>,
     visibility: String,
     source: String,
     content: Option<serde_json::Value>,
@@ -73,6 +80,8 @@ impl From<Row> for Comment {
             issue_id: r.issue_id,
             author_id: r.author_id,
             author_name: r.author_name,
+            anonymous_requester_id: r.anonymous_requester_id,
+            anonymous_requester_email: r.anonymous_requester_email,
             visibility: Visibility::parse(&r.visibility).unwrap_or_default(),
             source: if r.source == "transition" {
                 Source::Transition
@@ -118,14 +127,41 @@ pub async fn insert(
     find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
+/// Writes the public comment of the requester without an account
+/// `requester` on the ticket `issue`; it as stored.
+pub async fn insert_by_requester(
+    conn: &mut PgConnection,
+    id: Uuid,
+    issue: Uuid,
+    requester: Uuid,
+    written: &Written<'_>,
+) -> Result<Comment, sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO comment
+            (id, tenant_id, issue_id, anonymous_requester_id, visibility, source, content, content_html, mentions)
+        VALUES ($1, app_current_tenant(), $2, $3, 'public', 'member', $4, $5, '{}')
+        "#,
+        id,
+        issue,
+        requester,
+        written.content,
+        written.content_html
+    )
+    .execute(&mut *conn)
+    .await?;
+    find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
+}
+
 /// The comment `id`.
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Comment>, sqlx::Error> {
     sqlx::query_as!(
         Row,
         r#"
-        SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS "author_name?", c.visibility, c.source, c.content,
+        SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS "author_name?",
+               c.anonymous_requester_id, r.email AS "anonymous_requester_email?", c.visibility, c.source, c.content,
                c.content_html, c.mentions, c.edited_at, c.deleted_at, c.created_at, c.version
-        FROM comment c
+        FROM comment c LEFT JOIN anonymous_requester r ON r.id = c.anonymous_requester_id
         WHERE c.id = $1
         "#,
         id
@@ -145,9 +181,10 @@ pub async fn of_issue(
     sqlx::query_as!(
         Row,
         r#"
-        SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS "author_name?", c.visibility, c.source, c.content,
+        SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS "author_name?",
+               c.anonymous_requester_id, r.email AS "anonymous_requester_email?", c.visibility, c.source, c.content,
                c.content_html, c.mentions, c.edited_at, c.deleted_at, c.created_at, c.version
-        FROM comment c
+        FROM comment c LEFT JOIN anonymous_requester r ON r.id = c.anonymous_requester_id
         WHERE c.issue_id = $1 AND (NOT $2 OR c.visibility = 'public')
         ORDER BY c.created_at, c.id
         "#,

@@ -6,6 +6,7 @@
 pub mod absences;
 pub mod account;
 pub mod aggregates;
+pub mod anonymous_requests;
 pub mod assignments;
 pub mod attachments;
 pub mod audit;
@@ -16,6 +17,7 @@ pub mod bulk;
 pub mod burndown;
 pub mod calendars;
 pub mod capacity;
+pub mod captcha;
 pub mod comments;
 pub mod configuration;
 pub mod conflicts;

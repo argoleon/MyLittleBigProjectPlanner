@@ -19,6 +19,7 @@ use utoipa_axum::routes;
 
 use crate::absences;
 use crate::account;
+use crate::anonymous_requests;
 use crate::assignments;
 use crate::auth;
 use crate::boards;
@@ -380,6 +381,12 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(portal_requests::attach))
         .routes(routes!(portal_requests::uploaded))
         .routes(routes!(portal_requests::download))
+        .routes(routes!(anonymous_requests::captcha))
+        .routes(routes!(anonymous_requests::submit))
+        .routes(routes!(anonymous_requests::read))
+        .routes(routes!(anonymous_requests::comment))
+        .routes(routes!(anonymous_requests::download))
+        .routes(routes!(anonymous_requests::erase))
         .routes(routes!(saved_filters::list, saved_filters::create))
         .routes(routes!(saved_filters::share_groups))
         .routes(routes!(

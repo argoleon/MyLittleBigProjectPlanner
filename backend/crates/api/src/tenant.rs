@@ -52,6 +52,11 @@ pub struct AppState {
     pub(crate) storage: Option<Arc<infra::storage::Storage>>,
     /// Real-time signals (`crate::events`).
     pub(crate) realtime: Arc<crate::events::Realtime>,
+    /// Requests without an account on a portal (`crate::anonymous_requests`):
+    /// per hour, per address and per email.
+    pub(crate) anonymous_limit: u32,
+    /// Zero bits of the captcha's proof of work.
+    pub(crate) captcha_difficulty: u8,
 }
 
 impl AppState {
@@ -69,7 +74,25 @@ impl AppState {
             grants: Arc::new(NodeGrants),
             storage: None,
             realtime,
+            anonymous_limit: domain::anonymous_requests::DEFAULT_HOURLY_LIMIT,
+            captcha_difficulty: domain::captcha::DEFAULT_DIFFICULTY,
         }
+    }
+
+    /// Takes `limit` requests without an account per hour, per address and
+    /// per email (`PORTAL_ANONYMOUS_HOURLY_LIMIT`).
+    #[must_use]
+    pub fn with_anonymous_limit(mut self, limit: u32) -> Self {
+        self.anonymous_limit = limit;
+        self
+    }
+
+    /// Asks `bits` zero bits of the captcha's proof of work (tests keep it
+    /// low: a debug build hashes slowly).
+    #[must_use]
+    pub fn with_captcha_difficulty(mut self, bits: u8) -> Self {
+        self.captcha_difficulty = bits;
+        self
     }
 
     /// Keeps attachments in `storage`.
