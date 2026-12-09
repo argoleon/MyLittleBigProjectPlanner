@@ -6,8 +6,9 @@
 //! invisible honeypot field and limits per address and per email
 //! (`PORTAL_ANONYMOUS_HOURLY_LIMIT`, 5 an hour by default). The ticket has no
 //! reporter but the anonymous requester of the email; the requester gets an
-//! emailed tracking link, whose token opens this one ticket only: its public
-//! status, public comments and clean files, and takes their comments.
+//! emailed tracking link (each email of the worker carries a new one,
+//! `infra::portal_emails`), whose token opens this one ticket only: its
+//! public status, public comments and clean files, and takes their comments.
 //!
 //! The emailed link proves the email: opening it attaches the requester's
 //! tickets to the member of the same email, if there is one; proving the
@@ -29,7 +30,6 @@ use domain::validation::FieldError;
 use infra::anonymous_requests::{self as repo, Link};
 use infra::captcha::CaptchaStore;
 use infra::credentials;
-use infra::email::EmailMessage;
 use infra::issues::{self as issues_repo, Issue};
 use infra::portals::Portal;
 use infra::uuid::Uuid;
@@ -41,7 +41,7 @@ use crate::auth::ClientIp;
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
 use crate::issue_attachments::{attachment_of, browser_host, download_url, storage_of};
 use crate::members::require_member_admin;
-use crate::portal_auth::{email_locale, limit_ip, portal_at, portal_page, send_email};
+use crate::portal_auth::{email_locale, limit_ip, portal_at};
 use crate::portal_requests::{
     CommentView, NewRequestBody, RequestView, Statuses, Viewer, comment_view, create, ensure_open,
     request_view, requester_doc,
@@ -272,7 +272,8 @@ pub async fn captcha(
                    error), the email, the limits per address and per email (`PORTAL_ANONYMOUS_HOURLY_LIMIT` \
                    requests received an hour, 5 by default), then the form as `submitPortalRequest` does. \
                    The ticket has no reporter but the requester of the email, and the origin `portal` in \
-                   its history; a tracking link to it is emailed, never answered.",
+                   its history; the worker emails the acknowledgment, in the language of `Accept-Language`, \
+                   with a tracking link to it, never answered.",
     security(()),
     params(
         ("slug" = String, Path, description = "Slug of the portal"),
@@ -339,30 +340,10 @@ pub async fn submit(
         })?;
     let requester = repo::requester_of(&mut tx, &email).await?;
     repo::set_requester(&mut tx, issue.id, requester.id).await?;
-    let token = credentials::random_token();
-    repo::create_link(
-        &mut tx,
-        issue.id,
-        requester.id,
-        portal.id,
-        &credentials::token_hash(&token),
-    )
-    .await?;
-    let tenant_slug = tx.slug().to_owned();
-    let link = portal_page(
-        &state,
-        &tenant_slug,
-        &portal.slug,
-        &format!("track?token={token}"),
-    );
+    // The worker emails the acknowledgment with a tracking link, in this
+    // language (L13-US06).
     let locale = email_locale(None, &accept, tx.default_locale());
-    let message = EmailMessage::PortalRequestReceived {
-        portal_name: portal.name.clone(),
-        request_key: issue.key.clone(),
-        summary: issue.summary.clone(),
-        link,
-    };
-    send_email(&mut tx, &email, &locale, message).await?;
+    infra::portal_emails::set_requester_locale(&mut tx, requester.id, &locale).await?;
     tx.commit().await?;
     limits.hit(&ip_key, ANONYMOUS_WINDOW).await?;
     limits.hit(&email_key, ANONYMOUS_WINDOW).await?;
