@@ -129,6 +129,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'portal.slug_taken',
   'portal.slug_locked',
   'portal.published',
+  'portal.logo_not_scanned',
   'portal.option_not_allowed',
   'portal.sign_in_required',
   'portal.access_denied',

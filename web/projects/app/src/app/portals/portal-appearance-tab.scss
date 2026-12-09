@@ -1,0 +1,232 @@
+@use '../admin/admin-shared';
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(280px, 2fr);
+  align-items: start;
+  gap: var(--app-space-4);
+
+  @media (width < 960px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  padding: var(--app-space-4) var(--app-space-5);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.card-title {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.hint,
+.no-logo,
+.scheme {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.swatches {
+  flex-wrap: wrap;
+}
+
+.swatch-toggle {
+  min-width: 6.5rem;
+}
+
+.swatch,
+.swatch-toggle mat-icon {
+  display: inline-block;
+  margin-inline-end: var(--app-space-2);
+  vertical-align: middle;
+}
+
+.swatch {
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-full);
+}
+
+.custom {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+
+  mat-form-field {
+    max-width: 14rem;
+  }
+}
+
+.picker {
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  padding: 0;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-small);
+  background: none;
+  cursor: pointer;
+}
+
+.field-error {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-error);
+}
+
+.logo-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-3);
+}
+
+.logo-frame {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-inline-size: 10rem;
+  block-size: 4rem;
+  padding: var(--app-space-2);
+  border: 1px dashed var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+.logo,
+.sample-logo {
+  max-inline-size: 15rem;
+  max-block-size: 100%;
+  object-fit: contain;
+}
+
+.file {
+  display: none;
+}
+
+.logo-notice {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+}
+
+// The preview: a portal page in small, themed like the portal (light and dark).
+.preview {
+  position: sticky;
+  top: var(--app-space-4);
+}
+
+.sample {
+  overflow: hidden;
+  color-scheme: light;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface);
+
+  &.dark {
+    color-scheme: dark;
+  }
+}
+
+.sample-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+  padding: var(--app-space-2) var(--app-space-3);
+  background: var(--mat-sys-surface-container);
+  font: var(--mat-sys-title-small);
+}
+
+.sample-icon {
+  color: var(--mat-sys-primary);
+}
+
+.sample-logo {
+  block-size: 1.5rem;
+}
+
+.sample-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  padding: var(--app-space-3);
+}
+
+.sample-headline {
+  margin: 0;
+  font: var(--mat-sys-title-large);
+}
+
+.sample-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+}
+
+.sample-card {
+  padding: var(--app-space-2) var(--app-space-3);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-surface-container-low);
+  font: var(--mat-sys-body-medium);
+
+  &.selected {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-primary-container);
+    color: var(--mat-sys-on-primary-container);
+  }
+}
+
+.sample-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+}
+
+.sample-button {
+  padding: var(--app-space-2) var(--app-space-4);
+  border-radius: var(--mat-sys-corner-full);
+  font: var(--mat-sys-label-large);
+
+  &.tonal {
+    background: var(--mat-sys-secondary-container);
+    color: var(--mat-sys-on-secondary-container);
+  }
+
+  &.filled {
+    background: var(--mat-sys-primary);
+    color: var(--mat-sys-on-primary);
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--app-space-3);
+}
+
+.unsaved {
+  margin-inline-end: auto;
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}

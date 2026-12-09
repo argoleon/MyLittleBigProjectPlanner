@@ -46,7 +46,13 @@ export interface GeneralValue {
   readonly visibility: PortalVisibility;
   readonly anonymousEnabled: boolean;
   readonly selfSignupEnabled: boolean;
+  /** Requests a minute to the portal; null: the default. */
+  readonly rateLimitPerMinute: number | null;
 }
+
+/** Bounds of a portal's own rate limit, as the API checks them. */
+export const RATE_LIMIT_MIN = 1;
+export const RATE_LIMIT_MAX = 100_000;
 
 export function generalValueOf(portal: Portal): GeneralValue {
   return {
@@ -56,6 +62,7 @@ export function generalValueOf(portal: Portal): GeneralValue {
     visibility: portal.visibility,
     anonymousEnabled: portal.anonymousEnabled,
     selfSignupEnabled: portal.selfSignupEnabled,
+    rateLimitPerMinute: portal.rateLimitPerMinute ?? null,
   };
 }
 
@@ -68,6 +75,7 @@ export function bodyOf(value: GeneralValue): PortalFields {
     visibility: value.visibility,
     anonymousEnabled: value.anonymousEnabled && allowsAnonymous(value.visibility),
     selfSignupEnabled: value.selfSignupEnabled && allowsSelfSignup(value.visibility),
+    rateLimitPerMinute: typeof value.rateLimitPerMinute === 'number' ? value.rateLimitPerMinute : null,
   };
 }
 

@@ -22,7 +22,6 @@ import { PortalGeneralTab } from './portal-general-tab';
 import { PortalInvitationsTab, invitationActions } from './portal-invitations-tab';
 import { PortalRequestTypesTab } from './portal-request-types-tab';
 import { PortalSettingsPage } from './portal-settings-page';
-import { PortalUpcomingTab } from './portal-upcoming-tab';
 import { PortalsPage } from './portals-page';
 import { allowsAnonymous, allowsSelfSignup, bodyOf, generalValueOf, sameValue, slugFromName } from './portals';
 import { addable, fieldsBody, newRow, refKey, reorderedIds, rowsFor, shownCount } from './request-types';
@@ -43,6 +42,12 @@ const SUPPORT: Portal = {
   createdAt: '2026-12-07T09:00:00Z',
   requestTypeCount: 0,
   version: 3,
+  brandColor: null,
+  welcomeTranslations: {},
+  logo: null,
+  rateLimitPerMinute: null,
+  defaultRateLimitPerMinute: 300,
+  tenantRateLimitPerMinute: 1000,
 };
 const SUPPLIERS: Portal = {
   ...SUPPORT,
@@ -167,6 +172,7 @@ describe('portal rules', () => {
       visibility: 'internal',
       anonymousEnabled: false,
       selfSignupEnabled: false,
+      rateLimitPerMinute: null,
     });
     expect(sameValue(generalValueOf(SUPPORT), { ...generalValueOf(SUPPORT), name: 'IT support ' })).toBe(true);
     expect(sameValue(generalValueOf(SUPPORT), { ...generalValueOf(SUPPORT), slug: 'help' })).toBe(false);
@@ -267,7 +273,6 @@ describe('PortalSettingsPage', () => {
         component: PortalSettingsPage,
         children: [
           { path: 'general', component: PortalGeneralTab },
-          { path: 'appearance', component: PortalUpcomingTab, data: { messageKey: 'portals.upcoming.appearance' } },
         ],
       },
       { path: 'portals', children: [] },
@@ -346,6 +351,7 @@ describe('PortalSettingsPage', () => {
       visibility: 'internal',
       anonymousEnabled: false,
       selfSignupEnabled: false,
+      rateLimitPerMinute: null,
     });
     expect(text(root().querySelector('app-portal-general-tab [role="status"]'))).toBe('The portal settings are saved.');
     expect(root().querySelector('.unsaved')).toBeNull();
@@ -426,11 +432,26 @@ describe('PortalSettingsPage', () => {
     expect(text(project.closest('mat-form-field')!.querySelector('mat-hint'))).toBe('The portal has request types: its project stays.');
   });
 
-  it('shows the tabs still to come, and a portal that cannot be read', async () => {
-    const upcoming = await open(SUPPORT, 'appearance');
-    expect(upcoming.text(upcoming.root().querySelector('ui-empty-state'))).toContain('Logo, colors and welcome text');
-    TestBed.inject(HttpTestingController).verify();
-    TestBed.resetTestingModule();
+  it('sets the portal\'s own request limit, within bounds, or leaves the default', async () => {
+    const { click, reply, text, form, type } = await open({ ...SUPPORT, rateLimitPerMinute: 120 });
+    const limit = form()!.querySelector<HTMLInputElement>('input[formcontrolname="rateLimitPerMinute"]')!;
+    expect(limit.value).toBe('120');
+    const field = limit.closest('mat-form-field')!;
+    expect(text(field.querySelector('mat-hint'))).toBe(
+      'Empty: 300 per minute (the default). All the portals of the organization share at most 1000 requests per minute.',
+    );
+    await type(limit, '0');
+    await click(form()!.querySelector('button[type="submit"]'));
+    expect(text(field.querySelector('mat-error'))).toBe('Between 1 and 100000.');
+
+    await type(limit, '');
+    await click(form()!.querySelector('button[type="submit"]'));
+    const saved = await reply(isPortal(SUPPORT.id, 'PUT'), { ...SUPPORT, version: 4 });
+    expect((saved.request.body as { rateLimitPerMinute: unknown }).rateLimitPerMinute).toBeNull();
+    expect(limit.value).toBe('');
+  });
+
+  it('shows a portal that cannot be read', async () => {
     const missing = await open(null);
     expect(missing.root().querySelector('ui-error-state')).not.toBeNull();
   });
