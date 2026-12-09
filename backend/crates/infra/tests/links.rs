@@ -71,7 +71,7 @@ async fn create(
             summary,
             description: None,
             priority: "medium",
-            reporter_id: reporter,
+            reporter_id: Some(reporter),
             assignee_id: None,
             start_date: None,
             due_date: None,

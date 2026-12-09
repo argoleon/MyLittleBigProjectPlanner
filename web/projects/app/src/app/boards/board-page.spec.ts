@@ -112,6 +112,7 @@ const ISSUE: Issue = {
   descriptionHtml: null,
   priority: 'medium',
   reporter: null,
+  anonymousRequester: null,
   assignee: null,
   startDate: null,
   dueDate: null,

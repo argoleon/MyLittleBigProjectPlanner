@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,\n               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS \"reporter_name?\", i.assignee_id,\n               app_member_name(i.assignee_id) AS \"assignee_name?\", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,\n               i.version\n        FROM issue i\n        WHERE i.reporter_id = $1 AND i.project_id = $2\n          AND ($3::timestamptz IS NULL OR (i.created_at, i.id) < ($3, $4))\n        ORDER BY i.created_at DESC, i.id DESC\n        LIMIT $5\n        ",
+  "query": "\n        SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,\n               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS \"reporter_name?\", i.anonymous_requester_id,\n               (SELECT r.email FROM anonymous_requester r WHERE r.id = i.anonymous_requester_id) AS \"anonymous_requester_email?\", i.assignee_id,\n               app_member_name(i.assignee_id) AS \"assignee_name?\", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,\n               i.version\n        FROM issue i\n        WHERE i.id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -132,6 +132,23 @@
       },
       {
         "ordinal": 12,
+        "name": "anonymous_requester_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "anonymous_requester_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "anonymous_requester_email?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
         "name": "assignee_id",
         "type_info": "Uuid",
         "origin": {
@@ -142,13 +159,13 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 15,
         "name": "assignee_name?",
         "type_info": "Text",
         "origin": "Expression"
       },
       {
-        "ordinal": 14,
+        "ordinal": 16,
         "name": "start_date",
         "type_info": "Date",
         "origin": {
@@ -159,7 +176,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 17,
         "name": "due_date",
         "type_info": "Date",
         "origin": {
@@ -170,7 +187,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 18,
         "name": "fields",
         "type_info": "Jsonb",
         "origin": {
@@ -181,7 +198,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 19,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -192,7 +209,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 20,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -203,7 +220,7 @@
         }
       },
       {
-        "ordinal": 19,
+        "ordinal": 21,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -216,11 +233,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Timestamptz",
-        "Uuid",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -239,6 +252,8 @@
       true,
       null,
       true,
+      null,
+      true,
       true,
       false,
       false,
@@ -246,5 +261,5 @@
       false
     ]
   },
-  "hash": "5029cd06a4c5b5d2a5d7d85ce165b001c9f6dc8be1965837456c1361e31d8ce5"
+  "hash": "2098b40082e4be1fe00003810fc85e4e7fc9a0f1af20c47e0f12e9ea1899d741"
 }

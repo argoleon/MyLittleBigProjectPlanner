@@ -379,6 +379,9 @@ pub struct ApiConfig {
     pub oidc_allow_http: bool,
     /// The storage of attachments; without it, attachments answer 503.
     pub storage: Option<StorageConfig>,
+    /// `PORTAL_ANONYMOUS_HOURLY_LIMIT` (default 5, 1 to 1000): requests
+    /// without an account per hour, per address and per email (L13-US05).
+    pub portal_anonymous_hourly_limit: u32,
 }
 
 /// Public address of the front end, used to build the links of emails:
@@ -468,6 +471,16 @@ impl ApiConfig {
             return Err(invalid("API_BODY_LIMIT_BYTES", "must be greater than 0"));
         }
         let tenancy = tenancy_from_env(env)?;
+        let portal_anonymous_hourly_limit: u32 = env.optional(
+            "PORTAL_ANONYMOUS_HOURLY_LIMIT",
+            domain::anonymous_requests::DEFAULT_HOURLY_LIMIT,
+        )?;
+        if !domain::anonymous_requests::valid_limit(portal_anonymous_hourly_limit) {
+            return Err(invalid(
+                "PORTAL_ANONYMOUS_HOURLY_LIMIT",
+                "must be between 1 and 1000",
+            ));
+        }
         Ok(Self {
             common: CommonConfig::from_env(env)?,
             bind_addr: env.required("API_BIND_ADDR")?,
@@ -485,6 +498,7 @@ impl ApiConfig {
             data_key: env.required("DATA_ENCRYPTION_KEY")?,
             oidc_allow_http: env.optional("OIDC_ALLOW_HTTP", false)?,
             storage: StorageConfig::from_env(env)?,
+            portal_anonymous_hourly_limit,
         })
     }
 }
@@ -784,6 +798,27 @@ mod tests {
                 default_slug: "default".to_owned()
             }
         );
+        assert_eq!(cfg.portal_anonymous_hourly_limit, 5);
+    }
+
+    #[test]
+    fn the_anonymous_portal_limit_is_between_1_and_1000() {
+        let with = |value: &'static str| {
+            Env::from_pairs(api_required([
+                ("API_BIND_ADDR", "0.0.0.0:8080"),
+                ("DATABASE_URL", DB_URL),
+                ("PORTAL_ANONYMOUS_HOURLY_LIMIT", value),
+            ]))
+        };
+        let cfg = ApiConfig::from_env(&with("20")).unwrap();
+        assert_eq!(cfg.portal_anonymous_hourly_limit, 20);
+        for value in ["0", "1001", "many"] {
+            let err = ApiConfig::from_env(&with(value)).unwrap_err();
+            assert!(
+                matches!(&err, ConfigError::Invalid { name, .. } if name == "PORTAL_ANONYMOUS_HOURLY_LIMIT"),
+                "{value}: {err:?}"
+            );
+        }
     }
 
     #[test]

@@ -669,7 +669,10 @@
       "link_invalid": "Ce lien est invalide, expiré ou déjà utilisé.",
       "sign_up_disabled": "Ce portail ne prend pas d’inscriptions : demandez une invitation à son équipe.",
       "organization_sign_in": "Ce compte est un compte de l’organisation : connectez-vous avec votre compte de l’organisation.",
-      "invitations_not_allowed": "Un portail interne ne prend pas d’invitations."
+      "invitations_not_allowed": "Un portail interne ne prend pas d’invitations.",
+      "anonymous_disabled": "Ce portail ne prend pas de demandes sans compte : connectez-vous pour en envoyer une.",
+      "submission_rejected": "La demande n’a pas pu être envoyée. Rechargez la page et réessayez.",
+      "tracking_link_invalid": "Ce lien de suivi est invalide ou n’est plus valable."
     },
     "request_type": {
       "limit": "Ce portail a déjà le nombre maximal de types de demande (50)."
@@ -678,6 +681,9 @@
       "pending": "Cette adresse a déjà une invitation en attente : renvoyez-la plutôt.",
       "accepted": "Cette adresse a déjà accepté une invitation à ce portail.",
       "closed": "Cette invitation a été révoquée : invitez de nouveau l’adresse."
+    },
+    "captcha": {
+      "invalid": "La vérification anti-robot a échoué ou a expiré. Envoyez la demande à nouveau."
     }
   },
   "dialog": {
@@ -1857,6 +1863,10 @@
       "title": "Avancement",
       "summary": "{{ percent }} % terminé : {{ done }} tickets sur {{ total }}, ceux des projets que vous pouvez voir.",
       "label": "Avancement de {{ key }}"
+    },
+    "requester": {
+      "anonymous": "{{ email }} (sans compte)",
+      "erased": "Demandeur sans compte effacé"
     }
   },
   "notifications": {
@@ -3860,7 +3870,25 @@
       "you": "Vous",
       "add": "Votre réponse",
       "send": "Envoyer"
+    },
+    "anonymous": {
+      "intro": "Pas besoin de compte : indiquez votre adresse e-mail, vous y recevrez un lien pour suivre la demande.",
+      "signIn": "Vous avez un compte ? Connectez-vous",
+      "email": "Votre adresse e-mail",
+      "emailHint": "Le lien de suivi y est envoyé.",
+      "trap": "Ne remplissez pas ce champ",
+      "checking": "Vérification anti-robot en cours…",
+      "received": "Demande {{ key }} reçue",
+      "receivedHint": "Un lien pour la suivre a été envoyé à {{ email }}. Gardez ce message : le lien donne accès à la demande."
     }
+  },
+  "portalTracking": {
+    "title": "Suivi de demande",
+    "following": "Vous suivez cette demande en tant que {{ email }}.",
+    "invalid": "Lien de suivi invalide",
+    "invalidHint": "Ce lien est incomplet, a été modifié ou n’est plus valable. Utilisez le lien reçu par e-mail.",
+    "noFiles": "Pour joindre des fichiers, créez un compte avec cette adresse e-mail.",
+    "download": "Télécharger {{ name }}"
   },
   "portalInvitations": {
     "intro": "Invitez clients et fournisseurs par e-mail. En acceptant, ils obtiennent un compte pour ce portail ; sur un portail sur invitation, seuls les comptes invités entrent.",

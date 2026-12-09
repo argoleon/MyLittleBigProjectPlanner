@@ -122,7 +122,19 @@
           </div>
           <div class="detail">
             <dt>{{ 'issue.page.reporter' | transloco }}</dt>
-            <dd>{{ current.reporter?.name ?? '—' }}</dd>
+            <dd>
+              @if (current.reporter) {
+                {{ current.reporter.name }}
+              } @else if (current.anonymousRequester; as requester) {
+                {{
+                  requester.email
+                    ? ('issue.requester.anonymous' | transloco: { email: requester.email })
+                    : ('issue.requester.erased' | transloco)
+                }}
+              } @else {
+                —
+              }
+            </dd>
           </div>
           <div class="detail">
             <dt>{{ 'issue.page.priority' | transloco }}</dt>

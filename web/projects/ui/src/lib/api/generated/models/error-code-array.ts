@@ -140,5 +140,9 @@ export const ERROR_CODE: ErrorCode[] = [
   'portal.invitations_not_allowed',
   'portal.link_invalid',
   'portal.sign_up_disabled',
-  'portal.organization_sign_in'
+  'portal.organization_sign_in',
+  'portal.anonymous_disabled',
+  'portal.submission_rejected',
+  'captcha.invalid',
+  'portal.tracking_link_invalid'
 ];

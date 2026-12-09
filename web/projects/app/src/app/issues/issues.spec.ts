@@ -87,6 +87,7 @@ const ISSUE: Issue = {
   descriptionHtml: '<p>Replace the <strong>local</strong> accounts.</p>',
   priority: 'high',
   reporter: { id: 'a1', name: 'Lucas Bernard' },
+  anonymousRequester: null,
   assignee: { id: 'a2', name: 'Camille Martin' },
   startDate: '2026-11-09',
   dueDate: '2026-12-04',
@@ -545,6 +546,35 @@ describe('tickets in the application', () => {
     // A story may hold sub-tasks, and the member creates tickets here.
     expect(text(page.querySelector('button.add-subtask'))).toContain('Add a sub-task');
     expect(await axeViolations(page)).toEqual([]);
+  });
+
+  it('names a requester without an account as the reporter, or says they were erased (L13-US05)', async () => {
+    const { harness, reply, root, text } = await setUp();
+    const reporter = async (issue: object) => {
+      await harness.navigateByUrl('/issues/PLAT-142');
+      await reply((url) => url.startsWith('/api/v1/issues/PLAT-142'), {
+        ...ISSUE,
+        fields: [],
+        ...issue,
+      });
+      await reply((url) => url === '/api/v1/nodes/p1/my-permissions', ['view']);
+      const details = Array.from(root().querySelectorAll('app-issue-page .detail'));
+      return text(
+        details.find((d) => text(d.querySelector('dt')) === 'Reporter')?.querySelector('dd'),
+      );
+    };
+    expect(
+      await reporter({ reporter: null, anonymousRequester: { email: 'm.roche@client.example' } }),
+    ).toBe('m.roche@client.example (no account)');
+    await harness.navigateByUrl('/start');
+    expect(await reporter({ reporter: null, anonymousRequester: { email: null } })).toBe(
+      'Erased requester without an account',
+    );
+    await harness.navigateByUrl('/start');
+    // Once the email is proven, the account is the reporter.
+    expect(await reporter({ anonymousRequester: { email: 'm.roche@client.example' } })).toBe(
+      'Lucas Bernard',
+    );
   });
 
   it('offers no sub-task to those who cannot create, and says when the ticket is not found', async () => {

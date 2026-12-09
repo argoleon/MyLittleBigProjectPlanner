@@ -669,7 +669,10 @@
       "link_invalid": "This link is invalid, expired or already used.",
       "sign_up_disabled": "This portal does not take sign-ups: ask its team for an invitation.",
       "organization_sign_in": "This is an account of the organization: sign in with your organization account.",
-      "invitations_not_allowed": "An internal portal takes no invitations."
+      "invitations_not_allowed": "An internal portal takes no invitations.",
+      "anonymous_disabled": "This portal does not take requests without an account: sign in to send one.",
+      "submission_rejected": "The request could not be sent. Reload the page and try again.",
+      "tracking_link_invalid": "This tracking link is invalid or no longer valid."
     },
     "request_type": {
       "limit": "This portal has the maximum number of request types (50)."
@@ -678,6 +681,9 @@
       "pending": "This email already has a pending invitation: send it again instead.",
       "accepted": "This email already accepted an invitation to this portal.",
       "closed": "This invitation was revoked: invite the email again."
+    },
+    "captcha": {
+      "invalid": "The robot check failed or expired. Send the request again."
     }
   },
   "dialog": {
@@ -1857,6 +1863,10 @@
       "title": "Progress",
       "summary": "{{ percent }}% done: {{ done }} of {{ total }} tickets, those of projects you may see.",
       "label": "Progress of {{ key }}"
+    },
+    "requester": {
+      "anonymous": "{{ email }} (no account)",
+      "erased": "Erased requester without an account"
     }
   },
   "notifications": {
@@ -3860,7 +3870,25 @@
       "you": "You",
       "add": "Your reply",
       "send": "Send"
+    },
+    "anonymous": {
+      "intro": "No account needed: give your email address, you will receive a link there to follow the request.",
+      "signIn": "Have an account? Sign in",
+      "email": "Your email address",
+      "emailHint": "The tracking link is sent there.",
+      "trap": "Do not fill in this field",
+      "checking": "Checking you are not a robot…",
+      "received": "Request {{ key }} received",
+      "receivedHint": "A link to follow it was sent to {{ email }}. Keep that email: the link opens the request."
     }
+  },
+  "portalTracking": {
+    "title": "Request tracking",
+    "following": "You follow this request as {{ email }}.",
+    "invalid": "Invalid tracking link",
+    "invalidHint": "This link is incomplete, was altered or is no longer valid. Use the link you received by email.",
+    "noFiles": "To attach files, create an account with this email address.",
+    "download": "Download {{ name }}"
   },
   "portalInvitations": {
     "intro": "Invite customers and suppliers by email. Accepting gives them an account for this portal; on an invitation-only portal, only invited accounts get in.",

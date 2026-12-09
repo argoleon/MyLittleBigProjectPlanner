@@ -71,9 +71,13 @@ impl From<Visibility> for VisibilityView {
 #[schema(as = IssueComment)]
 pub struct CommentView {
     id: Uuid,
-    /// None: an erased account.
+    /// None: an erased account, or a requester without an account.
     #[schema(required = true)]
     author: Option<PersonView>,
+    /// Written on a portal without an account (L13-US05): who wrote it;
+    /// `null` otherwise.
+    #[schema(required = true)]
+    anonymous_requester: Option<crate::issues::AnonymousRequesterView>,
     visibility: VisibilityView,
     /// Written by a workflow transition (its "add a comment").
     by_transition: bool,
@@ -138,6 +142,10 @@ fn view(comment: Comment, acting: &Acting) -> CommentView {
         can_edit: can_edit(author, deleted, acting),
         can_delete: can_delete(author, deleted, acting),
         author: person(comment.author_id, comment.author_name.as_ref()),
+        anonymous_requester: crate::issues::AnonymousRequesterView::of(
+            comment.anonymous_requester_id,
+            comment.anonymous_requester_email,
+        ),
         visibility: comment.visibility.into(),
         by_transition: comment.source == Source::Transition,
         content: comment.content,

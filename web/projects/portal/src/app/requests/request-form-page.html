@@ -20,7 +20,16 @@
     <p class="intro">{{ type.description }}</p>
   }
 
-  @if (!portal.viewer()) {
+  @if (receipt(); as received) {
+    <ui-empty-state
+      icon="mark_email_read"
+      [headingLevel]="2"
+      [title]="'portalRequest.anonymous.received' | transloco: { key: received.key }"
+      [message]="'portalRequest.anonymous.receivedHint' | transloco: { email: received.email }"
+    >
+      <a matButton="filled" routerLink="../..">{{ 'portalRequest.new.back' | transloco }}</a>
+    </ui-empty-state>
+  } @else if (!portal.viewer() && !anonymous()) {
     <ui-empty-state icon="login" [headingLevel]="2" [title]="'portalRequest.new.signIn' | transloco" [message]="'portalRequest.new.signInHint' | transloco">
       <a matButton="filled" [href]="portal.signInHref()">{{ 'portalSite.signIn' | transloco }}</a>
     </ui-empty-state>
@@ -29,6 +38,24 @@
       <p class="required-note">{{ 'portalRequest.new.requiredNote' | transloco }}</p>
       @if (errorKey(); as key) {
         <p class="message error" role="alert">{{ key | transloco }}</p>
+      }
+
+      @if (anonymous()) {
+        <p class="help">
+          {{ 'portalRequest.anonymous.intro' | transloco }}
+          <a [href]="portal.signInHref()">{{ 'portalRequest.anonymous.signIn' | transloco }}</a>
+        </p>
+        <mat-form-field appearance="outline" class="field">
+          <mat-label>{{ 'portalRequest.anonymous.email' | transloco }}</mat-label>
+          <input matInput type="email" autocomplete="email" [formControl]="email" required />
+          <mat-hint>{{ 'portalRequest.anonymous.emailHint' | transloco }}</mat-hint>
+          <mat-error>{{ error(email) ?? '' | transloco }}</mat-error>
+        </mat-form-field>
+        <!-- Left empty by people; robots fill in every field. -->
+        <div class="trap" aria-hidden="true">
+          <label for="website">{{ 'portalRequest.anonymous.trap' | transloco }}</label>
+          <input id="website" name="website" type="text" tabindex="-1" autocomplete="off" [formControl]="website" />
+        </div>
       }
 
       @for (entry of type.fields; track entry.builtin ?? entry.field?.fieldId) {
@@ -94,6 +121,7 @@
         }
       }
 
+      @if (!anonymous()) {
       <section class="attachments" aria-labelledby="attachments-title">
         <h2 id="attachments-title" class="section-title">{{ 'portalRequest.attachments.title' | transloco }}</h2>
         <p class="help">{{ 'issue.attachments.hint' | transloco }}</p>
@@ -117,6 +145,7 @@
           {{ 'issue.attachments.pick' | transloco }}
         </button>
       </section>
+      }
 
       <div class="actions">
         <button matButton="filled" type="submit" class="submit" [disabled]="submitting()">
@@ -124,7 +153,10 @@
           {{ 'portalRequest.new.submit' | transloco }}
         </button>
       </div>
-      @if (submitting()) {
+      @if (checking()) {
+        <p class="help" role="status">{{ 'portalRequest.anonymous.checking' | transloco }}</p>
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'portalRequest.anonymous.checking' | transloco" />
+      } @else if (submitting()) {
         <mat-progress-bar mode="indeterminate" [attr.aria-label]="'portalRequest.new.sending' | transloco" />
       }
     </form>

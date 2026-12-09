@@ -84,7 +84,7 @@ async fn ticket(
             summary,
             description: None,
             priority: "medium",
-            reporter_id: admin,
+            reporter_id: Some(admin),
             assignee_id: assignee,
             start_date: None,
             due_date: None,

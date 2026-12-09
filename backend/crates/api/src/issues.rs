@@ -136,6 +136,21 @@ pub struct PersonView {
     name: String,
 }
 
+/// Who sent a request without an account on a portal (L13-US05).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct AnonymousRequesterView {
+    /// None once the requester was erased.
+    #[schema(required = true, example = "m.roche@example.org")]
+    pub(crate) email: Option<String>,
+}
+
+impl AnonymousRequesterView {
+    pub(crate) fn of(id: Option<Uuid>, email: Option<String>) -> Option<Self> {
+        id.map(|_| Self { email })
+    }
+}
+
 /// The value of a custom field on a ticket.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -194,6 +209,9 @@ pub struct IssueView {
     priority: PriorityView,
     #[schema(required = true)]
     reporter: Option<PersonView>,
+    /// Sent on a portal without an account: who sent it; `null` otherwise.
+    #[schema(required = true)]
+    anonymous_requester: Option<AnonymousRequesterView>,
     #[schema(required = true)]
     assignee: Option<PersonView>,
     #[schema(required = true)]
@@ -729,6 +747,10 @@ pub(crate) async fn issue_view(
         description: issue.description,
         priority: Priority::parse(&issue.priority).unwrap_or_default().into(),
         reporter: person(issue.reporter_id, issue.reporter_name.as_ref()),
+        anonymous_requester: AnonymousRequesterView::of(
+            issue.anonymous_requester_id,
+            issue.anonymous_requester_email,
+        ),
         assignee: person(issue.assignee_id, issue.assignee_name.as_ref()),
         start_date: issue.start_date,
         due_date: issue.due_date,
@@ -802,7 +824,8 @@ pub(crate) struct Creation<'a> {
     pub parent_id: Option<Uuid>,
     /// The parent found for `parent_id`; None also when there is none.
     pub parent: Option<Parent>,
-    pub reporter_id: Uuid,
+    /// None: a request sent without an account on a portal (L13-US05).
+    pub reporter_id: Option<Uuid>,
     pub assignee_id: Option<Uuid>,
     pub start_date: Option<Date>,
     pub due_date: Option<Date>,
@@ -921,7 +944,9 @@ pub(crate) async fn insert(
     )
     .await?;
     // Its reporter and its assignee follow it.
-    infra::watchers::watch(conn, issue.id, new.reporter_id).await?;
+    if let Some(reporter) = new.reporter_id {
+        infra::watchers::watch(conn, issue.id, reporter).await?;
+    }
     if let Some(assignee) = issue.assignee_id {
         infra::watchers::watch(conn, issue.id, assignee).await?;
     }
@@ -1019,7 +1044,7 @@ pub async fn create(
             priority: body.priority.map_or(Priority::default(), Priority::from),
             parent_id: body.parent_id,
             parent,
-            reporter_id: actor,
+            reporter_id: Some(actor),
             assignee_id: body.assignee_id,
             start_date: body.start_date,
             due_date: body.due_date,

@@ -140,7 +140,7 @@ async fn plan(db: &TestDb, tenant: &SeedTenant) -> Plan {
             summary: "Account migration scripts",
             description: None,
             priority: "medium",
-            reporter_id: admin,
+            reporter_id: Some(admin),
             assignee_id: None,
             start_date: None,
             due_date: None,

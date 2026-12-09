@@ -278,7 +278,7 @@ async fn materialize_one(
                 summary: &series.summary,
                 description: None,
                 priority: &series.priority,
-                reporter_id: reporter,
+                reporter_id: Some(reporter),
                 assignee_id: assignee,
                 start_date: Some(date),
                 due_date: Some(date),
