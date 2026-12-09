@@ -135,7 +135,8 @@ test('requesters receive the portal’s emails: its own acknowledgment, then pub
   await received.locator('mat-expansion-panel-header').click();
   await received.locator('[data-field="subject-en"]').fill('Thanks for {{key}}');
   await received.locator('[data-field="body-en"]').fill('Hello,\n\nWe have your request {{key}} about “{{summary}}”.');
-  await received.getByRole('button', { name: 'EN', exact: true }).click();
+  // A single-choice toggle group: its toggles are radios.
+  await received.getByRole('radio', { name: 'EN', exact: true }).click();
   await received.getByRole('button', { name: 'Preview' }).click();
   await expect(received.locator('.preview-subject')).toContainText('Thanks for SUP-42');
   await expect(received.locator('.preview-body')).toContainText('We have your request SUP-42 about “The printer does not print”.');
