@@ -6,10 +6,13 @@ import { filter, lastValueFrom, tap } from 'rxjs';
 import { Api } from './generated/api';
 import { completeIssueAttachment } from './generated/fn/issues/complete-issue-attachment';
 import { createIssueAttachment } from './generated/fn/issues/create-issue-attachment';
+import { completePortalLogo } from './generated/fn/portals/complete-portal-logo';
 import { completePortalRequestAttachment } from './generated/fn/portals/complete-portal-request-attachment';
+import { createPortalLogo } from './generated/fn/portals/create-portal-logo';
 import { createPortalRequestAttachment } from './generated/fn/portals/create-portal-request-attachment';
 import { IssueAttachment } from './generated/models/issue-attachment';
 import { PortalAttachment } from './generated/models/portal-attachment';
+import { PortalLogo } from './generated/models/portal-logo';
 
 /**
  * The HTTP backend of uploads to the storage: XMLHttpRequest, the only one
@@ -70,6 +73,17 @@ export class AttachmentUploader {
     });
     await this.send(announced.uploadUrl, file, progress);
     return this.api.invoke(completePortalRequestAttachment, { slug, key, attachmentId: announced.attachment.id });
+  }
+
+  /**
+   * Uploads `file` as a logo of the portal `portalId` (L13-US07), the same
+   * way: the logo answered is being scanned, and shows on the portal once
+   * clean and chosen in its appearance.
+   */
+  async uploadPortalLogo(portalId: string, file: File): Promise<PortalLogo> {
+    const announced = await this.api.invoke(createPortalLogo, { id: portalId, body: { size: file.size, mediaType: file.type } });
+    await this.send(announced.uploadUrl, file, () => undefined);
+    return this.api.invoke(completePortalLogo, { id: portalId, logoId: announced.logo.id });
   }
 
   /** Sends `file` to the storage at the presigned `url`. */

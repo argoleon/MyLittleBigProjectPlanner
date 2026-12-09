@@ -497,6 +497,8 @@ export type { GetPortalSite$Params as GetPortalSite$Params } from './fn/portals/
 export { getPortalSite as getPortalSite } from './fn/portals/get-portal-site';
 export type { SubmitAnonymousPortalRequest$Params as SubmitAnonymousPortalRequest$Params } from './fn/portals/submit-anonymous-portal-request';
 export { submitAnonymousPortalRequest as submitAnonymousPortalRequest } from './fn/portals/submit-anonymous-portal-request';
+export type { GetPortalBranding$Params as GetPortalBranding$Params } from './fn/portals/get-portal-branding';
+export { getPortalBranding as getPortalBranding } from './fn/portals/get-portal-branding';
 export type { GetPortalCaptcha$Params as GetPortalCaptcha$Params } from './fn/portals/get-portal-captcha';
 export { getPortalCaptcha as getPortalCaptcha } from './fn/portals/get-portal-captcha';
 export type { GetPortalEntrance$Params as GetPortalEntrance$Params } from './fn/portals/get-portal-entrance';
@@ -505,6 +507,8 @@ export type { GetPortalInvitation$Params as GetPortalInvitation$Params } from '.
 export { getPortalInvitation as getPortalInvitation } from './fn/portals/get-portal-invitation';
 export type { AcceptPortalInvitation$Params as AcceptPortalInvitation$Params } from './fn/portals/accept-portal-invitation';
 export { acceptPortalInvitation as acceptPortalInvitation } from './fn/portals/accept-portal-invitation';
+export type { ReadPortalLogo$Params as ReadPortalLogo$Params } from './fn/portals/read-portal-logo';
+export { readPortalLogo as readPortalLogo } from './fn/portals/read-portal-logo';
 export type { RequestMagicLink$Params as RequestMagicLink$Params } from './fn/portals/request-magic-link';
 export { requestMagicLink as requestMagicLink } from './fn/portals/request-magic-link';
 export type { SignInWithMagicLink$Params as SignInWithMagicLink$Params } from './fn/portals/sign-in-with-magic-link';
@@ -553,6 +557,8 @@ export type { UpdatePortal$Params as UpdatePortal$Params } from './fn/portals/up
 export { updatePortal as updatePortal } from './fn/portals/update-portal';
 export type { DeletePortal$Params as DeletePortal$Params } from './fn/portals/delete-portal';
 export { deletePortal as deletePortal } from './fn/portals/delete-portal';
+export type { UpdatePortalAppearance$Params as UpdatePortalAppearance$Params } from './fn/portals/update-portal-appearance';
+export { updatePortalAppearance as updatePortalAppearance } from './fn/portals/update-portal-appearance';
 export type { ListPortalEmailTemplates$Params as ListPortalEmailTemplates$Params } from './fn/portals/list-portal-email-templates';
 export { listPortalEmailTemplates as listPortalEmailTemplates } from './fn/portals/list-portal-email-templates';
 export type { UpdatePortalEmailTemplate$Params as UpdatePortalEmailTemplate$Params } from './fn/portals/update-portal-email-template';
@@ -569,6 +575,14 @@ export type { RevokePortalInvitation$Params as RevokePortalInvitation$Params } f
 export { revokePortalInvitation as revokePortalInvitation } from './fn/portals/revoke-portal-invitation';
 export type { ResendPortalInvitation$Params as ResendPortalInvitation$Params } from './fn/portals/resend-portal-invitation';
 export { resendPortalInvitation as resendPortalInvitation } from './fn/portals/resend-portal-invitation';
+export type { CreatePortalLogo$Params as CreatePortalLogo$Params } from './fn/portals/create-portal-logo';
+export { createPortalLogo as createPortalLogo } from './fn/portals/create-portal-logo';
+export type { GetPortalLogo$Params as GetPortalLogo$Params } from './fn/portals/get-portal-logo';
+export { getPortalLogo as getPortalLogo } from './fn/portals/get-portal-logo';
+export type { ReadPortalLogoContent$Params as ReadPortalLogoContent$Params } from './fn/portals/read-portal-logo-content';
+export { readPortalLogoContent as readPortalLogoContent } from './fn/portals/read-portal-logo-content';
+export type { CompletePortalLogo$Params as CompletePortalLogo$Params } from './fn/portals/complete-portal-logo';
+export { completePortalLogo as completePortalLogo } from './fn/portals/complete-portal-logo';
 export type { SetPortalPublication$Params as SetPortalPublication$Params } from './fn/portals/set-portal-publication';
 export { setPortalPublication as setPortalPublication } from './fn/portals/set-portal-publication';
 export type { GetRequestTypeOptions$Params as GetRequestTypeOptions$Params } from './fn/portals/get-request-type-options';

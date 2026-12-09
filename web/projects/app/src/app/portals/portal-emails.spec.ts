@@ -32,6 +32,12 @@ const SUPPORT: Portal = {
   createdAt: '2026-12-07T09:00:00Z',
   requestTypeCount: 1,
   version: 3,
+  brandColor: null,
+  welcomeTranslations: {},
+  logo: null,
+  rateLimitPerMinute: null,
+  defaultRateLimitPerMinute: 300,
+  tenantRateLimitPerMinute: 1000,
 };
 const BASE = `/api/v1/portals/${SUPPORT.id}/email-templates`;
 const VARIABLES = ['portal', 'key', 'summary', 'status'];

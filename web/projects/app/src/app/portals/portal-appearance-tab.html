@@ -1,0 +1,145 @@
+@if (portal(); as portal) {
+  <form [formGroup]="form" (ngSubmit)="save(portal)" novalidate class="form">
+    @if (notice(); as notice) {
+      <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+        {{ notice.key | transloco }}
+      </p>
+    }
+
+    <div class="layout">
+      <div class="settings">
+        <section class="card" aria-labelledby="appearance-color-title">
+          <h2 id="appearance-color-title" class="card-title">{{ 'portals.appearance.colorTitle' | transloco }}</h2>
+          <p id="appearance-color-hint" class="hint">{{ 'portals.appearance.colorHint' | transloco }}</p>
+          <mat-button-toggle-group
+            class="swatches"
+            [value]="swatch()"
+            (change)="pickSwatch($event)"
+            [hideSingleSelectionIndicator]="true"
+            aria-labelledby="appearance-color-title"
+            aria-describedby="appearance-color-hint"
+          >
+            <mat-button-toggle value="none" class="swatch-toggle" [attr.data-swatch]="'none'">
+              <span class="swatch default" [style.background-color]="productSeed" aria-hidden="true"></span>
+              <span class="swatch-name">{{ 'portals.appearance.colors.none' | transloco }}</span>
+            </mat-button-toggle>
+            @for (preset of presets; track preset.color) {
+              <mat-button-toggle [value]="preset.color" class="swatch-toggle" [attr.data-swatch]="preset.color">
+                <span class="swatch" [style.background-color]="preset.color" aria-hidden="true"></span>
+                <span class="swatch-name">{{ preset.nameKey | transloco }}</span>
+              </mat-button-toggle>
+            }
+            <mat-button-toggle value="custom" class="swatch-toggle" [attr.data-swatch]="'custom'">
+              <mat-icon aria-hidden="true">palette</mat-icon>
+              <span class="swatch-name">{{ 'portals.appearance.colors.custom' | transloco }}</span>
+            </mat-button-toggle>
+          </mat-button-toggle-group>
+          @if (swatch() === 'custom') {
+            <div class="custom">
+              <mat-form-field appearance="outline">
+                <mat-label>{{ 'portals.appearance.hex' | transloco }}</mat-label>
+                <input matInput formControlName="brandColor" maxlength="7" data-field="brandColor" />
+                <mat-hint>{{ 'portals.appearance.hexHint' | transloco }}</mat-hint>
+                @if (form.controls.brandColor.hasError('pattern')) {
+                  <mat-error>{{ 'portals.appearance.hexFormat' | transloco }}</mat-error>
+                } @else if (form.controls.brandColor.getError('api'); as key) {
+                  <mat-error>{{ key | transloco }}</mat-error>
+                }
+              </mat-form-field>
+              <input
+                type="color"
+                class="picker"
+                [value]="validColor() || productSeed"
+                (input)="setColor($any($event.target).value)"
+                [attr.aria-label]="'portals.appearance.picker' | transloco"
+              />
+            </div>
+          } @else if (form.controls.brandColor.getError('api'); as key) {
+            <p class="field-error" role="alert">{{ key | transloco }}</p>
+          }
+        </section>
+
+        <section class="card" aria-labelledby="appearance-logo-title">
+          <h2 id="appearance-logo-title" class="card-title">{{ 'portals.appearance.logoTitle' | transloco }}</h2>
+          <p class="hint">{{ 'portals.appearance.logoHint' | transloco }}</p>
+          <div class="logo-row">
+            <div class="logo-frame">
+              @if (logoUrl(); as url) {
+                <img class="logo" [src]="url" [alt]="'portalSite.logoAlt' | transloco: { name: portal.name }" />
+              } @else {
+                <span class="no-logo">{{ 'portals.appearance.noLogo' | transloco }}</span>
+              }
+            </div>
+            <input #file type="file" class="file" [accept]="logoTypes" (change)="pickLogo(file, portal)" tabindex="-1" aria-hidden="true" />
+            <button matButton="outlined" type="button" class="change-logo" [disabled]="checking()" (click)="file.click()">
+              <mat-icon aria-hidden="true">upload</mat-icon>
+              {{ (logo() ? 'portals.appearance.changeLogo' : 'portals.appearance.addLogo') | transloco }}
+            </button>
+            @if (logo()) {
+              <button matButton type="button" class="remove-logo" [disabled]="checking()" (click)="removeLogo()">
+                {{ 'portals.appearance.removeLogo' | transloco }}
+              </button>
+            }
+          </div>
+          @if (checking()) {
+            <mat-progress-bar mode="indeterminate" [attr.aria-label]="'portals.appearance.checking' | transloco" />
+            <p class="hint" role="status">{{ 'portals.appearance.checking' | transloco }}</p>
+          } @else if (logoNotice(); as key) {
+            <p class="logo-notice" [attr.role]="key === 'portals.appearance.logoReady' ? 'status' : 'alert'">{{ key | transloco }}</p>
+          }
+        </section>
+
+        <section class="card" aria-labelledby="appearance-welcome-title" formGroupName="welcomeTranslations">
+          <h2 id="appearance-welcome-title" class="card-title">{{ 'portals.appearance.welcomeTitle' | transloco }}</h2>
+          <p class="hint">{{ 'portals.appearance.welcomeHint' | transloco }}</p>
+          @for (language of ['fr', 'en']; track language) {
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'portals.appearance.welcome.' + language | transloco }}</mat-label>
+              <input matInput [formControlName]="language" [maxlength]="welcomeMax" [attr.data-field]="'welcome-' + language" />
+              <mat-hint align="end">{{ form.controls.welcomeTranslations.get(language)?.value?.length ?? 0 }} / {{ welcomeMax }}</mat-hint>
+              @if (form.controls.welcomeTranslations.get(language)?.getError('api'); as key) {
+                <mat-error>{{ key | transloco }}</mat-error>
+              }
+            </mat-form-field>
+          }
+        </section>
+      </div>
+
+      <section class="card preview" aria-labelledby="appearance-preview-title">
+        <h2 id="appearance-preview-title" class="card-title">{{ 'portals.appearance.previewTitle' | transloco }}</h2>
+        <p class="hint">{{ 'portals.appearance.previewHint' | transloco }}</p>
+        @for (scheme of ['light', 'dark']; track scheme) {
+          <p class="scheme" aria-hidden="true">{{ 'portals.appearance.scheme.' + scheme | transloco }}</p>
+          <div #preview class="sample" [class.dark]="scheme === 'dark'" [attr.data-scheme]="scheme" inert>
+            <div class="sample-bar">
+              @if (logoUrl(); as url) {
+                <img class="sample-logo" [src]="url" alt="" />
+              } @else {
+                <mat-icon class="sample-icon" aria-hidden="true">support_agent</mat-icon>
+              }
+              <span class="sample-name">{{ portal.name }}</span>
+            </div>
+            <div class="sample-body">
+              <p class="sample-headline">{{ headline() }}</p>
+              <div class="sample-cards">
+                <span class="sample-card selected">{{ 'portals.appearance.sample.incident' | transloco }}</span>
+                <span class="sample-card">{{ 'portals.appearance.sample.question' | transloco }}</span>
+              </div>
+              <div class="sample-actions">
+                <span class="sample-button tonal">{{ 'portals.appearance.sample.signIn' | transloco }}</span>
+                <span class="sample-button filled">{{ 'portals.appearance.sample.send' | transloco }}</span>
+              </div>
+            </div>
+          </div>
+        }
+      </section>
+    </div>
+
+    <div class="actions">
+      @if (dirty()) {
+        <span class="unsaved">{{ 'portals.appearance.unsaved' | transloco }}</span>
+      }
+      <button matButton="filled" type="submit" class="save" [disabled]="saving() || checking()">{{ 'portals.appearance.save' | transloco }}</button>
+    </div>
+  </form>
+}

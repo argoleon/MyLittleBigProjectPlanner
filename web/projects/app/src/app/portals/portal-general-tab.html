@@ -85,6 +85,21 @@
       </mat-form-field>
     </section>
 
+    <section class="card" aria-labelledby="portal-quota-title">
+      <h2 id="portal-quota-title" class="card-title">{{ 'portals.general.quotaTitle' | transloco }}</h2>
+      <mat-form-field appearance="outline" class="quota">
+        <mat-label>{{ 'portals.fields.rateLimit' | transloco }}</mat-label>
+        <input matInput type="number" formControlName="rateLimitPerMinute" [min]="rateLimitMin" [max]="rateLimitMax" step="1" />
+        <span matTextSuffix>{{ 'portals.fields.perMinute' | transloco }}</span>
+        <mat-hint>{{ 'portals.fields.rateLimitHint' | transloco: { default: portal.defaultRateLimitPerMinute, tenant: portal.tenantRateLimitPerMinute } }}</mat-hint>
+        @if (form.controls.rateLimitPerMinute.hasError('min') || form.controls.rateLimitPerMinute.hasError('max')) {
+          <mat-error>{{ 'portals.fields.rateLimitRange' | transloco: { max: rateLimitMax } }}</mat-error>
+        } @else if (form.controls.rateLimitPerMinute.getError('api'); as key) {
+          <mat-error>{{ key | transloco }}</mat-error>
+        }
+      </mat-form-field>
+    </section>
+
     <div class="actions">
       @if (dirty()) {
         <span class="unsaved">{{ 'portals.general.unsaved' | transloco }}</span>
