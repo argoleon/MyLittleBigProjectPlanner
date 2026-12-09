@@ -196,6 +196,20 @@ impl ErasureStep for SavedFilters {
     }
 }
 
+/// The member's dashboards go, and the record of the one they viewed last
+/// (L14-US01).
+struct Dashboards;
+
+impl ErasureStep for Dashboards {
+    fn name(&self) -> &'static str {
+        "dashboards"
+    }
+
+    fn run<'a>(&'a self, conn: &'a mut PgConnection, member: &'a ErasedMember) -> StepFuture<'a> {
+        Box::pin(async move { crate::dashboards::delete_private_of(conn, member.account_id).await })
+    }
+}
+
 /// The member's time entries stay, shown under the pseudonym (the time was
 /// spent); their comments go when `purge_comments` (L10-US01).
 struct TimeEntries;
@@ -300,6 +314,7 @@ pub fn steps() -> Vec<Box<dyn ErasureStep>> {
         Box::new(Comments),
         Box::new(History),
         Box::new(Notifications),
+        Box::new(Dashboards),
         Box::new(SavedFilters),
         Box::new(TimeEntries),
     ]
