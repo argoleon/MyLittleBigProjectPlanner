@@ -59,3 +59,12 @@
   display: flex;
   justify-content: flex-end;
 }
+
+// The honeypot: out of sight, out of the tab order, hidden from assistive technologies.
+.trap {
+  position: absolute;
+  left: -10000px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
