@@ -11638,7 +11638,7 @@
           "portals"
         ],
         "summary": "Submit a request without an account",
-        "description": "On a published public portal with anonymous access. Checks, in this order, the honeypot (`website`, empty), the captcha (each challenge works once: ask for another after any error), the email, the limits per address and per email (`PORTAL_ANONYMOUS_HOURLY_LIMIT` requests received an hour, 5 by default), then the form as `submitPortalRequest` does. The ticket has no reporter but the requester of the email, and the origin `portal` in its history; a tracking link to it is emailed, never answered.",
+        "description": "On a published public portal with anonymous access. Checks, in this order, the honeypot (`website`, empty), the captcha (each challenge works once: ask for another after any error), the email, the limits per address and per email (`PORTAL_ANONYMOUS_HOURLY_LIMIT` requests received an hour, 5 by default), then the form as `submitPortalRequest` does. The ticket has no reporter but the requester of the email, and the origin `portal` in its history; the worker emails the acknowledgment, in the language of `Accept-Language`, with a tracking link to it, never answered.",
         "operationId": "submitAnonymousPortalRequest",
         "parameters": [
           {
@@ -14258,6 +14258,320 @@
           },
           "428": {
             "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portals/{id}/email-templates": {
+      "get": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "The templates of a portal's emails to requesters",
+        "description": "Tenant admins only. One per email: the acknowledgment of a request (`received`), a change of its public status (`status_changed`), a public comment of the team (`commented`); the portal's own, else the default (`customized: false`).",
+        "operationId": "listPortalEmailTemplates",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the portal",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The templates",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalEmailTemplates"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin; or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portals/{id}/email-templates/{notice}": {
+      "put": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Write a portal's own template of an email",
+        "description": "Tenant admins only. Replaces the template the portal uses for this email: plain text, escaped when sent, or rich text read through the editor's allow-list. The server always adds the button opening the request and a closing line.",
+        "operationId": "updatePortalEmailTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the portal",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "notice",
+            "in": "path",
+            "description": "The email",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PortalEmailNotice"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalEmailTemplateBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Saved",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalEmailTemplate"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: a subject and a body in French and English (`required`), within 200 and 10,000 characters (`too_long`), one-line subjects, no mention nor picked ticket nor unreadable document (`invalid`), only the variables of the email (`unknown_variable`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin; or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal or email",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Go back to the default template of an email",
+        "description": "Tenant admins only. Deletes the portal's own template of this email, if any.",
+        "operationId": "resetPortalEmailTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the portal",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "notice",
+            "in": "path",
+            "description": "The email",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PortalEmailNotice"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The default template is used"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin; or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal or email",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/portals/{id}/email-templates/{notice}/preview": {
+      "post": {
+        "tags": [
+          "portals"
+        ],
+        "summary": "Preview a template of an email",
+        "description": "Tenant admins only. Renders a template, saved or not, in one language with made-up values, as a requester signed in on the portal would receive it. Validated as when saved.",
+        "operationId": "previewPortalEmailTemplate",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the portal",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "notice",
+            "in": "path",
+            "description": "The email",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/PortalEmailNotice"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PortalEmailPreviewBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The email",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PortalEmailPreview"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: a subject and a body in French and English (`required`), within 200 and 10,000 characters (`too_long`), one-line subjects, no mention nor picked ticket nor unreadable document (`invalid`), only the variables of the email (`unknown_variable`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin; or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such portal or email",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -41004,6 +41318,176 @@
           }
         },
         "additionalProperties": false
+      },
+      "PortalEmailFormat": {
+        "type": "string",
+        "description": "How a template's bodies are written.",
+        "enum": [
+          "text",
+          "rich"
+        ]
+      },
+      "PortalEmailNotice": {
+        "type": "string",
+        "description": "An email a requester receives.",
+        "enum": [
+          "received",
+          "status_changed",
+          "commented"
+        ]
+      },
+      "PortalEmailPreview": {
+        "type": "object",
+        "description": "An email as a requester would receive it, with made-up values.",
+        "required": [
+          "subject",
+          "html",
+          "text"
+        ],
+        "properties": {
+          "html": {
+            "type": "string",
+            "description": "Its body as sanitized HTML, with the button and the closing line."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string",
+            "description": "Its plain text version."
+          }
+        }
+      },
+      "PortalEmailPreviewBody": {
+        "type": "object",
+        "description": "A template to preview, in one language.",
+        "required": [
+          "format",
+          "subjectTranslations",
+          "bodyTranslations",
+          "locale"
+        ],
+        "properties": {
+          "bodyTranslations": {
+            "type": "object",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "format": {
+            "$ref": "#/components/schemas/PortalEmailFormat"
+          },
+          "locale": {
+            "type": "string",
+            "description": "`fr` or `en`.",
+            "example": "fr"
+          },
+          "subjectTranslations": {
+            "$ref": "#/components/schemas/BTreeMap"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PortalEmailTemplate": {
+        "type": "object",
+        "description": "The template of one email of a portal.",
+        "required": [
+          "notice",
+          "customized",
+          "format",
+          "subjectTranslations",
+          "bodyTranslations",
+          "variables",
+          "updatedAt"
+        ],
+        "properties": {
+          "bodyTranslations": {
+            "type": "object",
+            "description": "By language: a string (`text`) or an editor document (`rich`).",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "customized": {
+            "type": "boolean",
+            "description": "Whether the portal wrote its own; `false`: the default."
+          },
+          "format": {
+            "$ref": "#/components/schemas/PortalEmailFormat"
+          },
+          "notice": {
+            "$ref": "#/components/schemas/PortalEmailNotice"
+          },
+          "subjectTranslations": {
+            "$ref": "#/components/schemas/BTreeMap"
+          },
+          "updatedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the portal last changed it; `null` for the default."
+          },
+          "variables": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The variables it may use, `{{name}}`.",
+            "example": [
+              "portal",
+              "key",
+              "summary",
+              "status"
+            ]
+          }
+        }
+      },
+      "PortalEmailTemplateBody": {
+        "type": "object",
+        "description": "A template to save or preview.",
+        "required": [
+          "format",
+          "subjectTranslations",
+          "bodyTranslations"
+        ],
+        "properties": {
+          "bodyTranslations": {
+            "type": "object",
+            "description": "In French and English: strings for `text`, editor documents for\n`rich`.",
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            }
+          },
+          "format": {
+            "$ref": "#/components/schemas/PortalEmailFormat"
+          },
+          "subjectTranslations": {
+            "$ref": "#/components/schemas/BTreeMap",
+            "description": "One line each, in French and English."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PortalEmailTemplates": {
+        "type": "object",
+        "description": "The templates of a portal's emails.",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PortalEmailTemplate"
+            },
+            "description": "One per email: acknowledgment, status change, public comment."
+          }
+        }
       },
       "PortalEntrance": {
         "type": "object",

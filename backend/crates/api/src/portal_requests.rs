@@ -451,7 +451,7 @@ pub(crate) async fn create(
         actor_id: reporter,
         origin: Origin::Portal,
     };
-    insert(
+    let issue = insert(
         conn,
         &statuses.config.content,
         author,
@@ -472,7 +472,10 @@ pub(crate) async fn create(
         },
         errors,
     )
-    .await
+    .await?;
+    // Its requester hears of it through this portal (L13-US06).
+    infra::portal_emails::set_portal(conn, issue.id, portal.id).await?;
+    Ok(issue)
 }
 
 /// `POST /api/v1/portal/{slug}/requests`: idempotent with `Idempotency-Key`.

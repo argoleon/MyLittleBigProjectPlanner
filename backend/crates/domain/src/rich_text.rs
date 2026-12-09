@@ -149,9 +149,20 @@ impl Doc {
 
     /// Its HTML, safe to show: escaped text, allowed elements only.
     pub fn to_html(&self) -> String {
+        self.html(true)
+    }
+
+    /// Its HTML for an email sent outside the application (L13-US06):
+    /// ticket keys typed in the text stay text, since links to the
+    /// application's pages mean nothing to their reader.
+    pub fn to_email_html(&self) -> String {
+        self.html(false)
+    }
+
+    fn html(&self, keys: bool) -> String {
         let mut out = String::new();
         for block in &self.0 {
-            html_block(block, &mut out);
+            html_block(block, keys, &mut out);
         }
         out
     }
@@ -279,7 +290,7 @@ pub fn escape(text: &str) -> String {
     out
 }
 
-fn html_inlines(inlines: &[Inline], out: &mut String) {
+fn html_inlines(inlines: &[Inline], keys: bool, out: &mut String) {
     for inline in inlines {
         match inline {
             Inline::HardBreak => out.push_str("<br>"),
@@ -320,7 +331,7 @@ fn html_inlines(inlines: &[Inline], out: &mut String) {
                         Mark::Link(_) => {}
                     }
                 }
-                if links_keys(marks) {
+                if keys && links_keys(marks) {
                     let mut from = 0;
                     for (start, end) in key_spans(text) {
                         out.push_str(&escape(&text[from..start]));
@@ -339,25 +350,25 @@ fn html_inlines(inlines: &[Inline], out: &mut String) {
     }
 }
 
-fn html_block(block: &Block, out: &mut String) {
+fn html_block(block: &Block, keys: bool, out: &mut String) {
     match block {
         Block::Paragraph(content) => {
             out.push_str("<p>");
-            html_inlines(content, out);
+            html_inlines(content, keys, out);
             out.push_str("</p>");
         }
         Block::Heading { level, content } => {
             let level = (*level).clamp(1, 4);
             out.push_str(&format!("<h{level}>"));
-            html_inlines(content, out);
+            html_inlines(content, keys, out);
             out.push_str(&format!("</h{level}>"));
         }
-        Block::BulletList(items) => html_list("ul", None, items, out),
-        Block::OrderedList { start, items } => html_list("ol", Some(*start), items, out),
+        Block::BulletList(items) => html_list("ul", None, items, keys, out),
+        Block::OrderedList { start, items } => html_list("ol", Some(*start), items, keys, out),
         Block::Blockquote(blocks) => {
             out.push_str("<blockquote>");
             for block in blocks {
-                html_block(block, out);
+                html_block(block, keys, out);
             }
             out.push_str("</blockquote>");
         }
@@ -370,7 +381,7 @@ fn html_block(block: &Block, out: &mut String) {
     }
 }
 
-fn html_list(tag: &str, start: Option<u32>, items: &[Vec<Block>], out: &mut String) {
+fn html_list(tag: &str, start: Option<u32>, items: &[Vec<Block>], keys: bool, out: &mut String) {
     match start {
         Some(start) if start != 1 => out.push_str(&format!("<{tag} start=\"{start}\">")),
         _ => out.push_str(&format!("<{tag}>")),
@@ -378,7 +389,7 @@ fn html_list(tag: &str, start: Option<u32>, items: &[Vec<Block>], out: &mut Stri
     for item in items {
         out.push_str("<li>");
         for block in item {
-            html_block(block, out);
+            html_block(block, keys, out);
         }
         out.push_str("</li>");
     }
