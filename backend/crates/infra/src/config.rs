@@ -379,6 +379,14 @@ pub struct ApiConfig {
     pub oidc_allow_http: bool,
     /// The storage of attachments; without it, attachments answer 503.
     pub storage: Option<StorageConfig>,
+    /// `PORTAL_ANONYMOUS_HOURLY_LIMIT` (default 5, 1 to 1000): requests
+    /// without an account per hour, per address and per email (L13-US05).
+    pub portal_anonymous_hourly_limit: u32,
+    /// `PORTAL_RATE_LIMIT_PER_MINUTE` (default 300) and
+    /// `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` (default 1000), 1 to 100,000:
+    /// requests a minute to one portal unless it sets its own limit, and to
+    /// all the portals of a tenant together (L13-US07).
+    pub portal_quota: domain::portal_branding::QuotaDefaults,
 }
 
 /// Public address of the front end, used to build the links of emails:
@@ -468,6 +476,26 @@ impl ApiConfig {
             return Err(invalid("API_BODY_LIMIT_BYTES", "must be greater than 0"));
         }
         let tenancy = tenancy_from_env(env)?;
+        let portal_anonymous_hourly_limit: u32 = env.optional(
+            "PORTAL_ANONYMOUS_HOURLY_LIMIT",
+            domain::anonymous_requests::DEFAULT_HOURLY_LIMIT,
+        )?;
+        if !domain::anonymous_requests::valid_limit(portal_anonymous_hourly_limit) {
+            return Err(invalid(
+                "PORTAL_ANONYMOUS_HOURLY_LIMIT",
+                "must be between 1 and 1000",
+            ));
+        }
+        let mut portal_quota = domain::portal_branding::QuotaDefaults::default();
+        for (name, limit) in [
+            ("PORTAL_RATE_LIMIT_PER_MINUTE", &mut portal_quota.portal),
+            ("PORTAL_TENANT_RATE_LIMIT_PER_MINUTE", &mut portal_quota.tenant),
+        ] {
+            *limit = env.optional(name, *limit)?;
+            if !domain::portal_branding::valid_limit(*limit) {
+                return Err(invalid(name, "must be between 1 and 100000"));
+            }
+        }
         Ok(Self {
             common: CommonConfig::from_env(env)?,
             bind_addr: env.required("API_BIND_ADDR")?,
@@ -485,6 +513,8 @@ impl ApiConfig {
             data_key: env.required("DATA_ENCRYPTION_KEY")?,
             oidc_allow_http: env.optional("OIDC_ALLOW_HTTP", false)?,
             storage: StorageConfig::from_env(env)?,
+            portal_anonymous_hourly_limit,
+            portal_quota,
         })
     }
 }
@@ -784,6 +814,62 @@ mod tests {
                 default_slug: "default".to_owned()
             }
         );
+        assert_eq!(cfg.portal_anonymous_hourly_limit, 5);
+        assert_eq!(
+            cfg.portal_quota,
+            domain::portal_branding::QuotaDefaults {
+                portal: 300,
+                tenant: 1000
+            }
+        );
+    }
+
+    #[test]
+    fn the_portal_quotas_are_between_1_and_100000() {
+        let with = |name: &'static str, value: &'static str| {
+            Env::from_pairs(api_required([
+                ("API_BIND_ADDR", "0.0.0.0:8080"),
+                ("DATABASE_URL", DB_URL),
+                (name, value),
+            ]))
+        };
+        let cfg = ApiConfig::from_env(&with("PORTAL_RATE_LIMIT_PER_MINUTE", "50")).unwrap();
+        assert_eq!(cfg.portal_quota.portal, 50);
+        assert_eq!(cfg.portal_quota.tenant, 1000);
+        let cfg = ApiConfig::from_env(&with("PORTAL_TENANT_RATE_LIMIT_PER_MINUTE", "100000")).unwrap();
+        assert_eq!(cfg.portal_quota.tenant, 100_000);
+        for name in [
+            "PORTAL_RATE_LIMIT_PER_MINUTE",
+            "PORTAL_TENANT_RATE_LIMIT_PER_MINUTE",
+        ] {
+            for value in ["0", "100001", "many"] {
+                let err = ApiConfig::from_env(&with(name, value)).unwrap_err();
+                assert!(
+                    matches!(&err, ConfigError::Invalid { name: n, .. } if n == name),
+                    "{name}={value}: {err:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn the_anonymous_portal_limit_is_between_1_and_1000() {
+        let with = |value: &'static str| {
+            Env::from_pairs(api_required([
+                ("API_BIND_ADDR", "0.0.0.0:8080"),
+                ("DATABASE_URL", DB_URL),
+                ("PORTAL_ANONYMOUS_HOURLY_LIMIT", value),
+            ]))
+        };
+        let cfg = ApiConfig::from_env(&with("20")).unwrap();
+        assert_eq!(cfg.portal_anonymous_hourly_limit, 20);
+        for value in ["0", "1001", "many"] {
+            let err = ApiConfig::from_env(&with(value)).unwrap_err();
+            assert!(
+                matches!(&err, ConfigError::Invalid { name, .. } if name == "PORTAL_ANONYMOUS_HOURLY_LIMIT"),
+                "{value}: {err:?}"
+            );
+        }
     }
 
     #[test]

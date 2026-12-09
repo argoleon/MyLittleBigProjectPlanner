@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE request_type\n        SET issue_type_id = $3, name = $4, description = $5, icon = $6, fields = $7, version = version + 1\n        WHERE portal_id = $1 AND id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Jsonb",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a0afe9c6406ecc7aeefecde822b3f26ce7522d62adde36f3a85cd0cf230cc9ea"
+}

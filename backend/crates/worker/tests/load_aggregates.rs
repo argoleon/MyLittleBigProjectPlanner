@@ -141,7 +141,7 @@ async fn the_worker_keeps_the_weekly_load_in_step_with_assignments_and_absences(
             summary: "Account migration scripts",
             description: None,
             priority: "medium",
-            reporter_id: admin,
+            reporter_id: Some(admin),
             assignee_id: None,
             start_date: None,
             due_date: None,

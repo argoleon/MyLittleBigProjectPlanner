@@ -104,7 +104,7 @@ export class SignInPage {
       if (next) {
         await this.router.navigate([next], { queryParams: safeTarget ? { returnUrl: safeTarget } : {} });
       } else {
-        await this.router.navigateByUrl(safeTarget ?? '/');
+        await this.auth.follow(safeTarget);
       }
     } catch (error) {
       this.errorKey.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));

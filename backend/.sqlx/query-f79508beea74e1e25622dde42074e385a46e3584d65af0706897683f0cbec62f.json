@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT upload_key, image_key FROM portal_logo WHERE portal_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "upload_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal_logo",
+            "name": "upload_key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "image_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal_logo",
+            "name": "image_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "f79508beea74e1e25622dde42074e385a46e3584d65af0706897683f0cbec62f"
+}

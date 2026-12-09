@@ -42,7 +42,7 @@
     },
     "portalHome": {
       "title": "Bienvenue sur le portail",
-      "message": "Les formulaires de demande arrivent avec un prochain lot."
+      "message": "Ouvrez l’adresse du portail qui vous a été transmise."
     }
   },
   "status": {
@@ -502,7 +502,19 @@
       "day_limit": "Votre temps sur ce jour dépasserait 24 h.",
       "in_future": "Le temps se saisit jusqu’à aujourd’hui, pas à l’avance.",
       "unknown_resource": "Cette ressource n’existe pas ou est inactive.",
-      "not_a_dependency": "Seule une dépendance (bloque, dépend de) a un décalage."
+      "not_a_dependency": "Seule une dépendance (bloque, dépend de) a un décalage.",
+      "builtin_or_field_id": "Choisissez soit un champ intégré, soit un champ de la configuration.",
+      "locked": "Non modifiable tant que le portail a des types de demande.",
+      "missing_required": "Un champ exigé par la configuration manque.",
+      "not_offered": "Ce champ ne peut pas figurer sur un formulaire de portail pour ce type de ticket.",
+      "required_by_configuration": "La configuration du projet exige ce champ.",
+      "required_field_not_offerable": "Ce type de ticket exige un champ qu’un portail ne peut pas proposer.",
+      "unavailable": "N’est plus disponible.",
+      "mentions_not_allowed": "Les mentions ne sont pas autorisées ici.",
+      "unknown_variable": "Utilise une variable que cet e-mail ne propose pas.",
+      "empty": "Le fichier est vide.",
+      "too_large": "Le fichier est trop volumineux.",
+      "unsupported": "Ce type de fichier n’est pas accepté."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -649,6 +661,34 @@
       "name_taken": "Ce projet a déjà une version de ce nom.",
       "not_unreleased": "Cette version est déjà publiée ou archivée.",
       "not_released": "Cette version n’est pas publiée."
+    },
+    "portal": {
+      "slug_taken": "Un autre portail de l’organisation a déjà cette adresse.",
+      "slug_locked": "L’adresse d’un portail publié ne change pas : dépubliez-le d’abord.",
+      "published": "Un portail publié ne peut pas être supprimé : dépubliez-le d’abord.",
+      "option_not_allowed": "Une option n’est pas permise par le réglage d’accès du portail.",
+      "sign_in_required": "Connectez-vous pour ouvrir ce portail.",
+      "access_denied": "Votre compte ne donne pas accès à ce portail.",
+      "project_locked": "Le portail a des types de demande : son projet ne peut pas changer.",
+      "link_invalid": "Ce lien est invalide, expiré ou déjà utilisé.",
+      "sign_up_disabled": "Ce portail ne prend pas d’inscriptions : demandez une invitation à son équipe.",
+      "organization_sign_in": "Ce compte est un compte de l’organisation : connectez-vous avec votre compte de l’organisation.",
+      "invitations_not_allowed": "Un portail interne ne prend pas d’invitations.",
+      "anonymous_disabled": "Ce portail ne prend pas de demandes sans compte : connectez-vous pour en envoyer une.",
+      "submission_rejected": "La demande n’a pas pu être envoyée. Rechargez la page et réessayez.",
+      "tracking_link_invalid": "Ce lien de suivi est invalide ou n’est plus valable.",
+      "logo_not_scanned": "Ce logo n’est pas prêt : il est encore analysé, ou il a été refusé."
+    },
+    "request_type": {
+      "limit": "Ce portail a déjà le nombre maximal de types de demande (50)."
+    },
+    "portal_invitation": {
+      "pending": "Cette adresse a déjà une invitation en attente : renvoyez-la plutôt.",
+      "accepted": "Cette adresse a déjà accepté une invitation à ce portail.",
+      "closed": "Cette invitation a été révoquée : invitez de nouveau l’adresse."
+    },
+    "captcha": {
+      "invalid": "La vérification anti-robot a échoué ou a expiré. Envoyez la demande à nouveau."
     }
   },
   "dialog": {
@@ -1352,6 +1392,7 @@
         "editTitle": "Modifier le statut",
         "category": "Catégorie",
         "portalLabel": "Libellé sur le portail",
+        "portalLabelHint": "Ce que les demandeurs voient sur les portails pour ce statut, sauf si un portail définit le sien. Vide : le libellé de sa catégorie (Reçue, En cours, Terminée) ; jamais le nom ci-dessus.",
         "initial": "Statut initial : les nouveaux tickets commencent ici",
         "isInitial": "Initial",
         "saved": "Statut enregistré dans « {{name}} ».",
@@ -1751,7 +1792,8 @@
       "via": {
         "mcp": "via MCP",
         "api": "via l’API",
-        "import": "par import"
+        "import": "par import",
+        "portal": "via le portail"
       },
       "fields": {
         "type": "le type",
@@ -1826,6 +1868,10 @@
       "title": "Avancement",
       "summary": "{{ percent }} % terminé : {{ done }} tickets sur {{ total }}, ceux des projets que vous pouvez voir.",
       "label": "Avancement de {{ key }}"
+    },
+    "requester": {
+      "anonymous": "{{ email }} (sans compte)",
+      "erased": "Demandeur sans compte effacé"
     }
   },
   "notifications": {
@@ -3601,6 +3647,472 @@
     },
     "live": {
       "updated": "Le Gantt a été mis à jour avec les modifications d’autres membres."
+    }
+  },
+  "portals": {
+    "new": "Nouveau portail",
+    "loading": "Chargement des portails",
+    "empty": "Aucun portail pour l’instant",
+    "emptyHint": "Un portail offre aux demandeurs une entrée dédiée vers un projet : créez-en un, choisissez qui peut y accéder, puis publiez-le.",
+    "caption": "Portails de l’organisation",
+    "columns": {
+      "name": "Portail",
+      "project": "Projet cible",
+      "visibility": "Accès",
+      "state": "État"
+    },
+    "state": {
+      "published": "Publié",
+      "draft": "Brouillon"
+    },
+    "visibility": {
+      "public": {
+        "label": "Public",
+        "hint": "Tout le monde, y compris sans compte"
+      },
+      "authenticated": {
+        "label": "Authentifié",
+        "hint": "Tout compte, interne ou externe"
+      },
+      "internal": {
+        "label": "Interne",
+        "hint": "Comptes internes, via le SSO de l’organisation"
+      },
+      "invitation_only": {
+        "label": "Sur invitation",
+        "hint": "Clients ou fournisseurs invités uniquement"
+      }
+    },
+    "create": {
+      "title": "Nouveau portail",
+      "submit": "Créer"
+    },
+    "fields": {
+      "name": "Nom",
+      "slug": "Adresse",
+      "slugHint": "Lettres minuscules, chiffres et tirets.",
+      "slugFormat": "2 à 40 lettres minuscules, chiffres et tirets simples, pas aux extrémités.",
+      "slugLocked": "Fixe tant que le portail est publié.",
+      "project": "Projet cible",
+      "projectHint": "Les demandes deviennent des tickets de ce projet.",
+      "projectsLoading": "Chargement des projets",
+      "projectLocked": "Le portail a des types de demande : son projet ne change pas.",
+      "rateLimit": "Requêtes par minute",
+      "perMinute": "/ min",
+      "rateLimitHint": "Vide : {{default}} par minute (valeur par défaut). Tous les portails de l’organisation partagent au plus {{tenant}} requêtes par minute.",
+      "rateLimitRange": "Entre 1 et {{max}}."
+    },
+    "tabs": {
+      "general": "Général",
+      "requestTypes": "Types de demande",
+      "appearance": "Apparence",
+      "emails": "Emails",
+      "invitations": "Invitations"
+    },
+    "settings": {
+      "breadcrumb": "Fil d’Ariane",
+      "project": "Projet cible : {{ name }} ({{ key }})",
+      "view": "Voir le portail",
+      "preview": "Prévisualiser le portail",
+      "newWindow": "(s’ouvre dans une nouvelle fenêtre)",
+      "publish": "Publier",
+      "unpublish": "Dépublier",
+      "delete": "Supprimer",
+      "tabsLabel": "Paramètres du portail",
+      "unpublishTitle": "Dépublier {{ name }} ?",
+      "unpublishMessage": "Les demandeurs n’accéderont plus au portail : son adresse répondra « introuvable » jusqu’à sa prochaine publication.",
+      "deleteTitle": "Supprimer {{ name }} ?",
+      "deleteMessage": "Le portail et ses paramètres sont supprimés. Les tickets qu’il a créés restent dans leur projet.",
+      "published": "Le portail est publié : les demandeurs peuvent y accéder.",
+      "unpublished": "Le portail est dépublié : les demandeurs n’y accèdent plus."
+    },
+    "general": {
+      "accessTitle": "Qui peut accéder au portail ?",
+      "anonymous": "Autoriser les demandes sans compte",
+      "anonymousHint": "Email obligatoire, lien de suivi signé, vérification anti-robot automatique.",
+      "anonymousPublicOnly": "Seul un portail public accepte les demandes sans compte.",
+      "selfSignup": "Inscription libre des comptes externes",
+      "selfSignupHint": "Sinon, uniquement sur invitation.",
+      "selfSignupNotAllowed": "Seul un portail public ou authentifié permet l’inscription des comptes externes.",
+      "identityTitle": "Nom et adresse",
+      "unsaved": "Modifications non enregistrées",
+      "save": "Enregistrer",
+      "saved": "Les paramètres du portail sont enregistrés.",
+      "quotaTitle": "Limite de requêtes"
+    },
+    "requestTypes": {
+      "title": "Types de demande",
+      "intro": "Ce que les demandeurs choisissent sur le portail, dans cet ordre. Chacun crée des tickets d’un type du projet, avec un formulaire construit à partir des champs du projet.",
+      "add": "Ajouter",
+      "empty": "Aucun type de demande",
+      "emptyHint": "Ajoutez-en un pour que les demandeurs puissent envoyer des demandes sur ce portail.",
+      "caption": "Types de demande du portail",
+      "columns": {
+        "order": "Ordre",
+        "name": "Type de demande",
+        "issueType": "Type de ticket",
+        "fields": "Formulaire",
+        "actions": "Actions"
+      },
+      "fieldCount": "{{ count }} champ(s)",
+      "issueTypeGone": "Retiré de la configuration",
+      "availability": {
+        "issue_type_missing": "Masqué aux demandeurs : son type de ticket n’est plus disponible.",
+        "required_field_not_offerable": "Masqué aux demandeurs : la configuration exige un champ qu’un portail ne peut pas proposer."
+      },
+      "moveUp": "Monter {{ name }}",
+      "moveDown": "Descendre {{ name }}",
+      "editOf": "Modifier {{ name }}",
+      "moved": "{{ name }} est maintenant en position {{ position }}.",
+      "saved": "{{ name }} est enregistré.",
+      "removed": "{{ name }} est retiré.",
+      "addTitle": "Nouveau type de demande",
+      "editTitle": "Modifier le type de demande",
+      "name": "Nom",
+      "description": "Description",
+      "icon": "Icône",
+      "icons": {
+        "report": "Signalement",
+        "bug_report": "Anomalie",
+        "help": "Question",
+        "key": "Clé",
+        "devices": "Matériel",
+        "support_agent": "Assistance",
+        "build": "Réparation",
+        "lock_reset": "Mot de passe",
+        "person_add": "Nouvelle personne",
+        "shopping_cart": "Commande",
+        "description": "Document",
+        "event": "Événement",
+        "school": "Formation",
+        "campaign": "Annonce",
+        "lightbulb": "Idée",
+        "chat": "Conversation"
+      },
+      "issueType": "Type de ticket",
+      "issueTypeHint": "Les demandes deviennent des tickets de ce type.",
+      "typeNotOfferable": "(exige un champ qu’un portail ne peut pas proposer)",
+      "formTitle": "Formulaire",
+      "formHint": "Les champs que remplissent les demandeurs, dans cet ordre. Les champs exigés par la configuration du projet restent, et restent obligatoires.",
+      "alwaysRequired": "Toujours obligatoire",
+      "requiredByConfiguration": "Exigé par la configuration",
+      "required": "Obligatoire",
+      "customize": "Libellé et aide de {{ name }}",
+      "fieldUp": "Monter {{ name }}",
+      "fieldDown": "Descendre {{ name }}",
+      "fieldRemove": "Retirer {{ name }}",
+      "fieldLabel": "Libellé sur le formulaire",
+      "fieldHelp": "Texte d’aide",
+      "addField": "Ajouter un champ",
+      "droppedNotice": "{{ count }} champ(s) que la configuration du projet ne propose plus seront retirés à l’enregistrement.",
+      "save": "Enregistrer",
+      "remove": "Retirer",
+      "removeTitle": "Retirer {{ name }} ?",
+      "removeMessage": "Les demandeurs ne le trouveront plus sur le portail. Les tickets qu’il a créés restent dans leur projet."
+    },
+    "statusLabels": {
+      "title": "Libellés des statuts pour les demandeurs",
+      "intro": "Les demandeurs ne voient jamais les noms internes des statuts. Sans libellé ici, ils voient celui de la configuration du projet, sinon « Reçue », « En cours » ou « Terminée ».",
+      "none": "Les statuts apparaissent ici dès que le portail a un type de demande.",
+      "shown": "Les demandeurs voient : {{ label }}",
+      "label": "Libellé pour {{ status }}",
+      "save": "Enregistrer les libellés",
+      "saved": "Les libellés des statuts sont enregistrés."
+    },
+    "emails": {
+      "intro": "Les demandeurs reçoivent ces e-mails au sujet des demandes envoyées sur ce portail. Chacun utilise le modèle par défaut tant que vous n’écrivez pas le vôtre.",
+      "notice": {
+        "received": {
+          "title": "Demande reçue",
+          "hint": "Envoyé dès la création de la demande"
+        },
+        "status_changed": {
+          "title": "Changement de statut",
+          "hint": "Envoyé quand le statut public de la demande change"
+        },
+        "commented": {
+          "title": "Nouvelle réponse",
+          "hint": "Envoyé quand l’équipe écrit un commentaire public"
+        }
+      },
+      "customized": "Personnalisé",
+      "default": "Par défaut",
+      "format": "Format",
+      "formats": {
+        "text": "Texte brut",
+        "rich": "Texte enrichi"
+      },
+      "variables": "Variables",
+      "variable": {
+        "portal": "nom du portail",
+        "key": "clé de la demande",
+        "summary": "résumé de la demande",
+        "status": "son statut public",
+        "comment": "texte du commentaire"
+      },
+      "linkHint": "Un bouton ouvrant la demande (un lien de suivi pour les demandeurs sans compte) et une phrase de conclusion sont ajoutés à chaque e-mail.",
+      "language": {
+        "fr": "Français",
+        "en": "Anglais"
+      },
+      "subject": "Objet",
+      "body": "Corps",
+      "textHint": "Une ligne vide commence un nouveau paragraphe.",
+      "preview": "Aperçu",
+      "previewLanguage": "Langue de l’aperçu",
+      "previewTitle": "Aperçu avec des valeurs d’exemple",
+      "saved": "Le modèle est enregistré : les demandeurs le reçoivent désormais.",
+      "reset": "Utiliser le modèle par défaut",
+      "resetTitle": "Utiliser le modèle par défaut ?",
+      "resetMessage": "Le modèle propre à ce portail pour cet e-mail est supprimé ; les demandeurs reçoivent de nouveau celui par défaut.",
+      "resetDone": "Le modèle par défaut est de nouveau utilisé."
+    },
+    "appearance": {
+      "colorTitle": "Couleur de la marque",
+      "colorHint": "Tout le thème du portail en découle, en clair et en sombre, avec des contrastes accessibles.",
+      "colors": {
+        "none": "Par défaut",
+        "green": "Vert",
+        "blue": "Bleu",
+        "violet": "Violet",
+        "brown": "Ocre",
+        "red": "Rouge",
+        "custom": "Autre"
+      },
+      "hex": "Couleur (hexadécimal)",
+      "hexHint": "Par exemple #0b6e4f",
+      "hexFormat": "Saisissez une couleur au format #RRGGBB.",
+      "picker": "Choisir une couleur",
+      "logoTitle": "Logo",
+      "logoHint": "PNG, JPEG ou WebP, 2 Mo au plus. Il est analysé puis redimensionné pour l’en-tête du portail.",
+      "noLogo": "Aucun logo",
+      "addLogo": "Ajouter un logo",
+      "changeLogo": "Remplacer le logo",
+      "removeLogo": "Retirer le logo",
+      "checking": "Envoi et analyse du logo…",
+      "logoReady": "Le logo est prêt. Enregistrez pour l’afficher sur le portail.",
+      "logoSlow": "L’analyse du logo prend du temps. Réessayez dans un moment.",
+      "logoRefused": {
+        "type": "Choisissez une image PNG, JPEG ou WebP.",
+        "size": "Le logo doit faire au plus 2 Mo.",
+        "scan": "Ce fichier n’a pas été accepté : ce n’est pas une image lisible de 4096 × 4096 pixels au plus, ou l’antivirus l’a refusé.",
+        "upload": "L’envoi du logo a échoué. Réessayez."
+      },
+      "welcomeTitle": "Texte d’accueil",
+      "welcomeHint": "Le titre de l’accueil du portail ; vide, le nom du portail.",
+      "welcome": {
+        "fr": "Texte d’accueil (français)",
+        "en": "Texte d’accueil (anglais)"
+      },
+      "previewTitle": "Aperçu",
+      "previewHint": "Le portail tel que le verront les demandeurs.",
+      "scheme": {
+        "light": "Thème clair",
+        "dark": "Thème sombre"
+      },
+      "sample": {
+        "incident": "Signaler un incident",
+        "question": "Poser une question",
+        "signIn": "Se connecter",
+        "send": "Envoyer"
+      },
+      "unsaved": "Modifications non enregistrées",
+      "save": "Enregistrer",
+      "saved": "L’apparence du portail est enregistrée."
+    }
+  },
+  "portalSite": {
+    "preview": "Aperçu : ce portail n’est pas publié, seuls les administrateurs de l’organisation le voient.",
+    "notFound": "Portail introuvable",
+    "notFoundHint": "Vérifiez l’adresse qui vous a été transmise : ce portail n’existe pas, ou n’est pas ouvert.",
+    "signInHint": "Connectez-vous avec votre compte : vous revenez ici ensuite.",
+    "deniedHint": "Demandez l’accès à l’organisation qui vous a transmis l’adresse.",
+    "requestTypes": "Choisissez un type de demande",
+    "noRequestTypes": "Les demandes ouvrent dès que l’équipe ajoute un type de demande.",
+    "title": "Accueil",
+    "intro": "Choisissez un type de demande : l’équipe assure le suivi de votre demande ici.",
+    "signIn": "Se connecter",
+    "noRequestTypesTitle": "Aucun type de demande pour le moment",
+    "myRequestsHint": "Connecté en tant que {{ name }} : suivez vos demandes et répondez à l’équipe.",
+    "openMyRequests": "Voir mes demandes",
+    "haveAccount": "Vous avez un compte ?",
+    "haveAccountHint": "Connectez-vous pour envoyer des demandes et les retrouver au même endroit.",
+    "logoAlt": "Logo de {{name}}"
+  },
+  "portalRequests": {
+    "title": "Mes demandes",
+    "new": "Nouvelle demande",
+    "signIn": "Connectez-vous pour voir vos demandes",
+    "empty": "Aucune demande pour le moment",
+    "emptyHint": "Les demandes que vous envoyez sont listées ici, avec leur statut.",
+    "key": "Numéro",
+    "summary": "Résumé",
+    "status": "Statut",
+    "updatedAt": "Mise à jour",
+    "more": "Afficher plus"
+  },
+  "portalRequest": {
+    "title": "Demande",
+    "sentOn": "{{ key }} · envoyée le {{ date }}",
+    "notFound": "Demande introuvable",
+    "notFoundHint": "Elle n’existe pas, ou ce n’est pas l’une de vos demandes.",
+    "new": {
+      "title": "Nouvelle demande",
+      "back": "Types de demande",
+      "signIn": "Connectez-vous pour envoyer une demande",
+      "signInHint": "Les demandes s’envoient avec un compte : vous revenez à ce formulaire ensuite.",
+      "requiredNote": "Les champs marqués * sont obligatoires.",
+      "submit": "Envoyer la demande",
+      "sending": "Envoi de la demande",
+      "gone": "Type de demande indisponible",
+      "goneHint": "Ce type de demande n’est plus proposé sur le portail."
+    },
+    "attachments": {
+      "title": "Pièces jointes",
+      "unpick": "Retirer {{ name }}",
+      "failed": "Non jointes : {{ names }}."
+    },
+    "comments": {
+      "title": "Échanges",
+      "empty": "Aucun message pour le moment.",
+      "you": "Vous",
+      "add": "Votre réponse",
+      "send": "Envoyer"
+    },
+    "anonymous": {
+      "intro": "Pas besoin de compte : indiquez votre adresse e-mail, vous y recevrez un lien pour suivre la demande.",
+      "signIn": "Vous avez un compte ? Connectez-vous",
+      "email": "Votre adresse e-mail",
+      "emailHint": "Le lien de suivi y est envoyé.",
+      "trap": "Ne remplissez pas ce champ",
+      "checking": "Vérification anti-robot en cours…",
+      "received": "Demande {{ key }} reçue",
+      "receivedHint": "Un lien pour la suivre a été envoyé à {{ email }}. Gardez ce message : le lien donne accès à la demande."
+    }
+  },
+  "portalTracking": {
+    "title": "Suivi de demande",
+    "following": "Vous suivez cette demande en tant que {{ email }}.",
+    "invalid": "Lien de suivi invalide",
+    "invalidHint": "Ce lien est incomplet, a été modifié ou n’est plus valable. Utilisez le lien reçu par e-mail.",
+    "noFiles": "Pour joindre des fichiers, créez un compte avec cette adresse e-mail.",
+    "download": "Télécharger {{ name }}"
+  },
+  "portalInvitations": {
+    "intro": "Invitez clients et fournisseurs par e-mail. En acceptant, ils obtiennent un compte pour ce portail ; sur un portail sur invitation, seuls les comptes invités entrent.",
+    "internal": "Un portail interne ne prend pas d’invitations : les membres internes de l’organisation y accèdent déjà.",
+    "invite": "Inviter",
+    "search": "Rechercher",
+    "searchPlaceholder": "Adresse e-mail",
+    "caption": "Invitations au portail",
+    "columns": {
+      "email": "Adresse e-mail",
+      "status": "Statut",
+      "invitedBy": "Invité par",
+      "actions": "Actions"
+    },
+    "sentOn": "Envoyée le {{ date }}",
+    "acceptedBy": "Acceptée par {{ name }} le {{ date }}",
+    "actionsOf": "Actions pour {{ email }}",
+    "resend": "Renvoyer",
+    "revoke": "Révoquer",
+    "revokeTitle": "Révoquer l’invitation de {{ email }} ?",
+    "revokeMessage": "Son lien cesse de fonctionner. Si elle a été acceptée, le compte n’entre plus sur un portail sur invitation ; le compte lui-même reste.",
+    "invited": "Invitation envoyée à {{ email }}.",
+    "resent": "Invitation renvoyée à {{ email }}.",
+    "revoked": "Invitation de {{ email }} révoquée.",
+    "empty": "Aucune invitation pour l’instant",
+    "emptyHint": "Invitez les personnes qui utiliseront ce portail : elles reçoivent un lien par e-mail.",
+    "loadMore": "Afficher plus",
+    "dialog": {
+      "title": "Inviter sur le portail",
+      "email": "Adresse e-mail",
+      "hint": "La personne reçoit un lien valable 7 jours.",
+      "submit": "Envoyer l’invitation"
+    }
+  },
+  "portalInvitation": {
+    "status": {
+      "label": "Statut :",
+      "pending": "En attente",
+      "expired": "Expirée",
+      "accepted": "Acceptée",
+      "revoked": "Révoquée"
+    }
+  },
+  "portalAccount": {
+    "email": "Adresse e-mail",
+    "password": "Mot de passe",
+    "confirmation": "Confirmez le mot de passe",
+    "mismatch": "Les deux mots de passe diffèrent.",
+    "passwordHint": "Au moins 12 caractères.",
+    "backToSignIn": "Retour à la connexion",
+    "signIn": {
+      "pageTitle": "Connexion",
+      "title": "Connexion à {{ portal }}",
+      "intro": "Avec le compte que vous utilisez sur ce portail.",
+      "forgotPassword": "Mot de passe oublié ?",
+      "submit": "Se connecter",
+      "or": "ou",
+      "magicLink": "Recevoir un lien de connexion par e-mail",
+      "linkSent": "Si {{ email }} a un compte pour ce portail, un lien de connexion est en route. Il fonctionne 15 minutes.",
+      "noAccount": "Pas encore de compte ?",
+      "signUp": "Créer un compte"
+    },
+    "organization": {
+      "question": "Membre de l’organisation ?",
+      "action": "Se connecter avec le compte de l’organisation"
+    },
+    "signUp": {
+      "pageTitle": "Créer un compte",
+      "title": "Créez votre compte pour {{ portal }}",
+      "intro": "Saisissez votre adresse e-mail : vous recevrez un lien pour la confirmer, puis choisirez votre nom et votre mot de passe.",
+      "submit": "Envoyer le lien",
+      "sent": "Un lien est en route vers {{ email }} : ouvrez-le dans les 24 heures pour terminer la création de votre compte.",
+      "haveAccount": "Déjà un compte ?",
+      "signIn": "Se connecter"
+    },
+    "join": {
+      "missingToken": "Cette page s’ouvre depuis le lien d’un e-mail.",
+      "displayName": "Votre nom",
+      "password": "Choisissez un mot de passe",
+      "existingAccount": "Vous avez déjà un compte avec cette adresse : votre mot de passe reste le même.",
+      "internalAccount": "Cette adresse est un compte de l’organisation : vous vous connecterez avec lui.",
+      "organization": "C’est fait : votre compte de l’organisation ouvre maintenant {{ portal }}. Connectez-vous avec lui.",
+      "signIn": "Aller à la page de connexion",
+      "invitation": {
+        "title": "Rejoindre le portail",
+        "intro": "{{ inviter }} vous invite sur le portail {{ portal }}, pour soumettre et suivre vos demandes.",
+        "introNoInviter": "Vous êtes invité sur le portail {{ portal }}, pour soumettre et suivre vos demandes.",
+        "submit": "Accepter l’invitation",
+        "again": "Demandez une nouvelle invitation à la personne qui vous a invité."
+      },
+      "sign_up": {
+        "title": "Terminez la création de votre compte",
+        "introNoInviter": "Dernière étape : choisissez comment vous vous connecterez à {{ portal }}.",
+        "submit": "Créer mon compte",
+        "again": "S’inscrire de nouveau"
+      }
+    },
+    "magicLink": {
+      "title": "Connexion par lien",
+      "intro": "Votre lien est prêt : connectez-vous au portail.",
+      "submit": "Se connecter",
+      "again": "Demander un nouveau lien"
+    },
+    "forgotPassword": {
+      "title": "Mot de passe oublié",
+      "intro": "Saisissez l’adresse e-mail de votre compte : vous recevrez un lien pour choisir un nouveau mot de passe.",
+      "submit": "Envoyer le lien",
+      "sent": "Si {{ email }} a un compte pour ce portail, un lien pour choisir un nouveau mot de passe est en route. Il fonctionne une heure."
+    },
+    "resetPassword": {
+      "title": "Choisissez un nouveau mot de passe",
+      "intro": "Le nouveau mot de passe remplace l’ancien et déconnecte vos autres sessions.",
+      "password": "Nouveau mot de passe",
+      "submit": "Enregistrer le mot de passe",
+      "done": "Votre mot de passe a été changé. Connectez-vous avec le nouveau.",
+      "again": "Demander un nouveau lien"
     }
   }
 }

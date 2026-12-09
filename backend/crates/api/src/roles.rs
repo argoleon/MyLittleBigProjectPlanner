@@ -107,9 +107,20 @@ pub(crate) struct Language {
 
 impl Language {
     pub(crate) fn of(tx: &TenantTx, accept: &AcceptLanguage) -> Self {
-        let fallback = tx.default_locale().to_owned();
+        Self::negotiated(tx.default_locale(), accept)
+    }
+
+    /// The language `accept` asks for, the tenant's `default_locale` as
+    /// fallback (for requests outside a member's session, such as portals).
+    pub(crate) fn negotiated(default_locale: &str, accept: &AcceptLanguage) -> Self {
+        let fallback = default_locale.to_owned();
         let locale = domain::i18n::negotiate(accept.0.as_deref(), &fallback);
         Self { locale, fallback }
+    }
+
+    /// The tenant's default language, the fallback of labels.
+    pub(crate) fn fallback(&self) -> &str {
+        &self.fallback
     }
 
     /// The language `locale` (`fr`, `en`) chosen explicitly, if supported;

@@ -28,6 +28,11 @@ pub struct Issue {
     pub priority: String,
     pub reporter_id: Option<Uuid>,
     pub reporter_name: Option<String>,
+    /// Sent on a portal without an account (L13-US05): the requester, kept
+    /// once the ticket is attached to the account of its email.
+    pub anonymous_requester_id: Option<Uuid>,
+    /// The email of that requester; None once erased.
+    pub anonymous_requester_email: Option<String>,
     pub assignee_id: Option<Uuid>,
     pub assignee_name: Option<String>,
     pub start_date: Option<Date>,
@@ -62,7 +67,7 @@ pub struct NewIssue<'a> {
     pub summary: &'a str,
     pub description: Option<&'a serde_json::Value>,
     pub priority: &'a str,
-    pub reporter_id: Uuid,
+    pub reporter_id: Option<Uuid>,
     pub assignee_id: Option<Uuid>,
     pub start_date: Option<Date>,
     pub due_date: Option<Date>,
@@ -166,7 +171,8 @@ pub async fn children(conn: &mut PgConnection, id: Uuid) -> Result<Vec<Issue>, s
         Row,
         r#"
         SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,
-               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.assignee_id,
+               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.anonymous_requester_id,
+               (SELECT r.email FROM anonymous_requester r WHERE r.id = i.anonymous_requester_id) AS "anonymous_requester_email?", i.assignee_id,
                app_member_name(i.assignee_id) AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
                i.version
         FROM issue i
@@ -250,7 +256,8 @@ pub async fn find_many(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Issu
         Row,
         r#"
         SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,
-               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.assignee_id,
+               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.anonymous_requester_id,
+               (SELECT r.email FROM anonymous_requester r WHERE r.id = i.anonymous_requester_id) AS "anonymous_requester_email?", i.assignee_id,
                app_member_name(i.assignee_id) AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
                i.version
         FROM issue i
@@ -279,7 +286,8 @@ pub async fn search(
         Row,
         r#"
         SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,
-               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.assignee_id,
+               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.anonymous_requester_id,
+               (SELECT r.email FROM anonymous_requester r WHERE r.id = i.anonymous_requester_id) AS "anonymous_requester_email?", i.assignee_id,
                app_member_name(i.assignee_id) AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
                i.version
         FROM issue i
@@ -365,6 +373,8 @@ struct Row {
     priority: String,
     reporter_id: Option<Uuid>,
     reporter_name: Option<String>,
+    anonymous_requester_id: Option<Uuid>,
+    anonymous_requester_email: Option<String>,
     assignee_id: Option<Uuid>,
     assignee_name: Option<String>,
     start_date: Option<Date>,
@@ -390,6 +400,8 @@ impl From<Row> for Issue {
             priority: r.priority,
             reporter_id: r.reporter_id,
             reporter_name: r.reporter_name,
+            anonymous_requester_id: r.anonymous_requester_id,
+            anonymous_requester_email: r.anonymous_requester_email,
             assignee_id: r.assignee_id,
             assignee_name: r.assignee_name,
             start_date: r.start_date,
@@ -408,7 +420,8 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Issue>, sq
         Row,
         r#"
         SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,
-               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.assignee_id,
+               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.anonymous_requester_id,
+               (SELECT r.email FROM anonymous_requester r WHERE r.id = i.anonymous_requester_id) AS "anonymous_requester_email?", i.assignee_id,
                app_member_name(i.assignee_id) AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
                i.version
         FROM issue i
@@ -436,6 +449,44 @@ pub async fn id_of_key(conn: &mut PgConnection, key: &str) -> Result<Option<Uuid
     .await
 }
 
+/// The tickets `reporter` reported in `project`, newest first, `limit` per
+/// page after `after`: a requester's requests on a portal (L13-US03).
+pub async fn reported_in(
+    conn: &mut PgConnection,
+    project: Uuid,
+    reporter: Uuid,
+    after: Option<Keyset>,
+    limit: usize,
+) -> Result<Page<Issue>, sqlx::Error> {
+    let rows = sqlx::query_as!(
+        Row,
+        r#"
+        SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,
+               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.anonymous_requester_id,
+               (SELECT r.email FROM anonymous_requester r WHERE r.id = i.anonymous_requester_id) AS "anonymous_requester_email?", i.assignee_id,
+               app_member_name(i.assignee_id) AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
+               i.version
+        FROM issue i
+        WHERE i.reporter_id = $1 AND i.project_id = $2
+          AND ($3::timestamptz IS NULL OR (i.created_at, i.id) < ($3, $4))
+        ORDER BY i.created_at DESC, i.id DESC
+        LIMIT $5
+        "#,
+        reporter,
+        project,
+        after.map(|k| k.created_at),
+        after.map(|k| k.id),
+        i64::try_from(limit + 1).unwrap_or(i64::MAX)
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(page_from_rows(
+        rows.into_iter().map(Issue::from).collect(),
+        limit,
+        Issue::keyset,
+    ))
+}
+
 /// The tickets assigned to `account` or reported by them, newest first,
 /// `limit` per page after `after`.
 pub async fn of_account(
@@ -448,7 +499,8 @@ pub async fn of_account(
         Row,
         r#"
         SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,
-               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.assignee_id,
+               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.anonymous_requester_id,
+               (SELECT r.email FROM anonymous_requester r WHERE r.id = i.anonymous_requester_id) AS "anonymous_requester_email?", i.assignee_id,
                app_member_name(i.assignee_id) AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
                i.version
         FROM issue i

@@ -67,6 +67,7 @@ const ISSUE: Issue = {
   descriptionHtml: null,
   priority: 'medium',
   reporter: { id: 'a1', name: 'Lucas Bernard' },
+  anonymousRequester: null,
   assignee: { id: 'a2', name: 'Camille Martin' },
   startDate: '2026-11-09',
   dueDate: null,

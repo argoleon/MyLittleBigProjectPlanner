@@ -6,6 +6,7 @@
 
 pub mod absences;
 pub mod account;
+pub mod anonymous_requests;
 pub mod assignments;
 pub mod auth;
 pub mod boards;
@@ -52,11 +53,19 @@ pub mod openapi;
 pub mod pagination;
 pub mod permissions;
 pub mod platform;
+pub mod portal_auth;
+pub mod portal_emails;
+pub mod portal_invitations;
+pub mod portal_logos;
+pub mod portal_quota;
+pub mod portal_requests;
+pub mod portals;
 pub mod problem;
 pub mod query_assist;
 pub mod recurring_series;
 pub mod reference_items;
 pub mod remaining_work;
+pub mod request_types;
 pub mod resource_replacement;
 pub mod resources;
 pub mod roles;

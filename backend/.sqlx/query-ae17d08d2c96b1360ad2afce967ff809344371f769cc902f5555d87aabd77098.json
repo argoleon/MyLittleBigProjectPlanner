@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT l.id, l.issue_id, l.portal_id, l.anonymous_requester_id AS requester_id,\n               r.email AS \"email!\"\n        FROM tracking_link l JOIN anonymous_requester r ON r.id = l.anonymous_requester_id\n        WHERE l.token_hash = $1 AND l.portal_id = $2 AND r.email IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tracking_link",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tracking_link",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "portal_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tracking_link",
+            "name": "portal_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "requester_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tracking_link",
+            "name": "anonymous_requester_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "email!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "anonymous_requester",
+            "name": "email"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "ae17d08d2c96b1360ad2afce967ff809344371f769cc902f5555d87aabd77098"
+}

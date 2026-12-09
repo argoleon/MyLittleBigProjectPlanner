@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO portal_status_label (id, tenant_id, portal_id, status_id, label)\n            VALUES ($1, app_current_tenant(), $2, $3, $4)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6c214a26aa683d2b721f557a77796af0567c16d4f697ce961a20f2b51a43b3f"
+}

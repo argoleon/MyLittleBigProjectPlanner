@@ -1,0 +1,105 @@
+@use '../admin/admin-shared';
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+  max-width: 960px;
+}
+
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  padding: var(--app-space-4) var(--app-space-5);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.card-title {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.visibilities {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--app-space-2);
+}
+
+// Radio cards (mockup 23): the whole card is the radio's label.
+.visibility {
+  padding: var(--app-space-2) var(--app-space-3);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+
+  &.mat-mdc-radio-checked {
+    border-color: var(--mat-sys-primary);
+    background: var(--mat-sys-secondary-container);
+  }
+}
+
+.visibility-label {
+  display: block;
+  font: var(--mat-sys-title-small);
+}
+
+.visibility-hint {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.option {
+  padding-top: var(--app-space-3);
+  border-top: 1px solid var(--mat-sys-outline-variant);
+}
+
+.toggle {
+  display: flex;
+  width: 100%;
+}
+
+.option-label {
+  font: var(--mat-sys-body-large);
+}
+
+.option-hint {
+  margin: var(--app-space-1) 0 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.field-error {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-error);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2) var(--app-space-4);
+
+  > * {
+    flex: 1 1 240px;
+  }
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--app-space-3);
+}
+
+.unsaved {
+  margin-inline-end: auto;
+  font: var(--mat-sys-label-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.quota {
+  max-width: 28rem;
+}

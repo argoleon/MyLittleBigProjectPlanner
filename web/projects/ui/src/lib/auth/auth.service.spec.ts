@@ -6,7 +6,7 @@ import { ApiProblem } from '../api/api-problem';
 import { provideApi } from '../api/provide-api';
 import { ContractBackend, contractExample } from '../api/testing/contract-backend';
 import { authGuard, signedOutGuard, stageGuard } from './auth.guards';
-import { AuthService, LEAVE_APPLICATION, isSafeReturnUrl, pathForStage } from './auth.service';
+import { AuthService, LEAVE_APPLICATION, isPortalUrl, isSafeReturnUrl, pathForStage } from './auth.service';
 
 const UNAUTHENTICATED = { code: 'unauthenticated', title: 'Sign-in required, or the session has ended' };
 
@@ -234,6 +234,29 @@ describe('AuthService', () => {
     await auth.accountErased();
     expect(auth.session()).toBeNull();
     expect(navigate).toHaveBeenCalledWith(['/sign-in'], { queryParams: { accountErased: 'true' } });
+  });
+});
+
+describe('AuthService.follow', () => {
+  it('goes back in the application, or leaves it for the request portal with a full load', async () => {
+    const { auth, router, leave } = setUp();
+    const navigate = vi.spyOn(router, 'navigateByUrl').mockResolvedValue(true);
+    await auth.follow('/gantt?view=week');
+    expect(navigate).toHaveBeenLastCalledWith('/gantt?view=week');
+    await auth.follow('/portal/it-support/requests');
+    expect(leave).toHaveBeenCalledWith('/portal/it-support/requests');
+    await auth.follow('https://evil.example');
+    await auth.follow(undefined);
+    expect(navigate).toHaveBeenLastCalledWith('/');
+    expect(navigate).toHaveBeenCalledTimes(3);
+    expect(leave).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('isPortalUrl', () => {
+  it('knows the pages of the request portal', () => {
+    for (const url of ['/portal', '/portal/it', '/portal/it/requests/SUP-7', '/portal?x=1']) expect(isPortalUrl(url), url).toBe(true);
+    for (const url of ['/portals', '/portals/p1/general', '/', '/workload']) expect(isPortalUrl(url), url).toBe(false);
   });
 });
 

@@ -79,6 +79,37 @@ pub enum EmailMessage {
         display_name: String,
         lines: Vec<DigestLine>,
     },
+    /// Invitation to a request portal (L13-US04).
+    PortalInvitation {
+        inviter_name: String,
+        portal_name: String,
+        tenant_name: String,
+        link: String,
+        valid_days: u64,
+    },
+    /// Link verifying the email of a self sign-up on a portal.
+    PortalSignUp {
+        portal_name: String,
+        link: String,
+        valid_hours: u64,
+    },
+    /// Someone signed up on a portal with the email of an existing member:
+    /// the way to sign in instead.
+    PortalAccountExists { portal_name: String, link: String },
+    /// An email to a requester about their request (L13-US06), rendered
+    /// from the portal's template when queued.
+    PortalNotice {
+        subject: String,
+        text: String,
+        html: String,
+    },
+    /// Link signing an external member in to a portal without password.
+    MagicLink {
+        display_name: String,
+        portal_name: String,
+        link: String,
+        valid_minutes: u64,
+    },
 }
 
 /// What a notification tells about a ticket.
@@ -233,6 +264,32 @@ pub fn render(message: &EmailMessage, locale: &str) -> RenderedEmail {
             link.as_deref(),
         ),
         EmailMessage::Digest { display_name, lines } => digest(locale, display_name, lines),
+        EmailMessage::PortalInvitation {
+            inviter_name,
+            portal_name,
+            tenant_name,
+            link,
+            valid_days,
+        } => portal_invitation(locale, inviter_name, portal_name, tenant_name, link, *valid_days),
+        EmailMessage::PortalSignUp {
+            portal_name,
+            link,
+            valid_hours,
+        } => portal_sign_up(locale, portal_name, link, *valid_hours),
+        EmailMessage::PortalAccountExists { portal_name, link } => {
+            portal_account_exists(locale, portal_name, link)
+        }
+        EmailMessage::PortalNotice { subject, text, html } => RenderedEmail {
+            subject: subject.clone(),
+            text: text.clone(),
+            html: html.clone(),
+        },
+        EmailMessage::MagicLink {
+            display_name,
+            portal_name,
+            link,
+            valid_minutes,
+        } => magic_link(locale, display_name, portal_name, link, *valid_minutes),
     }
 }
 
@@ -506,6 +563,123 @@ fn password_reset(locale: &str, name: &str, tenant: &str, link: &str, minutes: u
     message(locale, subject, &hello, &body, link, &button, &ignore)
 }
 
+fn portal_invitation(
+    locale: &str,
+    inviter: &str,
+    portal: &str,
+    tenant: &str,
+    link: &str,
+    days: u64,
+) -> RenderedEmail {
+    let (subject, hello, body, button, ignore) = if locale == "en" {
+        (
+            format!("{inviter} invites you to the {portal} portal"),
+            "Hello,".to_owned(),
+            format!(
+                "{inviter} invites you to the {portal} request portal of {tenant}, to submit and \
+                 follow your requests. This link is valid for {days} days:"
+            ),
+            "Accept the invitation".to_owned(),
+            "If you do not expect this invitation, ignore this email.".to_owned(),
+        )
+    } else {
+        (
+            format!("{inviter} vous invite sur le portail {portal}"),
+            "Bonjour,".to_owned(),
+            format!(
+                "{inviter} vous invite sur le portail de demandes {portal} de {tenant}, pour \
+                 soumettre et suivre vos demandes. Ce lien est valable {days} jours :"
+            ),
+            "Accepter l’invitation".to_owned(),
+            "Si vous n’attendiez pas cette invitation, ignorez cet e-mail.".to_owned(),
+        )
+    };
+    message(locale, subject, &hello, &body, link, &button, &ignore)
+}
+
+fn portal_sign_up(locale: &str, portal: &str, link: &str, hours: u64) -> RenderedEmail {
+    let (subject, hello, body, button, ignore) = if locale == "en" {
+        (
+            format!("Confirm your email · {portal}"),
+            "Hello,".to_owned(),
+            format!(
+                "To create your account on the {portal} portal, confirm your email address. \
+                 This link is valid for {hours} hours, once:"
+            ),
+            "Confirm my email".to_owned(),
+            "If you did not sign up, ignore this email: no account is created.".to_owned(),
+        )
+    } else {
+        (
+            format!("Confirmez votre adresse e-mail · {portal}"),
+            "Bonjour,".to_owned(),
+            format!(
+                "Pour créer votre compte sur le portail {portal}, confirmez votre adresse e-mail. \
+                 Ce lien est valable {hours} heures, une seule fois :"
+            ),
+            "Confirmer mon adresse".to_owned(),
+            "Si vous ne vous êtes pas inscrit, ignorez cet e-mail : aucun compte n’est créé.".to_owned(),
+        )
+    };
+    message(locale, subject, &hello, &body, link, &button, &ignore)
+}
+
+fn portal_account_exists(locale: &str, portal: &str, link: &str) -> RenderedEmail {
+    let (subject, hello, body, button, ignore) = if locale == "en" {
+        (
+            format!("You already have an account · {portal}"),
+            "Hello,".to_owned(),
+            format!(
+                "Someone asked to sign up on the {portal} portal with this email, which already \
+                 has an account. Sign in instead, with your password or a sign-in link:"
+            ),
+            "Sign in".to_owned(),
+            "If you did not ask for it, ignore this email: nothing changed.".to_owned(),
+        )
+    } else {
+        (
+            format!("Vous avez déjà un compte · {portal}"),
+            "Bonjour,".to_owned(),
+            format!(
+                "Une inscription au portail {portal} a été demandée avec cette adresse, qui a déjà \
+                 un compte. Connectez-vous plutôt, avec votre mot de passe ou un lien de connexion :"
+            ),
+            "Se connecter".to_owned(),
+            "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail : rien n’a changé."
+                .to_owned(),
+        )
+    };
+    message(locale, subject, &hello, &body, link, &button, &ignore)
+}
+
+fn magic_link(locale: &str, name: &str, portal: &str, link: &str, minutes: u64) -> RenderedEmail {
+    let (subject, hello, body, button, ignore) = if locale == "en" {
+        (
+            format!("Your sign-in link · {portal}"),
+            format!("Hello {name},"),
+            format!(
+                "Here is your link to sign in to the {portal} portal. It works for the next \
+                 {minutes} minutes, once:"
+            ),
+            "Sign in".to_owned(),
+            "If you did not ask for it, ignore this email: nobody can sign in without this link.".to_owned(),
+        )
+    } else {
+        (
+            format!("Votre lien de connexion · {portal}"),
+            format!("Bonjour {name},"),
+            format!(
+                "Voici votre lien pour vous connecter au portail {portal}. Il fonctionne pendant \
+                 {minutes} minutes, une seule fois :"
+            ),
+            "Se connecter".to_owned(),
+            "Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail : personne ne peut se connecter sans ce lien."
+                .to_owned(),
+        )
+    };
+    message(locale, subject, &hello, &body, link, &button, &ignore)
+}
+
 /// An email with a greeting, a paragraph, a link as button and a closing line.
 fn message(
     locale: &str,
@@ -668,6 +842,87 @@ mod tests {
             valid_days: 7,
             external,
         }
+    }
+
+    #[test]
+    fn portal_emails_name_the_portal_and_the_deadline() {
+        let invitation = EmailMessage::PortalInvitation {
+            inviter_name: "Lucas <i>".to_owned(),
+            portal_name: "Support".to_owned(),
+            tenant_name: "Acme".to_owned(),
+            link: "https://acme.example.org/portal/support/accept-invitation?token=abc".to_owned(),
+            valid_days: 7,
+        };
+        let email = render(&invitation, "fr");
+        assert_eq!(email.subject, "Lucas <i> vous invite sur le portail Support");
+        assert!(
+            email.text.contains("portail de demandes Support de Acme"),
+            "{}",
+            email.text
+        );
+        assert!(email.text.contains("valable 7 jours"), "{}", email.text);
+        assert!(email.html.contains("Lucas &lt;i&gt;"), "{}", email.html);
+        let email = render(&invitation, "en");
+        assert_eq!(email.subject, "Lucas <i> invites you to the Support portal");
+        assert!(email.text.contains("valid for 7 days"), "{}", email.text);
+
+        let sign_up = EmailMessage::PortalSignUp {
+            portal_name: "Support".to_owned(),
+            link: "https://acme.example.org/portal/support/verify-email?token=abc".to_owned(),
+            valid_hours: 24,
+        };
+        let email = render(&sign_up, "fr");
+        assert_eq!(email.subject, "Confirmez votre adresse e-mail · Support");
+        assert!(
+            email.text.contains("valable 24 heures, une seule fois"),
+            "{}",
+            email.text
+        );
+        assert!(email.text.contains("verify-email?token=abc"));
+        assert_eq!(render(&sign_up, "en").subject, "Confirm your email · Support");
+
+        let exists = EmailMessage::PortalAccountExists {
+            portal_name: "Support".to_owned(),
+            link: "https://acme.example.org/portal/support/sign-in".to_owned(),
+        };
+        assert_eq!(
+            render(&exists, "fr").subject,
+            "Vous avez déjà un compte · Support"
+        );
+        assert!(render(&exists, "en").text.contains("/portal/support/sign-in"));
+
+        // Rendered from the portal's template when queued
+        // (`domain::portal_emails`): sent as it is.
+        let notice = EmailMessage::PortalNotice {
+            subject: "Demande SUP-42 reçue · Support".to_owned(),
+            text: "Bonjour".to_owned(),
+            html: "<p>Bonjour</p>".to_owned(),
+        };
+        let email = render(&notice, "en");
+        assert_eq!(email.subject, "Demande SUP-42 reçue · Support");
+        assert_eq!(email.text, "Bonjour");
+        assert_eq!(email.html, "<p>Bonjour</p>");
+
+        let magic = EmailMessage::MagicLink {
+            display_name: "Paul".to_owned(),
+            portal_name: "Support".to_owned(),
+            link: "https://acme.example.org/portal/support/magic-link?token=abc".to_owned(),
+            valid_minutes: 15,
+        };
+        let email = render(&magic, "fr");
+        assert_eq!(email.subject, "Votre lien de connexion · Support");
+        assert!(email.text.starts_with("Bonjour Paul,"));
+        assert!(
+            email.text.contains("pendant 15 minutes, une seule fois"),
+            "{}",
+            email.text
+        );
+        let email = render(&magic, "en");
+        assert!(
+            email.text.contains("for the next 15 minutes, once"),
+            "{}",
+            email.text
+        );
     }
 
     #[test]

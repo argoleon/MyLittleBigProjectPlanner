@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (\n            SELECT 1 FROM portal_invitation\n            WHERE account_id = $1 AND portal_id = $2 AND status = 'accepted'\n        ) AS \"invited!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "invited!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5b4201e37c94a0e30a2b4e6bfffe6d17bdf9ff4a8fcd08c59398a32c8d39e2a1"
+}

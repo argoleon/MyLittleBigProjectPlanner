@@ -13,7 +13,15 @@
     @for (comment of comments.value(); track comment.id) {
       <li class="comment" [attr.data-visibility]="comment.visibility">
         <div class="meta">
-          <span class="author">{{ comment.author?.name ?? ('issue.comments.formerMember' | transloco) }}</span>
+          <span class="author">
+            @if (comment.author) {
+              {{ comment.author.name }}
+            } @else if (comment.anonymousRequester; as requester) {
+              {{ requester.email ? ('issue.requester.anonymous' | transloco: { email: requester.email }) : ('issue.requester.erased' | transloco) }}
+            } @else {
+              {{ 'issue.comments.formerMember' | transloco }}
+            }
+          </span>
           <span class="date">{{ comment.createdAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}</span>
           @if (comment.editedAt && !comment.deleted) {
             <span class="note">{{ 'issue.comments.edited' | transloco }}</span>

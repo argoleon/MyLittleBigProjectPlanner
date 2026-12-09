@@ -7,6 +7,14 @@
   color: var(--mat-sys-primary);
 }
 
+/* Drawn by the server at twice this size at most, for sharp screens. */
+.brand-logo {
+  block-size: 2.5rem;
+  inline-size: auto;
+  max-inline-size: 15rem;
+  object-fit: contain;
+}
+
 .spacer {
   flex: 1;
 }
@@ -15,4 +23,22 @@
   max-width: 1200px;
   margin: 0 auto;
   padding: var(--app-page-padding);
+}
+
+.brand-name {
+  color: inherit;
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+a.brand-name:hover {
+  text-decoration: underline;
+}
+
+.who {
+  margin: 0;
+  padding: var(--app-space-2) var(--app-space-4);
+  font: var(--mat-sys-title-small);
 }

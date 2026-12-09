@@ -116,6 +116,9 @@ services:
       S3_ACCESS_KEY_FILE: /run/secrets/s3_access_key
       S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
       ATTACHMENT_MAX_BYTES: ${ATTACHMENT_MAX_BYTES:-52428800}
+      PORTAL_ANONYMOUS_HOURLY_LIMIT: ${PORTAL_ANONYMOUS_HOURLY_LIMIT:-5}
+      PORTAL_RATE_LIMIT_PER_MINUTE: ${PORTAL_RATE_LIMIT_PER_MINUTE:-300}
+      PORTAL_TENANT_RATE_LIMIT_PER_MINUTE: ${PORTAL_TENANT_RATE_LIMIT_PER_MINUTE:-1000}
     secrets: [database_url, valkey_url, data_encryption_key, s3_access_key, s3_secret_key]
     networks: [edge, backend]
     depends_on:
