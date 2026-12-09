@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT p.id, p.name, p.slug, p.visibility, p.anonymous_enabled, p.self_signup_enabled,\n               p.published_at, p.created_at, p.version,\n               n.id AS project_id, n.key AS project_key, n.name AS project_name,\n               (n.archived_at IS NOT NULL) AS \"project_archived!\",\n               (SELECT count(*) FROM request_type r WHERE r.portal_id = p.id) AS \"request_type_count!\"\n        FROM portal p\n        JOIN node n ON n.id = p.project_id\n        WHERE p.slug = $1\n        ",
+  "query": "\n        SELECT p.id, p.name, p.slug, p.visibility, p.anonymous_enabled, p.self_signup_enabled,\n               p.published_at, p.created_at, p.version,\n               n.id AS project_id, n.key AS project_key, n.name AS project_name,\n               (n.archived_at IS NOT NULL) AS \"project_archived!\",\n               (SELECT count(*) FROM request_type r WHERE r.portal_id = p.id) AS \"request_type_count!\",\n               p.brand_color, p.welcome AS \"welcome: Json<BTreeMap<String, String>>\", p.rate_limit_per_minute,\n               l.id AS \"logo_id?\", l.width AS \"logo_width?\", l.height AS \"logo_height?\",\n               l.image_key AS \"logo_key?\"\n        FROM portal p\n        JOIN node n ON n.id = p.project_id\n        LEFT JOIN portal_logo l ON l.id = p.logo_id AND l.status = 'clean'\n        ORDER BY lower(p.name), p.id\n        ",
   "describe": {
     "columns": [
       {
@@ -146,12 +146,87 @@
         "name": "request_type_count!",
         "type_info": "Int8",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "brand_color",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal",
+            "name": "brand_color"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "welcome: Json<BTreeMap<String, String>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "portal",
+            "name": "welcome"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "rate_limit_per_minute",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "portal",
+            "name": "rate_limit_per_minute"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "logo_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "portal_logo",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "logo_width?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "portal_logo",
+            "name": "width"
+          }
+        }
+      },
+      {
+        "ordinal": 19,
+        "name": "logo_height?",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "portal_logo",
+            "name": "height"
+          }
+        }
+      },
+      {
+        "ordinal": 20,
+        "name": "logo_key?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal_logo",
+            "name": "image_key"
+          }
+        }
       }
     ],
     "parameters": {
-      "Left": [
-        "Text"
-      ]
+      "Left": []
     },
     "nullable": [
       false,
@@ -167,8 +242,15 @@
       false,
       false,
       null,
-      null
+      null,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true
     ]
   },
-  "hash": "66bbd184dabb77e6e607cf0aed23d74ee3865c09b20119d88cff5e4a392bf4d3"
+  "hash": "311e0217d16df3aace5c289787f54389f436092958504ded3e3b58a3c2cff324"
 }

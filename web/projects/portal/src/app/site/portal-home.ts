@@ -1,4 +1,4 @@
-import { Component, inject, input, resource } from '@angular/core';
+import { Component, computed, inject, input, resource } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -6,19 +6,20 @@ import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { Api, EmptyState, ErrorState, LocaleService, listPortalRequestTypes } from 'ui';
 
-import { CurrentPortal } from '../current-portal';
+import { CurrentPortal, translated } from '../current-portal';
 
 /**
- * Home of a portal (L13-US03, mockup 06): its request types, in the
- * visitor's language, each opening its form; beside them, My requests for
- * whoever is signed in, or a way to sign in.
+ * Home of a portal (L13-US03, mockup 06): its welcome headline (L13-US07;
+ * else its name), its request types, in the visitor's language, each
+ * opening its form; beside them, My requests for whoever is signed in, or
+ * a way to sign in.
  */
 @Component({
   selector: 'portal-home',
   imports: [EmptyState, ErrorState, MatButtonModule, MatIconModule, MatProgressBarModule, RouterLink, TranslocoPipe],
   styleUrl: './portal-home.scss',
   template: `
-    <h1 class="title">{{ portal.site()?.name }}</h1>
+    <h1 class="title">{{ headline() }}</h1>
     <p class="intro">{{ 'portalSite.intro' | transloco }}</p>
     <div class="layout">
       <section aria-labelledby="request-types-title">
@@ -66,6 +67,11 @@ export class PortalHome {
   private readonly api = inject(Api);
   protected readonly portal = inject(CurrentPortal);
   private readonly language = inject(LocaleService).language;
+  /** The portal's welcome headline in the visitor's language, else its name. */
+  protected readonly headline = computed(() => {
+    const site = this.portal.site();
+    return translated(site?.welcomeTranslations, this.language()) ?? site?.name ?? '';
+  });
   /** In the language the visitor reads the portal in. */
   protected readonly requestTypes = resource({
     params: () => ({ slug: this.slug(), language: this.language() }),

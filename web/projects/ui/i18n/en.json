@@ -511,7 +511,10 @@
       "required_field_not_offerable": "This ticket type requires a field a portal cannot offer.",
       "unavailable": "No longer available.",
       "mentions_not_allowed": "Mentions are not allowed here.",
-      "unknown_variable": "Uses a variable this email does not offer."
+      "unknown_variable": "Uses a variable this email does not offer.",
+      "empty": "The file is empty.",
+      "too_large": "The file is too large.",
+      "unsupported": "This type of file is not accepted."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -673,7 +676,8 @@
       "invitations_not_allowed": "An internal portal takes no invitations.",
       "anonymous_disabled": "This portal does not take requests without an account: sign in to send one.",
       "submission_rejected": "The request could not be sent. Reload the page and try again.",
-      "tracking_link_invalid": "This tracking link is invalid or no longer valid."
+      "tracking_link_invalid": "This tracking link is invalid or no longer valid.",
+      "logo_not_scanned": "This logo is not ready: it is still being scanned, or it was refused."
     },
     "request_type": {
       "limit": "This portal has the maximum number of request types (50)."
@@ -3692,7 +3696,11 @@
       "project": "Target project",
       "projectHint": "Requests become tickets of this project.",
       "projectsLoading": "Loading the projects",
-      "projectLocked": "The portal has request types: its project stays."
+      "projectLocked": "The portal has request types: its project stays.",
+      "rateLimit": "Requests per minute",
+      "perMinute": "/ min",
+      "rateLimitHint": "Empty: {{default}} per minute (the default). All the portals of the organization share at most {{tenant}} requests per minute.",
+      "rateLimitRange": "Between 1 and {{max}}."
     },
     "tabs": {
       "general": "General",
@@ -3729,10 +3737,8 @@
       "identityTitle": "Name and address",
       "unsaved": "Unsaved changes",
       "save": "Save",
-      "saved": "The portal settings are saved."
-    },
-    "upcoming": {
-      "appearance": "Logo, colors and welcome text come with the portal customization."
+      "saved": "The portal settings are saved.",
+      "quotaTitle": "Request limit"
     },
     "requestTypes": {
       "title": "Request types",
@@ -3860,6 +3866,59 @@
       "resetTitle": "Use the default template?",
       "resetMessage": "This portal’s own template of this email is deleted; requesters receive the default one again.",
       "resetDone": "The default template is used again."
+    },
+    "appearance": {
+      "colorTitle": "Brand color",
+      "colorHint": "The whole theme of the portal derives from it, light and dark, with accessible contrasts.",
+      "colors": {
+        "none": "Default",
+        "green": "Green",
+        "blue": "Blue",
+        "violet": "Violet",
+        "brown": "Ochre",
+        "red": "Red",
+        "custom": "Other"
+      },
+      "hex": "Color (hexadecimal)",
+      "hexHint": "For example #0b6e4f",
+      "hexFormat": "Enter a color as #RRGGBB.",
+      "picker": "Pick a color",
+      "logoTitle": "Logo",
+      "logoHint": "PNG, JPEG or WebP, 2 MB at most. It is scanned, then resized for the portal’s header.",
+      "noLogo": "No logo",
+      "addLogo": "Add a logo",
+      "changeLogo": "Replace the logo",
+      "removeLogo": "Remove the logo",
+      "checking": "Uploading and scanning the logo…",
+      "logoReady": "The logo is ready. Save to show it on the portal.",
+      "logoSlow": "Scanning the logo takes a while. Try again in a moment.",
+      "logoRefused": {
+        "type": "Choose a PNG, JPEG or WebP image.",
+        "size": "The logo must be 2 MB at most.",
+        "scan": "This file was not accepted: it is not a readable image of at most 4096 × 4096 pixels, or the antivirus refused it.",
+        "upload": "Uploading the logo failed. Try again."
+      },
+      "welcomeTitle": "Welcome text",
+      "welcomeHint": "The headline of the portal’s home; empty, the portal’s name.",
+      "welcome": {
+        "fr": "Welcome text (French)",
+        "en": "Welcome text (English)"
+      },
+      "previewTitle": "Preview",
+      "previewHint": "The portal as requesters will see it.",
+      "scheme": {
+        "light": "Light theme",
+        "dark": "Dark theme"
+      },
+      "sample": {
+        "incident": "Report an incident",
+        "question": "Ask a question",
+        "signIn": "Sign in",
+        "send": "Send"
+      },
+      "unsaved": "Unsaved changes",
+      "save": "Save",
+      "saved": "The portal’s appearance is saved."
     }
   },
   "portalSite": {
@@ -3877,7 +3936,8 @@
     "myRequestsHint": "Signed in as {{ name }}: follow your requests and reply to the team.",
     "openMyRequests": "See my requests",
     "haveAccount": "Have an account?",
-    "haveAccountHint": "Sign in to submit requests and follow them in one place."
+    "haveAccountHint": "Sign in to submit requests and follow them in one place.",
+    "logoAlt": "Logo of {{name}}"
   },
   "portalRequests": {
     "title": "My requests",

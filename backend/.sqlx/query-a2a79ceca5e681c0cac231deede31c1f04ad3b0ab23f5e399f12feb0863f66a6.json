@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT rate_limit_per_minute FROM portal WHERE slug = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "rate_limit_per_minute",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "portal",
+            "name": "rate_limit_per_minute"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "a2a79ceca5e681c0cac231deede31c1f04ad3b0ab23f5e399f12feb0863f66a6"
+}

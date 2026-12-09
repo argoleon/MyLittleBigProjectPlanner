@@ -7,12 +7,11 @@
  * element, so every Angular Material component and every --app-* token
  * follows the portal brand without any extra stylesheet.
  *
- * Usage, in the portal shell component:
- *
- *   private readonly host = inject(ElementRef<HTMLElement>);
- *   constructor() {
- *     effect(() => applyPortalTheme(this.host.nativeElement, this.portal().brandColor));
- *   }
+ * The portal's shell applies it to the document's root element, so that
+ * overlays (menus, dialogs) follow the brand too; the Appearance tab of the
+ * portal's settings applies it to its preview. Import it from
+ * `ui/portal-theme`, an entry point of its own: the color library then
+ * loads only where a brand color is shown.
  *
  * The values come from the M3 dynamic scheme and can differ by a shade from
  * the static values emitted by mat.theme() for the same color (mostly in dark
@@ -65,5 +64,12 @@ export function portalThemeVariables(brandHex: string): Record<string, string> {
 export function applyPortalTheme(element: HTMLElement, brandHex: string): void {
   for (const [name, value] of Object.entries(portalThemeVariables(brandHex))) {
     element.style.setProperty(name, value);
+  }
+}
+
+/** Removes what {@link applyPortalTheme} set: the product's theme again. */
+export function clearPortalTheme(element: HTMLElement): void {
+  for (const role of ROLES) {
+    element.style.removeProperty(toCssName(role));
   }
 }

@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM portal_logo\n        WHERE portal_id = $1 AND id IS DISTINCT FROM $2 AND status NOT IN ('pending', 'scanning')\n        RETURNING image_key\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "image_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal_logo",
+            "name": "image_key"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "3038372816a21b0a852055925f12cab52e71556b453c453529be434f323314df"
+}

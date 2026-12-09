@@ -56,6 +56,8 @@ pub mod platform;
 pub mod portal_auth;
 pub mod portal_emails;
 pub mod portal_invitations;
+pub mod portal_logos;
+pub mod portal_quota;
 pub mod portal_requests;
 pub mod portals;
 pub mod problem;

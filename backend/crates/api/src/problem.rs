@@ -166,6 +166,7 @@ pub enum ErrorCode {
     PortalSlugTaken,
     PortalSlugLocked,
     PortalPublished,
+    PortalLogoNotScanned,
     PortalOptionNotAllowed,
     PortalSignInRequired,
     PortalAccessDenied,
@@ -186,7 +187,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 138] = [
+    pub const ALL: [Self; 139] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -309,6 +310,7 @@ impl ErrorCode {
         Self::PortalSlugTaken,
         Self::PortalSlugLocked,
         Self::PortalPublished,
+        Self::PortalLogoNotScanned,
         Self::PortalOptionNotAllowed,
         Self::PortalSignInRequired,
         Self::PortalAccessDenied,
@@ -451,6 +453,7 @@ impl ErrorCode {
             Self::PortalSlugTaken => "portal.slug_taken",
             Self::PortalSlugLocked => "portal.slug_locked",
             Self::PortalPublished => "portal.published",
+            Self::PortalLogoNotScanned => "portal.logo_not_scanned",
             Self::PortalProjectLocked => "portal.project_locked",
             Self::RequestTypeLimit => "request_type.limit",
             Self::PortalInvitationPending => "portal_invitation.pending",
@@ -592,6 +595,7 @@ impl ErrorCode {
             | Self::PortalSlugTaken
             | Self::PortalSlugLocked
             | Self::PortalPublished
+            | Self::PortalLogoNotScanned
             | Self::PortalProjectLocked
             | Self::RequestTypeLimit
             | Self::PortalInvitationPending
@@ -755,6 +759,7 @@ impl ErrorCode {
             Self::PortalSlugTaken => "Another portal of the organization has this address",
             Self::PortalSlugLocked => "The address of a published portal does not change: unpublish it first",
             Self::PortalPublished => "A published portal cannot be deleted: unpublish it first",
+            Self::PortalLogoNotScanned => "The logo is still being uploaded or checked by the antivirus",
             Self::PortalProjectLocked => "The project of a portal with request types cannot change",
             Self::RequestTypeLimit => "This portal has the maximum number of request types",
             Self::PortalInvitationPending => {
@@ -1203,7 +1208,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 131] = [
+        let expected: [(ErrorCode, u16); 132] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1314,6 +1319,7 @@ mod tests {
             (ErrorCode::PortalSlugTaken, 409),
             (ErrorCode::PortalSlugLocked, 409),
             (ErrorCode::PortalPublished, 409),
+            (ErrorCode::PortalLogoNotScanned, 409),
             (ErrorCode::PortalOptionNotAllowed, 400),
             (ErrorCode::PortalSignInRequired, 401),
             (ErrorCode::PortalAccessDenied, 403),

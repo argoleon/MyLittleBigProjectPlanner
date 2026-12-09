@@ -210,8 +210,7 @@ export const routes: Routes = [
           {
             path: 'appearance',
             title: 'portals.tabs.appearance',
-            data: { messageKey: 'portals.upcoming.appearance' },
-            loadComponent: () => import('./portals/portal-upcoming-tab').then((m) => m.PortalUpcomingTab),
+            loadComponent: () => import('./portals/portal-appearance-tab').then((m) => m.PortalAppearanceTab),
           },
           {
             path: 'emails',

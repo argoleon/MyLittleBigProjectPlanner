@@ -15,6 +15,8 @@ import { PortalContext } from './portal-settings-page';
 import {
   GeneralValue,
   NAME_MAX,
+  RATE_LIMIT_MAX,
+  RATE_LIMIT_MIN,
   SLUG_MAX,
   SLUG_PATTERN,
   VISIBILITIES,
@@ -37,7 +39,8 @@ interface ProjectChoice {
  * it (visibility cards, anonymous requests, self sign-up), its name,
  * address and project, saved with the version they were read at. The
  * options a visibility does not allow are turned off and disabled; the
- * address is fixed while the portal is published.
+ * address is fixed while the portal is published. Its own rate limit
+ * (L13-US07) protects the application from a support spike.
  */
 @Component({
   selector: 'app-portal-general-tab',
@@ -53,6 +56,8 @@ export class PortalGeneralTab {
   protected readonly visibilities = VISIBILITIES;
   protected readonly nameMax = NAME_MAX;
   protected readonly slugMax = SLUG_MAX;
+  protected readonly rateLimitMin = RATE_LIMIT_MIN;
+  protected readonly rateLimitMax = RATE_LIMIT_MAX;
   protected readonly form = inject(FormBuilder).nonNullable.group({
     name: ['', [Validators.required, Validators.maxLength(NAME_MAX)]],
     slug: ['', [Validators.required, Validators.pattern(SLUG_PATTERN), Validators.minLength(2)]],
@@ -60,6 +65,7 @@ export class PortalGeneralTab {
     visibility: ['internal' as PortalVisibility],
     anonymousEnabled: [false],
     selfSignupEnabled: [false],
+    rateLimitPerMinute: [null as number | null, [Validators.min(RATE_LIMIT_MIN), Validators.max(RATE_LIMIT_MAX)]],
   });
   private readonly projects = resource({
     loader: () => this.api.invoke(listNodes, { type: 'project', limit: 200 }),

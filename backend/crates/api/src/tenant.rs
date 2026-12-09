@@ -57,6 +57,10 @@ pub struct AppState {
     pub(crate) anonymous_limit: u32,
     /// Zero bits of the captcha's proof of work.
     pub(crate) captcha_difficulty: u8,
+    /// Requests a minute to portals (`crate::portal_quota`).
+    pub(crate) portal_quota: domain::portal_branding::QuotaDefaults,
+    /// The limits portals set, as last read.
+    pub(crate) portal_limits: Arc<crate::portal_quota::LimitCache>,
 }
 
 impl AppState {
@@ -76,7 +80,17 @@ impl AppState {
             realtime,
             anonymous_limit: domain::anonymous_requests::DEFAULT_HOURLY_LIMIT,
             captcha_difficulty: domain::captcha::DEFAULT_DIFFICULTY,
+            portal_quota: domain::portal_branding::QuotaDefaults::default(),
+            portal_limits: Arc::default(),
         }
+    }
+
+    /// Takes the requests a minute to portals of `defaults`
+    /// (`PORTAL_RATE_LIMIT_PER_MINUTE`, `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE`).
+    #[must_use]
+    pub fn with_portal_quota(mut self, defaults: domain::portal_branding::QuotaDefaults) -> Self {
+        self.portal_quota = defaults;
+        self
     }
 
     /// Takes `limit` requests without an account per hour, per address and

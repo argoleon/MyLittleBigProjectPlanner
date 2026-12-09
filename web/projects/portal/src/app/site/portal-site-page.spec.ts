@@ -2,7 +2,8 @@
  * Tests of a portal opened by its address (L13-US01–US03), the API mocked
  * at the HTTP level and the real translations: the portal let in, its home
  * with request types in the visitor's language, each opening its form, and
- * My requests or a way to sign in; previewed by a tenant admin; unknown or
+ * My requests or a way to sign in; its welcome headline (L13-US07) in the
+ * visitor's language; previewed by a tenant admin; unknown or
  * unpublished, sign-in required, access denied, another failure;
  * accessibility.
  */
@@ -51,6 +52,24 @@ describe('PortalSitePage and its home', () => {
     expect(await axeViolations(element)).toEqual([]);
   });
 
+  it('welcomes the visitor with the portal\'s headline in their language, else another one', async () => {
+    const welcomed = { ...SITE, welcomeTranslations: { fr: 'Comment pouvons-nous vous aider ?', en: 'How can we help?' } };
+    const { respond, text, fixture } = await openPortal('/it-support');
+    await respond('GET', '/api/v1/portal/it-support', welcomed);
+    await respond('GET', '/api/v1/portal/it-support/request-types', REQUEST_TYPES);
+    expect(text('main h1')).toBe('How can we help?');
+    TestBed.inject(LocaleService).use('fr');
+    await respond('GET', '/api/v1/portal/it-support/request-types', REQUEST_TYPES);
+    await fixture.whenStable();
+    expect(text('main h1')).toBe('Comment pouvons-nous vous aider ?');
+
+    TestBed.resetTestingModule();
+    const french = await openPortal('/it-support');
+    await french.respond('GET', '/api/v1/portal/it-support', { ...SITE, welcomeTranslations: { fr: 'Bonjour' } });
+    await french.respond('GET', '/api/v1/portal/it-support/request-types', REQUEST_TYPES);
+    expect(french.text('main h1')).toBe('Bonjour');
+  });
+
   it('lists the request types again in the language the visitor picks', async () => {
     const { respond, text } = await home();
     TestBed.inject(LocaleService).use('fr');
@@ -86,19 +105,20 @@ describe('PortalSitePage and its home', () => {
   });
 
   it('says why the portal does not open', async () => {
-    const cases: [number, string, string][] = [
-      [404, 'not_found', 'Portal not found'],
-      [401, 'portal.sign_in_required', 'Sign in to open this portal.'],
-      [403, 'portal.access_denied', 'Your account does not give access to this portal.'],
+    // An unknown or unpublished portal shows nothing of itself in the bar; a
+    // published one shows whose it is (L13-US07), even to those it refuses.
+    const cases: [number, string, string, string][] = [
+      [404, 'not_found', 'Portal not found', 'Request portal'],
+      [401, 'portal.sign_in_required', 'Sign in to open this portal.', 'IT support'],
+      [403, 'portal.access_denied', 'Your account does not give access to this portal.', 'IT support'],
     ];
-    for (const [status, code, title] of cases) {
+    for (const [status, code, title, bar] of cases) {
       TestBed.resetTestingModule();
-      const { element, text, respond } = await openPortal('/it-support');
+      const { element, text, respond } = await openPortal('/it-support', { branding: status === 404 ? null : undefined });
       await respond('GET', '/api/v1/portal/it-support', problem(status, code), status);
       expect(text('main [role="heading"]')).toBe(title);
       expect(element.querySelector('main [aria-level="1"]')).not.toBeNull();
-      // Nothing of a portal in the bar: its name is unknown.
-      expect(text('header .brand-name')).toBe('Request portal');
+      expect(text('header .brand-name')).toBe(bar);
       expect(await axeViolations(element)).toEqual([]);
     }
   });

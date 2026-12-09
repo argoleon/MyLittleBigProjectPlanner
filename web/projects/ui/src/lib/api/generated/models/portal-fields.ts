@@ -24,6 +24,11 @@ export interface PortalFields {
   projectId: string;
 
   /**
+   * Requests a minute to its routes, 1 to 100,000; none: the default.
+   */
+  rateLimitPerMinute?: (number | null);
+
+  /**
    * External accounts sign themselves up: `public` and `authenticated`
    * portals only.
    */
