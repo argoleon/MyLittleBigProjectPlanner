@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE portal_logo SET status = $2, signature = $3, scanned_at = now(), version = version + 1\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "55c5c27b6b9a0ba1dd05e4483995e77d54d87f738109c954a3beb1ecb897fa37"
+}
