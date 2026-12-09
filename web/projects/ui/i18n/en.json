@@ -510,7 +510,8 @@
       "required_by_configuration": "The project configuration requires this field.",
       "required_field_not_offerable": "This ticket type requires a field a portal cannot offer.",
       "unavailable": "No longer available.",
-      "mentions_not_allowed": "Mentions are not allowed here."
+      "mentions_not_allowed": "Mentions are not allowed here.",
+      "unknown_variable": "Uses a variable this email does not offer."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -3731,8 +3732,7 @@
       "saved": "The portal settings are saved."
     },
     "upcoming": {
-      "appearance": "Logo, colors and welcome text come with the portal customization.",
-      "emails": "Email notifications to requesters come with a later step of the portal work package."
+      "appearance": "Logo, colors and welcome text come with the portal customization."
     },
     "requestTypes": {
       "title": "Request types",
@@ -3812,6 +3812,54 @@
       "label": "Label for {{ status }}",
       "save": "Save the labels",
       "saved": "The status labels are saved."
+    },
+    "emails": {
+      "intro": "Requesters receive these emails about the requests they sent through this portal. Each one uses the default template until you write your own.",
+      "notice": {
+        "received": {
+          "title": "Request received",
+          "hint": "Sent once the request is created"
+        },
+        "status_changed": {
+          "title": "Status changed",
+          "hint": "Sent when the public status of the request changes"
+        },
+        "commented": {
+          "title": "New reply",
+          "hint": "Sent when the team writes a public comment"
+        }
+      },
+      "customized": "Customized",
+      "default": "Default",
+      "format": "Format",
+      "formats": {
+        "text": "Plain text",
+        "rich": "Rich text"
+      },
+      "variables": "Variables",
+      "variable": {
+        "portal": "name of the portal",
+        "key": "key of the request",
+        "summary": "summary of the request",
+        "status": "its public status",
+        "comment": "text of the comment"
+      },
+      "linkHint": "A button opening the request (a tracking link for requesters without an account) and a closing line are added to every email.",
+      "language": {
+        "fr": "French",
+        "en": "English"
+      },
+      "subject": "Subject",
+      "body": "Body",
+      "textHint": "A blank line starts a new paragraph.",
+      "preview": "Preview",
+      "previewLanguage": "Language of the preview",
+      "previewTitle": "Preview with sample values",
+      "saved": "The template is saved: requesters receive it from now on.",
+      "reset": "Use the default template",
+      "resetTitle": "Use the default template?",
+      "resetMessage": "This portal’s own template of this email is deleted; requesters receive the default one again.",
+      "resetDone": "The default template is used again."
     }
   },
   "portalSite": {
