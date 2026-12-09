@@ -76,3 +76,67 @@ pub async fn write(
     .await?;
     Ok(comment)
 }
+
+/// Writes `doc`, without mentions, on `issue` as the requester without an
+/// account `requester` (L13-US05): a public comment, recorded in the history
+/// with no actor and the origin `portal`, with its `comment.created` event.
+pub async fn write_by_requester(
+    conn: &mut PgConnection,
+    requester: Uuid,
+    issue: &Issue,
+    doc: &Doc,
+) -> Result<Comment, sqlx::Error> {
+    let content = crate::rich_text::to_json(doc);
+    let html = doc.to_html();
+    let comment = repo::insert_by_requester(
+        conn,
+        crate::id::new_id(),
+        issue.id,
+        requester,
+        &Written {
+            visibility: Visibility::Public,
+            content: &content,
+            content_html: &html,
+            mentions: &[],
+        },
+    )
+    .await?;
+    let author = Author {
+        actor_id: None,
+        origin: domain::audit::Origin::Portal,
+    };
+    crate::audit::record(
+        conn,
+        issue.id,
+        author,
+        &[super::history::comment(
+            Action::CommentCreated,
+            comment.id,
+            None,
+            Some(&content),
+        )],
+    )
+    .await?;
+    crate::outbox::record(
+        conn,
+        &crate::outbox::Event {
+            kind: "comment.created",
+            aggregate_type: "issue",
+            aggregate_id: issue.id,
+            payload: serde_json::json!({
+                "commentId": comment.id,
+                "key": issue.key,
+                "projectId": issue.project_id,
+                "visibility": Visibility::Public.as_str(),
+                "source": Source::Member.as_str(),
+                "mentions": [],
+                "issueRefs": doc.issue_refs(),
+                "text": doc.plain_text(),
+                "anonymousRequesterId": requester,
+            }),
+            actor_id: None,
+        },
+    )
+    .await?;
+    Ok(comment)
+}

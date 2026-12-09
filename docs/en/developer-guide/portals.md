@@ -86,7 +86,7 @@ The statuses listed are those of the workflows the portal's request types use.
 
 ## Requests
 
-A requester signed in submits and follows requests (L13-US03); requests without an account come with L13-US05. Every endpoint takes a `PortalTx`, calls `access`, then needs a member (`401 portal.sign_in_required` otherwise).
+A requester signed in submits and follows requests (L13-US03); requests without an account are below. Every endpoint takes a `PortalTx`, calls `access`, then needs a member (`401 portal.sign_in_required` otherwise).
 
 - **Submitting** (`POST /api/v1/portal/{slug}/requests`, `Idempotency-Key`): the request type must be available on the portal (`unavailable` on `requestTypeId` otherwise). Its form is resolved now, and `domain::request_types::check_submission` refuses a field the form does not hold (`not_offered`) and a required one left out (`required`). The ticket is then created as the application creates one (`api::issues::insert`: validation, `issue.created` event, history, watchers), with the requester as reporter and the origin `portal` in its history. An archived project refuses requests (`node.archived`).
 - **My requests** (`GET …/requests`): every ticket the requester reported in the portal's project, newest first, whatever portal or screen created it (`infra::issues::reported_in`).
@@ -96,6 +96,17 @@ A requester signed in submits and follows requests (L13-US03); requests without 
 
 `GET /api/v1/portal/{slug}` tells the portal who is signed in (`viewer`: name, internal or not), or `null`.
 
+## Requests without an account (L13-US05)
+
+A published public portal with anonymous access (`anonymousEnabled`) takes requests from an email alone (`api::anonymous_requests`, every endpoint on a `PublicTenantTx`, tokens in request bodies only).
+
+- **Captcha**: a self-hosted proof of work (`domain::captcha`, `infra::captcha`). `GET …/captcha` hands out a challenge (random salt, `difficulty` zero bits, 18 by default) kept 10 minutes in Valkey; the browser finds a decimal `nonce` such that SHA-256 of `"{salt}:{nonce}"` starts with that many zero bits (a Web Worker, about a second) and sends it. A challenge is taken once (`GETDEL`), solved or not: the form asks for another after any error. No dependency, nothing asked of the person, so it is accessible as it is. Challenges are limited per address (60 an hour).
+- **Submitting** (`POST …/anonymous-requests`: `email`, `website`, `captcha`, `request`) checks, in order (`domain::anonymous_requests::screen`): the honeypot `website`, which must stay empty (`portal.submission_rejected`); the captcha (`captcha.invalid`); the email; the limits per address and per email, which count requests received, not attempts (`PORTAL_ANONYMOUS_HOURLY_LIMIT`, 5 by default; `429 too_many_requests`); then the form, as for a signed-in requester (`portal_requests::create`), its errors prefixed with `request.`. The ticket has no reporter: `issue.anonymous_requester_id` names the `anonymous_requester` of the email (one per tenant and email). A `tracking_link` is created and emailed (`portal_request_received`, to `/portal/<slug>/track?token=…`); the answer only names the ticket.
+- **Tracking** (`POST …/tracking`, `…/tracking/comments`, `…/tracking/attachments/{id}/content`): the token opens the one ticket of its link, on the portal it was sent from, while that ticket is in the portal's project: the public view of a request, public comments (`comment.anonymous_requester_id`, no author) and clean files (the answer gives the download address: a token cannot travel in a link). An unknown, tampered or revoked token gives `403 portal.tracking_link_invalid`. Links do not expire.
+- **Attachment to an account**: once the email is proven, the requester's tickets without a reporter go to the member of that email (`infra::anonymous_requests::attach`): they become its reporter (recorded in the history, origin `portal`), its watcher, and the author of the requester's comments. The email is proven by accepting an invitation or finishing a sign-up (`portal_auth::join`), and by opening a tracking link when an active member has the email (`domain::anonymous_requests::on_open`). Tickets sent later without an account are attached the next time.
+- **Erasure**: tenant admins erase a requester by email (`POST /api/v1/tenant/anonymous-requesters/erasure`): its email goes and its links are deleted; its tickets and comments stay. Erasing an account does the same for the requester of its email (trigger `forget_portal_emails`).
+- In the application, a ticket and a comment from a requester without an account carry `anonymousRequester` (`email`, `null` once erased).
+
 ### The portal application
 
 - The routes of a portal are children of `:slug` (`site/portal-site-page.ts`), which loads the portal, shows why it does not open, and keeps it in `CurrentPortal` for the shell and the pages. Child routes read `slug` as an input: the router passes parameters down (`paramsInheritanceStrategy: 'always'`).
@@ -103,4 +114,6 @@ A requester signed in submits and follows requests (L13-US03); requests without 
 - "Sign in" leads to the portal's sign-in page (`CurrentPortal.signInHref`); a member of the organization goes on from there to the application's sign-in page at `/sign-in` (a full address), which goes back to a `/portal/…` return address with a full page load (`AuthService.follow`). The return address is kept within the portal (`returnPath`).
 - Custom fields use the shared `ui-field-input` (`ui/field-input`, an entry point of its own so that its Material modules stay out of the initial bundles) and the helpers of `ui/src/lib/forms/custom-fields.ts`; the application wraps it with its people pickers. API errors land on their fields with `placeApiErrors`.
 - Files picked on the form are uploaded once the request exists (`AttachmentUploader.uploadToRequest`); those that fail are named on the request's page.
+- Without an account (L13-US05), the form asks for an email and holds a honeypot `website` field (off-screen, `aria-hidden`, out of the tab order); on sending, it takes a captcha challenge and solves it with `CaptchaSolver` (`anonymous/`): a Web Worker (`captcha.worker.ts`, compiled with `tsconfig.worker.json`) running the in-house SHA-256 of `proof-of-work.ts`, or slices in the page where workers are missing. Its unit tests pin known SHA-256 vectors and nonces computed independently. Files are left out: the tracking page cannot upload.
+- The tracking page (`tracking/`, `:slug/track?token=…`) is a top-level route like the account pages: the link works whatever the portal asks of visitors. It sends the token in request bodies only, and downloads a file through the address `…/tracking/attachments/{id}/content` returns.
 

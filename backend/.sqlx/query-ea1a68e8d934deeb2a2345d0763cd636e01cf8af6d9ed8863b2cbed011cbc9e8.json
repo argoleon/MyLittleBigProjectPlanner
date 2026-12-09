@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM tracking_link WHERE anonymous_requester_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea1a68e8d934deeb2a2345d0763cd636e01cf8af6d9ed8863b2cbed011cbc9e8"
+}

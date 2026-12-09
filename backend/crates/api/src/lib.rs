@@ -6,6 +6,7 @@
 
 pub mod absences;
 pub mod account;
+pub mod anonymous_requests;
 pub mod assignments;
 pub mod auth;
 pub mod boards;

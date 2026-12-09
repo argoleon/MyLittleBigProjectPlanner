@@ -178,11 +178,15 @@ pub enum ErrorCode {
     PortalLinkInvalid,
     PortalSignUpDisabled,
     PortalOrganizationSignIn,
+    PortalAnonymousDisabled,
+    PortalSubmissionRejected,
+    CaptchaInvalid,
+    PortalTrackingLinkInvalid,
 }
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 134] = [
+    pub const ALL: [Self; 138] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -317,6 +321,10 @@ impl ErrorCode {
         Self::PortalLinkInvalid,
         Self::PortalSignUpDisabled,
         Self::PortalOrganizationSignIn,
+        Self::PortalAnonymousDisabled,
+        Self::PortalSubmissionRejected,
+        Self::CaptchaInvalid,
+        Self::PortalTrackingLinkInvalid,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -452,6 +460,10 @@ impl ErrorCode {
             Self::PortalLinkInvalid => "portal.link_invalid",
             Self::PortalSignUpDisabled => "portal.sign_up_disabled",
             Self::PortalOrganizationSignIn => "portal.organization_sign_in",
+            Self::PortalAnonymousDisabled => "portal.anonymous_disabled",
+            Self::PortalSubmissionRejected => "portal.submission_rejected",
+            Self::CaptchaInvalid => "captcha.invalid",
+            Self::PortalTrackingLinkInvalid => "portal.tracking_link_invalid",
             Self::PortalOptionNotAllowed => "portal.option_not_allowed",
             Self::PortalSignInRequired => "portal.sign_in_required",
             Self::PortalAccessDenied => "portal.access_denied",
@@ -468,6 +480,8 @@ impl ErrorCode {
             | Self::QueryInvalid
             | Self::PortalOptionNotAllowed
             | Self::PortalLinkInvalid
+            | Self::PortalSubmissionRejected
+            | Self::CaptchaInvalid
             | Self::IdempotencyKeyInvalid
             | Self::AuthResetTokenInvalid
             | Self::TenantConfirmationMismatch
@@ -487,7 +501,9 @@ impl ErrorCode {
             | Self::AuthOidcEmailUnverified
             | Self::PortalAccessDenied
             | Self::PortalSignUpDisabled
-            | Self::PortalOrganizationSignIn => StatusCode::FORBIDDEN,
+            | Self::PortalOrganizationSignIn
+            | Self::PortalAnonymousDisabled
+            | Self::PortalTrackingLinkInvalid => StatusCode::FORBIDDEN,
             Self::OidcProviderUnreachable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
@@ -750,6 +766,10 @@ impl ErrorCode {
             Self::PortalLinkInvalid => "This link is invalid, expired or already used",
             Self::PortalSignUpDisabled => "This portal does not take sign-ups",
             Self::PortalOrganizationSignIn => "Sign in with your organization account",
+            Self::PortalAnonymousDisabled => "This portal does not take requests without an account",
+            Self::PortalSubmissionRejected => "This request was rejected",
+            Self::CaptchaInvalid => "The anti-spam check failed or expired: try again",
+            Self::PortalTrackingLinkInvalid => "This tracking link is invalid or no longer works",
             Self::PortalOptionNotAllowed => {
                 "An option the portal's visibility does not allow is on: see errors"
             }
@@ -1183,7 +1203,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 127] = [
+        let expected: [(ErrorCode, u16); 131] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1306,6 +1326,10 @@ mod tests {
             (ErrorCode::PortalLinkInvalid, 400),
             (ErrorCode::PortalSignUpDisabled, 403),
             (ErrorCode::PortalOrganizationSignIn, 403),
+            (ErrorCode::PortalAnonymousDisabled, 403),
+            (ErrorCode::PortalSubmissionRejected, 400),
+            (ErrorCode::CaptchaInvalid, 400),
+            (ErrorCode::PortalTrackingLinkInvalid, 403),
             (ErrorCode::AssignmentResourceTaken, 409),
             (ErrorCode::AssignmentSegmentsOverlap, 409),
             (ErrorCode::AssignmentOutsideIssueDates, 409),

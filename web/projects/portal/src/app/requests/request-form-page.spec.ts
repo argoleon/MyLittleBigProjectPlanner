@@ -4,8 +4,9 @@
  * order, with their labels, help and required marks; checks before
  * sending; the request sent once with what was filled in, files attached
  * to it, the requester led to it; API errors placed on their fields; a
- * visitor without an account asked to sign in; a request type no longer
- * offered; accessibility.
+ * visitor without an account asked to sign in, or sending the request with
+ * an email and a solved captcha where the portal allows it (L13-US05); a
+ * request type no longer offered; accessibility.
  */
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -54,6 +55,18 @@ const CREATED = {
   updatedAt: '2026-12-08T09:00:00Z',
   comments: [],
   attachments: [],
+};
+
+/** The portal taking requests without an account, for a visitor without one. */
+const ANONYMOUS = { ...SIGNED_OUT, anonymousEnabled: true };
+
+/** Solved by the nonce 5 (`proof-of-work.spec.ts`). */
+const CHALLENGE = {
+  id: 'ch-1',
+  salt: 'salt',
+  difficulty: 8,
+  algorithm: 'SHA-256',
+  expiresAt: '2026-12-08T09:10:00Z',
 };
 
 /** The form of `INCIDENT`, the portal and its request types answered. */
@@ -173,6 +186,111 @@ describe('RequestFormPage', () => {
     expect(main().querySelector('form')).toBeNull();
     expect(main().querySelector('ui-empty-state a')?.getAttribute('href')).toBe('/it-support/sign-in?returnUrl=%2Fit-support%2Fnew%2Frt-1');
     expect(await axeViolations(element)).toEqual([]);
+  });
+
+  it('takes a request without an account: an email, a solved captcha, an empty honeypot, no files', async () => {
+    const { main, type, choose, submit, respond, http, labels, errors, text, element } =
+      await openForm(ANONYMOUS);
+    expect(labels()[0]).toBe('Your email address');
+    expect(main().querySelector('.attachments')).toBeNull();
+    expect(main().querySelector('.trap')?.getAttribute('aria-hidden')).toBe('true');
+    expect(main().querySelector('.trap input')?.getAttribute('tabindex')).toBe('-1');
+    expect(main().querySelector('form .help a')?.getAttribute('href')).toBe(
+      '/it-support/sign-in?returnUrl=%2Fit-support%2Fnew%2Frt-1',
+    );
+    expect(await axeViolations(element)).toEqual([]);
+
+    // Checked before anything is asked for, the email included.
+    await submit();
+    http.expectNone((r) => r.url.endsWith('/captcha'));
+    expect(errors()).toHaveLength(4);
+    await type(main().querySelector('input[type="email"]'), 'nope');
+    expect(errors()[0]).toBe('Enter a valid email address.');
+
+    await type(main().querySelector('input[type="email"]'), ' m.roche@client.example ');
+    await type(main().querySelector('input[maxlength="255"]'), 'Mail is down');
+    await choose(main().querySelector('mat-form-field:nth-of-type(3) mat-select'), 'High');
+    await choose(main().querySelector('mat-select[aria-label="Application concerned"]'), 'Mail');
+    await submit();
+    await respond('GET', '/api/v1/portal/it-support/captcha', CHALLENGE);
+    const sent = await respond(
+      'POST',
+      '/api/v1/portal/it-support/anonymous-requests',
+      { key: 'SUP-7', email: 'm.roche@client.example' },
+      201,
+    );
+    expect(sent.request.headers.get('Accept-Language')).toBe('en');
+    expect(sent.request.body).toEqual({
+      email: 'm.roche@client.example',
+      captcha: { id: 'ch-1', nonce: '5' },
+      request: {
+        requestTypeId: 'rt-1',
+        summary: 'Mail is down',
+        priority: 'high',
+        fields: { 'f-app': 'v-mail', 'f-blocked': false },
+      },
+    });
+    expect(main().querySelector('form')).toBeNull();
+    expect(text('main ui-empty-state [aria-level="2"]')).toBe('Request SUP-7 received');
+    expect(text('main ui-empty-state')).toContain(
+      'A link to follow it was sent to m.roche@client.example.',
+    );
+    expect(await axeViolations(element)).toEqual([]);
+  });
+
+  it('places the errors of a request without an account, with a new challenge for each try', async () => {
+    const { main, type, choose, submit, respond, errors, text } = await openForm(ANONYMOUS);
+    await type(main().querySelector('input[type="email"]'), 'm.roche@client.example');
+    await type(main().querySelector('input[maxlength="255"]'), 'Mail is down');
+    await choose(main().querySelector('mat-form-field:nth-of-type(3) mat-select'), 'High');
+    await choose(main().querySelector('mat-select[aria-label="Application concerned"]'), 'VPN');
+    await submit();
+    await respond('GET', '/api/v1/portal/it-support/captcha', CHALLENGE);
+    await respond(
+      'POST',
+      '/api/v1/portal/it-support/anonymous-requests',
+      problem(400, 'validation_failed', [
+        { field: 'request.fields.f-app', code: 'not_allowed' },
+        { field: 'email', code: 'email' },
+      ]),
+      400,
+    );
+    expect(errors()).toEqual(['Enter a valid email address.', 'Not allowed here.']);
+
+    await type(main().querySelector('input[type="email"]'), 'marie@client.example');
+    await choose(main().querySelector('mat-select[aria-label="Application concerned"]'), 'Mail');
+    await submit();
+    await respond('GET', '/api/v1/portal/it-support/captcha', { ...CHALLENGE, id: 'ch-2' });
+    const sent = await respond(
+      'POST',
+      '/api/v1/portal/it-support/anonymous-requests',
+      problem(400, 'captcha.invalid'),
+      400,
+    );
+    expect((sent.request.body as { captcha: object }).captcha).toEqual({ id: 'ch-2', nonce: '5' });
+    expect(text('main form > [role="alert"]')).toBe(
+      'The robot check failed or expired. Send the request again.',
+    );
+    expect(main().querySelector<HTMLButtonElement>('button[type="submit"]')?.disabled).toBe(false);
+  });
+
+  it('says when too many requests were sent without an account', async () => {
+    const { main, type, choose, submit, respond, text } = await openForm(ANONYMOUS);
+    await type(main().querySelector('input[type="email"]'), 'm.roche@client.example');
+    await type(main().querySelector('input[maxlength="255"]'), 'Mail is down');
+    await choose(main().querySelector('mat-form-field:nth-of-type(3) mat-select'), 'High');
+    await choose(main().querySelector('mat-select[aria-label="Application concerned"]'), 'Mail');
+    await submit();
+    await respond('GET', '/api/v1/portal/it-support/captcha', CHALLENGE);
+    await respond(
+      'POST',
+      '/api/v1/portal/it-support/anonymous-requests',
+      problem(429, 'too_many_requests'),
+      429,
+    );
+    expect(text('main form > [role="alert"]')).toBe(
+      'Too many attempts. Try again in a few minutes.',
+    );
   });
 
   it('says when the request type is no longer offered', async () => {
