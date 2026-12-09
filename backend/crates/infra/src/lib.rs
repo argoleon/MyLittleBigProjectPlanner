@@ -67,6 +67,7 @@ pub mod permissions;
 pub mod platform;
 pub mod portal_accounts;
 pub mod portal_emails;
+pub mod portal_logos;
 pub mod portals;
 pub mod query_suggestions;
 pub mod rate_limit;

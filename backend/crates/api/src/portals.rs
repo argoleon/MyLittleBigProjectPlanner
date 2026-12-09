@@ -3,7 +3,10 @@
 //! it at `/portal/<slug>`, where `GET /api/v1/portal/{slug}` decides access
 //! with [`domain::portals::access`].
 
-use axum::http::{HeaderMap, StatusCode};
+use std::collections::BTreeMap;
+
+use axum::extract::State;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use domain::account::{AccountType, TenantRole};
 use domain::portals::{
@@ -20,7 +23,7 @@ use crate::etag::{etag, if_none_match, require_if_match};
 use crate::extract::{ApiJson, ApiPath};
 use crate::idempotency::{self, Start};
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
-use crate::tenant::{PortalTx, TenantTx};
+use crate::tenant::{AppState, PortalTx, TenantTx};
 
 pub const TAG: &str = "portals";
 
@@ -116,12 +119,45 @@ pub struct PortalView {
     /// Its request types: while it has some, its project stays.
     #[schema(example = 4)]
     request_type_count: i64,
+    /// Seed of its color scheme, `#rrggbb`; none: the product's theme.
+    #[schema(required = true, example = "#0b6e4f")]
+    brand_color: Option<String>,
+    /// Headline of its home per language; none: its name.
+    #[schema(example = json!({"fr": "Comment pouvons-nous vous aider ?", "en": "How can we help?"}))]
+    welcome_translations: BTreeMap<String, String>,
+    /// The logo of its header; none: an icon.
+    #[schema(required = true)]
+    logo: Option<LogoView>,
+    /// Requests a minute to its routes it sets for itself; none: the default.
+    #[schema(required = true, example = 300)]
+    rate_limit_per_minute: Option<i32>,
+    /// Requests a minute to a portal that sets none
+    /// (`PORTAL_RATE_LIMIT_PER_MINUTE`).
+    #[schema(example = 300)]
+    default_rate_limit_per_minute: u32,
+    /// Requests a minute to all the portals of the organization together
+    /// (`PORTAL_TENANT_RATE_LIMIT_PER_MINUTE`).
+    #[schema(example = 1000)]
+    tenant_rate_limit_per_minute: u32,
     #[schema(example = 1)]
     version: i64,
 }
 
-impl From<Portal> for PortalView {
-    fn from(portal: Portal) -> Self {
+/// The logo of a portal: a PNG the server drew from the upload.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PortalLogoRef)]
+pub struct LogoView {
+    id: Uuid,
+    /// In pixels, at most 480 × 128.
+    #[schema(example = 240)]
+    width: i32,
+    #[schema(example = 64)]
+    height: i32,
+}
+
+impl PortalView {
+    pub(crate) fn of(portal: Portal, quota: domain::portal_branding::QuotaDefaults) -> Self {
         Self {
             id: portal.id,
             path: format!("/portal/{}", portal.slug),
@@ -140,6 +176,16 @@ impl From<Portal> for PortalView {
             published_at: portal.published_at,
             created_at: portal.created_at,
             request_type_count: portal.request_type_count,
+            brand_color: portal.brand_color,
+            welcome_translations: portal.welcome,
+            logo: portal.logo.map(|l| LogoView {
+                id: l.id,
+                width: l.width,
+                height: l.height,
+            }),
+            rate_limit_per_minute: portal.rate_limit_per_minute,
+            default_rate_limit_per_minute: quota.portal,
+            tenant_rate_limit_per_minute: quota.tenant,
             version: portal.version,
         }
     }
@@ -182,6 +228,9 @@ pub struct PortalBody {
     /// portals only.
     #[serde(default)]
     self_signup_enabled: bool,
+    /// Requests a minute to its routes, 1 to 100,000; none: the default.
+    #[serde(default)]
+    rate_limit_per_minute: Option<u32>,
 }
 
 impl PortalBody {
@@ -193,7 +242,16 @@ impl PortalBody {
             anonymous_enabled: self.anonymous_enabled,
             self_signup_enabled: self.self_signup_enabled,
         };
-        validate(&input).map_err(Problem::validation)?;
+        let mut errors = validate(&input).err().unwrap_or_default();
+        if self
+            .rate_limit_per_minute
+            .is_some_and(|l| !domain::portal_branding::valid_limit(l))
+        {
+            errors.push(FieldError::new("rateLimitPerMinute", "out_of_range"));
+        }
+        if !errors.is_empty() {
+            return Err(Problem::validation(errors));
+        }
         let not_allowed = options_not_allowed(&input);
         if !not_allowed.is_empty() {
             return Err(Problem::new(ErrorCode::PortalOptionNotAllowed).with_errors(not_allowed));
@@ -225,6 +283,8 @@ fn conflict_problem(conflict: WriteConflict) -> Problem {
         WriteConflict::Published => Problem::new(ErrorCode::PortalPublished),
         WriteConflict::ProjectLocked => Problem::new(ErrorCode::PortalProjectLocked)
             .with_errors(vec![FieldError::new("projectId", "locked")]),
+        WriteConflict::LogoNotFound => Problem::validation(vec![FieldError::new("logoId", "not_found")]),
+        WriteConflict::LogoNotScanned => Problem::new(ErrorCode::PortalLogoNotScanned),
     }
 }
 
@@ -251,12 +311,12 @@ pub(crate) const FORBIDDEN: &str = "`forbidden`: not a tenant admin; or `csrf.in
         (status = 403, description = FORBIDDEN, body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
-pub async fn list(mut tx: TenantTx) -> Result<ApiJson<PortalList>, Problem> {
+pub async fn list(State(state): State<AppState>, mut tx: TenantTx) -> Result<ApiJson<PortalList>, Problem> {
     require_tenant_admin(&tx)?;
     let items = repo::list(&mut tx)
         .await?
         .into_iter()
-        .map(PortalView::from)
+        .map(|p| PortalView::of(p, state.portal_quota))
         .collect();
     tx.commit().await?;
     Ok(ApiJson(PortalList { items }))
@@ -291,6 +351,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<PortalList>, Problem> {
     )
 )]
 pub async fn create(
+    State(state): State<AppState>,
     mut tx: TenantTx,
     headers: HeaderMap,
     ApiJson(body): ApiJson<PortalBody>,
@@ -305,9 +366,10 @@ pub async fn create(
     let portal = repo::insert(&mut tx, infra::id::new_id(), body.project_id, &input, account_id)
         .await?
         .map_err(conflict_problem)?;
+    let portal = with_rate_limit(&mut tx, portal, body.rate_limit_per_minute).await?;
     tracing::info!(target: "audit", actor = %account_id, portal = %portal.id, "portal created");
     let (id, version) = (portal.id, portal.version);
-    let view = PortalView::from(portal);
+    let view = PortalView::of(portal, state.portal_quota);
     let response =
         idempotency::created(&mut tx, key.as_deref(), &view, format!("{PATH}/{id}"), version).await?;
     tx.commit().await?;
@@ -337,6 +399,7 @@ pub async fn create(
     )
 )]
 pub async fn read(
+    State(state): State<AppState>,
     mut tx: TenantTx,
     headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
@@ -351,7 +414,7 @@ pub async fn read(
         return Ok(with_etag(StatusCode::NOT_MODIFIED.into_response(), version));
     }
     Ok(with_etag(
-        ApiJson(PortalView::from(portal)).into_response(),
+        ApiJson(PortalView::of(portal, state.portal_quota)).into_response(),
         version,
     ))
 }
@@ -387,6 +450,7 @@ pub async fn read(
     )
 )]
 pub async fn update(
+    State(state): State<AppState>,
     mut tx: TenantTx,
     headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
@@ -398,13 +462,26 @@ pub async fn update(
     let portal = repo::update(&mut tx, id, if_match.versions(), body.project_id, &input)
         .await?
         .map_err(conflict_problem)?;
+    let portal = with_rate_limit(&mut tx, portal, body.rate_limit_per_minute).await?;
     tracing::info!(target: "audit", actor = %tx.account_id(), portal = %id, "portal changed");
     let version = portal.version;
     tx.commit().await?;
     Ok(with_etag(
-        ApiJson(PortalView::from(portal)).into_response(),
+        ApiJson(PortalView::of(portal, state.portal_quota)).into_response(),
         version,
     ))
+}
+
+/// `portal` once it takes `limit` requests a minute (none: the default).
+async fn with_rate_limit(tx: &mut TenantTx, portal: Portal, limit: Option<u32>) -> Result<Portal, Problem> {
+    let limit = limit.and_then(|l| i32::try_from(l).ok());
+    if portal.rate_limit_per_minute == limit {
+        return Ok(portal);
+    }
+    repo::set_rate_limit(tx, portal.id, limit).await?;
+    repo::find(tx, portal.id)
+        .await?
+        .ok_or_else(|| Problem::new(ErrorCode::NotFound))
 }
 
 /// `PUT /api/v1/portals/{id}/publication`: requires `If-Match`.
@@ -434,6 +511,7 @@ pub async fn update(
     )
 )]
 pub async fn set_publication(
+    State(state): State<AppState>,
     mut tx: TenantTx,
     headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
@@ -453,7 +531,7 @@ pub async fn set_publication(
     let version = portal.version;
     tx.commit().await?;
     Ok(with_etag(
-        ApiJson(PortalView::from(portal)).into_response(),
+        ApiJson(PortalView::of(portal, state.portal_quota)).into_response(),
         version,
     ))
 }
@@ -487,12 +565,231 @@ pub async fn delete(
 ) -> Result<StatusCode, Problem> {
     require_tenant_admin(&tx)?;
     let if_match = require_if_match(&headers)?;
+    let logos = infra::portal_logos::keys_of_portal(&mut tx, id).await?;
     repo::delete(&mut tx, id, if_match.versions())
         .await?
         .map_err(conflict_problem)?;
+    infra::attachments::delete_objects_later(&mut tx, &logos).await?;
     tracing::info!(target: "audit", actor = %tx.account_id(), portal = %id, "portal deleted");
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// The appearance of a portal (L13-US07).
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = PortalAppearance, example = json!({
+    "brandColor": "#0b6e4f",
+    "welcomeTranslations": {"fr": "Comment pouvons-nous vous aider ?", "en": "How can we help?"},
+    "logoId": "01938c9e-7f3a-7cc2-9a41-6b1d2c3e4f50"
+}))]
+pub struct AppearanceBody {
+    /// `#rrggbb`: the portal's whole Material 3 color scheme, light and
+    /// dark, is derived from it. None: the product's theme.
+    #[serde(default)]
+    brand_color: Option<String>,
+    /// The headline of the portal's home per language (`fr`, `en`), at
+    /// most 120 characters on one line; a language left out shows another,
+    /// none shows the portal's name.
+    #[serde(default)]
+    welcome_translations: BTreeMap<String, String>,
+    /// A logo of the portal the antivirus found clean (`POST
+    /// /portals/{id}/logos`); none: no logo. Its other logos are removed.
+    #[serde(default)]
+    logo_id: Option<Uuid>,
+}
+
+/// `PUT /api/v1/portals/{id}/appearance`: requires `If-Match`.
+#[utoipa::path(
+    put,
+    path = "/portals/{id}/appearance",
+    tag = TAG,
+    operation_id = "updatePortalAppearance",
+    summary = "Change a portal's appearance",
+    description = "Tenant admins. The brand color, welcome headline and logo requesters see.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the portal"),
+        ("If-Match" = String, Header, description = "ETag of the version being replaced, or `*`"),
+    ),
+    request_body = AppearanceBody,
+    responses(
+        (status = 200, description = "The portal", body = PortalView, headers(
+            ("ETag" = String, description = "New version of the portal"),
+        )),
+        (status = 400, description = "`validation_failed` (`brandColor`: `format`; `welcomeTranslations.<locale>`: \
+                                      `too_long`, `unsupported_locale`; `logoId`: `not_found`, not a clean logo \
+                                      of the portal)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = FORBIDDEN, body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such portal in this organization", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`portal.logo_not_scanned`: the logo is still being uploaded or scanned",
+         body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "The portal changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn set_appearance(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<AppearanceBody>,
+) -> Result<Response, Problem> {
+    use domain::portal_branding::{clean_welcome, parse_color, validate};
+    require_tenant_admin(&tx)?;
+    let if_match = require_if_match(&headers)?;
+    validate(body.brand_color.as_deref(), &body.welcome_translations).map_err(Problem::validation)?;
+    let appearance = repo::Appearance {
+        brand_color: body.brand_color.as_deref().and_then(parse_color),
+        welcome: clean_welcome(&body.welcome_translations),
+        logo_id: body.logo_id,
+    };
+    let (portal, removed) = repo::set_appearance(&mut tx, id, if_match.versions(), &appearance)
+        .await?
+        .map_err(conflict_problem)?;
+    infra::attachments::delete_objects_later(&mut tx, &removed).await?;
+    tracing::info!(target: "audit", actor = %tx.account_id(), portal = %id, "portal appearance changed");
+    let version = portal.version;
+    tx.commit().await?;
+    Ok(with_etag(
+        ApiJson(PortalView::of(portal, state.portal_quota)).into_response(),
+        version,
+    ))
+}
+
+/// What every visitor of a portal sees of it before getting in: its name
+/// and appearance (L13-US07).
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PortalBranding {
+    #[schema(example = "IT support")]
+    name: String,
+    /// `#rrggbb`, the seed of the portal's color scheme; none: the
+    /// product's theme.
+    #[schema(required = true, example = "#0b6e4f")]
+    brand_color: Option<String>,
+    /// The logo of its header.
+    #[schema(required = true)]
+    logo: Option<BrandingLogo>,
+}
+
+/// A portal's logo, for an `<img>`.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PortalBrandingLogo)]
+pub struct BrandingLogo {
+    /// Its address (`GET /portal/{slug}/logo`), changing with the logo.
+    #[schema(example = "/api/v1/portal/it-support/logo?v=01938c9e-7f3a-7cc2-9a41-6b1d2c3e4f50")]
+    url: String,
+    #[schema(example = 240)]
+    width: i32,
+    #[schema(example = 64)]
+    height: i32,
+}
+
+/// The portal at `slug` if it shows itself to the visitor of `tx`:
+/// published, or opened by a tenant admin (preview); else 404.
+async fn shown(tx: &mut PortalTx, slug: &str) -> Result<Portal, Problem> {
+    let portal = repo::find_by_slug(tx, slug)
+        .await?
+        .ok_or_else(|| Problem::new(ErrorCode::NotFound))?;
+    let tenant_admin = tx
+        .member()
+        .is_some_and(|m| m.tenant_role == TenantRole::TenantAdmin);
+    if portal.published() || tenant_admin {
+        Ok(portal)
+    } else {
+        Err(Problem::new(ErrorCode::NotFound))
+    }
+}
+
+/// `GET /api/v1/portal/{slug}/branding`.
+#[utoipa::path(
+    get,
+    path = "/portal/{slug}/branding",
+    tag = TAG,
+    operation_id = "getPortalBranding",
+    security((), ("session" = [])),
+    summary = "The appearance of a portal",
+    description = "Anyone, whatever the portal's visibility, so that its pages look like it before signing in: \
+                   its name, brand color and logo. Unpublished portals: tenant admins only (preview).",
+    params(("slug" = String, Path, description = "Slug of the portal")),
+    responses(
+        (status = 200, description = "Its appearance", body = PortalBranding),
+        (status = 404, description = "No such portal, or not published", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn branding(
+    mut tx: PortalTx,
+    ApiPath(slug): ApiPath<String>,
+) -> Result<ApiJson<PortalBranding>, Problem> {
+    let portal = shown(&mut tx, &slug).await?;
+    tx.commit().await?;
+    let logo = portal.logo.map(|l| BrandingLogo {
+        url: format!("/api/v1/portal/{}/logo?v={}", portal.slug, l.id),
+        width: l.width,
+        height: l.height,
+    });
+    Ok(ApiJson(PortalBranding {
+        name: portal.name,
+        brand_color: portal.brand_color,
+        logo,
+    }))
+}
+
+/// `GET /api/v1/portal/{slug}/logo`.
+#[utoipa::path(
+    get,
+    path = "/portal/{slug}/logo",
+    tag = TAG,
+    operation_id = "readPortalLogo",
+    security((), ("session" = [])),
+    summary = "The logo of a portal",
+    description = "Anyone, as its appearance: redirects (303) to the PNG the server drew from the uploaded logo. \
+                   The address of the appearance carries the logo's id, so a new logo is a new address.",
+    params(
+        ("slug" = String, Path, description = "Slug of the portal"),
+        ("v" = Option<String>, Query, description = "Id of the logo, ignored: makes each logo an address of its own"),
+    ),
+    responses(
+        (status = 303, description = "To the image", headers(("Location" = String, description = "A presigned URL of the image"))),
+        (status = 404, description = "No such portal, not published, or no logo", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 503, description = "`storage.unavailable`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn logo(
+    State(state): State<AppState>,
+    mut tx: PortalTx,
+    headers: HeaderMap,
+    ApiPath(slug): ApiPath<String>,
+) -> Result<Response, Problem> {
+    let storage = crate::issue_attachments::storage_of(&state)?;
+    let portal = shown(&mut tx, &slug).await?;
+    let logo = portal
+        .logo
+        .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no logo"))?;
+    let host = crate::issue_attachments::browser_host(&state, tx.slug(), &headers);
+    tx.commit().await?;
+    let url = storage.download_url(
+        &host,
+        &logo.image_key,
+        "image/png",
+        &infra::storage::content_disposition("inline", "logo.png"),
+    )?;
+    image_redirect(&url)
+}
+
+/// A redirect to an image the browser may keep for five minutes: well
+/// within the life of the presigned URL.
+pub(crate) fn image_redirect(url: &str) -> Result<Response, Problem> {
+    let location = HeaderValue::from_str(url).map_err(|e| Problem::internal(&e))?;
+    let mut response = StatusCode::SEE_OTHER.into_response();
+    response.headers_mut().insert(header::LOCATION, location);
+    response.headers_mut().insert(
+        header::CACHE_CONTROL,
+        HeaderValue::from_static("private, max-age=300"),
+    );
+    Ok(response)
 }
 
 /// A portal, as its requesters see it.
@@ -510,6 +807,9 @@ pub struct PortalSite {
     self_signup_enabled: bool,
     /// Opened by a tenant admin while unpublished: requesters do not reach it yet.
     preview: bool,
+    /// The headline of its home per language; empty: its name.
+    #[schema(example = json!({"fr": "Comment pouvons-nous vous aider ?", "en": "How can we help?"}))]
+    welcome_translations: BTreeMap<String, String>,
     /// The requester signed in; None for an anonymous visitor.
     #[schema(required = true)]
     viewer: Option<PortalViewer>,
@@ -603,6 +903,7 @@ pub async fn site(mut tx: PortalTx, ApiPath(slug): ApiPath<String>) -> Result<Ap
         visibility: portal.visibility.into(),
         anonymous_enabled: portal.anonymous_enabled,
         self_signup_enabled: portal.self_signup_enabled,
+        welcome_translations: portal.welcome,
         viewer,
     }))
 }
@@ -644,6 +945,37 @@ mod tests {
             problem.errors,
             vec![FieldError::new("anonymousEnabled", "not_allowed")]
         );
+    }
+
+    #[test]
+    fn a_rate_limit_out_of_range_is_named() {
+        let problem = body(serde_json::json!({
+            "name": "Help", "slug": "help", "projectId": Uuid::nil(), "rateLimitPerMinute": 0
+        }))
+        .checked()
+        .unwrap_err();
+        assert_eq!(problem.code, ErrorCode::ValidationFailed);
+        assert_eq!(
+            problem.errors,
+            vec![FieldError::new("rateLimitPerMinute", "out_of_range")]
+        );
+        assert!(
+            body(serde_json::json!({
+                "name": "Help", "slug": "help", "projectId": Uuid::nil(), "rateLimitPerMinute": 100_000
+            }))
+            .checked()
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn appearance_bodies_default_to_nothing_and_refuse_unknown_fields() {
+        let empty: AppearanceBody = serde_json::from_value(serde_json::json!({})).expect("body");
+        assert!(
+            empty.brand_color.is_none() && empty.welcome_translations.is_empty() && empty.logo_id.is_none()
+        );
+        let unknown = serde_json::json!({"brandColor": "#000000", "logo": "x"});
+        assert!(serde_json::from_value::<AppearanceBody>(unknown).is_err());
     }
 
     #[test]
