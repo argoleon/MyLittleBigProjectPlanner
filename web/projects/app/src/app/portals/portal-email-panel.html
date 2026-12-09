@@ -1,0 +1,109 @@
+@let id = template().notice;
+<div class="panel">
+  @if (busy()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  }
+
+  <div class="format">
+    <span class="format-label" [id]="id + '-format'">{{ 'portals.emails.format' | transloco }}</span>
+    <mat-button-toggle-group [formControl]="format" [attr.aria-labelledby]="id + '-format'" hideSingleSelectionIndicator>
+      <mat-button-toggle value="text">{{ 'portals.emails.formats.text' | transloco }}</mat-button-toggle>
+      <mat-button-toggle value="rich">{{ 'portals.emails.formats.rich' | transloco }}</mat-button-toggle>
+    </mat-button-toggle-group>
+  </div>
+
+  <div class="variables">
+    <p class="variables-title" [id]="id + '-variables'">{{ 'portals.emails.variables' | transloco }}</p>
+    <ul class="variables-list" [attr.aria-labelledby]="id + '-variables'">
+      @for (name of template().variables; track name; let i = $index) {
+        <li>
+          <code>{{ variables()[i] }}</code>&ngsp;<span>{{ 'portals.emails.variable.' + name | transloco }}</span>
+        </li>
+      }
+    </ul>
+    <p class="hint">{{ 'portals.emails.linkHint' | transloco }}</p>
+  </div>
+
+  @for (language of languages; track language) {
+    <fieldset class="language">
+      <legend>{{ 'portals.emails.language.' + language | transloco }}</legend>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'portals.emails.subject' | transloco }}</mat-label>
+        <input matInput [formControl]="subject.controls[language]" [maxlength]="subjectMax" required [attr.data-field]="'subject-' + language" />
+        @if (subject.controls[language].hasError('required')) {
+          <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+        } @else if (subject.controls[language].getError('api'); as key) {
+          <mat-error>{{ key | transloco }}</mat-error>
+        }
+      </mat-form-field>
+      @if (format.value === 'rich') {
+        <ui-rich-text-editor
+          [formControl]="rich.controls[language]"
+          [label]="'portals.emails.body' | transloco"
+          [invalid]="rich.controls[language].touched && rich.controls[language].invalid"
+          [attr.data-field]="'body-' + language"
+        />
+        @if (rich.controls[language].touched && rich.controls[language].hasError('required')) {
+          <p class="field-error" role="alert">{{ 'errors.field.required' | transloco }}</p>
+        } @else if (rich.controls[language].getError('api'); as key) {
+          <p class="field-error" role="alert">{{ key | transloco }}</p>
+        }
+      } @else {
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'portals.emails.body' | transloco }}</mat-label>
+          <textarea matInput [formControl]="text.controls[language]" rows="8" [maxlength]="bodyMax" required [attr.data-field]="'body-' + language"></textarea>
+          <mat-hint>{{ 'portals.emails.textHint' | transloco }}</mat-hint>
+          @if (text.controls[language].hasError('required')) {
+            <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+          } @else if (text.controls[language].getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+      }
+    </fieldset>
+  }
+
+  @if (notice(); as message) {
+    <p class="message" [class.info]="message.ok" [class.error]="!message.ok" [attr.role]="message.ok ? 'status' : 'alert'">
+      {{ message.key | transloco }}
+    </p>
+  }
+
+  <div class="actions">
+    @if (dirty()) {
+      <span class="unsaved">{{ 'portals.general.unsaved' | transloco }}</span>
+    }
+    <mat-button-toggle-group
+      [formControl]="previewLanguage"
+      [attr.aria-label]="'portals.emails.previewLanguage' | transloco"
+      hideSingleSelectionIndicator
+    >
+      @for (language of languages; track language) {
+        <mat-button-toggle [value]="language">{{ language.toUpperCase() }}</mat-button-toggle>
+      }
+    </mat-button-toggle-group>
+    <button matButton="outlined" type="button" class="preview-button" [disabled]="busy()" (click)="showPreview()">
+      {{ 'portals.emails.preview' | transloco }}
+    </button>
+    @if (template().customized) {
+      <button matButton type="button" class="reset-button" [disabled]="busy()" (click)="reset()">
+        {{ 'portals.emails.reset' | transloco }}
+      </button>
+    }
+    <button matButton="filled" type="button" class="save-button" [disabled]="busy() || !dirty()" (click)="save()">
+      {{ 'portals.general.save' | transloco }}
+    </button>
+  </div>
+
+  @if (preview(); as shown) {
+    <section class="preview" [attr.aria-labelledby]="id + '-preview'">
+      <h3 class="preview-title" [id]="id + '-preview'">{{ 'portals.emails.previewTitle' | transloco }}</h3>
+      <p class="preview-subject">
+        <span class="preview-label">{{ 'portals.emails.subject' | transloco }}</span>
+        {{ shown.subject }}
+      </p>
+      <!-- Sanitized by the server (escaped text, allow-listed elements), and by Angular again. -->
+      <div class="preview-body" [innerHTML]="shown.html"></div>
+    </section>
+  }
+</div>

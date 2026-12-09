@@ -54,6 +54,7 @@ pub mod pagination;
 pub mod permissions;
 pub mod platform;
 pub mod portal_auth;
+pub mod portal_emails;
 pub mod portal_invitations;
 pub mod portal_requests;
 pub mod portals;

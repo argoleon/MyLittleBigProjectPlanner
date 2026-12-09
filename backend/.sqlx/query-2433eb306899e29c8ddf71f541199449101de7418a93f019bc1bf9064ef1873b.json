@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM portal_email_template WHERE portal_id = $1 AND notice = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2433eb306899e29c8ddf71f541199449101de7418a93f019bc1bf9064ef1873b"
+}

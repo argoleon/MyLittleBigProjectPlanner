@@ -553,6 +553,14 @@ export type { UpdatePortal$Params as UpdatePortal$Params } from './fn/portals/up
 export { updatePortal as updatePortal } from './fn/portals/update-portal';
 export type { DeletePortal$Params as DeletePortal$Params } from './fn/portals/delete-portal';
 export { deletePortal as deletePortal } from './fn/portals/delete-portal';
+export type { ListPortalEmailTemplates$Params as ListPortalEmailTemplates$Params } from './fn/portals/list-portal-email-templates';
+export { listPortalEmailTemplates as listPortalEmailTemplates } from './fn/portals/list-portal-email-templates';
+export type { UpdatePortalEmailTemplate$Params as UpdatePortalEmailTemplate$Params } from './fn/portals/update-portal-email-template';
+export { updatePortalEmailTemplate as updatePortalEmailTemplate } from './fn/portals/update-portal-email-template';
+export type { ResetPortalEmailTemplate$Params as ResetPortalEmailTemplate$Params } from './fn/portals/reset-portal-email-template';
+export { resetPortalEmailTemplate as resetPortalEmailTemplate } from './fn/portals/reset-portal-email-template';
+export type { PreviewPortalEmailTemplate$Params as PreviewPortalEmailTemplate$Params } from './fn/portals/preview-portal-email-template';
+export { previewPortalEmailTemplate as previewPortalEmailTemplate } from './fn/portals/preview-portal-email-template';
 export type { ListPortalInvitations$Params as ListPortalInvitations$Params } from './fn/portals/list-portal-invitations';
 export { listPortalInvitations as listPortalInvitations } from './fn/portals/list-portal-invitations';
 export type { InvitePortal$Params as InvitePortal$Params } from './fn/portals/invite-portal';

@@ -96,14 +96,12 @@ pub enum EmailMessage {
     /// Someone signed up on a portal with the email of an existing member:
     /// the way to sign in instead.
     PortalAccountExists { portal_name: String, link: String },
-    /// A request sent without an account on a portal is received
-    /// (L13-US05): the link to follow it.
-    PortalRequestReceived {
-        portal_name: String,
-        /// `SUP-42`.
-        request_key: String,
-        summary: String,
-        link: String,
+    /// An email to a requester about their request (L13-US06), rendered
+    /// from the portal's template when queued.
+    PortalNotice {
+        subject: String,
+        text: String,
+        html: String,
     },
     /// Link signing an external member in to a portal without password.
     MagicLink {
@@ -281,12 +279,11 @@ pub fn render(message: &EmailMessage, locale: &str) -> RenderedEmail {
         EmailMessage::PortalAccountExists { portal_name, link } => {
             portal_account_exists(locale, portal_name, link)
         }
-        EmailMessage::PortalRequestReceived {
-            portal_name,
-            request_key,
-            summary,
-            link,
-        } => portal_request_received(locale, portal_name, request_key, summary, link),
+        EmailMessage::PortalNotice { subject, text, html } => RenderedEmail {
+            subject: subject.clone(),
+            text: text.clone(),
+            html: html.clone(),
+        },
         EmailMessage::MagicLink {
             display_name,
             portal_name,
@@ -627,43 +624,6 @@ fn portal_sign_up(locale: &str, portal: &str, link: &str, hours: u64) -> Rendere
     message(locale, subject, &hello, &body, link, &button, &ignore)
 }
 
-fn portal_request_received(
-    locale: &str,
-    portal: &str,
-    request: &str,
-    summary: &str,
-    link: &str,
-) -> RenderedEmail {
-    let (subject, hello, body, button, ignore) = if locale == "en" {
-        (
-            format!("Request {request} received · {portal}"),
-            "Hello,".to_owned(),
-            format!(
-                "We received your request {request} “{summary}” on the {portal} portal. Follow it \
-                 and reply to the team with this link, which is yours alone:"
-            ),
-            "Follow my request".to_owned(),
-            "Keep this email: the link works without an account. Create an account on the portal \
-             with this email to find all your requests there."
-                .to_owned(),
-        )
-    } else {
-        (
-            format!("Demande {request} reçue · {portal}"),
-            "Bonjour,".to_owned(),
-            format!(
-                "Nous avons bien reçu votre demande {request} « {summary} » sur le portail {portal}. \
-                 Suivez-la et répondez à l’équipe avec ce lien, qui n’est qu’à vous :"
-            ),
-            "Suivre ma demande".to_owned(),
-            "Gardez cet e-mail : le lien fonctionne sans compte. Créez un compte sur le portail avec \
-             cette adresse pour y retrouver toutes vos demandes."
-                .to_owned(),
-        )
-    };
-    message(locale, subject, &hello, &body, link, &button, &ignore)
-}
-
 fn portal_account_exists(locale: &str, portal: &str, link: &str) -> RenderedEmail {
     let (subject, hello, body, button, ignore) = if locale == "en" {
         (
@@ -931,20 +891,17 @@ mod tests {
         );
         assert!(render(&exists, "en").text.contains("/portal/support/sign-in"));
 
-        let received = EmailMessage::PortalRequestReceived {
-            portal_name: "Support".to_owned(),
-            request_key: "SUP-42".to_owned(),
-            summary: "Mailbox <locked>".to_owned(),
-            link: "https://acme.example.org/portal/support/track?token=abc".to_owned(),
+        // Rendered from the portal's template when queued
+        // (`domain::portal_emails`): sent as it is.
+        let notice = EmailMessage::PortalNotice {
+            subject: "Demande SUP-42 reçue · Support".to_owned(),
+            text: "Bonjour".to_owned(),
+            html: "<p>Bonjour</p>".to_owned(),
         };
-        let email = render(&received, "fr");
+        let email = render(&notice, "en");
         assert_eq!(email.subject, "Demande SUP-42 reçue · Support");
-        assert!(email.text.contains("« Mailbox <locked> »"), "{}", email.text);
-        assert!(email.text.contains("track?token=abc"), "{}", email.text);
-        assert!(email.html.contains("Mailbox &lt;locked&gt;"), "{}", email.html);
-        let email = render(&received, "en");
-        assert_eq!(email.subject, "Request SUP-42 received · Support");
-        assert!(email.text.contains("works without an account"), "{}", email.text);
+        assert_eq!(email.text, "Bonjour");
+        assert_eq!(email.html, "<p>Bonjour</p>");
 
         let magic = EmailMessage::MagicLink {
             display_name: "Paul".to_owned(),

@@ -207,17 +207,17 @@ export const routes: Routes = [
             title: 'portals.tabs.invitations',
             loadComponent: () => import('./portals/portal-invitations-tab').then((m) => m.PortalInvitationsTab),
           },
-          ...(
-            [
-              ['appearance', 'portals.tabs.appearance', 'portals.upcoming.appearance'],
-              ['emails', 'portals.tabs.emails', 'portals.upcoming.emails'],
-            ] as const
-          ).map(([path, title, messageKey]) => ({
-            path,
-            title,
-            data: { messageKey },
+          {
+            path: 'appearance',
+            title: 'portals.tabs.appearance',
+            data: { messageKey: 'portals.upcoming.appearance' },
             loadComponent: () => import('./portals/portal-upcoming-tab').then((m) => m.PortalUpcomingTab),
-          })),
+          },
+          {
+            path: 'emails',
+            title: 'portals.tabs.emails',
+            loadComponent: () => import('./portals/portal-emails-tab').then((m) => m.PortalEmailsTab),
+          },
         ],
       },
       {

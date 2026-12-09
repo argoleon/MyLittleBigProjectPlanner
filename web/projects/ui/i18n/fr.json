@@ -510,7 +510,8 @@
       "required_by_configuration": "La configuration du projet exige ce champ.",
       "required_field_not_offerable": "Ce type de ticket exige un champ qu’un portail ne peut pas proposer.",
       "unavailable": "N’est plus disponible.",
-      "mentions_not_allowed": "Les mentions ne sont pas autorisées ici."
+      "mentions_not_allowed": "Les mentions ne sont pas autorisées ici.",
+      "unknown_variable": "Utilise une variable que cet e-mail ne propose pas."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -3731,8 +3732,7 @@
       "saved": "Les paramètres du portail sont enregistrés."
     },
     "upcoming": {
-      "appearance": "Le logo, les couleurs et le texte d’accueil arrivent avec la personnalisation du portail.",
-      "emails": "Les notifications par email aux demandeurs arrivent avec une étape ultérieure du lot portail."
+      "appearance": "Le logo, les couleurs et le texte d’accueil arrivent avec la personnalisation du portail."
     },
     "requestTypes": {
       "title": "Types de demande",
@@ -3812,6 +3812,54 @@
       "label": "Libellé pour {{ status }}",
       "save": "Enregistrer les libellés",
       "saved": "Les libellés des statuts sont enregistrés."
+    },
+    "emails": {
+      "intro": "Les demandeurs reçoivent ces e-mails au sujet des demandes envoyées sur ce portail. Chacun utilise le modèle par défaut tant que vous n’écrivez pas le vôtre.",
+      "notice": {
+        "received": {
+          "title": "Demande reçue",
+          "hint": "Envoyé dès la création de la demande"
+        },
+        "status_changed": {
+          "title": "Changement de statut",
+          "hint": "Envoyé quand le statut public de la demande change"
+        },
+        "commented": {
+          "title": "Nouvelle réponse",
+          "hint": "Envoyé quand l’équipe écrit un commentaire public"
+        }
+      },
+      "customized": "Personnalisé",
+      "default": "Par défaut",
+      "format": "Format",
+      "formats": {
+        "text": "Texte brut",
+        "rich": "Texte enrichi"
+      },
+      "variables": "Variables",
+      "variable": {
+        "portal": "nom du portail",
+        "key": "clé de la demande",
+        "summary": "résumé de la demande",
+        "status": "son statut public",
+        "comment": "texte du commentaire"
+      },
+      "linkHint": "Un bouton ouvrant la demande (un lien de suivi pour les demandeurs sans compte) et une phrase de conclusion sont ajoutés à chaque e-mail.",
+      "language": {
+        "fr": "Français",
+        "en": "Anglais"
+      },
+      "subject": "Objet",
+      "body": "Corps",
+      "textHint": "Une ligne vide commence un nouveau paragraphe.",
+      "preview": "Aperçu",
+      "previewLanguage": "Langue de l’aperçu",
+      "previewTitle": "Aperçu avec des valeurs d’exemple",
+      "saved": "Le modèle est enregistré : les demandeurs le reçoivent désormais.",
+      "reset": "Utiliser le modèle par défaut",
+      "resetTitle": "Utiliser le modèle par défaut ?",
+      "resetMessage": "Le modèle propre à ce portail pour cet e-mail est supprimé ; les demandeurs reçoivent de nouveau celui par défaut.",
+      "resetDone": "Le modèle par défaut est de nouveau utilisé."
     }
   },
   "portalSite": {
