@@ -37,6 +37,7 @@ const ISSUE: Issue = {
   descriptionHtml: null,
   priority: 'medium',
   reporter: null,
+  anonymousRequester: null,
   assignee: null,
   startDate: null,
   dueDate: null,
@@ -54,6 +55,7 @@ const comment = (id: string, rest: Partial<IssueComment> = {}): IssueComment => 
   author: { id: 'a1', name: 'Lucas Bernard' },
   visibility: 'internal',
   byTransition: false,
+  anonymousRequester: null,
   content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Text' }] }] },
   contentHtml: '<p>Text</p>',
   deleted: false,
@@ -78,7 +80,7 @@ const COMMENTS: IssueComment[] = [
 const DOC = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Deployed' }] }] };
 
 describe('comments on the ticket page', () => {
-  async function openTicket(permissions: string[] = ['view', 'comment']) {
+  async function openTicket(permissions: string[] = ['view', 'comment'], comments: IssueComment[] = COMMENTS) {
     localStorage.clear();
     TestBed.configureTestingModule({
       providers: [
@@ -115,7 +117,7 @@ describe('comments on the ticket page', () => {
     await harness.navigateByUrl('/issues/PLAT-142');
     await reply((url, method) => url.startsWith('/api/v1/issues/PLAT-142') && method === 'GET', ISSUE);
     await reply((url) => url === '/api/v1/nodes/p1/my-permissions', permissions);
-    await reply(isList, COMMENTS);
+    await reply(isList, comments);
     const root = () => document.body;
     // The comments are in their tab, next to the activity (L05-US06).
     const commentsTab = Array.from(root().querySelectorAll<HTMLElement>('[role="tab"]')).find((tab) => tab.textContent?.includes('Comments'));
@@ -133,6 +135,18 @@ describe('comments on the ticket page', () => {
   }
 
   afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+  it('names a requester without an account, or says they were erased (L13-US05)', async () => {
+    const { texts } = await openTicket(
+      ['view', 'comment'],
+      [
+        comment('c5', { author: null, anonymousRequester: { email: 'm.roche@client.example' }, visibility: 'public' }),
+        comment('c6', { author: null, anonymousRequester: { email: null }, visibility: 'public' }),
+        comment('c7', { author: null }),
+      ],
+    );
+    expect(texts('.comment .author')).toEqual(['m.roche@client.example (no account)', 'Erased requester without an account', 'Former member']);
+  });
 
   it('lists the comments with their author, visibility and content, a placeholder once deleted', async () => {
     const { section, texts, text, root } = await openTicket();

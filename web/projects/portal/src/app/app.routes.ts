@@ -51,6 +51,12 @@ export const routes: Routes = [
     title: 'portalAccount.resetPassword.title',
     loadComponent: () => import('./account/password-pages').then((m) => m.ResetPasswordPage),
   },
+  // A request sent without an account, through its emailed link (L13-US05).
+  {
+    path: ':slug/track',
+    title: 'portalTracking.title',
+    loadComponent: () => import('./tracking/tracking-page').then((m) => m.TrackingPage),
+  },
   {
     path: ':slug',
     loadComponent: () => import('./site/portal-site-page').then((m) => m.PortalSitePage),

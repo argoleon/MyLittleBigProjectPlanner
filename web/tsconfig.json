@@ -44,6 +44,9 @@
       "path": "./projects/portal/tsconfig.app.json"
     },
     {
+      "path": "./projects/portal/tsconfig.worker.json"
+    },
+    {
       "path": "./projects/portal/tsconfig.spec.json"
     }
   ]

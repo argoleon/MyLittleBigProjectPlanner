@@ -1,0 +1,9 @@
+/* Web Workers of the portal: the captcha's proof of work (L13-US05). */
+{
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["es2022", "webworker"],
+    "types": []
+  },
+  "include": ["src/**/*.worker.ts"]
+}

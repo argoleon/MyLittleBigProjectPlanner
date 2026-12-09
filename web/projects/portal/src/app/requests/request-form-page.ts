@@ -10,6 +10,7 @@ import { MatSelectModule } from '@angular/material/select';
 import { Router, RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import {
+  AnonymousRequestReceipt,
   Api,
   AttachmentUploader,
   EmptyState,
@@ -24,15 +25,19 @@ import {
   apiValue,
   controlOf,
   errorKeyOf,
+  NewPortalRequestBody,
   formatFileSize,
+  getPortalCaptcha,
   listPortalRequestTypes,
   placeApiErrors,
+  submitAnonymousPortalRequest,
   submitPortalRequest,
   toLocalDate,
 } from 'ui';
 import { FieldInput } from 'ui/field-input';
 import { RichTextDoc, RichTextEditor } from 'ui/rich-text';
 
+import { CaptchaSolver } from '../anonymous/captcha-solver';
 import { CurrentPortal } from '../current-portal';
 
 /** What a request page is told by the form that created the request. */
@@ -62,8 +67,12 @@ export function formFieldOf(entry: PortalRequestField): IssueFormField | null {
  * and the custom ones the configuration offers, each with its label, help
  * and required flag; then files to attach. The request is created first,
  * then each file is uploaded to it; the requester lands on the request.
- * A visitor without an account is asked to sign in (requests without an
- * account come with L13-US05).
+ *
+ * Without an account (L13-US05), on a portal that takes such requests, the
+ * visitor gives an email instead and the browser solves a proof-of-work
+ * captcha; an invisible field catches robots filling in every field. The
+ * page then says where the tracking link went. Files are attached by
+ * requesters with an account only. Elsewhere, the visitor is asked to sign in.
  */
 @Component({
   selector: 'portal-request-form-page',
@@ -96,6 +105,7 @@ export class RequestFormPage {
   private readonly router = inject(Router);
   private readonly uploader = inject(AttachmentUploader);
   private readonly locale = inject(LocaleService);
+  private readonly captcha = inject(CaptchaSolver);
   protected readonly portal = inject(CurrentPortal);
   protected readonly priorities = ISSUE_PRIORITY;
   protected readonly summaryMax = SUMMARY_MAX_CHARS;
@@ -118,6 +128,16 @@ export class RequestFormPage {
   });
   /** The custom fields, by field id. */
   protected readonly fieldControls = new FormGroup<Record<string, FormControl<FieldRaw>>>({});
+  /** Where the tracking link goes, without an account. */
+  protected readonly email = new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.email] });
+  /** Left empty by people: hidden from them and from assistive technologies. */
+  protected readonly website = new FormControl('', { nonNullable: true });
+  /** The visitor sends the request without an account. */
+  protected readonly anonymous = computed(() => !this.portal.viewer() && !!this.portal.site()?.anonymousEnabled);
+  /** The request received without an account. */
+  protected readonly receipt = signal<AnonymousRequestReceipt | null>(null);
+  /** The captcha is being solved. */
+  protected readonly checking = signal(false);
   /** Files to attach once the request exists. */
   protected readonly files = signal<readonly File[]>([]);
   protected readonly submitting = signal(false);
@@ -172,43 +192,64 @@ export class RequestFormPage {
   }
 
   protected async submit(type: PortalRequestType): Promise<void> {
-    if (this.form.invalid || this.fieldControls.invalid) {
+    const anonymous = this.anonymous();
+    if (this.form.invalid || this.fieldControls.invalid || (anonymous && this.email.invalid)) {
       this.form.markAllAsTouched();
       this.fieldControls.markAllAsTouched();
+      this.email.markAsTouched();
       return;
     }
-    const slug = this.slug();
     this.submitting.set(true);
     this.errorKey.set(null);
+    if (anonymous) {
+      await this.submitWithoutAccount(this.requestBody(type));
+    } else {
+      await this.submitAsMember(this.requestBody(type));
+    }
+  }
+
+  /** What the form says, as the API takes it. */
+  private requestBody(type: PortalRequestType): NewPortalRequestBody {
+    const value = this.form.getRawValue();
+    const offered = new Set(type.fields.map((f) => f.builtin));
+    const fields: Record<string, unknown> = {};
+    for (const entry of type.fields) {
+      const field = formFieldOf(entry);
+      if (!field) continue;
+      const sent = apiValue(field, this.fieldControl(field).value);
+      if (sent !== undefined) fields[field.fieldId] = sent;
+    }
+    return {
+      requestTypeId: type.id,
+      summary: value.summary.trim(),
+      description: offered.has('description') && value.description ? value.description : undefined,
+      priority: offered.has('priority') ? value.priority : undefined,
+      dueDate: offered.has('due_date') && value.dueDate ? toLocalDate(value.dueDate) : undefined,
+      fields,
+    };
+  }
+
+  /** The form's controls by the API's field names, under `prefix`. */
+  private controlsFor(prefix: string): Record<string, AbstractControl> {
+    const controls: Record<string, AbstractControl> = {};
+    for (const [name, control] of Object.entries(this.form.controls)) controls[`${prefix}${name}`] = control;
+    for (const [id, control] of Object.entries(this.fieldControls.controls)) controls[`${prefix}fields.${id}`] = control;
+    return controls;
+  }
+
+  private async submitAsMember(body: NewPortalRequestBody): Promise<void> {
+    const slug = this.slug();
     let key: string;
     try {
-      const value = this.form.getRawValue();
-      const offered = new Set(type.fields.map((f) => f.builtin));
-      const fields: Record<string, unknown> = {};
-      for (const entry of type.fields) {
-        const field = formFieldOf(entry);
-        if (!field) continue;
-        const sent = apiValue(field, this.fieldControl(field).value);
-        if (sent !== undefined) fields[field.fieldId] = sent;
-      }
       const created = await this.api.invoke(submitPortalRequest, {
         slug,
         'Idempotency-Key': this.idempotencyKey,
         'Accept-Language': this.locale.language(),
-        body: {
-          requestTypeId: type.id,
-          summary: value.summary.trim(),
-          description: offered.has('description') && value.description ? value.description : undefined,
-          priority: offered.has('priority') ? value.priority : undefined,
-          dueDate: offered.has('due_date') && value.dueDate ? toLocalDate(value.dueDate) : undefined,
-          fields,
-        },
+        body,
       });
       key = created.key;
     } catch (error) {
-      const controls: Record<string, AbstractControl> = { ...this.form.controls };
-      for (const [id, control] of Object.entries(this.fieldControls.controls)) controls[`fields.${id}`] = control;
-      this.errorKey.set(placeApiErrors(error, controls));
+      this.errorKey.set(placeApiErrors(error, this.controlsFor('')));
       this.submitting.set(false);
       return;
     }
@@ -223,5 +264,32 @@ export class RequestFormPage {
     }
     const state: CreatedState = { failedUploads };
     await this.router.navigate(['/', slug, 'requests', key], { state: { ...state } });
+  }
+
+  /** A challenge is used once, solved or not: every try takes a new one. */
+  private async submitWithoutAccount(request: NewPortalRequestBody): Promise<void> {
+    const slug = this.slug();
+    try {
+      this.checking.set(true);
+      const challenge = await this.api.invoke(getPortalCaptcha, { slug });
+      const nonce = await this.captcha.solve(challenge);
+      this.checking.set(false);
+      const receipt = await this.api.invoke(submitAnonymousPortalRequest, {
+        slug,
+        'Accept-Language': this.locale.language(),
+        body: {
+          email: this.email.value.trim(),
+          website: this.website.value || undefined,
+          captcha: { id: challenge.id, nonce },
+          request,
+        },
+      });
+      this.receipt.set(receipt);
+    } catch (error) {
+      this.errorKey.set(placeApiErrors(error, { ...this.controlsFor('request.'), email: this.email }));
+    } finally {
+      this.checking.set(false);
+      this.submitting.set(false);
+    }
   }
 }

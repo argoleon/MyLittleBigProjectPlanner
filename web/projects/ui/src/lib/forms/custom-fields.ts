@@ -122,5 +122,6 @@ export function errorKeyOf(control: FormControl<unknown>): string | null {
   if (errors['maxlength']) return 'errors.field.too_long';
   if (errors['min'] || errors['max']) return 'errors.field.out_of_range';
   if (errors['before_start']) return 'errors.field.before_start';
+  if (errors['email']) return 'errors.field.email';
   return 'errors.field.format';
 }
