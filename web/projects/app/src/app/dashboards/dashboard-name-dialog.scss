@@ -1,0 +1,9 @@
+.name {
+  width: min(28rem, 100%);
+}
+
+.error {
+  margin: 0 0 var(--app-space-3);
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-medium);
+}
