@@ -51,13 +51,25 @@ export const routes: Routes = [
     canActivate: [authGuard],
     children: [
       // Screens not built yet show "coming soon".
-      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/gantt', '/portals', '/portfolios', '/search', '/tickets', '/time', '/workload'].includes(item.route)).map((item) => ({
+      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/dashboards', '/gantt', '/portals', '/portfolios', '/search', '/tickets', '/time', '/workload'].includes(item.route)).map((item) => ({
         path: item.route.slice(1),
         pathMatch: 'full' as const,
         title: item.labelKey,
         data: { titleKey: item.labelKey, icon: item.icon },
         loadComponent: () => import('./coming-soon/coming-soon-page').then((m) => m.ComingSoonPage),
       })),
+      {
+        // The dashboard viewed last, else the first (L14-US01).
+        path: 'dashboards',
+        pathMatch: 'full',
+        title: 'nav.dashboards',
+        loadComponent: () => import('./dashboards/dashboards-page').then((m) => m.DashboardsPage),
+      },
+      {
+        path: 'dashboards/:id',
+        title: 'nav.dashboards',
+        loadComponent: () => import('./dashboards/dashboards-page').then((m) => m.DashboardsPage),
+      },
       {
         path: 'notifications',
         title: 'notifications.title',

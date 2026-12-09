@@ -682,6 +682,10 @@
     "request_type": {
       "limit": "This portal has the maximum number of request types (50)."
     },
+    "dashboard": {
+      "limit": "You have the maximum number of dashboards (50).",
+      "gadget_limit": "This dashboard has the maximum number of gadgets (30)."
+    },
     "portal_invitation": {
       "pending": "This email already has a pending invitation: send it again instead.",
       "accepted": "This email already accepted an invitation to this portal.",
@@ -2244,6 +2248,71 @@
       "openBacklog": "Open the backlog"
     },
     "unestimated": "{{ count }} not estimated"
+  },
+  "dashboards": {
+    "selector": "Dashboard",
+    "actions": "Dashboard actions",
+    "addGadget": "Add a gadget",
+    "loading": "Loading the dashboards",
+    "none": {
+      "title": "No dashboard yet",
+      "message": "Create a dashboard and add the gadgets you need to see at a glance."
+    },
+    "empty": {
+      "title": "No gadget yet",
+      "message": "Add gadgets from the catalog, then move and resize them.",
+      "readOnly": "This dashboard has no gadget."
+    },
+    "fields": {
+      "name": "Name"
+    },
+    "create": {
+      "title": "New dashboard",
+      "submit": "Create"
+    },
+    "rename": {
+      "title": "Rename",
+      "submit": "Rename"
+    },
+    "delete": {
+      "title": "Delete",
+      "message": "Delete the dashboard “{{name}}” and its gadgets? This cannot be undone.",
+      "confirm": "Delete"
+    },
+    "removeGadget": {
+      "title": "Remove the gadget",
+      "message": "Remove the gadget “{{title}}” from this dashboard?",
+      "confirm": "Remove"
+    },
+    "conflict": "This dashboard was changed elsewhere, in another tab or window. Your last change was not saved: reload it to see its current state.",
+    "reload": "Reload",
+    "catalog": {
+      "title": "Add a gadget"
+    },
+    "gadget": {
+      "actions": "Actions of the gadget {{title}}",
+      "moveEarlier": "Move earlier",
+      "moveLater": "Move later",
+      "wider": "Wider",
+      "narrower": "Narrower",
+      "taller": "Taller",
+      "shorter": "Shorter",
+      "remove": "Remove",
+      "movedTo": "{{title}} moved to position {{position}} of {{total}}.",
+      "resizedTo": "{{title}} is now {{width}} columns wide and {{height}} rows high."
+    },
+    "kinds": {
+      "my_tickets": {
+        "title": "My tickets",
+        "description": "Unresolved tickets assigned to you, the most urgent first.",
+        "empty": "No unresolved ticket is assigned to you.",
+        "all": "See all in the search ({{count}})"
+      },
+      "unknown": {
+        "title": "Gadget",
+        "description": "This gadget is not available."
+      }
+    }
   },
   "exports": {
     "title": "Export",

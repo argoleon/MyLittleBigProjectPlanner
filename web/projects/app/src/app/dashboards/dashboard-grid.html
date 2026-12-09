@@ -1,0 +1,73 @@
+<div
+  class="grid"
+  cdkDropList
+  cdkDropListOrientation="mixed"
+  [cdkDropListDisabled]="!editable()"
+  (cdkDropListDropped)="dropped($event)"
+>
+  @for (gadget of gadgets(); track gadget.id; let i = $index; let first = $first; let last = $last) {
+    <section
+      class="gadget"
+      cdkDrag
+      [attr.data-gadget]="gadget.id"
+      [attr.data-wide]="gadget.width > 1"
+      [style.--width]="gadget.width"
+      [style.--height]="gadget.height"
+      [attr.aria-labelledby]="'gadget-' + gadget.id"
+    >
+      <div class="placeholder" *cdkDragPlaceholder></div>
+      <header class="head">
+        @if (editable()) {
+          <mat-icon class="handle" cdkDragHandle aria-hidden="true">drag_indicator</mat-icon>
+        }
+        <h2 class="title" [id]="'gadget-' + gadget.id">{{ gadget.title || (titleKey(gadget) | transloco) }}</h2>
+        @if (editable()) {
+          <button
+            matIconButton
+            type="button"
+            class="gadget-menu"
+            [matMenuTriggerFor]="menu"
+            [attr.aria-label]="'dashboards.gadget.actions' | transloco: { title: gadget.title || (titleKey(gadget) | transloco) }"
+          >
+            <mat-icon aria-hidden="true">more_vert</mat-icon>
+          </button>
+          <mat-menu #menu="matMenu">
+            <button mat-menu-item type="button" class="move-earlier" [disabled]="first" (click)="move(gadget, i, i - 1)">
+              <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'dashboards.gadget.moveEarlier' | transloco }}
+            </button>
+            <button mat-menu-item type="button" class="move-later" [disabled]="last" (click)="move(gadget, i, i + 1)">
+              <mat-icon aria-hidden="true">arrow_forward</mat-icon>{{ 'dashboards.gadget.moveLater' | transloco }}
+            </button>
+            <mat-divider />
+            <button mat-menu-item type="button" class="wider" [disabled]="!canResize(gadget, wider)" (click)="resize(gadget, i, wider)">
+              <mat-icon aria-hidden="true">width_full</mat-icon>{{ 'dashboards.gadget.wider' | transloco }}
+            </button>
+            <button mat-menu-item type="button" class="narrower" [disabled]="!canResize(gadget, narrower)" (click)="resize(gadget, i, narrower)">
+              <mat-icon aria-hidden="true">width_normal</mat-icon>{{ 'dashboards.gadget.narrower' | transloco }}
+            </button>
+            <button mat-menu-item type="button" class="taller" [disabled]="!canResize(gadget, taller)" (click)="resize(gadget, i, taller)">
+              <mat-icon aria-hidden="true">expand</mat-icon>{{ 'dashboards.gadget.taller' | transloco }}
+            </button>
+            <button mat-menu-item type="button" class="shorter" [disabled]="!canResize(gadget, shorter)" (click)="resize(gadget, i, shorter)">
+              <mat-icon aria-hidden="true">compress</mat-icon>{{ 'dashboards.gadget.shorter' | transloco }}
+            </button>
+            <mat-divider />
+            <button mat-menu-item type="button" class="remove" (click)="remove.emit(i)">
+              <mat-icon aria-hidden="true">delete</mat-icon>{{ 'dashboards.gadget.remove' | transloco }}
+            </button>
+          </mat-menu>
+        }
+      </header>
+      <div class="body">
+        @switch (gadget.kind) {
+          @case ('my_tickets') {
+            <app-my-tickets-gadget [query]="gadget.query ?? ''" />
+          }
+          @default {
+            <p class="unavailable">{{ 'dashboards.kinds.unknown.description' | transloco }}</p>
+          }
+        }
+      </div>
+    </section>
+  }
+</div>
