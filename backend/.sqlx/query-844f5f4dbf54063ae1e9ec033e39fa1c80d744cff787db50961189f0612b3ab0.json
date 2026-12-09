@@ -1,0 +1,94 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO portal_email_template (id, tenant_id, portal_id, notice, format, subject, body, updated_by)\n        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7)\n        ON CONFLICT (tenant_id, portal_id, notice) DO UPDATE\n            SET format = EXCLUDED.format, subject = EXCLUDED.subject, body = EXCLUDED.body,\n                updated_by = EXCLUDED.updated_by, version = portal_email_template.version + 1\n        RETURNING notice, format, subject, body, updated_at, version\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "notice",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal_email_template",
+            "name": "notice"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "format",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "portal_email_template",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "subject",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "portal_email_template",
+            "name": "subject"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "body",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "portal_email_template",
+            "name": "body"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "updated_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "portal_email_template",
+            "name": "updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "portal_email_template",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "844f5f4dbf54063ae1e9ec033e39fa1c80d744cff787db50961189f0612b3ab0"
+}

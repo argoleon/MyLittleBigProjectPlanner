@@ -48,6 +48,7 @@ pub mod oidc;
 pub mod overload;
 pub mod permissions;
 pub mod portal_accounts;
+pub mod portal_emails;
 pub mod portals;
 pub mod query;
 pub mod rank;

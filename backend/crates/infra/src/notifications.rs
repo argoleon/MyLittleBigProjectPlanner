@@ -351,6 +351,16 @@ pub async fn dispatch(
     } else {
         notify(conn, event_id, &pending, link_of).await?
     };
+    // The requester of a request sent through a portal (L13-US06).
+    dispatched.emailed += crate::portal_emails::notify(
+        conn,
+        &pending.kind,
+        pending.aggregate_id,
+        &pending.payload,
+        pending.actor_id,
+        link_of,
+    )
+    .await?;
     // Real time: the tickets changed, and who has new notifications.
     let mut signals = Vec::new();
     if pending.kind.starts_with("issue.")

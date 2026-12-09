@@ -57,6 +57,7 @@ use crate::notifications;
 use crate::openapi;
 use crate::platform;
 use crate::portal_auth;
+use crate::portal_emails;
 use crate::portal_invitations;
 use crate::portal_requests;
 use crate::portals;
@@ -348,6 +349,9 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(portals::read, portals::update, portals::delete))
         .routes(routes!(portals::set_publication))
         .routes(routes!(portals::site))
+        .routes(routes!(portal_emails::list))
+        .routes(routes!(portal_emails::update, portal_emails::reset))
+        .routes(routes!(portal_emails::preview))
         .routes(routes!(portal_invitations::list, portal_invitations::create))
         .routes(routes!(portal_invitations::resend))
         .routes(routes!(portal_invitations::revoke))

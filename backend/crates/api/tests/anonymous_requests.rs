@@ -256,19 +256,42 @@ async fn queued(db: &TestDb, to: &str) -> Vec<Value> {
     payloads.into_iter().map(|p| p["message"].clone()).collect()
 }
 
-/// The token of the tracking link last emailed to `to`.
+/// Dispatches the outbox events of `tenant` as the worker does: the
+/// requesters' emails are queued, and stay in the queue to be read.
+async fn dispatch(db: &TestDb, tenant: &SeedTenant) {
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
+    let events: Vec<infra::uuid::Uuid> = infra::sqlx::query_scalar(
+        "SELECT id FROM outbox_event WHERE processed_at IS NULL ORDER BY created_at, id",
+    )
+    .fetch_all(&mut *tx)
+    .await
+    .unwrap();
+    let link = |slug: &str, path: &str| Some(format!("https://{slug}.example.test/{path}"));
+    for event in events {
+        infra::notifications::dispatch(&mut tx, event, &link)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+}
+
+/// The token of the tracking link last emailed to `to`, once the events
+/// are dispatched.
 async fn tracking_token(db: &TestDb, tenant: &SeedTenant, to: &str) -> String {
+    dispatch(db, tenant).await;
     let emails = queued(db, to).await;
     let message = emails.last().unwrap_or_else(|| panic!("no email to {to}"));
-    assert_eq!(message["type"], "portal_request_received", "{message}");
-    let link = message["link"].as_str().unwrap();
+    assert_eq!(message["type"], "portal_notice", "{message}");
+    let text = message["text"].as_str().unwrap();
     let prefix = format!(
         "https://{}.example.test/portal/it-support/track?token=",
         tenant.slug
     );
-    link.strip_prefix(&prefix)
-        .unwrap_or_else(|| panic!("{link} is not {prefix}…"))
-        .to_owned()
+    let start = text
+        .find(&prefix)
+        .unwrap_or_else(|| panic!("{text} has no {prefix}…"))
+        + prefix.len();
+    text[start..].split_whitespace().next().unwrap().to_owned()
 }
 
 fn tracking(api: &TestApi, tenant: &SeedTenant, path: &str, body: &Value) -> reqwest::RequestBuilder {
@@ -303,8 +326,9 @@ async fn an_anonymous_request_is_received_and_followed_through_its_link() {
     assert_eq!(receipt, json!({"key": "SUP-1", "email": requester}));
     let token = tracking_token(&db, a, &requester).await;
     let emails = queued(&db, &requester).await;
-    assert_eq!(emails[0]["request_key"], "SUP-1");
-    assert_eq!(emails[0]["portal_name"], "IT support");
+    // The acknowledgment, in the language of the browser (L13-US06).
+    assert_eq!(emails.len(), 1);
+    assert_eq!(emails[0]["subject"], "Request SUP-1 received · IT support");
 
     // The team sees a ticket without reporter, sent by that email.
     let (status, ticket) = send(admin(&api, a, Method::GET, "/api/v1/issues/SUP-1")).await;
@@ -369,6 +393,18 @@ async fn an_anonymous_request_is_received_and_followed_through_its_link() {
     let (_, activity) = send(admin(&api, a, Method::GET, "/api/v1/issues/SUP-1/activity")).await;
     let commented = find(&activity["items"], "action", "comment_created");
     assert_eq!(commented["origin"], "portal");
+
+    // The team's public answer was emailed with a new link of its own
+    // (L13-US06); the internal note and the requester's comment were not.
+    let answered_token = tracking_token(&db, a, &requester).await;
+    let emails = queued(&db, &requester).await;
+    assert_eq!(emails.len(), 2, "{emails:?}");
+    assert_eq!(emails[1]["subject"], "New reply on SUP-1 · IT support");
+    assert!(emails[1]["text"].as_str().unwrap().contains("We are on it."));
+    assert_ne!(answered_token, token);
+    let (status, tracked) = send(tracking(&api, a, "", &json!({"token": answered_token}))).await;
+    assert_eq!(status, 200, "{tracked}");
+    assert_eq!(tracked["request"]["key"], "SUP-1");
 
     // A second request: its own link, which opens it and nothing else.
     let (status, second) = submit(&api, a, "203.0.113.1", &requester, &mailbox(&s, "Printer")).await;
