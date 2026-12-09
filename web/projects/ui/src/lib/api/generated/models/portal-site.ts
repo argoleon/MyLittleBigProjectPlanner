@@ -27,4 +27,11 @@ export interface PortalSite {
   slug: string;
   viewer: (PortalViewer | null);
   visibility: PortalVisibility;
+
+  /**
+   * The headline of its home per language; empty: its name.
+   */
+  welcomeTranslations: {
+[key: string]: string;
+};
 }

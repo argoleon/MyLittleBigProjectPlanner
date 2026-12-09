@@ -310,7 +310,8 @@ async fn publishing_opens_the_portal_and_fixes_its_slug_until_unpublished() {
         site,
         json!({
             "slug": "help", "name": "IT support", "visibility": "public",
-            "anonymousEnabled": true, "selfSignupEnabled": true, "preview": false, "viewer": null
+            "anonymousEnabled": true, "selfSignupEnabled": true, "preview": false, "viewer": null,
+            "welcomeTranslations": {}
         })
     );
 

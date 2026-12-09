@@ -59,6 +59,8 @@ use crate::platform;
 use crate::portal_auth;
 use crate::portal_emails;
 use crate::portal_invitations;
+use crate::portal_logos;
+use crate::portal_quota;
 use crate::portal_requests;
 use crate::portals;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
@@ -95,6 +97,10 @@ pub fn router(state: AppState) -> Router {
         .route(infra::health::LIVE_PATH, get(live))
         .route(infra::health::READY_PATH, get(ready))
         .fallback(|| async { Problem::new(ErrorCode::NotFound) })
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            portal_quota::limit,
+        ))
         .with_state(state)
 }
 
@@ -349,6 +355,13 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(portals::read, portals::update, portals::delete))
         .routes(routes!(portals::set_publication))
         .routes(routes!(portals::site))
+        .routes(routes!(portals::set_appearance))
+        .routes(routes!(portals::branding))
+        .routes(routes!(portals::logo))
+        .routes(routes!(portal_logos::create))
+        .routes(routes!(portal_logos::uploaded))
+        .routes(routes!(portal_logos::read))
+        .routes(routes!(portal_logos::content))
         .routes(routes!(portal_emails::list))
         .routes(routes!(portal_emails::update, portal_emails::reset))
         .routes(routes!(portal_emails::preview))
