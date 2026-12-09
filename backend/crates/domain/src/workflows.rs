@@ -33,6 +33,18 @@ impl Category {
     pub fn parse(raw: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|category| category.as_str() == raw)
     }
+
+    /// Its label in the application, in French or else English.
+    pub const fn label(self, french: bool) -> &'static str {
+        match (self, french) {
+            (Self::Todo, true) => "À faire",
+            (Self::Todo, false) => "To do",
+            (Self::InProgress, true) => "En cours",
+            (Self::InProgress, false) => "In progress",
+            (Self::Done, true) => "Terminé",
+            (Self::Done, false) => "Done",
+        }
+    }
 }
 
 /// Longest label of a workflow, a status or a transition, in characters.
@@ -315,6 +327,8 @@ mod tests {
             assert_eq!(Category::parse(category.as_str()), Some(category));
         }
         assert_eq!(Category::parse("progress"), None);
+        assert_eq!(Category::InProgress.label(true), "En cours");
+        assert_eq!(Category::Done.label(false), "Done");
     }
 
     #[test]

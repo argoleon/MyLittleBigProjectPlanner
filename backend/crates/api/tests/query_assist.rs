@@ -87,7 +87,13 @@ async fn typing_stat_suggests_status_then_its_keys_with_their_labels() {
         (fields["from"].clone(), fields["to"].clone()),
         (json!(0), json!(4))
     );
-    assert_eq!(texts(&fields), [("field".to_owned(), "status".to_owned())]);
+    assert_eq!(
+        texts(&fields),
+        [
+            ("field".to_owned(), "status".to_owned()),
+            ("field".to_owned(), "statusCategory".to_owned())
+        ]
+    );
 
     let operators = suggest(&api, a, "status ").await;
     assert_eq!(
@@ -119,6 +125,15 @@ async fn typing_stat_suggests_status_then_its_keys_with_their_labels() {
         (french["from"].clone(), french["to"].clone()),
         (json!(17), json!(21))
     );
+
+    // The three categories of statusCategory, with their labels (L14-US01).
+    let categories = suggest(&api, a, "statusCategory != ").await;
+    assert_eq!(values(&categories), ["todo", "in_progress", "done"]);
+    assert_eq!(find(&categories, "done")["label"], "Done");
+    let request = api.request(Method::POST, a, "/api/v1/search/suggestions");
+    let french = suggest_as(request, "statusCategory = in", "fr").await;
+    assert_eq!(values(&french), ["in_progress"]);
+    assert_eq!(find(&french, "in_progress")["label"], "En cours");
 
     // Custom fields by key, with their label; after a mistake, nothing.
     let custom = suggest(&api, a, "story").await;
