@@ -30,6 +30,7 @@ use infra::load_aggregates::AGGREGATES_JOB as LOAD_AGGREGATES_JOB;
 use infra::notifications::{DISPATCH_JOB, DispatchJob, PUBLISH_JOB, PublishJob};
 use infra::occurrences::{MATERIALIZE_JOB, MaterializeJob};
 use infra::platform::PURGE_TENANT_JOB;
+use infra::portal_logos;
 use infra::sqlx::postgres::{PgConnection, PgPool};
 use time::OffsetDateTime;
 
@@ -158,6 +159,38 @@ impl JobHandler for Jobs {
                         .map_err(retry)?
                     {
                         tracing::info!(attachment = %expire.attachment_id, "upload never came: forgotten");
+                    }
+                    Ok(())
+                }
+                portal_logos::SCAN_JOB => {
+                    let scan: portal_logos::LogoJob = payload(job)?;
+                    let clamav = self
+                        .clamav
+                        .as_deref()
+                        .ok_or_else(|| JobError::Retry("no antivirus configured (CLAMAV_ADDR)".to_owned()))?;
+                    let scanned = portal_logos::scan(conn, self.storage()?, clamav, scan.logo_id)
+                        .await
+                        .map_err(|e: ScanError| retry(e))?;
+                    match &scanned {
+                        portal_logos::Scanned::Infected(signature) => tracing::warn!(
+                            target: "audit",
+                            logo = %scan.logo_id,
+                            signature,
+                            "infected portal logo removed"
+                        ),
+                        portal_logos::Scanned::Rejected => {
+                            tracing::warn!(logo = %scan.logo_id, "uploaded portal logo rejected");
+                        }
+                        portal_logos::Scanned::Clean { .. } | portal_logos::Scanned::Skipped => {
+                            tracing::info!(logo = %scan.logo_id, outcome = ?scanned, "portal logo scanned");
+                        }
+                    }
+                    Ok(())
+                }
+                portal_logos::EXPIRE_JOB => {
+                    let expire: portal_logos::LogoJob = payload(job)?;
+                    if portal_logos::expire(conn, expire.logo_id).await.map_err(retry)? {
+                        tracing::info!(logo = %expire.logo_id, "portal logo upload never came: forgotten");
                     }
                     Ok(())
                 }

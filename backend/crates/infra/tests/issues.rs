@@ -64,7 +64,7 @@ async fn create(conn: &mut PgConnection, project: Uuid, key: &str, reporter: Uui
             summary,
             description: None,
             priority: "medium",
-            reporter_id: reporter,
+            reporter_id: Some(reporter),
             assignee_id: None,
             start_date: None,
             due_date: None,
@@ -334,7 +334,7 @@ async fn a_move_takes_the_next_key_of_its_project_and_keeps_the_former_one() {
             summary: "Child",
             description: None,
             priority: "medium",
-            reporter_id: admin,
+            reporter_id: Some(admin),
             assignee_id: None,
             start_date: None,
             due_date: None,
@@ -409,4 +409,40 @@ async fn a_transition_writes_the_status_assignee_and_values_and_bumps_the_versio
         .unwrap();
     assert_eq!((unassigned.assignee_id, unassigned.version), (None, 3));
     tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_requester_finds_the_tickets_they_reported_in_a_project_newest_first() {
+    let db = TestDb::new().await;
+    let a = &db.tenant_a;
+    let (sup, admin) = project(&db, a, "SUP").await;
+    let (ops, _) = project(&db, a, "OPS").await;
+    let requester = db.add_member(a, TenantRole::Member).await.account_id;
+
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let first = create(&mut tx, sup, "SUP", requester, "First").await;
+    create(&mut tx, sup, "SUP", admin, "Someone else's").await;
+    create(&mut tx, ops, "OPS", requester, "Another project").await;
+    let second = create(&mut tx, sup, "SUP", requester, "Second").await;
+    tx.commit().await.unwrap();
+
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let page = issues::reported_in(&mut tx, sup, requester, None, 1)
+        .await
+        .unwrap();
+    assert_eq!(page.items, std::slice::from_ref(&second));
+    let next = page.next.unwrap();
+    let page = issues::reported_in(&mut tx, sup, requester, Some(next), 1)
+        .await
+        .unwrap();
+    assert_eq!(page.items, std::slice::from_ref(&first));
+    assert!(page.next.is_none());
+    tx.commit().await.unwrap();
+
+    // Another tenant finds none of them.
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_b.id).await.unwrap();
+    let page = issues::reported_in(&mut tx, sup, requester, None, 10)
+        .await
+        .unwrap();
+    assert!(page.items.is_empty());
 }

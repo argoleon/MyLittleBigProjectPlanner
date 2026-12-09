@@ -347,7 +347,7 @@ async fn an_assignment_that_would_overload_its_resource_is_provisional() {
             summary: "Migration weekend",
             description: None,
             priority: "medium",
-            reporter_id: s.admin,
+            reporter_id: Some(s.admin),
             assignee_id: None,
             start_date: Some(busy),
             due_date: Some(busy),

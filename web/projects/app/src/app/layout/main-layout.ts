@@ -29,7 +29,7 @@ import { MfaDialog } from './mfa-dialog';
   selector: 'app-main-layout',
   imports: [AccountMenu, NotificationBell, RouterOutlet, Shell, TenantSwitcher],
   template: `
-    <ui-shell [navItems]="navigation">
+    <ui-shell [navItems]="navigation()">
       <ui-tenant-switcher
         uiShellDrawerHeader
         [tenants]="tenants()"
@@ -52,8 +52,11 @@ import { MfaDialog } from './mfa-dialog';
   `,
 })
 export class MainLayout {
-  protected readonly navigation = NAVIGATION;
   protected readonly auth = inject(AuthService);
+  /** Portals are the tenant admins' (§3): the others do not see the entry. */
+  protected readonly navigation = computed(() =>
+    NAVIGATION.filter((item) => item.route !== '/portals' || this.auth.session()?.account.tenantRole === 'tenant_admin'),
+  );
   protected readonly router = inject(Router);
   private readonly myAccount = inject(MyAccount);
 

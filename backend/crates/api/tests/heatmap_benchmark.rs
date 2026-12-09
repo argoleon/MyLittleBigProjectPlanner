@@ -81,7 +81,7 @@ async fn seed(db: &TestDb) {
                 summary: if i == 0 { "Build" } else { "Run" },
                 description: None,
                 priority: "medium",
-                reporter_id: admin,
+                reporter_id: Some(admin),
                 assignee_id: None,
                 start_date: None,
                 due_date: None,

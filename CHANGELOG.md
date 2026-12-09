@@ -4,6 +4,68 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-09
+
+Work package **L13 Portal**: request portals on a project, public, authenticated, internal or by invitation; request types with forms built from the project configuration; requests sent and followed by requesters with an account (external accounts invited or signed up, sign-in links sent by email) or without one (an email, a self-hosted proof-of-work captcha, a tracking link); emails to requesters with each portal's own templates; each portal's brand color, logo and welcome text, and request quotas.
+
+### Added
+
+- **Request portals: creation and access** (#349)
+  - **Portals** in the navigation, for tenant admins only: the organization's portals with their target project, access and state; **New portal** creates a draft from a name, an address (`/portal/<slug>`, suggested from the name) and a project.
+  - A portal's settings (tabs General, Request types, Invitations, Appearance, Emails). **General** sets who reaches it: **Public** (everyone, without an account if requests without an account are allowed), **Authenticated** (any account of the organization, internal or external), **Internal** (internal accounts) or **Invitation only** (invited accounts, invitations coming with the external accounts). Requests without an account are for public portals only, open sign-up for public and authenticated ones: the other combinations are turned off and refused.
+  - **Publish** opens the portal to requesters; unpublished, its address answers “not found” to everyone but tenant admins, who preview it. The address of a published portal stays; the target project must be a live project; only an unpublished portal is deleted, the tickets it created staying in their project.
+  - At `/portal/<slug>`, the portal says whether the visitor gets in, must sign in, or is refused.
+  - `GET|POST /api/v1/portals`, `GET|PUT|DELETE /api/v1/portals/{id}`, `PUT /api/v1/portals/{id}/publication` (tenant admins, `If-Match`), `GET /api/v1/portal/{slug}` (for requesters, with or without a session); error codes `portal.slug_taken`, `portal.slug_locked`, `portal.published`, `portal.option_not_allowed`, `portal.sign_in_required`, `portal.access_denied`.
+
+- **Request types of portals** (#354)
+  - The **Request types** tab of a portal lists what requesters choose from, in an order set by dragging or with the arrow buttons; each has a name and description in French and English, an icon and the ticket type it creates (neither a sub-task nor a milestone type), 50 per portal at most.
+  - Its **form** is built from the project configuration: the summary, always required; the description, priority and due date; the fields that apply to the ticket type and are not hidden at creation, except people, groups and ticket links. Each may be required and get its own label and help text. The fields the configuration requires stay on the form, required.
+  - When the configuration changes, forms follow when read: fields no longer offered are left out, newly required ones added; a request type whose ticket type is gone, or that would need a field a portal cannot offer, is hidden from requesters and flagged in the tab.
+  - **Status labels shown to requesters**: the portal's own label of each status, else the label set in the project configuration, else “Open”, “In progress” or “Done”; internal status names are never shown.
+  - The portal home lists its request types in the requester's language. The target project of a portal with request types no longer changes.
+  - `GET|POST /api/v1/portals/{id}/request-types`, `GET|PUT|DELETE /api/v1/portals/{id}/request-types/{requestTypeId}` (`If-Match`), `PUT /api/v1/portals/{id}/request-types/order`, `GET /api/v1/portals/{id}/request-type-options`, `GET|PUT /api/v1/portals/{id}/status-labels`, `GET /api/v1/portal/{slug}/request-types`; error codes `portal.project_locked`, `request_type.limit`; field errors `not_allowed` (`issueTypeId`), `missing_required`, `required_by_configuration`, `not_offered`.
+
+- **Requests on portals** (#359)
+  - The portal shows its name and who is signed in, with **My requests** and **Sign out**, or **Sign in**, which brings the requester back to the portal page they came from.
+  - The portal home lists the request types as cards; each opens its **form**, built from the request type in its order (summary, description, priority, due date and custom fields, with their labels, help and required marks), with files to attach. The ticket is created in the portal's project, the requester as its reporter; files are then uploaded to it and scanned by the antivirus.
+  - **My requests** lists every ticket the requester reported in the portal's project, newest first, with the status label requesters see. A request shows its status, description, files (downloadable once found clean) and its **public** comments only; the requester replies, and attaches files, even once it is done. In the application, the activity of a ticket says what came “via the portal”.
+  - Custom field inputs and the placement of API errors on form fields move to the shared library, for the application and the portal alike.
+  - `GET|POST /api/v1/portal/{slug}/requests`, `GET /api/v1/portal/{slug}/requests/{key}`, `POST /api/v1/portal/{slug}/requests/{key}/comments`, `POST /api/v1/portal/{slug}/requests/{key}/attachments`, `POST …/attachments/{attachmentId}/uploaded`, `GET …/attachments/{attachmentId}/content` (requesters signed in; `Idempotency-Key` on submission); `viewer` on `GET /api/v1/portal/{slug}`; history origin `portal`; field errors `unavailable` (`requestTypeId`), `not_offered`, `mentions_not_allowed`.
+
+- **External accounts on portals** (#364)
+  - Portal pages for external accounts: **sign in** with a password or a link sent by email (valid 15 minutes, once), **sign up** when the portal takes sign-ups (the email proven first, its link valid 24 hours), **forgotten password**. Members of the organization are sent to its own sign-in page, its SSO and multi-factor policy unchanged; external accounts are refused everywhere in the application.
+  - The **Invitations** tab of a public, authenticated or invitation-only portal invites emails, sends an invitation again and revokes it; an invitation is valid 7 days. Accepting it creates the external account, or brings an existing member who keeps their own sign-in, and opens the portal until revoked.
+  - `GET|POST /api/v1/portals/{id}/invitations`, `POST …/invitations/{invitationId}/resend`, `DELETE …/invitations/{invitationId}`; `GET /api/v1/portal/{slug}/entrance`, `POST /api/v1/portal/{slug}/invitation`, `…/invitation/accept`, `…/sign-up`, `…/sign-up/verification`, `…/sign-up/complete`, `…/sign-in`, `…/magic-link`, `…/magic-link/sign-in`, `…/password-reset`, `…/sign-out`.
+
+- **Requests without an account** (#368)
+  - A published public portal may take requests from an email alone. A captcha tells people from robots without asking anything: the browser solves a proof of work in about a second (self-hosted, no third party). Requests are limited per address and per email (5 an hour by default).
+  - The requester receives a **tracking link** by email: it opens the request with its public status, description, public comments and files, and lets them reply. A link changed by hand, or one of an erased requester, is refused.
+  - Once the email is proven (an invitation accepted, a sign-up finished, or a member opening a link), the requester's tickets go to that account, its reporter and watcher from then on.
+  - In the application, such tickets and comments show the requester's email “(no account)”. Tenant admins erase a requester by email (GDPR): the email and links go, the tickets stay.
+  - `GET /api/v1/portal/{slug}/captcha`, `POST …/anonymous-requests`, `POST …/tracking`, `…/tracking/comments`, `…/tracking/attachments/{attachmentId}/content`, `POST /api/v1/tenant/anonymous-requesters/erasure`; `anonymousRequester` on tickets and comments; error codes `portal.anonymous_disabled`, `portal.submission_rejected`, `captcha.invalid`, `portal.tracking_link_invalid`.
+
+- **Emails to requesters** (#374)
+  - A request sent through a portal, with an account or without one, emails its requester: the acknowledgment, a change of the status label requesters see, and each public reply of the team (not their own). Requesters without an account get a tracking link in each email, members a link to the request on the portal.
+  - The **Emails** tab of a portal writes its own templates or keeps the default ones: a subject and a body in French and English, in plain or rich text, with the variables `{{portal}}`, `{{key}}`, `{{summary}}`, `{{status}}` and `{{comment}}`, previewed with sample values. The link to the request and a closing line are always added.
+  - `GET /api/v1/portals/{id}/email-templates`, `PUT|DELETE …/email-templates/{notice}`, `POST …/email-templates/{notice}/preview`; field error `unknown_variable`.
+
+- **Portal appearance and quotas** (#378)
+  - The **Appearance** tab of a portal sets its **brand color** (the default theme, five presets or any color), from which the whole portal is themed, light and dark, with accessible contrasts; its **logo** (PNG, JPEG or WebP, 2 MB at most), scanned by the antivirus and redrawn by the server before it can be chosen; and the **welcome text** of its home in French and English. A preview shows the portal light and dark.
+  - The portal shows its logo and name on every page, sign-in and tracking pages included, and welcomes visitors with its headline in their language.
+  - **Quotas** on the portals' API: requests per minute per portal (300 by default; each portal may set its own in its General tab) and for all the portals of the organization (1,000 by default). Beyond, `429 too_many_requests` with `Retry-After`; every answer carries `RateLimit-*` headers. The application's own API is not counted.
+  - `PUT /api/v1/portals/{id}/appearance` (`If-Match`), `POST /api/v1/portals/{id}/logos`, `GET …/logos/{logoId}`, `POST …/logos/{logoId}/uploaded`, `GET …/logos/{logoId}/content`, `GET /api/v1/portal/{slug}/branding`, `GET /api/v1/portal/{slug}/logo`; `rateLimitPerMinute` on portals; error code `portal.logo_not_scanned`.
+
+### Fixed
+
+- The notification bell's accessible name says the count its badge shows: "99+" beyond 99 unread, instead of the exact number (WCAG 2.5.3, *Label in Name*).
+
+### Upgrading from 0.12.0
+
+- **Migrations**: seven, adding the portals and their request types, status labels, invitations, sign-up and sign-in links, requesters without an account and their tracking links, email templates and logos, all under row-level security; the history origin `portal`; `issue.portal_id`, `issue.anonymous_requester_id` and `comment.anonymous_requester_id`. Nothing existing is converted.
+- **Configuration** (api, all optional): `PORTAL_ANONYMOUS_HOURLY_LIMIT` (5), `PORTAL_RATE_LIMIT_PER_MINUTE` (300) and `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` (1000), described in `deploy/.env.example`. Captcha challenges and quotas use Valkey, already required.
+- **Worker**: it now sends the requesters' emails (their links need `PUBLIC_URL`) and scans and redraws portal logos with ClamAV.
+- **Portals** are reached at `/portal/<slug>` on the organization's host and created by tenant admins (**Portals** in the navigation); none exists after the upgrade.
+
 ## [0.12.0] - 2026-12-05
 
 Work package **L12 Gantt**: a multi-project Gantt of a query's tickets grouped by project, with milestones and summary bars, drawn on canvases with only what is in view (5,000 tickets, gated in CI); bars moved and resized with or without their assignments (calendar or working days, overloads checked), finish-to-start dependencies with a lag drawn on the chart and those not met flagged, cycles refused; keyboard use and an equivalent table view; other members' changes shown live.
@@ -579,6 +641,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.13.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.13.0
 [0.12.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.12.0
 [0.11.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.11.0
 [0.10.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.10.0

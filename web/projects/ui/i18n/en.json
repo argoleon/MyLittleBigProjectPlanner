@@ -42,7 +42,7 @@
     },
     "portalHome": {
       "title": "Welcome to the portal",
-      "message": "Request forms come with a later work package."
+      "message": "Open the address of the portal you were given."
     }
   },
   "status": {
@@ -502,7 +502,19 @@
       "day_limit": "Your time on this day would exceed 24 h.",
       "in_future": "Time is logged up to today, not ahead.",
       "unknown_resource": "This resource does not exist or is inactive.",
-      "not_a_dependency": "Only a dependency (blocks, depends on) has a lag."
+      "not_a_dependency": "Only a dependency (blocks, depends on) has a lag.",
+      "builtin_or_field_id": "Choose either a built-in field or a field of the configuration.",
+      "locked": "Cannot change while the portal has request types.",
+      "missing_required": "A field the configuration requires is missing.",
+      "not_offered": "This field cannot be on a portal form for this ticket type.",
+      "required_by_configuration": "The project configuration requires this field.",
+      "required_field_not_offerable": "This ticket type requires a field a portal cannot offer.",
+      "unavailable": "No longer available.",
+      "mentions_not_allowed": "Mentions are not allowed here.",
+      "unknown_variable": "Uses a variable this email does not offer.",
+      "empty": "The file is empty.",
+      "too_large": "The file is too large.",
+      "unsupported": "This type of file is not accepted."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -649,6 +661,34 @@
       "name_taken": "This project already has a version with this name.",
       "not_unreleased": "This version is released or archived already.",
       "not_released": "This version is not released."
+    },
+    "portal": {
+      "slug_taken": "Another portal of the organization has this address.",
+      "slug_locked": "The address of a published portal does not change: unpublish it first.",
+      "published": "A published portal cannot be deleted: unpublish it first.",
+      "option_not_allowed": "An option is not allowed by the portal’s access setting.",
+      "sign_in_required": "Sign in to open this portal.",
+      "access_denied": "Your account does not give access to this portal.",
+      "project_locked": "The portal has request types: its project cannot change.",
+      "link_invalid": "This link is invalid, expired or already used.",
+      "sign_up_disabled": "This portal does not take sign-ups: ask its team for an invitation.",
+      "organization_sign_in": "This is an account of the organization: sign in with your organization account.",
+      "invitations_not_allowed": "An internal portal takes no invitations.",
+      "anonymous_disabled": "This portal does not take requests without an account: sign in to send one.",
+      "submission_rejected": "The request could not be sent. Reload the page and try again.",
+      "tracking_link_invalid": "This tracking link is invalid or no longer valid.",
+      "logo_not_scanned": "This logo is not ready: it is still being scanned, or it was refused."
+    },
+    "request_type": {
+      "limit": "This portal has the maximum number of request types (50)."
+    },
+    "portal_invitation": {
+      "pending": "This email already has a pending invitation: send it again instead.",
+      "accepted": "This email already accepted an invitation to this portal.",
+      "closed": "This invitation was revoked: invite the email again."
+    },
+    "captcha": {
+      "invalid": "The robot check failed or expired. Send the request again."
     }
   },
   "dialog": {
@@ -1352,6 +1392,7 @@
         "editTitle": "Change the status",
         "category": "Category",
         "portalLabel": "Label on the portal",
+        "portalLabelHint": "What requesters see on portals for this status, unless a portal sets its own. Empty: the label of its category (Open, In progress, Done); never the name above.",
         "initial": "Initial status: new tickets start here",
         "isInitial": "Initial",
         "saved": "Status saved in “{{name}}”.",
@@ -1751,7 +1792,8 @@
       "via": {
         "mcp": "via MCP",
         "api": "via the API",
-        "import": "by import"
+        "import": "by import",
+        "portal": "via the portal"
       },
       "fields": {
         "type": "the type",
@@ -1826,6 +1868,10 @@
       "title": "Progress",
       "summary": "{{ percent }}% done: {{ done }} of {{ total }} tickets, those of projects you may see.",
       "label": "Progress of {{ key }}"
+    },
+    "requester": {
+      "anonymous": "{{ email }} (no account)",
+      "erased": "Erased requester without an account"
     }
   },
   "notifications": {
@@ -3601,6 +3647,472 @@
     },
     "live": {
       "updated": "The Gantt was updated with other members’ changes."
+    }
+  },
+  "portals": {
+    "new": "New portal",
+    "loading": "Loading the portals",
+    "empty": "No portal yet",
+    "emptyHint": "A portal gives requesters a dedicated entry point to a project: create one, choose who can reach it, then publish it.",
+    "caption": "Portals of the organization",
+    "columns": {
+      "name": "Portal",
+      "project": "Target project",
+      "visibility": "Access",
+      "state": "State"
+    },
+    "state": {
+      "published": "Published",
+      "draft": "Draft"
+    },
+    "visibility": {
+      "public": {
+        "label": "Public",
+        "hint": "Everyone, including without an account"
+      },
+      "authenticated": {
+        "label": "Authenticated",
+        "hint": "Any account, internal or external"
+      },
+      "internal": {
+        "label": "Internal",
+        "hint": "Internal accounts, through the organization's SSO"
+      },
+      "invitation_only": {
+        "label": "Invitation only",
+        "hint": "Invited customers or suppliers only"
+      }
+    },
+    "create": {
+      "title": "New portal",
+      "submit": "Create"
+    },
+    "fields": {
+      "name": "Name",
+      "slug": "Address",
+      "slugHint": "Lower-case letters, digits and hyphens.",
+      "slugFormat": "2 to 40 lower-case letters, digits and single hyphens, not at either end.",
+      "slugLocked": "Fixed while the portal is published.",
+      "project": "Target project",
+      "projectHint": "Requests become tickets of this project.",
+      "projectsLoading": "Loading the projects",
+      "projectLocked": "The portal has request types: its project stays.",
+      "rateLimit": "Requests per minute",
+      "perMinute": "/ min",
+      "rateLimitHint": "Empty: {{default}} per minute (the default). All the portals of the organization share at most {{tenant}} requests per minute.",
+      "rateLimitRange": "Between 1 and {{max}}."
+    },
+    "tabs": {
+      "general": "General",
+      "requestTypes": "Request types",
+      "appearance": "Appearance",
+      "emails": "Emails",
+      "invitations": "Invitations"
+    },
+    "settings": {
+      "breadcrumb": "Breadcrumb",
+      "project": "Target project: {{ name }} ({{ key }})",
+      "view": "View the portal",
+      "preview": "Preview the portal",
+      "newWindow": "(opens in a new window)",
+      "publish": "Publish",
+      "unpublish": "Unpublish",
+      "delete": "Delete",
+      "tabsLabel": "Portal settings",
+      "unpublishTitle": "Unpublish {{ name }}?",
+      "unpublishMessage": "Requesters will no longer reach the portal: its address will answer “not found” until it is published again.",
+      "deleteTitle": "Delete {{ name }}?",
+      "deleteMessage": "The portal and its settings are deleted. The tickets it created stay in their project.",
+      "published": "The portal is published: requesters can reach it.",
+      "unpublished": "The portal is unpublished: requesters no longer reach it."
+    },
+    "general": {
+      "accessTitle": "Who can access the portal?",
+      "anonymous": "Allow requests without an account",
+      "anonymousHint": "Email required, signed tracking link, automatic anti-bot check.",
+      "anonymousPublicOnly": "Only a public portal accepts requests without an account.",
+      "selfSignup": "Open sign-up for external accounts",
+      "selfSignupHint": "Otherwise, by invitation only.",
+      "selfSignupNotAllowed": "Only a public or authenticated portal lets external accounts sign up.",
+      "identityTitle": "Name and address",
+      "unsaved": "Unsaved changes",
+      "save": "Save",
+      "saved": "The portal settings are saved.",
+      "quotaTitle": "Request limit"
+    },
+    "requestTypes": {
+      "title": "Request types",
+      "intro": "What requesters choose from on the portal, in this order. Each one creates tickets of an issue type of the project, with a form built from the project’s fields.",
+      "add": "Add",
+      "empty": "No request type yet",
+      "emptyHint": "Add one so that requesters can submit requests on this portal.",
+      "caption": "Request types of the portal",
+      "columns": {
+        "order": "Order",
+        "name": "Request type",
+        "issueType": "Ticket type",
+        "fields": "Form",
+        "actions": "Actions"
+      },
+      "fieldCount": "{{ count }} field(s)",
+      "issueTypeGone": "Removed from the configuration",
+      "availability": {
+        "issue_type_missing": "Hidden from requesters: its ticket type is no longer available.",
+        "required_field_not_offerable": "Hidden from requesters: the configuration requires a field a portal cannot offer."
+      },
+      "moveUp": "Move {{ name }} up",
+      "moveDown": "Move {{ name }} down",
+      "editOf": "Edit {{ name }}",
+      "moved": "{{ name }} is now in position {{ position }}.",
+      "saved": "{{ name }} is saved.",
+      "removed": "{{ name }} is removed.",
+      "addTitle": "New request type",
+      "editTitle": "Edit the request type",
+      "name": "Name",
+      "description": "Description",
+      "icon": "Icon",
+      "icons": {
+        "report": "Report",
+        "bug_report": "Bug",
+        "help": "Question",
+        "key": "Key",
+        "devices": "Devices",
+        "support_agent": "Support",
+        "build": "Repair",
+        "lock_reset": "Password reset",
+        "person_add": "New person",
+        "shopping_cart": "Order",
+        "description": "Document",
+        "event": "Event",
+        "school": "Training",
+        "campaign": "Announcement",
+        "lightbulb": "Idea",
+        "chat": "Conversation"
+      },
+      "issueType": "Ticket type",
+      "issueTypeHint": "Requests become tickets of this type.",
+      "typeNotOfferable": "(requires a field a portal cannot offer)",
+      "formTitle": "Form",
+      "formHint": "The fields requesters fill in, in this order. Fields the project configuration requires stay, and stay required.",
+      "alwaysRequired": "Always required",
+      "requiredByConfiguration": "Required by the configuration",
+      "required": "Required",
+      "customize": "Label and help of {{ name }}",
+      "fieldUp": "Move {{ name }} up",
+      "fieldDown": "Move {{ name }} down",
+      "fieldRemove": "Remove {{ name }}",
+      "fieldLabel": "Label on the form",
+      "fieldHelp": "Help text",
+      "addField": "Add a field",
+      "droppedNotice": "{{ count }} field(s) no longer offered by the project configuration will be removed when you save.",
+      "save": "Save",
+      "remove": "Remove",
+      "removeTitle": "Remove {{ name }}?",
+      "removeMessage": "Requesters will no longer find it on the portal. The tickets it created stay in their project."
+    },
+    "statusLabels": {
+      "title": "Status labels shown to requesters",
+      "intro": "Requesters never see internal status names. Without a label here, they see the label set in the project configuration, else “Open”, “In progress” or “Done”.",
+      "none": "The statuses appear here once the portal has a request type.",
+      "shown": "Requesters see: {{ label }}",
+      "label": "Label for {{ status }}",
+      "save": "Save the labels",
+      "saved": "The status labels are saved."
+    },
+    "emails": {
+      "intro": "Requesters receive these emails about the requests they sent through this portal. Each one uses the default template until you write your own.",
+      "notice": {
+        "received": {
+          "title": "Request received",
+          "hint": "Sent once the request is created"
+        },
+        "status_changed": {
+          "title": "Status changed",
+          "hint": "Sent when the public status of the request changes"
+        },
+        "commented": {
+          "title": "New reply",
+          "hint": "Sent when the team writes a public comment"
+        }
+      },
+      "customized": "Customized",
+      "default": "Default",
+      "format": "Format",
+      "formats": {
+        "text": "Plain text",
+        "rich": "Rich text"
+      },
+      "variables": "Variables",
+      "variable": {
+        "portal": "name of the portal",
+        "key": "key of the request",
+        "summary": "summary of the request",
+        "status": "its public status",
+        "comment": "text of the comment"
+      },
+      "linkHint": "A button opening the request (a tracking link for requesters without an account) and a closing line are added to every email.",
+      "language": {
+        "fr": "French",
+        "en": "English"
+      },
+      "subject": "Subject",
+      "body": "Body",
+      "textHint": "A blank line starts a new paragraph.",
+      "preview": "Preview",
+      "previewLanguage": "Language of the preview",
+      "previewTitle": "Preview with sample values",
+      "saved": "The template is saved: requesters receive it from now on.",
+      "reset": "Use the default template",
+      "resetTitle": "Use the default template?",
+      "resetMessage": "This portal’s own template of this email is deleted; requesters receive the default one again.",
+      "resetDone": "The default template is used again."
+    },
+    "appearance": {
+      "colorTitle": "Brand color",
+      "colorHint": "The whole theme of the portal derives from it, light and dark, with accessible contrasts.",
+      "colors": {
+        "none": "Default",
+        "green": "Green",
+        "blue": "Blue",
+        "violet": "Violet",
+        "brown": "Ochre",
+        "red": "Red",
+        "custom": "Other"
+      },
+      "hex": "Color (hexadecimal)",
+      "hexHint": "For example #0b6e4f",
+      "hexFormat": "Enter a color as #RRGGBB.",
+      "picker": "Pick a color",
+      "logoTitle": "Logo",
+      "logoHint": "PNG, JPEG or WebP, 2 MB at most. It is scanned, then resized for the portal’s header.",
+      "noLogo": "No logo",
+      "addLogo": "Add a logo",
+      "changeLogo": "Replace the logo",
+      "removeLogo": "Remove the logo",
+      "checking": "Uploading and scanning the logo…",
+      "logoReady": "The logo is ready. Save to show it on the portal.",
+      "logoSlow": "Scanning the logo takes a while. Try again in a moment.",
+      "logoRefused": {
+        "type": "Choose a PNG, JPEG or WebP image.",
+        "size": "The logo must be 2 MB at most.",
+        "scan": "This file was not accepted: it is not a readable image of at most 4096 × 4096 pixels, or the antivirus refused it.",
+        "upload": "Uploading the logo failed. Try again."
+      },
+      "welcomeTitle": "Welcome text",
+      "welcomeHint": "The headline of the portal’s home; empty, the portal’s name.",
+      "welcome": {
+        "fr": "Welcome text (French)",
+        "en": "Welcome text (English)"
+      },
+      "previewTitle": "Preview",
+      "previewHint": "The portal as requesters will see it.",
+      "scheme": {
+        "light": "Light theme",
+        "dark": "Dark theme"
+      },
+      "sample": {
+        "incident": "Report an incident",
+        "question": "Ask a question",
+        "signIn": "Sign in",
+        "send": "Send"
+      },
+      "unsaved": "Unsaved changes",
+      "save": "Save",
+      "saved": "The portal’s appearance is saved."
+    }
+  },
+  "portalSite": {
+    "preview": "Preview: this portal is not published, only the organization's admins see it.",
+    "notFound": "Portal not found",
+    "notFoundHint": "Check the address you were given: this portal does not exist, or is not open.",
+    "signInHint": "Sign in with your account: you come back here afterwards.",
+    "deniedHint": "Ask the organization that sent you the address for access.",
+    "requestTypes": "Choose a request type",
+    "noRequestTypes": "Requests open once the team adds a request type.",
+    "title": "Home",
+    "intro": "Choose a request type: the team follows your request up here.",
+    "signIn": "Sign in",
+    "noRequestTypesTitle": "No request type yet",
+    "myRequestsHint": "Signed in as {{ name }}: follow your requests and reply to the team.",
+    "openMyRequests": "See my requests",
+    "haveAccount": "Have an account?",
+    "haveAccountHint": "Sign in to submit requests and follow them in one place.",
+    "logoAlt": "Logo of {{name}}"
+  },
+  "portalRequests": {
+    "title": "My requests",
+    "new": "New request",
+    "signIn": "Sign in to see your requests",
+    "empty": "No request yet",
+    "emptyHint": "The requests you submit are listed here, with their status.",
+    "key": "Number",
+    "summary": "Summary",
+    "status": "Status",
+    "updatedAt": "Updated",
+    "more": "Show more"
+  },
+  "portalRequest": {
+    "title": "Request",
+    "sentOn": "{{ key }} · sent on {{ date }}",
+    "notFound": "Request not found",
+    "notFoundHint": "It does not exist, or it is not one of your requests.",
+    "new": {
+      "title": "New request",
+      "back": "Request types",
+      "signIn": "Sign in to submit a request",
+      "signInHint": "Requests are submitted with an account: you come back to this form afterwards.",
+      "requiredNote": "Fields marked * are required.",
+      "submit": "Send the request",
+      "sending": "Sending the request",
+      "gone": "Request type not available",
+      "goneHint": "This request type is no longer offered on the portal."
+    },
+    "attachments": {
+      "title": "Attachments",
+      "unpick": "Remove {{ name }}",
+      "failed": "Not attached: {{ names }}."
+    },
+    "comments": {
+      "title": "Conversation",
+      "empty": "No message yet.",
+      "you": "You",
+      "add": "Your reply",
+      "send": "Send"
+    },
+    "anonymous": {
+      "intro": "No account needed: give your email address, you will receive a link there to follow the request.",
+      "signIn": "Have an account? Sign in",
+      "email": "Your email address",
+      "emailHint": "The tracking link is sent there.",
+      "trap": "Do not fill in this field",
+      "checking": "Checking you are not a robot…",
+      "received": "Request {{ key }} received",
+      "receivedHint": "A link to follow it was sent to {{ email }}. Keep that email: the link opens the request."
+    }
+  },
+  "portalTracking": {
+    "title": "Request tracking",
+    "following": "You follow this request as {{ email }}.",
+    "invalid": "Invalid tracking link",
+    "invalidHint": "This link is incomplete, was altered or is no longer valid. Use the link you received by email.",
+    "noFiles": "To attach files, create an account with this email address.",
+    "download": "Download {{ name }}"
+  },
+  "portalInvitations": {
+    "intro": "Invite customers and suppliers by email. Accepting gives them an account for this portal; on an invitation-only portal, only invited accounts get in.",
+    "internal": "An internal portal takes no invitations: the organization’s internal members already reach it.",
+    "invite": "Invite",
+    "search": "Search",
+    "searchPlaceholder": "Email",
+    "caption": "Invitations to the portal",
+    "columns": {
+      "email": "Email",
+      "status": "Status",
+      "invitedBy": "Invited by",
+      "actions": "Actions"
+    },
+    "sentOn": "Sent on {{ date }}",
+    "acceptedBy": "Accepted by {{ name }} on {{ date }}",
+    "actionsOf": "Actions for {{ email }}",
+    "resend": "Send again",
+    "revoke": "Revoke",
+    "revokeTitle": "Revoke the invitation of {{ email }}?",
+    "revokeMessage": "Its link stops working. If it was accepted, the account no longer gets into an invitation-only portal; the account itself stays.",
+    "invited": "Invitation sent to {{ email }}.",
+    "resent": "Invitation sent again to {{ email }}.",
+    "revoked": "Invitation of {{ email }} revoked.",
+    "empty": "No invitation yet",
+    "emptyHint": "Invite the people who will use this portal: they receive a link by email.",
+    "loadMore": "Show more",
+    "dialog": {
+      "title": "Invite to the portal",
+      "email": "Email",
+      "hint": "They receive a link valid for 7 days.",
+      "submit": "Send the invitation"
+    }
+  },
+  "portalInvitation": {
+    "status": {
+      "label": "Status:",
+      "pending": "Pending",
+      "expired": "Expired",
+      "accepted": "Accepted",
+      "revoked": "Revoked"
+    }
+  },
+  "portalAccount": {
+    "email": "Email",
+    "password": "Password",
+    "confirmation": "Confirm the password",
+    "mismatch": "The two passwords differ.",
+    "passwordHint": "At least 12 characters.",
+    "backToSignIn": "Back to sign-in",
+    "signIn": {
+      "pageTitle": "Sign in",
+      "title": "Sign in to {{ portal }}",
+      "intro": "With the account you use on this portal.",
+      "forgotPassword": "Forgot your password?",
+      "submit": "Sign in",
+      "or": "or",
+      "magicLink": "Email me a sign-in link",
+      "linkSent": "If {{ email }} has an account for this portal, a sign-in link is on its way. It works for 15 minutes.",
+      "noAccount": "No account yet?",
+      "signUp": "Create an account"
+    },
+    "organization": {
+      "question": "Member of the organization?",
+      "action": "Sign in with your organization account"
+    },
+    "signUp": {
+      "pageTitle": "Create an account",
+      "title": "Create your account for {{ portal }}",
+      "intro": "Enter your email: you will receive a link to confirm it, then choose your name and password.",
+      "submit": "Send the link",
+      "sent": "A link is on its way to {{ email }}: open it within 24 hours to finish creating your account.",
+      "haveAccount": "Already have an account?",
+      "signIn": "Sign in"
+    },
+    "join": {
+      "missingToken": "This page opens from the link of an email.",
+      "displayName": "Your name",
+      "password": "Choose a password",
+      "existingAccount": "You already have an account with this email: your password stays the same.",
+      "internalAccount": "This email is an account of the organization: you will sign in with it.",
+      "organization": "Done: your organization account now opens {{ portal }}. Sign in with it.",
+      "signIn": "Go to the sign-in page",
+      "invitation": {
+        "title": "Join the portal",
+        "intro": "{{ inviter }} invites you to the {{ portal }} portal, to submit and follow your requests.",
+        "introNoInviter": "You are invited to the {{ portal }} portal, to submit and follow your requests.",
+        "submit": "Accept the invitation",
+        "again": "Ask the person who invited you for a new invitation."
+      },
+      "sign_up": {
+        "title": "Finish creating your account",
+        "introNoInviter": "One last step: choose how you will sign in to {{ portal }}.",
+        "submit": "Create my account",
+        "again": "Sign up again"
+      }
+    },
+    "magicLink": {
+      "title": "Sign in with a link",
+      "intro": "Your link is ready: sign in to the portal.",
+      "submit": "Sign in",
+      "again": "Ask for a new link"
+    },
+    "forgotPassword": {
+      "title": "Forgot your password",
+      "intro": "Enter the email of your account: you will receive a link to choose a new password.",
+      "submit": "Send the link",
+      "sent": "If {{ email }} has an account for this portal, a link to choose a new password is on its way. It works for one hour."
+    },
+    "resetPassword": {
+      "title": "Choose a new password",
+      "intro": "Your new password replaces the old one and signs your other sessions out.",
+      "password": "New password",
+      "submit": "Save the password",
+      "done": "Your password has been changed. Sign in with the new one.",
+      "again": "Ask for a new link"
     }
   }
 }

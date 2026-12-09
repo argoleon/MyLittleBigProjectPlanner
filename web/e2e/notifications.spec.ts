@@ -112,6 +112,14 @@ test('the bell leads to the notifications of both organizations, marked read, an
   expect(sent.preferences[1]).toMatchObject({ dailyDigest: true });
 });
 
+test('the bell names the count it shows, beyond 99 too', async ({ page }) => {
+  await page.route('**/api/v1/me/notifications/unread', (route) => route.fulfill({ json: { total: 120, byTenant: [] } }));
+  await page.goto('/');
+  await expect(page.getByRole('link', { name: 'Notifications, 99+ unread' })).toBeVisible();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await accessibilityViolations(page)).toEqual([]);
+});
+
 for (const theme of ['light', 'dark'] as const) {
   for (const language of ['fr', 'en'] as const) {
     test.describe(`accessibility of notifications, ${theme} mode, ${language}`, () => {

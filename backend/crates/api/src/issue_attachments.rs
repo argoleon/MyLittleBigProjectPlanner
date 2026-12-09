@@ -100,11 +100,11 @@ pub struct AttachmentView {
 #[schema(as = NewAttachmentBody, example = json!({"name": "Recette OIDC.pdf", "size": 3145728, "mediaType": "application/pdf"}))]
 pub struct NewAttachmentBody {
     /// The file's name; only its last path component is kept.
-    name: String,
+    pub(crate) name: String,
     /// In bytes: the storage refuses an upload of another size.
-    size: u64,
+    pub(crate) size: u64,
     #[serde(default)]
-    media_type: Option<String>,
+    pub(crate) media_type: Option<String>,
 }
 
 /// An attachment announced, and where to upload it.
@@ -159,8 +159,8 @@ fn view(attachment: Attachment, acting: &Acting) -> AttachmentView {
 }
 
 /// The attachment `id` of `issue`; 404 otherwise.
-async fn attachment_of(
-    tx: &mut TenantTx,
+pub(crate) async fn attachment_of(
+    tx: &mut sqlx::PgConnection,
     issue: &Issue,
     id: Uuid,
     lock: bool,
@@ -175,18 +175,158 @@ async fn attachment_of(
         .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no such attachment"))
 }
 
+/// Records the file `body` announces for `issue`, uploaded by `uploader`,
+/// once its size fits the maximum and the tenant's quota: the attachment,
+/// pending, and the URL to `PUT` it to through `host`. Forgotten if the
+/// upload never comes.
+pub(crate) async fn announce(
+    conn: &mut sqlx::PgConnection,
+    storage: &Storage,
+    tenant: Uuid,
+    host: &str,
+    issue: &Issue,
+    uploader: Uuid,
+    body: &NewAttachmentBody,
+) -> Result<(Attachment, String), Problem> {
+    let Some(name) = clean_name(&body.name) else {
+        return Err(Problem::validation(vec![FieldError::new("name", "required")]));
+    };
+    let used = u64::try_from(repo::used_bytes(conn).await?).unwrap_or(0);
+    let quota = repo::quota(conn).await?.and_then(|q| u64::try_from(q).ok());
+    match check_upload(body.size, storage.max_attachment_bytes(), used, quota) {
+        Ok(()) => {}
+        Err(UploadRefusal::Empty) => {
+            return Err(Problem::validation(vec![FieldError::new(
+                "size",
+                UploadRefusal::Empty.code(),
+            )]));
+        }
+        Err(UploadRefusal::TooLarge) => {
+            return Err(Problem::new(ErrorCode::AttachmentTooLarge)
+                .with_detail(format!("at most {} bytes", storage.max_attachment_bytes())));
+        }
+        Err(UploadRefusal::QuotaExceeded) => return Err(Problem::new(ErrorCode::AttachmentQuotaExceeded)),
+    }
+    let media_type = body
+        .media_type
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty() && t.len() <= 255 && t.is_ascii())
+        .unwrap_or("application/octet-stream");
+    let id = infra::id::new_id();
+    let object_key = infra::storage::upload_key(tenant, id);
+    let size = i64::try_from(body.size).map_err(|e| Problem::internal(&e))?;
+    let attachment = repo::insert(
+        conn,
+        &NewAttachment {
+            id,
+            issue_id: issue.id,
+            name: &name,
+            size,
+            media_type,
+            object_key: &object_key,
+            uploaded_by: uploader,
+        },
+    )
+    .await?;
+    let payload =
+        serde_json::to_value(AttachmentJob { attachment_id: id }).map_err(|e| Problem::internal(&e))?;
+    infra::jobs::enqueue_in(conn, repo::EXPIRE_JOB, &payload, repo::UPLOAD_WINDOW).await?;
+    let upload_url = storage.upload_url(host, &object_key, body.size)?;
+    Ok((attachment, upload_url))
+}
+
+/// Completes the upload of `attachment` of `issue` by `author`, its
+/// uploader: once the storage holds the file whole, queues its antivirus
+/// scan, records it in the ticket's history and writes `attachment.added`
+/// to the event outbox. An upload already completed is left as it is.
+pub(crate) async fn complete(
+    conn: &mut sqlx::PgConnection,
+    storage: &Storage,
+    issue: &Issue,
+    attachment: Attachment,
+    author: infra::audit::Author,
+) -> Result<Attachment, Problem> {
+    if attachment.status != Status::Pending {
+        return Ok(attachment);
+    }
+    let stored = storage.size_of(&attachment.object_key).await?;
+    if stored != u64::try_from(attachment.size).ok() {
+        return Err(Problem::new(ErrorCode::AttachmentNotUploaded));
+    }
+    repo::mark_uploaded(conn, attachment.id).await?;
+    let payload = serde_json::to_value(AttachmentJob {
+        attachment_id: attachment.id,
+    })
+    .map_err(|e| Problem::internal(&e))?;
+    infra::jobs::enqueue(conn, repo::SCAN_JOB, &payload).await?;
+    infra::audit::record(
+        conn,
+        issue.id,
+        author,
+        &[crate::issue_history::attachment(
+            true,
+            attachment.id,
+            &attachment.name,
+        )],
+    )
+    .await?;
+    infra::outbox::record(
+        conn,
+        &infra::outbox::Event {
+            kind: "attachment.added",
+            aggregate_type: "issue",
+            aggregate_id: issue.id,
+            payload: serde_json::json!({
+                "attachmentId": attachment.id,
+                "key": issue.key,
+                "projectId": issue.project_id,
+                "name": attachment.name,
+                "size": attachment.size,
+            }),
+            actor_id: author.actor_id,
+        },
+    )
+    .await?;
+    if let Some(actor) = author.actor_id {
+        tracing::info!(target: "audit", actor = %actor, issue = %issue.id, attachment = %attachment.id, "file attached");
+    }
+    attachment_of(conn, issue, attachment.id, false).await
+}
+
+/// The presigned URL, through `host`, that downloads `attachment` once the
+/// antivirus found it clean; `attachment.not_scanned` before.
+pub(crate) fn download_url(
+    storage: &Storage,
+    host: &str,
+    attachment: &Attachment,
+) -> Result<String, Problem> {
+    if !attachment.status.downloadable() {
+        return Err(Problem::new(ErrorCode::AttachmentNotScanned));
+    }
+    Ok(storage.download_url(
+        host,
+        &attachment.object_key,
+        attachment
+            .served_type
+            .as_deref()
+            .unwrap_or("application/octet-stream"),
+        &infra::storage::content_disposition("attachment", &attachment.name),
+    )?)
+}
+
 /// The host through which the browser reached the API (`acme.example.org`,
 /// `localhost:18443`): presigned URLs are signed for it, so that the browser
 /// reaches the storage on its own origin. Only ever given back to the same
 /// browser; the tenant was already resolved from it.
-pub(crate) fn browser_host(state: &AppState, tx: &TenantTx, headers: &HeaderMap) -> String {
+pub(crate) fn browser_host(state: &AppState, tenant_slug: &str, headers: &HeaderMap) -> String {
     headers
         .get(header::HOST)
         .and_then(|host| host.to_str().ok())
         .map(str::to_owned)
         .or_else(|| {
             // `https://acme.example.org:8443` → `acme.example.org:8443`.
-            let public = state.auth.public_url().for_tenant(tx.slug());
+            let public = state.auth.public_url().for_tenant(tenant_slug);
             let rest = public.split_once("://").map_or(public.as_str(), |(_, rest)| rest);
             rest.split('/').next().map(str::to_owned)
         })
@@ -272,52 +412,10 @@ pub async fn create(
         return Err(Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: edit"));
     }
     ensure_changeable(&project)?;
-    let Some(name) = clean_name(&body.name) else {
-        return Err(Problem::validation(vec![FieldError::new("name", "required")]));
-    };
-    let used = u64::try_from(repo::used_bytes(&mut tx).await?).unwrap_or(0);
-    let quota = repo::quota(&mut tx).await?.and_then(|q| u64::try_from(q).ok());
-    match check_upload(body.size, storage.max_attachment_bytes(), used, quota) {
-        Ok(()) => {}
-        Err(UploadRefusal::Empty) => {
-            return Err(Problem::validation(vec![FieldError::new(
-                "size",
-                UploadRefusal::Empty.code(),
-            )]));
-        }
-        Err(UploadRefusal::TooLarge) => {
-            return Err(Problem::new(ErrorCode::AttachmentTooLarge)
-                .with_detail(format!("at most {} bytes", storage.max_attachment_bytes())));
-        }
-        Err(UploadRefusal::QuotaExceeded) => return Err(Problem::new(ErrorCode::AttachmentQuotaExceeded)),
-    }
-    let media_type = body
-        .media_type
-        .as_deref()
-        .map(str::trim)
-        .filter(|t| !t.is_empty() && t.len() <= 255 && t.is_ascii())
-        .unwrap_or("application/octet-stream");
-    let id = infra::id::new_id();
-    let key = infra::storage::upload_key(tx.tenant_id(), id);
-    let size = i64::try_from(body.size).map_err(|e| Problem::internal(&e))?;
+    let host = browser_host(&state, tx.slug(), &headers);
     let uploader = tx.account_id();
-    let attachment = repo::insert(
-        &mut tx,
-        &NewAttachment {
-            id,
-            issue_id: issue.id,
-            name: &name,
-            size,
-            media_type,
-            object_key: &key,
-            uploaded_by: uploader,
-        },
-    )
-    .await?;
-    let payload =
-        serde_json::to_value(AttachmentJob { attachment_id: id }).map_err(|e| Problem::internal(&e))?;
-    infra::jobs::enqueue_in(&mut tx, repo::EXPIRE_JOB, &payload, repo::UPLOAD_WINDOW).await?;
-    let upload_url = storage.upload_url(&browser_host(&state, &tx, &headers), &key, body.size)?;
+    let tenant = tx.tenant_id();
+    let (attachment, upload_url) = announce(&mut tx, storage, tenant, &host, &issue, uploader, &body).await?;
     tx.commit().await?;
     Ok((
         StatusCode::CREATED,
@@ -366,50 +464,8 @@ pub async fn uploaded(
             Problem::new(ErrorCode::PermissionDenied).with_detail("only its uploader completes an upload")
         );
     }
-    if attachment.status != Status::Pending {
-        tx.commit().await?;
-        return Ok(ApiJson(view(attachment, &acting)));
-    }
-    let stored = storage.size_of(&attachment.object_key).await?;
-    if stored != u64::try_from(attachment.size).ok() {
-        return Err(Problem::new(ErrorCode::AttachmentNotUploaded));
-    }
-    repo::mark_uploaded(&mut tx, attachment.id).await?;
-    let payload = serde_json::to_value(AttachmentJob {
-        attachment_id: attachment.id,
-    })
-    .map_err(|e| Problem::internal(&e))?;
-    infra::jobs::enqueue(&mut tx, repo::SCAN_JOB, &payload).await?;
-    crate::issue_history::record(
-        &mut tx,
-        issue.id,
-        &[crate::issue_history::attachment(
-            true,
-            attachment.id,
-            &attachment.name,
-        )],
-    )
-    .await?;
-    let actor = tx.account_id();
-    infra::outbox::record(
-        &mut tx,
-        &infra::outbox::Event {
-            kind: "attachment.added",
-            aggregate_type: "issue",
-            aggregate_id: issue.id,
-            payload: serde_json::json!({
-                "attachmentId": attachment.id,
-                "key": issue.key,
-                "projectId": issue.project_id,
-                "name": attachment.name,
-                "size": attachment.size,
-            }),
-            actor_id: Some(actor),
-        },
-    )
-    .await?;
-    tracing::info!(target: "audit", actor = %actor, issue = %issue.id, attachment = %attachment.id, "file attached");
-    let updated = attachment_of(&mut tx, &issue, attachment.id, false).await?;
+    let author = tx.author();
+    let updated = complete(&mut tx, storage, &issue, attachment, author).await?;
     tx.commit().await?;
     Ok(ApiJson(view(updated, &acting)))
 }
@@ -445,18 +501,7 @@ pub async fn content(
     let storage = storage_of(&state)?;
     let (issue, _) = visible_issue(&state, &mut tx, &id_or_key).await?;
     let attachment = attachment_of(&mut tx, &issue, attachment_id, false).await?;
-    if !attachment.status.downloadable() {
-        return Err(Problem::new(ErrorCode::AttachmentNotScanned));
-    }
-    let url = storage.download_url(
-        &browser_host(&state, &tx, &headers),
-        &attachment.object_key,
-        attachment
-            .served_type
-            .as_deref()
-            .unwrap_or("application/octet-stream"),
-        &infra::storage::content_disposition("attachment", &attachment.name),
-    )?;
+    let url = download_url(storage, &browser_host(&state, tx.slug(), &headers), &attachment)?;
     tx.commit().await?;
     redirect(&url)
 }
@@ -497,7 +542,7 @@ pub async fn thumbnail(
         return Err(Problem::new(ErrorCode::NotFound).with_detail("no thumbnail"));
     };
     let url = storage.download_url(
-        &browser_host(&state, &tx, &headers),
+        &browser_host(&state, tx.slug(), &headers),
         &key,
         "image/png",
         &infra::storage::content_disposition("inline", "thumbnail.png"),

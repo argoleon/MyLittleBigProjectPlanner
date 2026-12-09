@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE request_type r SET position = o.position - 1, version = r.version + 1\n        FROM unnest($2::uuid[]) WITH ORDINALITY AS o (id, position)\n        WHERE r.portal_id = $1 AND r.id = o.id AND r.position <> o.position - 1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1cafacf1420cb38c70ef0b03067f15bfc26808b791f7efd73e82fa3203ff14bf"
+}

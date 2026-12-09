@@ -1,0 +1,109 @@
+<nav class="back">
+  <a matButton routerLink="..">
+    <mat-icon aria-hidden="true">arrow_back</mat-icon>
+    {{ 'portalRequests.title' | transloco }}
+  </a>
+</nav>
+
+@if (!portal.viewer()) {
+  <ui-empty-state icon="login" [headingLevel]="1" [title]="'portalRequests.signIn' | transloco" [message]="'portalSite.haveAccountHint' | transloco">
+    <a matButton="filled" [href]="portal.signInHref()">{{ 'portalSite.signIn' | transloco }}</a>
+  </ui-empty-state>
+} @else if (notFound()) {
+  <ui-empty-state icon="search_off" [headingLevel]="1" [title]="'portalRequest.notFound' | transloco" [message]="'portalRequest.notFoundHint' | transloco" />
+} @else if (request.error() && !request.hasValue()) {
+  <ui-error-state [error]="request.error()" [headingLevel]="1" (retry)="request.reload()" />
+} @else if (!request.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else {
+  @let r = request.value();
+  <p class="eyebrow">
+    {{ 'portalRequest.sentOn' | transloco: { key: r.key, date: (r.createdAt | instant: { dateStyle: 'medium', timeStyle: 'short' }) } }}
+  </p>
+  <h1 class="title">{{ r.summary }}</h1>
+  <p class="status">
+    <ui-status-chip [category]="category(r.status.category)" [label]="r.status.label" />
+  </p>
+
+  <div class="layout">
+    <div class="main-column">
+      @if (r.descriptionHtml) {
+        <section class="block" aria-labelledby="description-title">
+          <h2 id="description-title" class="section-title">{{ 'issue.dialog.description' | transloco }}</h2>
+          <ui-rich-text [html]="r.descriptionHtml" />
+        </section>
+      }
+
+      <section class="block" aria-labelledby="comments-title">
+        <h2 id="comments-title" class="section-title">{{ 'portalRequest.comments.title' | transloco }}</h2>
+        @if (r.comments.length === 0) {
+          <p class="empty">{{ 'portalRequest.comments.empty' | transloco }}</p>
+        } @else {
+          <ol class="comments">
+            @for (comment of r.comments; track comment.id) {
+              <li class="comment" [class.mine]="comment.mine">
+                <p class="meta">
+                  <span class="author">{{ comment.mine ? ('portalRequest.comments.you' | transloco) : (comment.author ?? ('issue.comments.formerMember' | transloco)) }}</span>
+                  <span class="date">{{ comment.createdAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}</span>
+                </p>
+                <ui-rich-text [html]="comment.html" />
+              </li>
+            }
+          </ol>
+        }
+
+        <div class="reply">
+          @if (replyErrorKey(); as errorKey) {
+            <p class="message error" role="alert">{{ errorKey | transloco }}</p>
+          }
+          <ui-rich-text-editor [formControl]="reply" [label]="'portalRequest.comments.add' | transloco" [invalid]="!!replyErrorKey()" />
+          <div class="reply-actions">
+            <button matButton="filled" type="button" class="send" [disabled]="sending()" (click)="send()">
+              <mat-icon aria-hidden="true">send</mat-icon>
+              {{ 'portalRequest.comments.send' | transloco }}
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <section class="side block" aria-labelledby="attachments-title">
+      <h2 id="attachments-title" class="section-title">{{ 'portalRequest.attachments.title' | transloco }}</h2>
+      @if (failedUploads().length > 0) {
+        <p class="message error" role="alert">
+          {{ 'portalRequest.attachments.failed' | transloco: { names: failedUploads().join(', ') } }}
+          @if (uploadErrorKey(); as errorKey) {
+            {{ errorKey | transloco }}
+          }
+        </p>
+      }
+      @if (r.attachments.length === 0) {
+        <p class="empty">{{ 'issue.attachments.empty' | transloco }}</p>
+      } @else {
+        <ul class="files">
+          @for (attachment of r.attachments; track attachment.id) {
+            <li class="file">
+              <mat-icon aria-hidden="true">draft</mat-icon>
+              @if (attachment.status === 'clean') {
+                <a class="file-name" [href]="downloadHref(attachment)" [attr.download]="attachment.name">{{ attachment.name }}</a>
+              } @else {
+                <span class="file-name">{{ attachment.name }}</span>
+                <span class="file-status">{{ 'issue.attachments.status.' + attachment.status | transloco }}</span>
+              }
+              <span class="file-size">{{ size(attachment.size) }}</span>
+            </li>
+          }
+        </ul>
+      }
+      <p class="help">{{ 'issue.attachments.hint' | transloco }}</p>
+      <input #picker type="file" multiple class="picker" tabindex="-1" aria-hidden="true" (change)="attach(picker)" />
+      <button matButton="outlined" type="button" class="pick" [disabled]="uploading()" (click)="picker.click()">
+        <mat-icon aria-hidden="true">attach_file</mat-icon>
+        {{ 'issue.attachments.pick' | transloco }}
+      </button>
+      @if (uploading()) {
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'issue.attachments.sending' | transloco" />
+      }
+    </section>
+  </div>
+}

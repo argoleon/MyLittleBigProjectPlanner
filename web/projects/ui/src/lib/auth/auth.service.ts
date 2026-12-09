@@ -50,6 +50,11 @@ export function isSafeReturnUrl(url: unknown): url is string {
   return typeof url === 'string' && url.startsWith('/') && !url.startsWith('//') && !url.startsWith('/\\');
 }
 
+/** Whether `url` is a page of the request portal, served apart under `/portal/`. */
+export function isPortalUrl(url: string): boolean {
+  return url === '/portal' || url.startsWith('/portal/') || url.startsWith('/portal?');
+}
+
 /**
  * Leaves the application for `url` (another tenant's address): a full page
  * load, so that nothing of the current tenant stays in memory. Replaced in
@@ -141,6 +146,22 @@ export class AuthService {
     const enabled = await this.api.invoke(confirmMfa, { body: { code } });
     this.state.set(enabled.session);
     return enabled;
+  }
+
+  /**
+   * Goes where sign-in was asked from: a path of the application, or of
+   * the request portal (`/portal/…`), another application on the same
+   * host, which is left for with a full page load. Anything else, or
+   * nothing: home.
+   */
+  async follow(returnUrl: string | undefined): Promise<void> {
+    if (!isSafeReturnUrl(returnUrl)) {
+      await this.router.navigateByUrl('/');
+    } else if (isPortalUrl(returnUrl)) {
+      this.leave(returnUrl);
+    } else {
+      await this.router.navigateByUrl(returnUrl);
+    }
   }
 
   /** Signs out, then shows the sign-in page, even if the API failed. */

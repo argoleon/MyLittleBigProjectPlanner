@@ -161,6 +161,7 @@
           "options": {
             "browser": "projects/portal/src/main.ts",
             "tsConfig": "projects/portal/tsconfig.app.json",
+            "webWorkerTsConfig": "projects/portal/tsconfig.worker.json",
             "inlineStyleLanguage": "scss",
             "assets": [
               {

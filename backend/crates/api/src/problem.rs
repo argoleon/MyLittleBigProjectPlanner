@@ -162,11 +162,32 @@ pub enum ErrorCode {
     StorageUnavailable,
     // Query language (L06).
     QueryInvalid,
+    // Request portals (L13).
+    PortalSlugTaken,
+    PortalSlugLocked,
+    PortalPublished,
+    PortalLogoNotScanned,
+    PortalOptionNotAllowed,
+    PortalSignInRequired,
+    PortalAccessDenied,
+    PortalProjectLocked,
+    RequestTypeLimit,
+    PortalInvitationPending,
+    PortalInvitationAccepted,
+    PortalInvitationClosed,
+    PortalInvitationsNotAllowed,
+    PortalLinkInvalid,
+    PortalSignUpDisabled,
+    PortalOrganizationSignIn,
+    PortalAnonymousDisabled,
+    PortalSubmissionRejected,
+    CaptchaInvalid,
+    PortalTrackingLinkInvalid,
 }
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 119] = [
+    pub const ALL: [Self; 139] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -286,6 +307,26 @@ impl ErrorCode {
         Self::AttachmentNotScanned,
         Self::StorageUnavailable,
         Self::QueryInvalid,
+        Self::PortalSlugTaken,
+        Self::PortalSlugLocked,
+        Self::PortalPublished,
+        Self::PortalLogoNotScanned,
+        Self::PortalOptionNotAllowed,
+        Self::PortalSignInRequired,
+        Self::PortalAccessDenied,
+        Self::PortalProjectLocked,
+        Self::RequestTypeLimit,
+        Self::PortalInvitationPending,
+        Self::PortalInvitationAccepted,
+        Self::PortalInvitationClosed,
+        Self::PortalInvitationsNotAllowed,
+        Self::PortalLinkInvalid,
+        Self::PortalSignUpDisabled,
+        Self::PortalOrganizationSignIn,
+        Self::PortalAnonymousDisabled,
+        Self::PortalSubmissionRejected,
+        Self::CaptchaInvalid,
+        Self::PortalTrackingLinkInvalid,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -409,6 +450,26 @@ impl ErrorCode {
             Self::AttachmentNotScanned => "attachment.not_scanned",
             Self::StorageUnavailable => "storage.unavailable",
             Self::QueryInvalid => "query.invalid",
+            Self::PortalSlugTaken => "portal.slug_taken",
+            Self::PortalSlugLocked => "portal.slug_locked",
+            Self::PortalPublished => "portal.published",
+            Self::PortalLogoNotScanned => "portal.logo_not_scanned",
+            Self::PortalProjectLocked => "portal.project_locked",
+            Self::RequestTypeLimit => "request_type.limit",
+            Self::PortalInvitationPending => "portal_invitation.pending",
+            Self::PortalInvitationAccepted => "portal_invitation.accepted",
+            Self::PortalInvitationClosed => "portal_invitation.closed",
+            Self::PortalInvitationsNotAllowed => "portal.invitations_not_allowed",
+            Self::PortalLinkInvalid => "portal.link_invalid",
+            Self::PortalSignUpDisabled => "portal.sign_up_disabled",
+            Self::PortalOrganizationSignIn => "portal.organization_sign_in",
+            Self::PortalAnonymousDisabled => "portal.anonymous_disabled",
+            Self::PortalSubmissionRejected => "portal.submission_rejected",
+            Self::CaptchaInvalid => "captcha.invalid",
+            Self::PortalTrackingLinkInvalid => "portal.tracking_link_invalid",
+            Self::PortalOptionNotAllowed => "portal.option_not_allowed",
+            Self::PortalSignInRequired => "portal.sign_in_required",
+            Self::PortalAccessDenied => "portal.access_denied",
         }
     }
 
@@ -420,22 +481,32 @@ impl ErrorCode {
             | Self::InvalidJson
             | Self::InvalidQuery
             | Self::QueryInvalid
+            | Self::PortalOptionNotAllowed
+            | Self::PortalLinkInvalid
+            | Self::PortalSubmissionRejected
+            | Self::CaptchaInvalid
             | Self::IdempotencyKeyInvalid
             | Self::AuthResetTokenInvalid
             | Self::TenantConfirmationMismatch
             | Self::AuthOidcFailed
             | Self::AuthSwitchFailed
             | Self::InvitationInvalid => StatusCode::BAD_REQUEST,
-            Self::Unauthenticated | Self::AuthInvalidCredentials | Self::AuthInvalidCode => {
-                StatusCode::UNAUTHORIZED
-            }
+            Self::Unauthenticated
+            | Self::AuthInvalidCredentials
+            | Self::AuthInvalidCode
+            | Self::PortalSignInRequired => StatusCode::UNAUTHORIZED,
             Self::Forbidden
             | Self::PermissionDenied
             | Self::AccountReauthenticationRequired
             | Self::CsrfInvalid
             | Self::AuthSsoRequired
             | Self::AuthOidcNoMember
-            | Self::AuthOidcEmailUnverified => StatusCode::FORBIDDEN,
+            | Self::AuthOidcEmailUnverified
+            | Self::PortalAccessDenied
+            | Self::PortalSignUpDisabled
+            | Self::PortalOrganizationSignIn
+            | Self::PortalAnonymousDisabled
+            | Self::PortalTrackingLinkInvalid => StatusCode::FORBIDDEN,
             Self::OidcProviderUnreachable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
@@ -520,7 +591,17 @@ impl ErrorCode {
             | Self::IssueLinkExists
             | Self::IssueLinkCycle
             | Self::AttachmentNotUploaded
-            | Self::AttachmentNotScanned => StatusCode::CONFLICT,
+            | Self::AttachmentNotScanned
+            | Self::PortalSlugTaken
+            | Self::PortalSlugLocked
+            | Self::PortalPublished
+            | Self::PortalLogoNotScanned
+            | Self::PortalProjectLocked
+            | Self::RequestTypeLimit
+            | Self::PortalInvitationPending
+            | Self::PortalInvitationAccepted
+            | Self::PortalInvitationClosed
+            | Self::PortalInvitationsNotAllowed => StatusCode::CONFLICT,
             Self::PreconditionFailed => StatusCode::PRECONDITION_FAILED,
             Self::PayloadTooLarge | Self::AttachmentTooLarge | Self::AttachmentQuotaExceeded => {
                 StatusCode::PAYLOAD_TOO_LARGE
@@ -675,6 +756,30 @@ impl ErrorCode {
             }
             Self::StorageUnavailable => "The file storage is not available",
             Self::QueryInvalid => "The query cannot be run",
+            Self::PortalSlugTaken => "Another portal of the organization has this address",
+            Self::PortalSlugLocked => "The address of a published portal does not change: unpublish it first",
+            Self::PortalPublished => "A published portal cannot be deleted: unpublish it first",
+            Self::PortalLogoNotScanned => "The logo is still being uploaded or checked by the antivirus",
+            Self::PortalProjectLocked => "The project of a portal with request types cannot change",
+            Self::RequestTypeLimit => "This portal has the maximum number of request types",
+            Self::PortalInvitationPending => {
+                "This email has an open invitation to the portal: send it again instead"
+            }
+            Self::PortalInvitationAccepted => "This email accepted an invitation to the portal already",
+            Self::PortalInvitationClosed => "This invitation is accepted or revoked: it cannot be sent again",
+            Self::PortalInvitationsNotAllowed => "An internal portal takes no invitations",
+            Self::PortalLinkInvalid => "This link is invalid, expired or already used",
+            Self::PortalSignUpDisabled => "This portal does not take sign-ups",
+            Self::PortalOrganizationSignIn => "Sign in with your organization account",
+            Self::PortalAnonymousDisabled => "This portal does not take requests without an account",
+            Self::PortalSubmissionRejected => "This request was rejected",
+            Self::CaptchaInvalid => "The anti-spam check failed or expired: try again",
+            Self::PortalTrackingLinkInvalid => "This tracking link is invalid or no longer works",
+            Self::PortalOptionNotAllowed => {
+                "An option the portal's visibility does not allow is on: see errors"
+            }
+            Self::PortalSignInRequired => "Sign in to open this portal",
+            Self::PortalAccessDenied => "Your account does not give access to this portal",
         }
     }
 
@@ -1103,7 +1208,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 112] = [
+        let expected: [(ErrorCode, u16); 132] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1211,6 +1316,26 @@ mod tests {
             (ErrorCode::AttachmentNotScanned, 409),
             (ErrorCode::StorageUnavailable, 503),
             (ErrorCode::QueryInvalid, 400),
+            (ErrorCode::PortalSlugTaken, 409),
+            (ErrorCode::PortalSlugLocked, 409),
+            (ErrorCode::PortalPublished, 409),
+            (ErrorCode::PortalLogoNotScanned, 409),
+            (ErrorCode::PortalOptionNotAllowed, 400),
+            (ErrorCode::PortalSignInRequired, 401),
+            (ErrorCode::PortalAccessDenied, 403),
+            (ErrorCode::PortalProjectLocked, 409),
+            (ErrorCode::RequestTypeLimit, 409),
+            (ErrorCode::PortalInvitationPending, 409),
+            (ErrorCode::PortalInvitationAccepted, 409),
+            (ErrorCode::PortalInvitationClosed, 409),
+            (ErrorCode::PortalInvitationsNotAllowed, 409),
+            (ErrorCode::PortalLinkInvalid, 400),
+            (ErrorCode::PortalSignUpDisabled, 403),
+            (ErrorCode::PortalOrganizationSignIn, 403),
+            (ErrorCode::PortalAnonymousDisabled, 403),
+            (ErrorCode::PortalSubmissionRejected, 400),
+            (ErrorCode::CaptchaInvalid, 400),
+            (ErrorCode::PortalTrackingLinkInvalid, 403),
             (ErrorCode::AssignmentResourceTaken, 409),
             (ErrorCode::AssignmentSegmentsOverlap, 409),
             (ErrorCode::AssignmentOutsideIssueDates, 409),

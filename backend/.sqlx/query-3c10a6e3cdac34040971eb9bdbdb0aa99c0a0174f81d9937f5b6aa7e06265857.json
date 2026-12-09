@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE portal_logo SET status = 'scanning', version = version + 1 WHERE id = $1 AND status = 'pending'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c10a6e3cdac34040971eb9bdbdb0aa99c0a0174f81d9937f5b6aa7e06265857"
+}

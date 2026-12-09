@@ -3,9 +3,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
-import { Router } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { AuthLayout, AuthService, errorTranslationKey, isApiProblem, isSafeReturnUrl } from 'ui';
+import { AuthLayout, AuthService, errorTranslationKey, isApiProblem } from 'ui';
 
 /** Second step of sign-in: a code from the authenticator app, or a backup code (mockup 07). */
 @Component({
@@ -52,7 +51,6 @@ export class VerifyPage {
   readonly returnUrl = input<string>();
 
   private readonly auth = inject(AuthService);
-  private readonly router = inject(Router);
 
   protected readonly form = inject(FormBuilder).nonNullable.group({
     code: ['', Validators.required],
@@ -77,7 +75,7 @@ export class VerifyPage {
     try {
       await this.auth.verifySignIn(this.form.getRawValue().code);
       const target = this.returnUrl();
-      await this.router.navigateByUrl(isSafeReturnUrl(target) ? target : '/');
+      await this.auth.follow(target);
     } catch (error) {
       this.errorKey.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));
       this.form.reset();

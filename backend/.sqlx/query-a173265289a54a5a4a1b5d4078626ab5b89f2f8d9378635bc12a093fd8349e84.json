@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE portal_sign_up SET used_at = now(), version = version + 1 WHERE email = $1 AND used_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a173265289a54a5a4a1b5d4078626ab5b89f2f8d9378635bc12a093fd8349e84"
+}

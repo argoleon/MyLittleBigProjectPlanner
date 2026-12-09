@@ -91,7 +91,7 @@ async fn tickets(db: &TestDb, tenant: &SeedTenant, key: &str, summaries: &[&str]
                 summary,
                 description: None,
                 priority: "medium",
-                reporter_id: admin,
+                reporter_id: Some(admin),
                 assignee_id: None,
                 start_date: None,
                 due_date: None,

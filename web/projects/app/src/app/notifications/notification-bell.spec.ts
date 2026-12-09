@@ -62,7 +62,7 @@ describe('the notification bell', () => {
     await TestBed.inject(Router).navigateByUrl('/elsewhere');
     await settle();
     await reply({ total: 120, byTenant: [{ tenantId: 't1', unread: 120 }] });
-    expect(link.getAttribute('aria-label')).toBe('Notifications, 120 unread');
+    expect(link.getAttribute('aria-label')).toBe('Notifications, 99+ unread');
     expect(root.querySelector('.mat-badge-content')?.textContent?.trim()).toBe('99+');
     expect(await axeViolations(root)).toEqual([]);
   });
