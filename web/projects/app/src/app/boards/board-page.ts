@@ -192,7 +192,7 @@ export class BoardPage {
     inject(Realtime)
       .events.pipe(takeUntilDestroyed())
       .subscribe((event) => {
-        if (event.type !== 'notifications') this.refreshSoon();
+        if (event.type === 'issue' || event.type === 'resync') this.refreshSoon();
       });
     this.destroyRef.onDestroy(() => {
       if (this.refreshTimer) clearTimeout(this.refreshTimer);

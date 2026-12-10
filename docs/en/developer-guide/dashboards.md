@@ -1,15 +1,15 @@
 # Dashboards
 
-A dashboard (specification §13) is a page of gadgets laid out on a grid. In L14-US01 each member has personal dashboards that only they see; L14-US02 adds the gadgets fed by a query (filter results, counter, chart); L14-US03 the sprint burndown and the workload mini-heatmap. Sharing comes with the next story.
+A dashboard (specification §13) is a page of gadgets laid out on a grid. In L14-US01 each member has personal dashboards that only they see; L14-US02 adds the gadgets fed by a query (filter results, counter, chart); L14-US03 the sprint burndown and the workload mini-heatmap; L14-US04 sharing, with members, groups, teams or the whole organization, as viewer or editor.
 
 | Layer | File | Holds |
 | --- | --- | --- |
-| Rules | `backend/crates/domain/src/dashboards.rs` | Grid size, limits, gadget kinds and their default size, name, gadget and layout validation, who edits, which dashboard opens |
-| Table | `backend/migrations/20270108000001_dashboards.sql` | `dashboard`, `gadget` (position unique per dashboard, deferred), `dashboard_last_viewed` |
-| SQL | `backend/crates/infra/src/dashboards.rs` | Dashboards and their gadgets, layouts, the last one viewed, a member's private dashboards removed |
+| Rules | `backend/crates/domain/src/dashboards.rs` | Grid size, limits, gadget kinds and their default size, name, gadget and layout validation, shares and access (who reads, edits, shares, deletes), which dashboard opens |
+| Tables | `backend/migrations/20270108000001_dashboards.sql`, `20270109000001_dashboard_shares.sql` | `dashboard`, `gadget` (position unique per dashboard, deferred), `dashboard_last_viewed`, `dashboard_share` |
+| SQL | `backend/crates/infra/src/dashboards.rs` | Dashboards seen by a member and their role, gadgets, layouts, shares and share candidates, the last one viewed, a member's private dashboards removed, real-time signals |
 | Counts | `backend/crates/domain/src/query/group.rs`, `backend/crates/infra/src/search/counts.rs` | What a field counts by (value, period, range), the biggest values kept and the rest summed; the SQL of the counts and their labels |
 | HTTP | `backend/crates/api/src/dashboards.rs`, `backend/crates/api/src/search.rs` | `/api/v1/dashboards/…`, `POST /api/v1/search/aggregate` |
-| Screens | `web/projects/app/src/app/dashboards/` | The page (`dashboards-page`), the grid (`dashboard-grid`), the gadgets (`my-tickets-gadget`, `filter-results-gadget`, `counter-gadget`, `chart-gadget`, `burndown-gadget`, `workload-heatmap-gadget`), their settings (`gadget-settings-dialog`), the layout helpers (`dashboard-layout.ts`), the chart's labels (`count-slices.ts`) |
+| Screens | `web/projects/app/src/app/dashboards/` | The page (`dashboards-page`), the grid (`dashboard-grid`), the gadgets (`my-tickets-gadget`, `filter-results-gadget`, `counter-gadget`, `chart-gadget`, `burndown-gadget`, `workload-heatmap-gadget`), their settings (`gadget-settings-dialog`), sharing (`share-dashboard-dialog`, the labels in `dashboard-sharing.ts`), the layout helpers (`dashboard-layout.ts`), the chart's labels (`count-slices.ts`) |
 | Chart | `web/projects/ui/src/lib/charts/count-chart.ts` | `ui-count-chart`: bars or a ring in SVG, or the same counts as a table |
 
 ## The grid
@@ -35,6 +35,30 @@ Every write sends `If-Match` with the dashboard's `version` and gets the whole d
 The page applies a move or a resize at once (`local` layout), then saves it. Writes go one after another, each with the version the previous one returned, so quick changes do not conflict with each other. A `412` (another tab or window) stops the editing and shows a banner with a Reload button: the page never overwrites a change made elsewhere.
 
 From the keyboard, each gadget's menu moves it earlier or later and makes it wider, narrower, taller or shorter. A live region announces the new position or size, and the focus returns to the gadget's menu.
+
+## Sharing
+
+A dashboard is shared from its Share dialog. Each share names a target and gives a role:
+
+| Target | Who it reaches |
+| --- | --- |
+| `member` | One active member of the tenant. |
+| `group` | The members of a group, as the group changes. |
+| `team` | The members linked to the team's active resources, as the team changes. |
+| `organization` | Every member of the tenant. |
+
+| Role | May |
+| --- | --- |
+| `viewer` | Read the dashboard. |
+| `editor` | Also rename it, add, configure, move and remove its gadgets, and add, change and revoke its shares. |
+
+- A reader reached by several shares gets the strongest role (`domain::dashboards::access`); the owner has every right.
+- Only the owner deletes a dashboard. A tenant admin may also delete one they see once it is shared (its owner may have left).
+- The owner is never a share target (`targetId`: `owner`); one share per target (`target`: `duplicate`); 50 shares at most (`409 dashboard.share_limit`).
+- `POST /dashboards/{id}/shares`, `PUT` and `DELETE /dashboards/{id}/shares/{shareId}` follow the rules of every write (`If-Match`, the whole dashboard back). Revoking the share that gave the member access answers `204`: the page then opens another dashboard.
+- `GET /dashboards/share-candidates?search=` lists active members, groups and teams by name, for the dialog; any member may call it.
+- The dashboard returns `access` (`owner`, `editor`, `viewer`), `canEdit`, `canShare`, `canDelete` and its `shares`; the list returns `access` and `shared` per dashboard. The selector shows "My dashboards" and "Shared with me" apart; the line under the title says whose dashboard it is, read only for a viewer, and whom it is shared with.
+- A share gives the layout, never the data: every gadget reads its tickets, saved filter, board or team with the reader's own rights. A saved filter or board the reader does not see shows as unavailable to them only.
 
 ## Gadgets
 
@@ -90,8 +114,11 @@ Charts take their colors from tokens only: `--app-status-*-bar` for statuses, `-
 
 The page listens to the real-time events (`Realtime.events`, L05-US08). After a ticket event or a `resync`, it waits until 2 seconds pass without another (`REFRESH_DELAY_MS`), then bumps a `refresh` counter that each gadget follows to read its tickets again (the burndown and the mini-heatmap read theirs again too). The page itself is not reloaded and the dashboard is not read again. Notification events are ignored.
 
+Every write to a dashboard also queues a `dashboard` signal (`infra::dashboards::signal`, published by the worker like the others): its `dashboardId` and a `kind`, `dashboard.updated` (layout, gadgets), `dashboard.renamed`, `dashboard.shared` (shares) or `dashboard.deleted`. It reaches every browser of the tenant, but names the dashboard only: each page reads it again with its member's rights. The page showing that dashboard reads it again 500 ms after the last signal (`RELOAD_DELAY_MS`), unless a change of its own is being saved (a `412` then tells the conflict); it reads the selector's list again for any kind but `dashboard.updated`. A reader whose share was revoked gets `404`, and the page says the dashboard is no longer available.
+
 ## Data and privacy
 
 - `dashboard.owner_id` is nulled when the account goes.
-- Removing a member from the organization, or erasing them (GDPR), deletes their private dashboards and their last-viewed rows (`infra::dashboards::delete_private_of`, the erasure step `dashboards`).
-- Row-Level Security isolates tenants; within a tenant, only the owner reads or changes a private dashboard (others get `404`).
+- Removing a member from the organization, or erasing them (GDPR), deletes their last-viewed rows, the shares naming them and their dashboards shared with no one (`infra::dashboards::delete_private_of`, the erasure step `dashboards`). Their shared dashboards stay, shown under their former name; editors keep changing them.
+- A group, team or member that goes takes its shares with it (cascades).
+- Row-Level Security isolates tenants; within a tenant, a dashboard shared with no one is read and changed by its owner only (others get `404`).

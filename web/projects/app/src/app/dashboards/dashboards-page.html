@@ -1,15 +1,36 @@
 <div class="header">
-  <h1 class="title">{{ 'nav.dashboards' | transloco }}</h1>
+  <div class="heading">
+    <h1 class="title">{{ 'nav.dashboards' | transloco }}</h1>
+    @if (sharing(); as line) {
+      <p class="sharing">{{ line }}</p>
+    }
+  </div>
   <div class="actions">
     @if (list.hasValue() && list.value().items.length > 0) {
       <mat-form-field appearance="outline" class="selector" subscriptSizing="dynamic">
         <mat-label>{{ 'dashboards.selector' | transloco }}</mat-label>
         <mat-select [value]="selectedId()" (selectionChange)="open($event.value)">
-          @for (item of list.value().items; track item.id) {
-            <mat-option [value]="item.id">{{ item.name }}</mat-option>
+          @for (group of groups(); track group.labelKey) {
+            @if (group.labelKey; as labelKey) {
+              <mat-optgroup [label]="labelKey | transloco">
+                @for (item of group.items; track item.id) {
+                  <mat-option [value]="item.id">{{ item.name }}</mat-option>
+                }
+              </mat-optgroup>
+            } @else {
+              @for (item of group.items; track item.id) {
+                <mat-option [value]="item.id">{{ item.name }}</mat-option>
+              }
+            }
           }
         </mat-select>
       </mat-form-field>
+    }
+    @if (saved()?.canShare) {
+      <button matButton="outlined" type="button" class="share" [disabled]="conflict()" (click)="share()">
+        <mat-icon aria-hidden="true">share</mat-icon>
+        {{ 'dashboards.share.action' | transloco }}
+      </button>
     }
     @if (editable()) {
       <button matButton="filled" type="button" class="add-gadget" [disabled]="gadgets().length >= maxGadgets" (click)="addGadget()">
@@ -47,6 +68,12 @@
     <button matButton="filled" type="button" class="create-first" (click)="create()">
       <mat-icon aria-hidden="true">add</mat-icon>
       {{ 'dashboards.create.title' | transloco }}
+    </button>
+  </ui-empty-state>
+} @else if (unavailable()) {
+  <ui-empty-state icon="visibility_off" [title]="'dashboards.unavailable.title' | transloco" [message]="'dashboards.unavailable.message' | transloco">
+    <button matButton="filled" type="button" class="open-first" (click)="openFirst()">
+      {{ 'dashboards.unavailable.action' | transloco }}
     </button>
   </ui-empty-state>
 } @else if (loaded.error()) {

@@ -125,7 +125,7 @@ export class IssuePage {
    * a move…), the member is warned instead, their input kept.
    */
   private onRealtime(event: RealtimeEvent): void {
-    if (!this.issue.hasValue() || event.type === 'notifications') return;
+    if (!this.issue.hasValue() || event.type === 'notifications' || event.type === 'dashboard') return;
     if (event.type === 'issue' && event.signal.issueId !== this.issue.value().id) return;
     const mine = event.type === 'issue' && event.signal.actorId === this.auth.session()?.account.id;
     if (this.dialog.openDialogs.length > 0 && !mine) {
