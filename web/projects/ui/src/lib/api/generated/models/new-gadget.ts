@@ -13,12 +13,21 @@ export interface NewGadget {
   height?: (number | null);
 
   /**
-   * `my_tickets`.
+   * `my_tickets`, `filter_results`, `counter` or `chart`.
    */
   kind: string;
 
   /**
-   * The settings of the kind: `{}` for `my_tickets`.
+   * The settings of the kind: `{}` for `my_tickets`. The others take
+   * their tickets from `query` (a query of the language) or `filterId`
+   * (a saved filter the member sees, followed as it changes), then:
+   * `filter_results` `columns` (1 to 8 of `key`, `summary`, `type`,
+   * `status`, `priority`, `assignee`, `reporter`, `project`, `dueDate`,
+   * `startDate`, `createdAt`, `updatedAt`; key, summary, status and
+   * assignee by default) and `pageSize` (5, 10 or 20; 10 by default);
+   * `chart` `chart` (`bar` by default, or `pie`), `groupBy` (as for
+   * `POST /search/aggregate`) and `limit` (values shown before "Others",
+   * 5 to 20; 10 by default).
    */
   settings?: {
 };

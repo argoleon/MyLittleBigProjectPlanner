@@ -9,6 +9,7 @@
 //! - The dashboards page opens the one its member viewed last, else the
 //!   first ([`opening`]).
 
+use crate::query::group::GroupBy;
 use crate::validation::{FieldError, Violations};
 
 /// Columns of the grid.
@@ -29,20 +30,31 @@ pub const MAX_GADGETS: usize = 30;
 /// Most dashboards one member owns.
 pub const MAX_OWNED: usize = 50;
 
-/// The kinds of gadget. "My tickets" comes first (L14-US01); the query,
-/// agile and workload gadgets follow (L14-US02, US03).
+/// The kinds of gadget. "My tickets" comes first (L14-US01), then those
+/// fed by a query (L14-US02); the agile and workload gadgets follow
+/// (L14-US03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GadgetKind {
     /// Unresolved tickets assigned to the reader: no settings.
     MyTickets,
+    /// The tickets a query finds, in chosen columns, page by page.
+    FilterResults,
+    /// How many tickets a query finds.
+    Counter,
+    /// The tickets a query finds counted per value of a field, in bars or
+    /// a pie.
+    Chart,
 }
 
 impl GadgetKind {
-    pub const ALL: [Self; 1] = [Self::MyTickets];
+    pub const ALL: [Self; 4] = [Self::MyTickets, Self::FilterResults, Self::Counter, Self::Chart];
 
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::MyTickets => "my_tickets",
+            Self::FilterResults => "filter_results",
+            Self::Counter => "counter",
+            Self::Chart => "chart",
         }
     }
 
@@ -53,15 +65,17 @@ impl GadgetKind {
     /// Its size when added: `(width, height)`.
     pub const fn default_size(self) -> (u8, u8) {
         match self {
-            Self::MyTickets => (2, 2),
+            Self::MyTickets | Self::FilterResults | Self::Chart => (2, 2),
+            Self::Counter => (1, 1),
         }
     }
 
-    /// The query of the language a gadget of this kind runs, when it runs
-    /// one of its own.
+    /// The query of the language a gadget of this kind runs, when the kind
+    /// sets it (the others take theirs from their settings).
     pub const fn query(self) -> Option<&'static str> {
         match self {
             Self::MyTickets => Some(MY_TICKETS_QUERY),
+            Self::FilterResults | Self::Counter | Self::Chart => None,
         }
     }
 }
@@ -71,22 +85,156 @@ impl GadgetKind {
 pub const MY_TICKETS_QUERY: &str =
     "assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC";
 
-/// A gadget's settings, as its kind reads them.
+/// Where a gadget's tickets come from: a query of its own, or a saved
+/// filter it follows (edited, the gadget follows; gone or no longer shared
+/// with the reader, the gadget says so).
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Source {
+    Query(String),
+    Filter(u128),
+}
+
+/// A column of the filter results gadget: a field of the search results.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Column {
+    Key,
+    Summary,
+    Type,
+    Status,
+    Priority,
+    Assignee,
+    Reporter,
+    Project,
+    DueDate,
+    StartDate,
+    CreatedAt,
+    UpdatedAt,
+}
+
+impl Column {
+    pub const ALL: [Self; 12] = [
+        Self::Key,
+        Self::Summary,
+        Self::Type,
+        Self::Status,
+        Self::Priority,
+        Self::Assignee,
+        Self::Reporter,
+        Self::Project,
+        Self::DueDate,
+        Self::StartDate,
+        Self::CreatedAt,
+        Self::UpdatedAt,
+    ];
+
+    /// Its name, that of the search result field.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Key => "key",
+            Self::Summary => "summary",
+            Self::Type => "type",
+            Self::Status => "status",
+            Self::Priority => "priority",
+            Self::Assignee => "assignee",
+            Self::Reporter => "reporter",
+            Self::Project => "project",
+            Self::DueDate => "dueDate",
+            Self::StartDate => "startDate",
+            Self::CreatedAt => "createdAt",
+            Self::UpdatedAt => "updatedAt",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.as_str() == raw)
+    }
+}
+
+/// The columns a filter results gadget shows when its settings name none.
+pub const DEFAULT_COLUMNS: [Column; 4] = [Column::Key, Column::Summary, Column::Status, Column::Assignee];
+
+/// Most columns of a filter results gadget.
+pub const MAX_COLUMNS: usize = 8;
+
+/// Rows per page a filter results gadget may show.
+pub const PAGE_SIZES: [i64; 3] = [5, 10, 20];
+
+/// Rows per page by default.
+pub const DEFAULT_PAGE_SIZE: i64 = 10;
+
+/// How a chart draws its counts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ChartType {
+    Bar,
+    Pie,
+}
+
+impl ChartType {
+    pub const ALL: [Self; 2] = [Self::Bar, Self::Pie];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Bar => "bar",
+            Self::Pie => "pie",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|c| c.as_str() == raw)
+    }
+}
+
+/// Values a chart shows at least and at most before "Others".
+pub const CHART_MIN_VALUES: i64 = 5;
+pub const CHART_MAX_VALUES: i64 = 20;
+
+/// Values a chart shows by default.
+pub const CHART_DEFAULT_VALUES: i64 = 10;
+
+/// A gadget's settings, as its kind reads them.
+#[derive(Debug, Clone, PartialEq)]
 pub enum GadgetSettings {
     MyTickets,
+    FilterResults {
+        source: Source,
+        columns: Vec<Column>,
+        page_size: i64,
+    },
+    Counter {
+        source: Source,
+    },
+    Chart {
+        source: Source,
+        chart: ChartType,
+        group_by: GroupBy,
+        /// Values shown before "Others".
+        limit: i64,
+    },
 }
 
 impl GadgetSettings {
     pub const fn kind(&self) -> GadgetKind {
         match self {
             Self::MyTickets => GadgetKind::MyTickets,
+            Self::FilterResults { .. } => GadgetKind::FilterResults,
+            Self::Counter { .. } => GadgetKind::Counter,
+            Self::Chart { .. } => GadgetKind::Chart,
+        }
+    }
+
+    /// Where its tickets come from, for the kinds fed by a query.
+    pub const fn source(&self) -> Option<&Source> {
+        match self {
+            Self::MyTickets => None,
+            Self::FilterResults { source, .. } | Self::Counter { source } | Self::Chart { source, .. } => {
+                Some(source)
+            }
         }
     }
 }
 
 /// What a member writes of a gadget.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct GadgetFields<'a> {
     /// `None`: the kind's own title.
     pub title: Option<&'a str>,
@@ -133,7 +281,35 @@ pub fn validate_gadget(fields: &GadgetFields<'_>) -> Result<(), Vec<FieldError>>
     check_size(&mut v, "", fields.width, fields.height);
     match fields.settings {
         // Nothing to set.
-        GadgetSettings::MyTickets => {}
+        GadgetSettings::MyTickets | GadgetSettings::Counter { .. } => {}
+        GadgetSettings::FilterResults {
+            columns, page_size, ..
+        } => {
+            if columns.is_empty() {
+                v.add("settings.columns", "required");
+            } else if columns.len() > MAX_COLUMNS {
+                v.add("settings.columns", "too_many");
+            }
+            for (i, column) in columns.iter().enumerate() {
+                if columns[..i].contains(column) {
+                    v.add(format!("settings.columns[{i}]"), "duplicate");
+                }
+            }
+            if !PAGE_SIZES.contains(page_size) {
+                v.add("settings.pageSize", "not_allowed");
+            }
+        }
+        GadgetSettings::Chart { limit, .. } => {
+            if !(CHART_MIN_VALUES..=CHART_MAX_VALUES).contains(limit) {
+                v.add("settings.limit", "out_of_range");
+            }
+        }
+    }
+    // The query itself is checked against the tenant by the caller.
+    if let Some(Source::Query(query)) = fields.settings.source()
+        && query.chars().count() > crate::query::MAX_QUERY_CHARS
+    {
+        v.add("settings.query", "too_long");
     }
     v.into_result()
 }
@@ -217,8 +393,10 @@ mod tests {
             assert!((1..=COLUMNS).contains(&width) && (1..=MAX_HEIGHT).contains(&height));
         }
         assert_eq!(GadgetKind::parse("My_Tickets"), None);
-        assert_eq!(GadgetKind::parse("chart"), None);
+        assert_eq!(GadgetKind::parse("burndown"), None);
         assert_eq!(GadgetSettings::MyTickets.kind(), GadgetKind::MyTickets);
+        assert_eq!(GadgetKind::Counter.default_size(), (1, 1));
+        assert_eq!(GadgetKind::Chart.query(), None);
         let query = GadgetKind::MyTickets.query().unwrap();
         assert!(crate::query::parse(query).is_ok(), "{query}");
         assert!(query.contains("assignee = currentUser()") && query.contains("statusCategory != done"));
@@ -255,6 +433,84 @@ mod tests {
                 ("height".to_owned(), "out_of_range"),
             ]
         );
+    }
+
+    fn settings(settings: &GadgetSettings) -> Vec<(String, &'static str)> {
+        codes(validate_gadget(&GadgetFields {
+            title: None,
+            width: 2,
+            height: 2,
+            settings,
+        }))
+    }
+
+    fn list(columns: Vec<Column>, page_size: i64) -> GadgetSettings {
+        GadgetSettings::FilterResults {
+            source: Source::Filter(7),
+            columns,
+            page_size,
+        }
+    }
+
+    fn chart(limit: i64) -> GadgetSettings {
+        GadgetSettings::Chart {
+            source: Source::Query("project = PLAT".to_owned()),
+            chart: ChartType::Pie,
+            group_by: GroupBy {
+                field: crate::query::Field::System(crate::query::SystemField::Status),
+                period: None,
+                width: None,
+            },
+            limit,
+        }
+    }
+
+    #[test]
+    fn a_filter_results_gadget_shows_some_columns_once_each_and_a_page_size_offered() {
+        assert_eq!(settings(&list(DEFAULT_COLUMNS.to_vec(), DEFAULT_PAGE_SIZE)), []);
+        assert_eq!(settings(&list(Column::ALL[..MAX_COLUMNS].to_vec(), 20)), []);
+        assert_eq!(
+            settings(&list(Vec::new(), 7)),
+            [
+                ("settings.columns".to_owned(), "required"),
+                ("settings.pageSize".to_owned(), "not_allowed"),
+            ]
+        );
+        assert_eq!(
+            settings(&list(Column::ALL.to_vec(), 5)),
+            [("settings.columns".to_owned(), "too_many")]
+        );
+        assert_eq!(
+            settings(&list(vec![Column::Key, Column::Status, Column::Key], 5)),
+            [("settings.columns[2]".to_owned(), "duplicate")]
+        );
+        for column in Column::ALL {
+            assert_eq!(Column::parse(column.as_str()), Some(column));
+        }
+        assert_eq!(Column::parse("due"), None);
+        assert_eq!(list(Vec::new(), 5).source(), Some(&Source::Filter(7)));
+    }
+
+    #[test]
+    fn a_chart_shows_five_to_twenty_values_and_queries_are_bounded() {
+        assert_eq!(settings(&chart(CHART_MIN_VALUES)), []);
+        assert_eq!(settings(&chart(CHART_MAX_VALUES)), []);
+        assert_eq!(
+            settings(&chart(4)),
+            [("settings.limit".to_owned(), "out_of_range")]
+        );
+        assert_eq!(
+            settings(&chart(21)),
+            [("settings.limit".to_owned(), "out_of_range")]
+        );
+        assert_eq!(ChartType::parse("pie"), Some(ChartType::Pie));
+        assert_eq!(ChartType::parse("line"), None);
+        let long = GadgetSettings::Counter {
+            source: Source::Query("x".repeat(crate::query::MAX_QUERY_CHARS + 1)),
+        };
+        assert_eq!(settings(&long), [("settings.query".to_owned(), "too_long")]);
+        assert_eq!(long.kind(), GadgetKind::Counter);
+        assert_eq!(GadgetSettings::MyTickets.source(), None);
     }
 
     fn place(gadget: u128, width: i64, height: i64) -> Placement {

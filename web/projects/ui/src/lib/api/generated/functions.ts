@@ -645,6 +645,8 @@ export type { DeleteSavedFilter$Params as DeleteSavedFilter$Params } from './fn/
 export { deleteSavedFilter as deleteSavedFilter } from './fn/search/delete-saved-filter';
 export type { SearchWithQuery$Params as SearchWithQuery$Params } from './fn/search/search-with-query';
 export { searchWithQuery as searchWithQuery } from './fn/search/search-with-query';
+export type { CountWithQuery$Params as CountWithQuery$Params } from './fn/search/count-with-query';
+export { countWithQuery as countWithQuery } from './fn/search/count-with-query';
 export type { ParseQuery$Params as ParseQuery$Params } from './fn/search/parse-query';
 export { parseQuery as parseQuery } from './fn/search/parse-query';
 export type { SuggestQuery$Params as SuggestQuery$Params } from './fn/search/suggest-query';
