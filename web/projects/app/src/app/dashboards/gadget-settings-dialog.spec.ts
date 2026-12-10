@@ -1,10 +1,11 @@
 /**
- * Tests of the settings of a gadget fed by a query (L14-US02), the API
- * mocked at the HTTP level and the real translations: a counter's query; a
+ * Tests of the settings of a gadget, the API mocked at the HTTP level and
+ * the real translations. Fed by a query (L14-US02): a counter's query; a
  * list's saved filter, columns and page size; a chart's field, with the
  * period of dates and the width of numbers' ranges; an invalid query shown
- * at its position, nothing saved; other refusals placed on their field;
- * accessibility.
+ * at its position, nothing saved; other refusals placed on their field.
+ * Agile and workload (L14-US03): a burndown's Scrum board, a mini-heatmap's
+ * team and weeks, their refusals. Accessibility.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -17,6 +18,17 @@ import { GadgetSettingsDialog, GadgetSettingsDialogData, GadgetSettingsResult } 
 const FILTERS = {
   items: [
     { id: 'f1', name: 'Late bugs', icon: 'bug_report', query: 'type = bug', owner: null, sharing: { all: false, groups: [] }, mine: true, canEdit: true, canDelete: true, version: 1 },
+  ],
+};
+const NODE = { id: 'p1', key: 'PLAT', name: 'Identity platform', nodeType: 'project', archived: false };
+function board(id: string, name: string, kind: 'scrum' | 'kanban') {
+  return { id, node: NODE, name, kind, filter: 'project = PLAT', estimation: 'points', swimlanes: 'none', quickFilters: [], columns: [], canManage: false, canPlan: false, version: 1 };
+}
+const BOARDS = { items: [board('b1', 'Platform sprints', 'scrum'), board('b2', 'Platform flow', 'kanban'), board('b3', 'Support sprints', 'scrum')] };
+const TEAMS = {
+  items: [
+    { id: 't1', name: 'Platform', nameTranslations: { en: 'Platform', fr: 'Plateforme' }, description: null, memberCount: 3, version: 1 },
+    { id: 't2', name: 'Support', nameTranslations: { en: 'Support' }, description: null, memberCount: 2, version: 1 },
   ],
 };
 const SUGGESTIONS = {
@@ -69,8 +81,11 @@ describe('the settings of a gadget', () => {
       return request;
     };
     await settle();
-    await reply('/api/v1/saved-filters', FILTERS);
-    await reply('/api/v1/search/suggestions', SUGGESTIONS);
+    // Each kind reads only what it offers.
+    if (kind === 'burndown') await reply('/api/v1/boards', BOARDS);
+    else if (kind === 'workload_heatmap') await reply('/api/v1/teams', TEAMS);
+    else await reply('/api/v1/saved-filters', FILTERS);
+    if (kind === 'chart') await reply('/api/v1/search/suggestions', SUGGESTIONS);
     const dialog = () => document.querySelector('mat-dialog-container')!;
     const text = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim();
     const click = async (element: Element | null | undefined) => {
@@ -215,5 +230,52 @@ describe('the settings of a gadget', () => {
     expect(dialog().querySelector('input.limit')?.closest('mat-form-field')?.querySelector('mat-error')).not.toBeNull();
     expect(dialog().querySelector('p.error')).toBeNull();
     expect(closed()).toBeNull();
+  });
+
+  it("saves a burndown's Scrum board, picked among those the member sees", async () => {
+    const { dialog, text, choose, save, saved, closed } = await open('burndown');
+    expect(text(dialog().querySelector('h2'))).toBe('Settings: Sprint burndown');
+    // No tickets to choose: neither query nor saved filter.
+    expect(dialog().querySelector('app-query-editor, .source, .team')).toBeNull();
+    expect(await choose('.board', 'Support sprints · Identity platform')).toEqual([
+      'Platform sprints · Identity platform',
+      'Support sprints · Identity platform',
+    ]);
+    expect(await axeViolations(dialog() as HTMLElement)).toEqual([]);
+    await save();
+    expect(saved).toEqual([{ title: null, settings: { boardId: 'b3' } }]);
+    expect(closed()).toBe(true);
+  });
+
+  it("changes a mini-heatmap's team and weeks, from 2 to 12, and places their refusals", async () => {
+    const { dialog, text, choose, save, refuse, saved, closed } = await open('workload_heatmap', { teamId: 't1', weeks: 4 }, 'Load');
+    expect(text(dialog().querySelector('.team .mat-mdc-select-value'))).toBe('Platform');
+    expect(text(dialog().querySelector('.weeks .mat-mdc-select-value'))).toBe('4 weeks');
+    expect(await choose('.team', 'Support')).toEqual(['Platform', 'Support']);
+    const weeks = await choose('.weeks', '8 weeks');
+    expect([weeks.length, weeks[0], weeks[weeks.length - 1]]).toEqual([11, '2 weeks', '12 weeks']);
+    expect(await axeViolations(dialog() as HTMLElement)).toEqual([]);
+    refuse(
+      new ApiProblem(400, 'validation_failed', 'Invalid', null, [
+        { field: 'settings.teamId', code: 'not_found' },
+        { field: 'settings.weeks', code: 'out_of_range' },
+      ]),
+    );
+    await save();
+    expect(saved).toEqual([{ title: 'Load', settings: { teamId: 't2', weeks: 8 } }]);
+    expect(text(dialog().querySelector('.team')?.closest('mat-form-field')?.querySelector('mat-error'))).toBe('Not found.');
+    expect(text(dialog().querySelector('.weeks')?.closest('mat-form-field')?.querySelector('mat-error'))).toBe(
+      'The value is out of the allowed range.',
+    );
+    expect(closed()).toBeNull();
+  });
+
+  it("tells a burndown's board is not a Scrum board", async () => {
+    const { dialog, text, save, refuse } = await open('burndown', { boardId: 'b2' });
+    refuse(new ApiProblem(400, 'validation_failed', 'Invalid', null, [{ field: 'settings.boardId', code: 'not_scrum' }]));
+    await save();
+    expect(text(dialog().querySelector('.board')?.closest('mat-form-field')?.querySelector('mat-error'))).toBe(
+      'This board is not a Scrum board.',
+    );
   });
 });

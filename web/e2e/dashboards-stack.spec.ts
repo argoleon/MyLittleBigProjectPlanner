@@ -10,6 +10,10 @@
  * in the settings, nothing saved; the chart's counts as a table; a ticket
  * created elsewhere counted live (real-time events), the page not reloaded.
  *
+ * L14-US03: a sprint burndown on a Scrum board's active sprint, as a chart
+ * then a table, its "Detail" opening the board's reports; a team's workload
+ * mini-heatmap over four weeks, then made narrow to show its key figures.
+ *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
  */
@@ -86,6 +90,46 @@ async function anotherTicket(page: Page, key: string, summary: string): Promise<
     },
     { key, summary },
   );
+}
+
+/**
+ * Through the API, as the admin signed in on `page`: the project `key` with
+ * a ticket in the active sprint of its Scrum board, and a team with one
+ * resource. The names of the board, its project, the team and the resource.
+ */
+async function agileAndTeam(page: Page, key: string): Promise<{ board: string; project: string; team: string; resource: string }> {
+  return page.evaluate(async (key) => {
+    const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+    const headers = { 'content-type': 'application/json', 'x-csrf-token': session.csrfToken };
+    const send = async (method: string, url: string, body: object, extra: Record<string, string> = {}) => {
+      const response = await fetch(url, { method, headers: { ...headers, ...extra }, body: JSON.stringify(body) });
+      if (response.status >= 300) throw new Error(`${url}: ${response.status} ${await response.text()}`);
+      return response.status === 204 ? null : ((await response.json()) as { id: string });
+    };
+    const day = (offset: number) => {
+      const date = new Date();
+      date.setDate(date.getDate() + offset);
+      return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+    };
+    const names = { board: `Scrum ${key}`, project: `Agile project ${key}`, team: `Team ${key}`, resource: `Developer ${key}` };
+    const project = await send('POST', '/api/v1/nodes', { type: 'project', name: names.project, key });
+    const form = (await (await fetch(`/api/v1/projects/${key}/issue-form`)).json()) as { types: { id: string; key: string }[] };
+    const story = form.types.find((type) => type.key === 'story');
+    const issue = await send(
+      'POST',
+      `/api/v1/projects/${key}/issues`,
+      { summary: `Burn me ${key}`, typeId: story?.id, priority: 'medium' },
+      { 'idempotency-key': crypto.randomUUID() },
+    );
+    const board = await send('POST', '/api/v1/boards', { nodeId: project!.id, name: names.board, kind: 'scrum', filter: `project = ${key}` });
+    const sprint = await send('POST', `/api/v1/boards/${board!.id}/sprints`, {});
+    await send('POST', `/api/v1/boards/${board!.id}/backlog/moves`, { issueId: issue!.id, sprintId: sprint!.id });
+    await send('POST', `/api/v1/sprints/${sprint!.id}/start`, { startDate: day(-1), endDate: day(9) }, { 'if-match': '*' });
+    const team = await send('POST', '/api/v1/teams', { nameTranslations: { en: names.team, fr: `Équipe ${key}` } });
+    const resource = await send('POST', '/api/v1/resources', { kind: 'generic', displayName: names.resource });
+    await send('PUT', `/api/v1/teams/${team!.id}/members/${resource!.id}`, {});
+    return names;
+  }, key);
 }
 
 /** Deletes the dashboard `id` through the API; the status answered. */
@@ -230,6 +274,61 @@ test('gadgets fed by a query count the tickets, as a chart and its table, and fo
   await expect(counter).toHaveText('2', { timeout: 30_000 });
   await expect(chart.locator('tbody td')).toHaveText(['2']);
   expect(navigations).toEqual([]);
+
+  expect(await deleteDashboard(page, id)).toBe(204);
+});
+
+test('a sprint burndown and a team workload mini-heatmap, as charts, tables and key figures', async ({ page }) => {
+  test.setTimeout(120_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const key = `AG${run}`;
+  await signIn(page, adminEmail!, adminSecret!);
+  const names = await agileAndTeam(page, key);
+  const id = await newDashboard(page, `Delivery ${run}`);
+  await page.goto(`/dashboards/${id}`);
+  await expect(page.getByText('No gadget yet')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+
+  // The burndown of the board's active sprint, then its days as a table.
+  await page.getByRole('button', { name: 'Add a gadget' }).click();
+  await dialog.getByRole('button', { name: /^Sprint burndown/ }).click();
+  await expect(dialog.getByRole('heading', { name: 'Settings: Sprint burndown' })).toBeVisible();
+  await dialog.getByRole('combobox', { name: 'Scrum board' }).click();
+  await page.getByRole('option', { name: `${names.board} · ${names.project}` }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  const burndown = page.locator('app-burndown-gadget');
+  await expect(burndown.locator('.sprint')).toHaveText(`${key} Sprint 1 · ${names.board}`);
+  await expect(burndown.locator('ui-burndown-chart svg')).toBeVisible();
+  await burndown.getByRole('button', { name: 'Show as a table' }).click();
+  await expect(burndown.locator('ui-burndown-chart tbody tr')).toHaveCount(11);
+
+  // The team's workload over four weeks from this one.
+  await page.getByRole('button', { name: 'Add a gadget' }).click();
+  await dialog.getByRole('button', { name: /^Team workload/ }).click();
+  await dialog.getByRole('combobox', { name: 'Team' }).click();
+  await page.getByRole('option', { name: names.team }).click();
+  await expect(dialog.getByRole('combobox', { name: 'Weeks shown' })).toContainText('4 weeks');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  const heatmap = page.locator('app-workload-heatmap-gadget');
+  await expect(heatmap.locator('thead th')).toHaveCount(5);
+  await expect(heatmap.locator('tbody th')).toHaveText([names.resource, 'Average']);
+  await expect(heatmap.getByRole('link', { name: `Full heatmap of ${names.team}` })).toBeVisible();
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Made narrow, it shows this week's average and the overloads.
+  const narrowed = saved(page);
+  await gadgetAction(page, 1, 'Narrower');
+  await narrowed;
+  await expect(heatmap.locator('.figure .value')).toHaveText('0%');
+  await expect(heatmap.locator('.figure .context')).toHaveText('No overload over the period');
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // The burndown's "Detail" opens the board's reports.
+  await burndown.getByRole('link', { name: `Detail: reports of ${names.board}` }).click();
+  await expect(page).toHaveURL(/\/boards\/[^/]+\?view=reports$/);
+  await expect(page.locator('.card-title').first()).toHaveText(`Burndown · ${key} Sprint 1`);
 
   expect(await deleteDashboard(page, id)).toBe(204);
 });

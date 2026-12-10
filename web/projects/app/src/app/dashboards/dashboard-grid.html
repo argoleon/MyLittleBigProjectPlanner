@@ -67,6 +67,10 @@
       <div class="body">
         @if (gadget.filterUnavailable) {
           <p class="unavailable">{{ 'dashboards.gadget.filterUnavailable' | transloco }}</p>
+        } @else if (gadget.boardUnavailable) {
+          <p class="unavailable">{{ 'dashboards.gadget.boardUnavailable' | transloco }}</p>
+        } @else if (gadget.teamUnavailable) {
+          <p class="unavailable">{{ 'dashboards.gadget.teamUnavailable' | transloco }}</p>
         } @else {
           @switch (gadget.kind) {
             @case ('my_tickets') {
@@ -85,6 +89,21 @@
             }
             @case ('chart') {
               <app-chart-gadget [query]="gadget.query ?? ''" [settings]="chartSettings(gadget)" [title]="titleOf(gadget)" [refresh]="refresh()" />
+            }
+            @case ('burndown') {
+              @if (gadget.board; as board) {
+                <app-burndown-gadget [board]="board" [compact]="compact(gadget.width, gadget.height)" [refresh]="refresh()" />
+              }
+            }
+            @case ('workload_heatmap') {
+              @if (gadget.team; as team) {
+                <app-workload-heatmap-gadget
+                  [team]="team"
+                  [weeks]="heatmapSettings(gadget).weeks"
+                  [compact]="compact(gadget.width, gadget.height)"
+                  [refresh]="refresh()"
+                />
+              }
             }
             @default {
               <p class="unavailable">{{ 'dashboards.kinds.unknown.description' | transloco }}</p>

@@ -1,0 +1,71 @@
+@if (heatmap.error()) {
+  <ui-error-state [error]="heatmap.error()" [headingLevel]="3" (retry)="heatmap.reload()" />
+} @else if (!model()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else {
+  @let m = model()!;
+  <div class="tools">
+    <a
+      class="full"
+      routerLink="/workload/heatmap"
+      [queryParams]="{ scale: 'week', date: range().from, teamId: team().id }"
+      [attr.aria-label]="'dashboards.kinds.workload_heatmap.fullOf' | transloco: { team: teamName() }"
+      >{{ 'dashboards.kinds.workload_heatmap.full' | transloco }}</a
+    >
+    @if (compact() && m.rows.length > 0) {
+      <button
+        matIconButton
+        type="button"
+        class="view-toggle"
+        [attr.aria-pressed]="view() === 'table'"
+        [attr.aria-label]="'dashboards.kinds.workload_heatmap.asTable' | transloco"
+        (click)="toggle()"
+      >
+        <mat-icon aria-hidden="true">{{ view() === 'table' ? 'percent' : 'table' }}</mat-icon>
+      </button>
+    }
+  </div>
+  @if (m.rows.length === 0) {
+    <p class="empty">{{ 'dashboards.kinds.workload_heatmap.empty' | transloco: { team: teamName() } }}</p>
+  } @else if (compact() && view() === 'chart') {
+    <p class="figure">
+      <span class="week">{{ 'dashboards.kinds.workload_heatmap.thisWeek' | transloco: { week: thisWeek(), team: teamName() } }}</span>
+      <span class="value">{{ rate() }}</span>
+      <span class="context" [class.alert]="m.overloads > 0">{{ overloads() }}</span>
+    </p>
+  } @else {
+    <div class="scroll">
+      <table class="heatmap">
+        <caption class="cdk-visually-hidden">{{ 'dashboards.kinds.workload_heatmap.caption' | transloco: { team: teamName() } }}</caption>
+        <thead>
+          <tr>
+            <th scope="col" class="corner">
+              <span class="cdk-visually-hidden">{{ 'workload.heatmap.resource' | transloco }}</span>
+            </th>
+            @for (column of m.columns; track $index) {
+              <th scope="col" class="week-head">
+                {{ column.label }}<span class="cdk-visually-hidden">, {{ column.sublabel }}</span>
+              </th>
+            }
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of m.rows; track $index; let r = $index; let last = $last) {
+            <tr [class.average]="last">
+              <th scope="row" class="name">{{ row.label }}</th>
+              @for (cell of m.cells[r]; track $index) {
+                <td class="cell" [attr.data-level]="cell.level" [class.hidden]="cell.hidden" [class.provisional]="cell.provisional">
+                  <span class="text" aria-hidden="true">{{ cell.text }}</span>
+                  @if (cell.subtext) {
+                    <span class="sub" aria-hidden="true">{{ cell.subtext }}</span>
+                  }
+                  <span class="cdk-visually-hidden">{{ cell.description }}</span>
+                </td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+}

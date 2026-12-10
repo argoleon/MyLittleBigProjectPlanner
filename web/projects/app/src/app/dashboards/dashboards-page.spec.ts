@@ -23,7 +23,7 @@ import { DashboardsPage, REFRESH_DELAY_MS } from './dashboards-page';
 const QUERY = 'assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC';
 
 function gadget(id: string, width = 2, height = 2, title: string | null = null): Gadget {
-  return { id, kind: 'my_tickets', title, width, height, settings: {}, query: QUERY, filter: null, filterUnavailable: false };
+  return { id, kind: 'my_tickets', title, width, height, settings: {}, query: QUERY, filter: null, filterUnavailable: false, board: null, boardUnavailable: false, team: null, teamUnavailable: false };
 }
 
 function dashboard(gadgets: Gadget[], version = 3, overrides: Partial<Dashboard> = {}): Dashboard {
@@ -242,7 +242,7 @@ describe('the dashboards page', () => {
     const { http, page, texts, click, gadgetAction } = await open({ shown: dashboard([]) });
     expect(page().querySelector('ui-empty-state')?.textContent).toContain('No gadget yet');
     await click(page().querySelector('button.add-gadget'));
-    expect(texts('mat-dialog-container .kind [matListItemTitle]', document)).toEqual(['My tickets', 'Filter results', 'Counter', 'Chart']);
+    expect(texts('mat-dialog-container .kind [matListItemTitle]', document)).toEqual(['My tickets', 'Filter results', 'Counter', 'Chart', 'Sprint burndown', 'Team workload']);
     await click(document.querySelector('mat-dialog-container .kind'));
     const added = await next(http, (r) => r.url === '/api/v1/dashboards/d1/gadgets');
     expect(added.request.method).toBe('POST');

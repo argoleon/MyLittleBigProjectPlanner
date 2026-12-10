@@ -8,11 +8,13 @@ import { MatMenuModule } from '@angular/material/menu';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Gadget } from 'ui';
 
+import { BurndownGadget } from './burndown-gadget';
 import { ChartGadget } from './chart-gadget';
 import { CounterGadget } from './counter-gadget';
-import { ChartSettings, ListSettings, QuerySource, Resize, canResize, kindInfo } from './dashboard-layout';
+import { ChartSettings, HeatmapSettings, ListSettings, QuerySource, Resize, canResize, compact, kindInfo } from './dashboard-layout';
 import { FilterResultsGadget } from './filter-results-gadget';
 import { MyTicketsGadget } from './my-tickets-gadget';
+import { WorkloadHeatmapGadget } from './workload-heatmap-gadget';
 
 /** A gadget moved from one place of the order to another. */
 export interface GadgetMove {
@@ -40,6 +42,7 @@ const SHORTER: Resize = { columns: 0, rows: -1 };
 @Component({
   selector: 'app-dashboard-grid',
   imports: [
+    BurndownGadget,
     CdkDrag,
     CdkDragHandle,
     CdkDragPlaceholder,
@@ -53,6 +56,7 @@ const SHORTER: Resize = { columns: 0, rows: -1 };
     MatMenuModule,
     MyTicketsGadget,
     TranslocoPipe,
+    WorkloadHeatmapGadget,
   ],
   templateUrl: './dashboard-grid.html',
   styleUrl: './dashboard-grid.scss',
@@ -80,6 +84,7 @@ export class DashboardGrid {
   protected readonly taller = TALLER;
   protected readonly shorter = SHORTER;
   protected readonly canResize = canResize;
+  protected readonly compact = compact;
 
   protected configurable(gadget: Gadget): boolean {
     return kindInfo(gadget.kind)?.configurable ?? false;
@@ -92,6 +97,10 @@ export class DashboardGrid {
 
   protected chartSettings(gadget: Gadget): ChartSettings {
     return gadget.settings as unknown as ChartSettings;
+  }
+
+  protected heatmapSettings(gadget: Gadget): HeatmapSettings {
+    return gadget.settings as unknown as HeatmapSettings;
   }
 
   protected sourceOf(gadget: Gadget): QuerySource {

@@ -515,7 +515,8 @@
       "empty": "The file is empty.",
       "too_large": "The file is too large.",
       "unsupported": "This type of file is not accepted.",
-      "not_groupable": "Tickets cannot be counted by this field."
+      "not_groupable": "Tickets cannot be counted by this field.",
+      "not_scrum": "This board is not a Scrum board."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -2306,7 +2307,9 @@
       "movedTo": "{{title}} moved to position {{position}} of {{total}}.",
       "resizedTo": "{{title}} is now {{width}} columns wide and {{height}} rows high.",
       "configure": "Settings",
-      "filterUnavailable": "The saved filter of this gadget was deleted or is no longer shared with you. Choose another source in its settings."
+      "filterUnavailable": "The saved filter of this gadget was deleted or is no longer shared with you. Choose another source in its settings.",
+      "boardUnavailable": "The board of this gadget was deleted, is no longer a Scrum board or is no longer visible to you. Choose another one in its settings.",
+      "teamUnavailable": "The team of this gadget was deleted. Choose another one in its settings."
     },
     "kinds": {
       "my_tickets": {
@@ -2335,6 +2338,31 @@
         "empty": "No ticket matches.",
         "asTable": "Show as a table",
         "tickets": "Tickets"
+      },
+      "burndown": {
+        "title": "Sprint burndown",
+        "description": "The burndown of a Scrum board's active sprint, in points or hours as the board counts.",
+        "none": "No active sprint on {{board}}.",
+        "openBoard": "Open the board",
+        "detail": "Detail",
+        "detailOf": "Detail: reports of {{board}}",
+        "sprint": "{{sprint}} · {{board}}",
+        "ofCommitted": "of {{committed}} committed · ends {{end}}",
+        "figure": "{{remaining}} remaining of {{committed}} committed in {{sprint}}, ending {{end}}",
+        "asTable": "Show as a table"
+      },
+      "workload_heatmap": {
+        "title": "Team workload",
+        "description": "A team's occupation rate per resource and week, from this week on, overloads highlighted.",
+        "empty": "{{team}} has no active resource.",
+        "full": "Full heatmap",
+        "fullOf": "Full heatmap of {{team}}",
+        "caption": "Workload of {{team}} by week, in percent of the capacity",
+        "thisWeek": "{{week}} · {{team}}",
+        "overloads": "{{count}} overloads over the period",
+        "noOverload": "No overload over the period",
+        "figure": "{{team}}: {{rate}} average occupation this week, {{overloads}}",
+        "asTable": "Show as a table"
       },
       "unknown": {
         "title": "Gadget",
@@ -2371,7 +2399,15 @@
       "width": "Range width",
       "limit": "Values shown",
       "limitHint": "From {{min}} to {{max}}; the others are put together.",
-      "save": "Save"
+      "save": "Save",
+      "board": "Scrum board",
+      "boardHint": "Its active sprint burns down here.",
+      "noBoard": "No Scrum board is visible to you.",
+      "team": "Team",
+      "noTeam": "No team yet.",
+      "weeks": "Weeks shown",
+      "weeksOption": "{{count}} weeks",
+      "weeksHint": "From this week on."
     }
   },
   "exports": {

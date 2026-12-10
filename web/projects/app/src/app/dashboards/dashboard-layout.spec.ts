@@ -1,6 +1,8 @@
 /**
  * Tests of the dashboard layout helpers (L14-US01): moves and resizes within
- * the grid, layouts compared, and a local layout shown over the saved one.
+ * the grid, layouts compared, and a local layout shown over the saved one;
+ * the catalog; the weeks of a mini-heatmap and when a gadget is small
+ * (L14-US03).
  */
 import { Gadget } from 'ui';
 
@@ -9,7 +11,9 @@ import {
   GADGET_CATALOG,
   MAX_HEIGHT,
   canResize,
+  compact,
   grouping,
+  heatmapRange,
   ifMatch,
   kindInfo,
   moved,
@@ -21,7 +25,7 @@ import {
 } from './dashboard-layout';
 
 function gadget(id: string, width = 2, height = 2): Gadget {
-  return { id, kind: 'my_tickets', title: null, width, height, settings: {}, query: null, filter: null, filterUnavailable: false };
+  return { id, kind: 'my_tickets', title: null, width, height, settings: {}, query: null, filter: null, filterUnavailable: false, board: null, boardUnavailable: false, team: null, teamUnavailable: false };
 }
 
 const ids = (gadgets: readonly Gadget[]) => gadgets.map((g) => g.id);
@@ -70,11 +74,25 @@ describe('the dashboard layout', () => {
     expect(shown(saved, null)).toEqual(saved);
   });
 
+  it('reads a mini-heatmap from the Monday of this week, and calls a gadget small when a column wide or a row high', () => {
+    expect(heatmapRange('2026-12-10', 4)).toEqual({ from: '2026-12-07', to: '2027-01-03' });
+    expect(heatmapRange('2026-12-07', 2)).toEqual({ from: '2026-12-07', to: '2026-12-20' });
+    expect(heatmapRange('2026-12-13', 12)).toEqual({ from: '2026-12-07', to: '2027-02-28' });
+    expect([compact(1, 3), compact(4, 1), compact(1, 1), compact(2, 2), compact(4, 3)]).toEqual([true, true, true, false, false]);
+  });
+
   it('knows the catalog and writes versions as ETags', () => {
-    expect(GADGET_CATALOG.map((k) => k.kind)).toEqual(['my_tickets', 'filter_results', 'counter', 'chart']);
+    expect(GADGET_CATALOG.map((k) => k.kind)).toEqual(['my_tickets', 'filter_results', 'counter', 'chart', 'burndown', 'workload_heatmap']);
     expect(kindInfo('my_tickets')?.titleKey).toBe('dashboards.kinds.my_tickets.title');
-    expect(kindInfo('burndown')).toBeUndefined();
-    expect(GADGET_CATALOG.filter((k) => k.configurable).map((k) => k.kind)).toEqual(['filter_results', 'counter', 'chart']);
+    expect(kindInfo('burndown')?.titleKey).toBe('dashboards.kinds.burndown.title');
+    expect(kindInfo('velocity')).toBeUndefined();
+    expect(GADGET_CATALOG.filter((k) => k.configurable).map((k) => k.kind)).toEqual([
+      'filter_results',
+      'counter',
+      'chart',
+      'burndown',
+      'workload_heatmap',
+    ]);
     expect(ifMatch(3)).toBe('"3"');
   });
 
