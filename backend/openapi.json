@@ -37190,9 +37190,28 @@
           "settings",
           "query",
           "filter",
-          "filterUnavailable"
+          "filterUnavailable",
+          "board",
+          "boardUnavailable",
+          "team",
+          "teamUnavailable"
         ],
         "properties": {
+          "board": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GadgetBoard",
+                "description": "The Scrum board of a `burndown`, when the reader sees it: read its\nactive sprint with `GET /boards/{id}/sprints?state=open`, then its\nburndown."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "boardUnavailable": {
+            "type": "boolean",
+            "description": "Its board is gone, no longer Scrum, or no longer seen by the reader."
+          },
           "filter": {
             "oneOf": [
               {
@@ -37220,7 +37239,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`my_tickets`: unresolved tickets assigned to the reader;\n`filter_results`: the tickets of a query in columns; `counter`: how\nmany; `chart`: counted per value of a field.",
+            "description": "`my_tickets`: unresolved tickets assigned to the reader;\n`filter_results`: the tickets of a query in columns; `counter`: how\nmany; `chart`: counted per value of a field; `burndown`: the active\nsprint of a Scrum board; `workload_heatmap`: a team's occupation by\nweek.",
             "example": "my_tickets"
           },
           "query": {
@@ -37235,6 +37254,21 @@
             "type": "object",
             "description": "The settings of its kind, as written (see `NewGadget`)."
           },
+          "team": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GadgetTeam",
+                "description": "The team of a `workload_heatmap`, when it still exists: read with\n`GET /workload/heatmap?scale=week&teamId=` from the current week over\n`settings.weeks` weeks."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "teamUnavailable": {
+            "type": "boolean",
+            "description": "Its team is gone."
+          },
           "title": {
             "type": [
               "string",
@@ -37247,6 +37281,29 @@
             "format": "int32",
             "description": "Columns it spans, 1 to 4.",
             "example": 2
+          }
+        }
+      },
+      "GadgetBoard": {
+        "type": "object",
+        "description": "The Scrum board a burndown gadget follows.",
+        "required": [
+          "id",
+          "name",
+          "estimation"
+        ],
+        "properties": {
+          "estimation": {
+            "$ref": "#/components/schemas/BoardEstimation",
+            "description": "What its sprints burn down: story points, or remaining hours."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Platform sprints"
           }
         }
       },
@@ -37331,6 +37388,28 @@
           }
         },
         "additionalProperties": false
+      },
+      "GadgetTeam": {
+        "type": "object",
+        "description": "The team a workload mini-heatmap shows.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "In the language of the request.",
+            "example": "Platform"
+          }
+        }
       },
       "Gantt": {
         "type": "object",
@@ -41220,11 +41299,11 @@
           },
           "kind": {
             "type": "string",
-            "description": "`my_tickets`, `filter_results`, `counter` or `chart`."
+            "description": "`my_tickets`, `filter_results`, `counter`, `chart`, `burndown` or\n`workload_heatmap`."
           },
           "settings": {
             "type": "object",
-            "description": "The settings of the kind: `{}` for `my_tickets`. The others take\ntheir tickets from `query` (a query of the language) or `filterId`\n(a saved filter the member sees, followed as it changes), then:\n`filter_results` `columns` (1 to 8 of `key`, `summary`, `type`,\n`status`, `priority`, `assignee`, `reporter`, `project`, `dueDate`,\n`startDate`, `createdAt`, `updatedAt`; key, summary, status and\nassignee by default) and `pageSize` (5, 10 or 20; 10 by default);\n`chart` `chart` (`bar` by default, or `pie`), `groupBy` (as for\n`POST /search/aggregate`) and `limit` (values shown before \"Others\",\n5 to 20; 10 by default)."
+            "description": "The settings of the kind: `{}` for `my_tickets`. The others take\ntheir tickets from `query` (a query of the language) or `filterId`\n(a saved filter the member sees, followed as it changes), then:\n`filter_results` `columns` (1 to 8 of `key`, `summary`, `type`,\n`status`, `priority`, `assignee`, `reporter`, `project`, `dueDate`,\n`startDate`, `createdAt`, `updatedAt`; key, summary, status and\nassignee by default) and `pageSize` (5, 10 or 20; 10 by default);\n`chart` `chart` (`bar` by default, or `pie`), `groupBy` (as for\n`POST /search/aggregate`) and `limit` (values shown before \"Others\",\n5 to 20; 10 by default). `burndown` takes `boardId` (a Scrum board\nthe member sees); `workload_heatmap` takes `teamId` and `weeks` (2 to\n12 from the current week; 4 by default)."
           },
           "title": {
             "type": [
