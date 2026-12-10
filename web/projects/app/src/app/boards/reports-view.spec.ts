@@ -118,7 +118,8 @@ class FakeSource implements EventSourceLike {
 }
 
 describe('the reports of a Scrum board', () => {
-  async function open(sprints: Sprint[] | null, velocityOf: Velocity | null = NO_VELOCITY) {
+  /** The reports, reached from the board's views; `direct`: opened by their address (`?view=reports`). */
+  async function open(sprints: Sprint[] | null, velocityOf: Velocity | null = NO_VELOCITY, direct = false) {
     TestBed.configureTestingModule({
       providers: [
         provideRouter([{ path: 'boards/:id', component: BoardPage }], withComponentInputBinding()),
@@ -149,25 +150,8 @@ describe('the reports of a Scrum board', () => {
     };
     TestBed.inject(Realtime).start();
     const harness = await RouterTestingHarness.create();
-    await harness.navigateByUrl('/boards/b1');
+    await harness.navigateByUrl(direct ? '/boards/b1?view=reports' : '/boards/b1');
     await reply((url) => url === '/api/v1/boards/b1', BOARD);
-    await reply((url) => url === '/api/v1/boards/b1/cards?swimlanes=none', {
-      columns: [],
-      swimlanes: 'none',
-      lanes: [],
-      total: 0,
-      unmapped: 0,
-      truncated: false,
-      sprint: null,
-    });
-    await reply((url) => url === '/api/v1/boards/b1/backlog', {
-      estimation: 'points',
-      canPlan: true,
-      truncated: false,
-      epics: [],
-      sprints: [],
-      backlog: { items: [], totals: { count: 0, estimate: 0, done: 0, unestimated: 0 } },
-    });
     const page = () => harness.routeNativeElement as HTMLElement;
     const text = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim();
     const click = async (element: Element | null | undefined) => {
@@ -175,7 +159,28 @@ describe('the reports of a Scrum board', () => {
       (element as HTMLElement).click();
       await settle();
     };
-    await click(page().querySelectorAll('.views button')[2]);
+    /** The cards, then the backlog, then the "Reports" view. */
+    async function openFromViews() {
+      await reply((url) => url === '/api/v1/boards/b1/cards?swimlanes=none', {
+        columns: [],
+        swimlanes: 'none',
+        lanes: [],
+        total: 0,
+        unmapped: 0,
+        truncated: false,
+        sprint: null,
+      });
+      await reply((url) => url === '/api/v1/boards/b1/backlog', {
+        estimation: 'points',
+        canPlan: true,
+        truncated: false,
+        epics: [],
+        sprints: [],
+        backlog: { items: [], totals: { count: 0, estimate: 0, done: 0, unestimated: 0 } },
+      });
+      await click(page().querySelectorAll('.views button')[2]);
+    }
+    if (!direct) await openFromViews();
     if (sprints) await reply((url) => url === '/api/v1/boards/b1/sprints', { items: sprints });
     else await reply((url) => url === '/api/v1/boards/b1/sprints', { code: 'internal', status: 500, title: 'Internal' }, 500);
     if (velocityOf) await reply((url) => url === '/api/v1/boards/b1/velocity?last=6', velocityOf);
@@ -217,6 +222,13 @@ describe('the reports of a Scrum board', () => {
       ['Nov 12', '–', '0 pts'],
     ]);
     expect(await axeViolations(page())).toEqual([]);
+  });
+
+  it('opens on the reports when the address asks, as the burndown gadget links (L14-US03)', async () => {
+    const { page, reply, text } = await open([ACTIVE], NO_VELOCITY, true);
+    await reply((url) => url === '/api/v1/sprints/sp2/burndown', burndown(ACTIVE, [12, 8, null, null]));
+    expect(text(page().querySelector('.card-title'))).toBe('Burndown · PLAT Sprint 2');
+    expect(page().querySelector('.views [aria-pressed="true"], .views .mat-button-toggle-checked')?.textContent?.trim()).toBe('Reports');
   });
 
   it('shows a closed sprint picked', async () => {

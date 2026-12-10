@@ -107,6 +107,8 @@ interface Message {
 export class BoardPage {
   /** Id of the board, from the route. */
   readonly id = input.required<string>();
+  /** `?view=` of the address: the view of a Scrum board to open on (`backlog`, `sprint` or `reports`). */
+  readonly view = input<string | undefined>();
 
   private readonly api = inject(Api);
   private readonly dialog = inject(MatDialog);
@@ -118,8 +120,11 @@ export class BoardPage {
     params: () => this.id(),
     loader: ({ params }) => this.api.invoke(getBoard, { id: params }),
   });
-  /** The view of a Scrum board the member chose; `null` until then. */
-  protected readonly view = signal<'backlog' | 'sprint' | 'reports' | null>(null);
+  /** The view of a Scrum board the member chose, or the address asks for; `null` until then. */
+  protected readonly chosenView = linkedSignal<'backlog' | 'sprint' | 'reports' | null>(() => {
+    const asked = this.view();
+    return asked === 'backlog' || asked === 'sprint' || asked === 'reports' ? asked : null;
+  });
   /**
    * The view shown: a Kanban board's own; on a Scrum board, the one chosen,
    * else the active sprint when there is one, else the backlog.
@@ -127,7 +132,7 @@ export class BoardPage {
   protected readonly shownView = computed<'kanban' | 'backlog' | 'sprint' | 'reports' | null>(() => {
     if (!this.board.hasValue()) return null;
     if (this.board.value().kind !== 'scrum') return 'kanban';
-    return this.view() ?? (this.cards.error() ? 'sprint' : null);
+    return this.chosenView() ?? (this.cards.error() ? 'sprint' : null);
   });
   /** The quick filters toggled on, by position. */
   protected readonly quick = signal<readonly number[]>([]);
@@ -139,7 +144,7 @@ export class BoardPage {
   /** What the cards are read for; equal values ask nothing again (the view settling, say). */
   private readonly cardsQuery = computed(
     () =>
-      this.board.hasValue() && (this.board.value().kind !== 'scrum' || (this.view() !== 'backlog' && this.view() !== 'reports'))
+      this.board.hasValue() && (this.board.value().kind !== 'scrum' || (this.chosenView() !== 'backlog' && this.chosenView() !== 'reports'))
         ? { id: this.board.value().id, quick: this.quick(), swimlanes: this.swimlanes(), version: this.board.value().version }
         : undefined,
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
@@ -180,8 +185,8 @@ export class BoardPage {
   constructor() {
     // A Scrum board opens on its active sprint, or on its backlog without one.
     effect(() => {
-      if (this.view() === null && this.cards.hasValue() && this.board.hasValue() && this.board.value().kind === 'scrum') {
-        this.view.set(this.cards.value().sprint ? 'sprint' : 'backlog');
+      if (this.chosenView() === null && this.cards.hasValue() && this.board.hasValue() && this.board.value().kind === 'scrum') {
+        this.chosenView.set(this.cards.value().sprint ? 'sprint' : 'backlog');
       }
     });
     inject(Realtime)
@@ -204,13 +209,13 @@ export class BoardPage {
   }
 
   protected setView(view: 'backlog' | 'sprint' | 'reports'): void {
-    this.view.set(view);
+    this.chosenView.set(view);
   }
 
   /** A sprint started or closed from the backlog: its board, then. */
   protected cycled(change: 'started' | 'closed'): void {
-    if (change === 'started') this.view.set('sprint');
-    else if (this.view() !== 'backlog') this.cards.reload();
+    if (change === 'started') this.chosenView.set('sprint');
+    else if (this.chosenView() !== 'backlog') this.cards.reload();
   }
 
   /** What remains of a sprint ending on `end`, from today. */
@@ -230,7 +235,7 @@ export class BoardPage {
       .open<CloseSprintDialog, CloseSprintData, SprintClosed>(CloseSprintDialog, { data, width: 'min(520px, 100vw)', autoFocus: 'first-tabbable' })
       .afterClosed()
       .subscribe((closed) => {
-        if (closed) this.view.set('backlog');
+        if (closed) this.chosenView.set('backlog');
       });
   }
 

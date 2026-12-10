@@ -14,6 +14,61 @@
       }
     </mat-form-field>
 
+    @if (isBurndown) {
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'dashboards.settings.board' | transloco }}</mat-label>
+        <mat-select formControlName="boardId" class="board">
+          @if (boards.hasValue()) {
+            @for (board of boards.value(); track board.id) {
+              <mat-option [value]="board.id">{{ board.name }} · {{ board.node.name }}</mat-option>
+            }
+          }
+        </mat-select>
+        @if (boards.hasValue() && boards.value().length === 0) {
+          <mat-hint>{{ 'dashboards.settings.noBoard' | transloco }}</mat-hint>
+        } @else {
+          <mat-hint>{{ 'dashboards.settings.boardHint' | transloco }}</mat-hint>
+        }
+        @if (form.controls.boardId.getError('api'); as key) {
+          <mat-error>{{ key | transloco }}</mat-error>
+        }
+      </mat-form-field>
+    }
+
+    @if (isHeatmap) {
+      <div class="row">
+        <mat-form-field appearance="outline" class="grow">
+          <mat-label>{{ 'dashboards.settings.team' | transloco }}</mat-label>
+          <mat-select formControlName="teamId" class="team">
+            @if (teams.hasValue()) {
+              @for (team of teams.value(); track team.id) {
+                <mat-option [value]="team.id">{{ team.name }}</mat-option>
+              }
+            }
+          </mat-select>
+          @if (teams.hasValue() && teams.value().length === 0) {
+            <mat-hint>{{ 'dashboards.settings.noTeam' | transloco }}</mat-hint>
+          }
+          @if (form.controls.teamId.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'dashboards.settings.weeks' | transloco }}</mat-label>
+          <mat-select formControlName="weeks" class="weeks">
+            @for (count of weekCounts; track count) {
+              <mat-option [value]="count">{{ 'dashboards.settings.weeksOption' | transloco: { count } }}</mat-option>
+            }
+          </mat-select>
+          <mat-hint>{{ 'dashboards.settings.weeksHint' | transloco }}</mat-hint>
+          @if (form.controls.weeks.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+      </div>
+    }
+
+    @if (fedByQuery) {
     <fieldset class="group">
       <legend>{{ 'dashboards.settings.source' | transloco }}</legend>
       <mat-button-toggle-group formControlName="source" class="source" [attr.aria-label]="'dashboards.settings.source' | transloco">
@@ -54,6 +109,7 @@
         </mat-form-field>
       }
     </fieldset>
+    }
 
     @if (isList) {
       <div class="row">
