@@ -56,6 +56,22 @@
   --app-status-progress-bar: var(--mat-sys-primary);
   --app-status-done-bar: var(--app-success);
 
+  // ---------------------------------------------------------------------------
+  // Charts of counts (L14-US02): categorical series, in this order, then the
+  // values put together as "Others". Statuses use --app-status-*-bar.
+  // Strong tones (3:1 against the surface) in both modes.
+  // ---------------------------------------------------------------------------
+  --app-chart-1: light-dark(#{p.tone(primary, 40)}, #{p.tone(primary, 80)});
+  --app-chart-2: light-dark(#{p.tone(tertiary, 40)}, #{p.tone(tertiary, 80)});
+  --app-chart-3: var(--app-success);
+  --app-chart-4: light-dark(#{p.tone(error, 50)}, #{p.tone(error, 80)});
+  --app-chart-5: light-dark(#{p.tone(primary, 60)}, #{p.tone(primary, 60)});
+  --app-chart-6: light-dark(#{p.tone(tertiary, 60)}, #{p.tone(tertiary, 60)});
+  --app-chart-7: light-dark(#{p.tone(secondary, 40)}, #{p.tone(secondary, 80)});
+  --app-chart-8: light-dark(#{p.tone(neutral-variant, 50)}, #{p.tone(neutral-variant, 70)});
+  --app-chart-others: var(--mat-sys-outline-variant);
+  --app-chart-track: var(--mat-sys-surface-container-high);
+
   // Health of a portfolio, program or project: on track, at risk, off track
   --app-health-ok-container: var(--app-success-container);
   --app-health-ok-on: var(--app-on-success-container);

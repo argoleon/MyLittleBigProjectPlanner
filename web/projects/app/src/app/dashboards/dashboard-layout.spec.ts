@@ -4,10 +4,24 @@
  */
 import { Gadget } from 'ui';
 
-import { COLUMNS, GADGET_CATALOG, MAX_HEIGHT, canResize, ifMatch, kindInfo, moved, placements, resized, sameLayout, shown } from './dashboard-layout';
+import {
+  COLUMNS,
+  GADGET_CATALOG,
+  MAX_HEIGHT,
+  canResize,
+  grouping,
+  ifMatch,
+  kindInfo,
+  moved,
+  placements,
+  resized,
+  sameLayout,
+  searchLink,
+  shown,
+} from './dashboard-layout';
 
 function gadget(id: string, width = 2, height = 2): Gadget {
-  return { id, kind: 'my_tickets', title: null, width, height, settings: {}, query: null };
+  return { id, kind: 'my_tickets', title: null, width, height, settings: {}, query: null, filter: null, filterUnavailable: false };
 }
 
 const ids = (gadgets: readonly Gadget[]) => gadgets.map((g) => g.id);
@@ -57,9 +71,29 @@ describe('the dashboard layout', () => {
   });
 
   it('knows the catalog and writes versions as ETags', () => {
-    expect(GADGET_CATALOG.map((k) => k.kind)).toEqual(['my_tickets']);
+    expect(GADGET_CATALOG.map((k) => k.kind)).toEqual(['my_tickets', 'filter_results', 'counter', 'chart']);
     expect(kindInfo('my_tickets')?.titleKey).toBe('dashboards.kinds.my_tickets.title');
-    expect(kindInfo('chart')).toBeUndefined();
+    expect(kindInfo('burndown')).toBeUndefined();
+    expect(GADGET_CATALOG.filter((k) => k.configurable).map((k) => k.kind)).toEqual(['filter_results', 'counter', 'chart']);
     expect(ifMatch(3)).toBe('"3"');
+  });
+
+  it('knows how each field counts: per value, per period or per range', () => {
+    expect(['status', 'assignee', 'sprint', 'late'].map((f) => grouping(f, null))).toEqual(['value', 'value', 'value', 'value']);
+    expect(['created', 'due'].map((f) => grouping(f, null))).toEqual(['dated', 'dated']);
+    expect(grouping('summary', null)).toBeNull();
+    expect(['single_select', 'labels', 'date_time', 'number'].map((kind) => grouping('custom', kind))).toEqual([
+      'value',
+      'value',
+      'dated',
+      'numeric',
+    ]);
+    expect(grouping('notes', 'rich_text')).toBeNull();
+  });
+
+  it("opens a gadget's tickets in the search: its saved filter, else its query", () => {
+    expect(searchLink({ filterId: 'f1' }, 'type = bug')).toEqual({ path: ['/search'], params: { filter: 'f1' } });
+    expect(searchLink({ query: 'type = bug' }, 'type = bug')).toEqual({ path: ['/search'], params: { q: 'type = bug' } });
+    expect(searchLink({ query: '' }, '')).toEqual({ path: ['/search'], params: {} });
   });
 });

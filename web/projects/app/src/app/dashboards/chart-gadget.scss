@@ -1,0 +1,20 @@
+:host {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.tools {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: calc(-1 * var(--app-space-2));
+}
+
+.empty {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}

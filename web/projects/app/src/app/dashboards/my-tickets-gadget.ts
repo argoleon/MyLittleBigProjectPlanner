@@ -1,4 +1,4 @@
-import { Component, inject, input, resource } from '@angular/core';
+import { Component, effect, inject, input, resource, untracked } from '@angular/core';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -44,6 +44,8 @@ export const MY_TICKETS_SHOWN = 20;
 export class MyTicketsGadget {
   /** The query the gadget runs. */
   readonly query = input.required<string>();
+  /** Bumped when tickets changed: reads them again. */
+  readonly refresh = input(0);
 
   private readonly api = inject(Api);
   protected readonly chipCategory = chipCategory;
@@ -56,8 +58,9 @@ export class MyTicketsGadget {
       }),
   });
 
-  /** Reads the tickets again. */
-  reload(): void {
-    this.tickets.reload();
+  constructor() {
+    effect(() => {
+      if (this.refresh() > 0) untracked(() => this.tickets.reload());
+    });
   }
 }

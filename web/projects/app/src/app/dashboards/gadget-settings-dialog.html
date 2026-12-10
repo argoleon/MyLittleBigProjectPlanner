@@ -1,0 +1,147 @@
+<h2 mat-dialog-title>{{ 'dashboards.settings.title' | transloco: { kind: (titleKey | transloco) } }}</h2>
+<form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+  <mat-dialog-content class="content">
+    @if (errorKey(); as errorKey) {
+      <p class="error" role="alert">{{ errorKey | transloco }}</p>
+    }
+
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'dashboards.settings.gadgetTitle' | transloco }}</mat-label>
+      <input matInput formControlName="title" class="title" [maxlength]="nameMax" />
+      <mat-hint>{{ 'dashboards.settings.gadgetTitleHint' | transloco }}</mat-hint>
+      @if (form.controls.title.getError('api'); as key) {
+        <mat-error>{{ key | transloco }}</mat-error>
+      }
+    </mat-form-field>
+
+    <fieldset class="group">
+      <legend>{{ 'dashboards.settings.source' | transloco }}</legend>
+      <mat-button-toggle-group formControlName="source" class="source" [attr.aria-label]="'dashboards.settings.source' | transloco">
+        <mat-button-toggle value="query">{{ 'dashboards.settings.fromQuery' | transloco }}</mat-button-toggle>
+        <mat-button-toggle value="filter">{{ 'dashboards.settings.fromFilter' | transloco }}</mat-button-toggle>
+      </mat-button-toggle-group>
+
+      @if (source() === 'query') {
+        <app-query-editor
+          [(value)]="query"
+          [describedBy]="queryError() || form.controls.query.getError('api') ? 'gadget-query-error' : null"
+          [invalid]="!!queryError() || form.controls.query.hasError('api')"
+          (submitted)="submit()"
+        />
+        @if (queryError(); as error) {
+          <div id="gadget-query-error" class="query-error" role="alert">
+            <p class="reason">{{ error.key | transloco: error.params }}</p>
+            @let parts = excerpt(error);
+            <p class="excerpt code" aria-hidden="true">{{ parts[0] }}<mark>{{ parts[1] }}</mark>{{ parts[2] }}</p>
+          </div>
+        } @else if (form.controls.query.getError('api'); as key) {
+          <p id="gadget-query-error" class="query-error" role="alert">{{ key | transloco }}</p>
+        }
+      } @else {
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'dashboards.settings.filter' | transloco }}</mat-label>
+          <mat-select formControlName="filterId" class="filter">
+            @if (filters.hasValue()) {
+              @for (filter of filters.value().items; track filter.id) {
+                <mat-option [value]="filter.id">{{ filter.name }}</mat-option>
+              }
+            }
+          </mat-select>
+          <mat-hint>{{ 'dashboards.settings.filterHint' | transloco }}</mat-hint>
+          @if (form.controls.filterId.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+      }
+    </fieldset>
+
+    @if (isList) {
+      <div class="row">
+        <mat-form-field appearance="outline" class="grow">
+          <mat-label>{{ 'dashboards.settings.columns' | transloco }}</mat-label>
+          <mat-select formControlName="columns" class="columns" multiple>
+            @for (column of listColumns; track column.id) {
+              <mat-option
+                [value]="column.id"
+                [disabled]="form.controls.columns.value.length >= maxColumns && !form.controls.columns.value.includes(column.id)"
+              >
+                {{ column.labelKey | transloco }}
+              </mat-option>
+            }
+          </mat-select>
+          <mat-hint>{{ 'dashboards.settings.columnsHint' | transloco: { max: maxColumns } }}</mat-hint>
+          @if (form.controls.columns.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'dashboards.settings.pageSize' | transloco }}</mat-label>
+          <mat-select formControlName="pageSize" class="page-size">
+            @for (size of pageSizes; track size) {
+              <mat-option [value]="size">{{ size }}</mat-option>
+            }
+          </mat-select>
+          @if (form.controls.pageSize.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+      </div>
+    }
+
+    @if (isChart) {
+      <fieldset class="group">
+        <legend>{{ 'dashboards.settings.chartType' | transloco }}</legend>
+        <mat-button-toggle-group formControlName="chart" class="chart-type" [attr.aria-label]="'dashboards.settings.chartType' | transloco">
+          <mat-button-toggle value="bar">{{ 'dashboards.settings.bar' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="pie">{{ 'dashboards.settings.pie' | transloco }}</mat-button-toggle>
+        </mat-button-toggle-group>
+      </fieldset>
+      <div class="row">
+        <mat-form-field appearance="outline" class="grow">
+          <mat-label>{{ 'dashboards.settings.groupBy' | transloco }}</mat-label>
+          <mat-select formControlName="field" class="group-by">
+            @for (field of groupFields(); track field.name) {
+              <mat-option [value]="field.name">{{ fieldName(field) }}</mat-option>
+            }
+          </mat-select>
+          @if (form.controls.field.getError('api'); as key) {
+            <mat-error>{{ key | transloco }}</mat-error>
+          }
+        </mat-form-field>
+        @if (grouping() === 'dated') {
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'dashboards.settings.period' | transloco }}</mat-label>
+            <mat-select formControlName="period" class="period">
+              <mat-option value="day">{{ 'dashboards.settings.periods.day' | transloco }}</mat-option>
+              <mat-option value="week">{{ 'dashboards.settings.periods.week' | transloco }}</mat-option>
+              <mat-option value="month">{{ 'dashboards.settings.periods.month' | transloco }}</mat-option>
+            </mat-select>
+            @if (form.controls.period.getError('api'); as key) {
+              <mat-error>{{ key | transloco }}</mat-error>
+            }
+          </mat-form-field>
+        } @else if (grouping() === 'numeric') {
+          <mat-form-field appearance="outline">
+            <mat-label>{{ 'dashboards.settings.width' | transloco }}</mat-label>
+            <input matInput type="number" formControlName="width" class="width" min="0" step="any" />
+            @if (form.controls.width.getError('api'); as key) {
+              <mat-error>{{ key | transloco }}</mat-error>
+            }
+          </mat-form-field>
+        }
+      </div>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'dashboards.settings.limit' | transloco }}</mat-label>
+        <input matInput type="number" formControlName="limit" class="limit" [min]="minValues" [max]="maxValues" step="1" />
+        <mat-hint>{{ 'dashboards.settings.limitHint' | transloco: { min: minValues, max: maxValues } }}</mat-hint>
+        @if (form.controls.limit.getError('api'); as key) {
+          <mat-error>{{ key | transloco }}</mat-error>
+        }
+      </mat-form-field>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" class="save" [disabled]="saving()">{{ 'dashboards.settings.save' | transloco }}</button>
+  </mat-dialog-actions>
+</form>
