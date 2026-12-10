@@ -1,7 +1,9 @@
 //! Integration tests of dashboards (L14-US01) on real PostgreSQL and
 //! Valkey: creating and listing them, the dashboard opened first, gadgets
 //! added, laid out, changed and removed, versions and stale writes, limits,
-//! invalid input, the owner's privacy and tenant isolation.
+//! invalid input, the owner's privacy and tenant isolation; the gadgets fed
+//! by a query (L14-US02), their settings checked and the saved filter they
+//! follow.
 
 #![allow(clippy::unwrap_used)]
 
@@ -235,7 +237,9 @@ async fn gadgets_are_added_laid_out_changed_and_removed_with_the_dashboards_vers
             "width": 2,
             "height": 2,
             "settings": {},
-            "query": "assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC"
+            "query": "assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC",
+            "filter": null,
+            "filterUnavailable": false
         })
     );
     // Its query runs as it is.
@@ -342,7 +346,7 @@ async fn invalid_gadgets_layouts_and_names_are_refused_with_their_fields() {
     let board = create(&api, a, &mine, "Platform").await;
     let gadgets = format!("/api/v1/dashboards/{}/gadgets", id_of(&board));
     for (body, field, code) in [
-        (json!({"kind": "chart"}), "kind", "not_allowed"),
+        (json!({"kind": "burndown"}), "kind", "not_allowed"),
         (
             json!({"kind": "my_tickets", "settings": {"query": "x"}}),
             "settings",
@@ -550,4 +554,308 @@ async fn another_members_or_tenants_dashboard_is_not_found() {
     // Still there, untouched.
     let (status, kept) = send(by(&api, a, &mine, Method::GET, &path)).await;
     assert_eq!((status, kept["version"].clone()), (200, json!(2)));
+}
+
+/// The gadget `body` added to `dashboard` by `session`: the dashboard.
+async fn add(
+    api: &TestApi,
+    tenant: &SeedTenant,
+    session: &(String, String),
+    dashboard: &Value,
+    body: Value,
+) -> (u16, Value) {
+    let path = format!("/api/v1/dashboards/{}/gadgets", id_of(dashboard));
+    write(api, tenant, session, Method::POST, &path, dashboard, Some(body)).await
+}
+
+#[tokio::test]
+async fn query_gadgets_store_checked_settings_with_their_defaults() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let (_, mine) = member(&db, &api, a).await;
+    let mut board = create(&api, a, &mine, "Platform").await;
+
+    let (status, added) = add(
+        &api,
+        a,
+        &mine,
+        &board,
+        json!({"kind": "filter_results", "settings": {"query": "project = PLAT"}}),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let list = &added["gadgets"][0];
+    assert_eq!(
+        (
+            &list["settings"],
+            &list["query"],
+            &list["width"],
+            &list["filter"],
+            &list["filterUnavailable"]
+        ),
+        (
+            &json!({"query": "project = PLAT", "columns": ["key", "summary", "status", "assignee"], "pageSize": 10}),
+            &json!("project = PLAT"),
+            &json!(2),
+            &Value::Null,
+            &json!(false)
+        )
+    );
+    board = added;
+
+    let (status, added) = add(
+        &api,
+        a,
+        &mine,
+        &board,
+        json!({"kind": "counter", "settings": {"query": "statusCategory != done"}}),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    assert_eq!(
+        (&added["gadgets"][1]["width"], &added["gadgets"][1]["height"]),
+        (&json!(1), &json!(1))
+    );
+    board = added;
+
+    let (status, added) = add(
+        &api,
+        a,
+        &mine,
+        &board,
+        json!({"kind": "chart", "title": "Load by week", "settings": {
+            "query": "", "chart": "pie", "groupBy": {"field": "Due", "period": "week"}, "limit": 5}}),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    assert_eq!(
+        added["gadgets"][2]["settings"],
+        json!({"query": "", "chart": "pie", "groupBy": {"field": "due", "period": "week"}, "limit": 5})
+    );
+    board = added;
+
+    // Changed: other columns, a page of 20.
+    let gadget = format!(
+        "/api/v1/dashboards/{}/gadgets/{}",
+        id_of(&board),
+        board["gadgets"][0]["id"].as_str().unwrap()
+    );
+    let (status, changed) = write(
+        &api,
+        a,
+        &mine,
+        Method::PUT,
+        &gadget,
+        &board,
+        Some(json!({"width": 4, "height": 2, "settings": {"query": "project = PLAT ORDER BY due", "columns": ["key", "dueDate"], "pageSize": 20}})),
+    )
+    .await;
+    assert_eq!(status, 200, "{changed}");
+    assert_eq!(
+        changed["gadgets"][0]["settings"]["columns"],
+        json!(["key", "dueDate"])
+    );
+    assert_eq!(changed["gadgets"][0]["query"], "project = PLAT ORDER BY due");
+    board = changed;
+
+    // Refused, nothing saved: a query that does not run, with its position.
+    let (status, problem) = add(
+        &api,
+        a,
+        &mine,
+        &board,
+        json!({"kind": "counter", "settings": {"query": "status = "}}),
+    )
+    .await;
+    assert_eq!(status, 400, "{problem}");
+    assert_eq!(
+        (&problem["code"], &problem["query"]["position"]),
+        (&json!("query.invalid"), &json!(9))
+    );
+    let (status, problem) = add(
+        &api,
+        a,
+        &mine,
+        &board,
+        json!({"kind": "counter", "settings": {"query": "nosuchfield = 3"}}),
+    )
+    .await;
+    assert_eq!(status, 400, "{problem}");
+    assert_eq!(problem["code"], "query.invalid", "an unknown custom field");
+    for (body, field, code) in [
+        (
+            json!({"kind": "counter", "settings": {}}),
+            "settings.query",
+            "required",
+        ),
+        (
+            json!({"kind": "counter", "settings": {"query": "", "filterId": Uuid::nil()}}),
+            "settings.filterId",
+            "not_allowed",
+        ),
+        (
+            json!({"kind": "counter", "settings": {"filterId": Uuid::nil()}}),
+            "settings.filterId",
+            "not_found",
+        ),
+        (
+            json!({"kind": "counter", "settings": {"query": "", "columns": ["key"]}}),
+            "settings",
+            "invalid",
+        ),
+        (
+            json!({"kind": "counter", "settings": {"query": "", "colour": "red"}}),
+            "settings",
+            "invalid",
+        ),
+        (
+            json!({"kind": "filter_results", "settings": {"query": "", "columns": ["key", "colour"]}}),
+            "settings.columns[1]",
+            "not_allowed",
+        ),
+        (
+            json!({"kind": "filter_results", "settings": {"query": "", "columns": []}}),
+            "settings.columns",
+            "required",
+        ),
+        (
+            json!({"kind": "filter_results", "settings": {"query": "", "pageSize": 7}}),
+            "settings.pageSize",
+            "not_allowed",
+        ),
+        (
+            json!({"kind": "chart", "settings": {"query": ""}}),
+            "settings.groupBy",
+            "required",
+        ),
+        (
+            json!({"kind": "chart", "settings": {"query": "", "chart": "line", "groupBy": {"field": "status"}}}),
+            "settings.chart",
+            "not_allowed",
+        ),
+        (
+            json!({"kind": "chart", "settings": {"query": "", "groupBy": {"field": "summary"}}}),
+            "settings.groupBy.field",
+            "not_groupable",
+        ),
+        (
+            json!({"kind": "chart", "settings": {"query": "", "groupBy": {"field": "created"}}}),
+            "settings.groupBy.period",
+            "required",
+        ),
+        (
+            json!({"kind": "chart", "settings": {"query": "", "groupBy": {"field": "nosuchfield"}}}),
+            "settings.groupBy.field",
+            "unknown_field",
+        ),
+        (
+            json!({"kind": "chart", "settings": {"query": "", "groupBy": {"field": "status"}, "limit": 25}}),
+            "settings.limit",
+            "out_of_range",
+        ),
+    ] {
+        let (status, problem) = add(&api, a, &mine, &board, body.clone()).await;
+        assert_eq!(status, 400, "{body}: {problem}");
+        assert_eq!(problem["errors"][0]["field"], field, "{body}: {problem}");
+        assert_eq!(problem["errors"][0]["code"], code, "{body}: {problem}");
+    }
+    let (status, unchanged) = send(by(
+        &api,
+        a,
+        &mine,
+        Method::GET,
+        &format!("/api/v1/dashboards/{}", id_of(&board)),
+    ))
+    .await;
+    assert_eq!(status, 200);
+    assert_eq!(gadget_ids(&unchanged).len(), 3, "nothing saved");
+}
+
+#[tokio::test]
+async fn a_gadget_follows_its_saved_filter_until_it_is_no_longer_seen() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let (_, mine) = member(&db, &api, a).await;
+    let (_, colleague) = member(&db, &api, a).await;
+    let (status, filter) = send(
+        by(&api, a, &mine, Method::POST, "/api/v1/saved-filters")
+            .json(&json!({"name": "Open incidents", "icon": "bug_report", "query": "type = bug"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{filter}");
+    let filter_path = format!("/api/v1/saved-filters/{}", id_of(&filter));
+    let board = create(&api, a, &mine, "Support").await;
+    let (status, added) = add(
+        &api,
+        a,
+        &mine,
+        &board,
+        json!({"kind": "counter", "settings": {"filterId": filter["id"]}}),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let gadget = &added["gadgets"][0];
+    assert_eq!(
+        (
+            &gadget["settings"],
+            &gadget["query"],
+            &gadget["filter"],
+            &gadget["filterUnavailable"]
+        ),
+        (
+            &json!({"filterId": filter["id"]}),
+            &json!("type = bug"),
+            &json!({"id": filter["id"], "name": "Open incidents"}),
+            &json!(false)
+        )
+    );
+    let board_path = format!("/api/v1/dashboards/{}", id_of(&board));
+
+    // Edited: the gadget follows.
+    let (status, edited) = send(
+        by(&api, a, &mine, Method::PUT, &filter_path)
+            .header("if-match", "*")
+            .json(&json!({"name": "Open bugs", "icon": "bug_report", "query": "type = bug AND statusCategory != done"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{edited}");
+    let (_, read) = send(by(&api, a, &mine, Method::GET, &board_path)).await;
+    assert_eq!(
+        read["gadgets"][0]["query"],
+        "type = bug AND statusCategory != done"
+    );
+    assert_eq!(read["gadgets"][0]["filter"]["name"], "Open bugs");
+
+    // Someone else's private filter cannot be followed.
+    let (status, theirs) = send(
+        by(&api, a, &colleague, Method::POST, "/api/v1/saved-filters")
+            .json(&json!({"name": "Mine only", "icon": "bug_report", "query": "priority = highest"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{theirs}");
+    let (status, problem) = add(
+        &api,
+        a,
+        &mine,
+        &read,
+        json!({"kind": "counter", "settings": {"filterId": theirs["id"]}}),
+    )
+    .await;
+    assert_eq!(status, 400, "{problem}");
+    assert_eq!(
+        problem["errors"],
+        json!([{"field": "settings.filterId", "code": "not_found"}])
+    );
+
+    // Deleted: the gadget stays and says so.
+    let (status, _) = send(by(&api, a, &mine, Method::DELETE, &filter_path).header("if-match", "*")).await;
+    assert_eq!(status, 204);
+    let (_, read) = send(by(&api, a, &mine, Method::GET, &board_path)).await;
+    let gadget = &read["gadgets"][0];
+    assert_eq!(
+        (&gadget["query"], &gadget["filter"], &gadget["filterUnavailable"]),
+        (&Value::Null, &Value::Null, &json!(true))
+    );
 }

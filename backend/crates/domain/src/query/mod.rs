@@ -22,6 +22,7 @@
 
 mod check;
 mod complete;
+pub mod group;
 mod lexer;
 mod parser;
 mod print;

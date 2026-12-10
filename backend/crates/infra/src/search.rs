@@ -41,6 +41,8 @@ use uuid::Uuid;
 use crate::full_text::{self, Audience, Scope, Texts};
 use crate::issues::Issue;
 
+pub mod counts;
+
 /// Who searches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context<'a> {
@@ -228,6 +230,23 @@ pub async fn search(
     })
 }
 
+/// Checks that `query` can run for the member of `context` (its custom
+/// fields exist and take its values), without running it.
+pub async fn check(conn: &mut PgConnection, query: &Query, context: &Context<'_>) -> Result<(), SearchError> {
+    let custom = custom_fields(conn, query).await?;
+    let (searched, ranked) = searched_texts(query);
+    let texts = full_text::prepare(conn, &searched).await?;
+    let compiler = Compiler {
+        context,
+        custom: &custom,
+        texts: &texts,
+    };
+    compiler.sort_keys(&query.order_by, &ranked)?;
+    let mut qb = QueryBuilder::new("");
+    compiler.push_filter(&mut qb, query.filter.as_ref())?;
+    Ok(())
+}
+
 /// A field of the configurations, as published under one key.
 #[derive(Debug, Clone)]
 struct CustomDef {
@@ -306,7 +325,14 @@ async fn custom_fields(
     conn: &mut PgConnection,
     query: &Query,
 ) -> Result<HashMap<String, Vec<CustomDef>>, sqlx::Error> {
-    let keys = custom_keys(query);
+    custom_defs(conn, custom_keys(query)).await
+}
+
+/// The published definitions of the custom fields `keys`, by key.
+async fn custom_defs(
+    conn: &mut PgConnection,
+    keys: Vec<String>,
+) -> Result<HashMap<String, Vec<CustomDef>>, sqlx::Error> {
     let mut defs: HashMap<String, Vec<CustomDef>> = HashMap::new();
     if keys.is_empty() {
         return Ok(defs);

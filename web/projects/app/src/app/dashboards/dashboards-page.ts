@@ -1,4 +1,5 @@
 import { Component, computed, effect, inject, input, linkedSignal, resource, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -16,6 +17,7 @@ import {
   ErrorState,
   GadgetPlacement,
   LoadingState,
+  Realtime,
   addGadget,
   createDashboard,
   deleteDashboard,
@@ -26,13 +28,18 @@ import {
   removeGadget,
   setLastViewedDashboard,
   updateDashboard,
+  updateGadget,
 } from 'ui';
-import { firstValueFrom } from 'rxjs';
+import { debounceTime, filter, firstValueFrom } from 'rxjs';
 
 import { DashboardGrid, GadgetMove, GadgetResize } from './dashboard-grid';
 import { MAX_GADGETS, ifMatch, kindInfo, moved, placements, resized, sameLayout, shown } from './dashboard-layout';
 import { DashboardNameDialog, DashboardNameDialogData } from './dashboard-name-dialog';
 import { GadgetCatalogDialog } from './gadget-catalog-dialog';
+import { GadgetSettingsDialog, GadgetSettingsDialogData, GadgetSettingsResult } from './gadget-settings-dialog';
+
+/** Quiet time after a burst of ticket changes before the gadgets read them again. */
+export const REFRESH_DELAY_MS = 2000;
 
 /**
  * The dashboards of the member (L14-US01, mockup 25). `/dashboards` opens
@@ -44,6 +51,10 @@ import { GadgetCatalogDialog } from './gadget-catalog-dialog';
  * returned; a layout is shown at once and saved behind. A dashboard
  * changed elsewhere (another tab) is not overwritten: the page says so and
  * offers to read it again.
+ *
+ * Gadgets fed by a query (L14-US02) get their settings when added and from
+ * their menu; when tickets change (real-time events), they read them again
+ * once the burst of changes has ended, without reloading the page.
  */
 @Component({
   selector: 'app-dashboards-page',
@@ -100,10 +111,19 @@ export class DashboardsPage {
   protected readonly notice = signal<string | null>(null);
   private readonly pending = signal(0);
   protected readonly saving = computed(() => this.pending() > 0);
+  /** Bumped once tickets changed: the gadgets read them again. */
+  protected readonly refresh = signal(0);
   private queue: Promise<unknown> = Promise.resolve();
   private recorded: string | null = null;
 
   constructor() {
+    inject(Realtime)
+      .events.pipe(
+        filter((event) => event.type !== 'notifications'),
+        debounceTime(REFRESH_DELAY_MS),
+        takeUntilDestroyed(),
+      )
+      .subscribe(() => this.refresh.update((n) => n + 1));
     // The dashboard opened is the one to open first next time.
     effect(() => {
       const id = this.saved()?.id;
@@ -143,7 +163,51 @@ export class DashboardsPage {
       this.dialog.open<GadgetCatalogDialog, void, string>(GadgetCatalogDialog, { width: 'min(560px, 100vw)' }).afterClosed(),
     );
     if (!kind) return;
-    await this.write((saved) => this.api.invoke(addGadget, { id: saved.id, 'If-Match': ifMatch(saved.version), body: { kind } }));
+    if (!kindInfo(kind)?.configurable) {
+      await this.write((saved) => this.api.invoke(addGadget, { id: saved.id, 'If-Match': ifMatch(saved.version), body: { kind } }));
+      return;
+    }
+    this.openSettings({
+      kind,
+      title: null,
+      settings: null,
+      save: async ({ title, settings }: GadgetSettingsResult) => {
+        await this.write(
+          (saved) => this.api.invoke(addGadget, { id: saved.id, 'If-Match': ifMatch(saved.version), body: { kind, title, settings } }),
+          true,
+        );
+      },
+    });
+  }
+
+  /** Changes the settings of the gadget at `index`. */
+  protected configure(index: number): void {
+    const gadget = this.gadgets()[index];
+    if (!gadget) return;
+    this.openSettings({
+      kind: gadget.kind,
+      title: gadget.title,
+      settings: gadget.settings as Record<string, unknown>,
+      save: async ({ title, settings }: GadgetSettingsResult) => {
+        await this.write((saved) => {
+          const current = saved.gadgets.find((g) => g.id === gadget.id) ?? gadget;
+          return this.api.invoke(updateGadget, {
+            id: saved.id,
+            gadgetId: gadget.id,
+            'If-Match': ifMatch(saved.version),
+            body: { title, settings, width: current.width, height: current.height },
+          });
+        }, true);
+      },
+    });
+  }
+
+  private openSettings(data: GadgetSettingsDialogData): void {
+    this.dialog.open<GadgetSettingsDialog, GadgetSettingsDialogData, boolean>(GadgetSettingsDialog, {
+      data,
+      width: 'min(640px, 100vw)',
+      autoFocus: 'first-tabbable',
+    });
   }
 
   protected async removeGadget(index: number): Promise<void> {
@@ -247,7 +311,7 @@ export class DashboardsPage {
   /**
    * Runs `op` after the writes before it, on the dashboard they left; says
    * whether it was saved. A refusal is shown on the page, or thrown to the
-   * caller when `rethrow` (a dialog shows it).
+   * caller when `rethrow` (a dialog shows it; a conflict is shown on both).
    */
   private write(op: (saved: Dashboard) => Promise<Dashboard>, rethrow = false): Promise<boolean> {
     this.pending.update((n) => n + 1);
@@ -263,7 +327,8 @@ export class DashboardsPage {
         return true;
       } catch (error) {
         this.local.set(null);
-        this.refused(error);
+        // A dialog shows its own refusals; a conflict stops the page's writes.
+        if (!rethrow || (isApiProblem(error) && error.status === 412)) this.refused(error);
         if (rethrow) throw error;
         return false;
       } finally {

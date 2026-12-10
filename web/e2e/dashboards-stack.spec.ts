@@ -6,6 +6,10 @@
  * read again; `/dashboards` then opens the dashboard viewed last; a gadget
  * removed once confirmed, then the dashboard deleted. axe passes.
  *
+ * L14-US02: a counter and a chart fed by a query; an invalid query refused
+ * in the settings, nothing saved; the chart's counts as a table; a ticket
+ * created elsewhere counted live (real-time events), the page not reloaded.
+ *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
  */
@@ -51,6 +55,50 @@ async function assignedTicket(page: Page, key: string, summary: string): Promise
     },
     { key, summary },
   );
+}
+
+/** Through the API, as the admin signed in on `page`: a new dashboard named `name`; its id. */
+async function newDashboard(page: Page, name: string): Promise<string> {
+  return page.evaluate(async (name) => {
+    const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+    const response = await fetch('/api/v1/dashboards', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrfToken, 'idempotency-key': crypto.randomUUID() },
+      body: JSON.stringify({ name }),
+    });
+    if (response.status !== 201) throw new Error(`dashboard: ${response.status} ${await response.text()}`);
+    return ((await response.json()) as { id: string }).id;
+  }, name);
+}
+
+/** Through the API, as the admin signed in on `page`: one more ticket in the project `key`. */
+async function anotherTicket(page: Page, key: string, summary: string): Promise<void> {
+  await page.evaluate(
+    async ({ key, summary }) => {
+      const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+      const form = (await (await fetch(`/api/v1/projects/${key}/issue-form`)).json()) as { types: { id: string; key: string }[] };
+      const response = await fetch(`/api/v1/projects/${key}/issues`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', 'x-csrf-token': session.csrfToken, 'idempotency-key': crypto.randomUUID() },
+        body: JSON.stringify({ summary, typeId: form.types.find((type) => type.key === 'story')?.id, priority: 'medium' }),
+      });
+      if (response.status !== 201) throw new Error(`ticket: ${response.status} ${await response.text()}`);
+    },
+    { key, summary },
+  );
+}
+
+/** Deletes the dashboard `id` through the API; the status answered. */
+async function deleteDashboard(page: Page, id: string): Promise<number> {
+  return page.evaluate(async (id) => {
+    const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+    const dashboard = (await (await fetch(`/api/v1/dashboards/${id}`)).json()) as { version: number };
+    const response = await fetch(`/api/v1/dashboards/${id}`, {
+      method: 'DELETE',
+      headers: { 'x-csrf-token': session.csrfToken, 'if-match': `"${dashboard.version}"` },
+    });
+    return response.status;
+  }, id);
 }
 
 /** Opens the menu of gadget `index` and runs its item `name`, from the keyboard only. */
@@ -136,4 +184,52 @@ test('a dashboard gets gadgets, laid out from the keyboard and kept, then goes',
   await expect(page.getByText(name)).toHaveCount(0);
   const id = url.split('/').pop();
   expect(await page.evaluate(async (id) => (await fetch(`/api/v1/dashboards/${id}`)).status, id)).toBe(404);
+});
+
+test('gadgets fed by a query count the tickets, as a chart and its table, and follow changes live', async ({ page }) => {
+  test.setTimeout(120_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const project = `QG${run}`;
+  await signIn(page, adminEmail!, adminSecret!);
+  await assignedTicket(page, project, `Count me ${run}`);
+  const id = await newDashboard(page, `Counts ${run}`);
+  await page.goto(`/dashboards/${id}`);
+  await expect(page.getByText('No gadget yet')).toBeVisible();
+  const dialog = page.getByRole('dialog');
+
+  // A counter: an invalid query is refused in its settings, nothing saved.
+  await page.getByRole('button', { name: 'Add a gadget' }).click();
+  await dialog.getByRole('button', { name: /^Counter/ }).click();
+  await expect(dialog.getByRole('heading', { name: 'Settings: Counter' })).toBeVisible();
+  await dialog.getByLabel('Query').fill('project =');
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Character 10');
+  await expect(page.locator('.gadget')).toHaveCount(0);
+  await dialog.getByLabel('Query').fill(`project = ${project}`);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  const counter = page.locator('app-counter-gadget a.value');
+  await expect(counter).toHaveText('1');
+
+  // A chart by status, its counts also as a table.
+  await page.getByRole('button', { name: 'Add a gadget' }).click();
+  await dialog.getByRole('button', { name: /^Chart/ }).click();
+  await dialog.getByLabel('Query').fill(`project = ${project}`);
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await expect(dialog).toHaveCount(0);
+  const chart = page.locator('app-chart-gadget');
+  await expect(chart.locator('.bars .count')).toHaveText(['1']);
+  await chart.getByRole('button', { name: 'Show as a table' }).click();
+  await expect(chart.locator('tbody td')).toHaveText(['1']);
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // A ticket created elsewhere: counted live, the page not reloaded.
+  const navigations: string[] = [];
+  page.on('framenavigated', (frame) => navigations.push(frame.url()));
+  await anotherTicket(page, project, `Count me too ${run}`);
+  await expect(counter).toHaveText('2', { timeout: 30_000 });
+  await expect(chart.locator('tbody td')).toHaveText(['2']);
+  expect(navigations).toEqual([]);
+
+  expect(await deleteDashboard(page, id)).toBe(204);
 });
