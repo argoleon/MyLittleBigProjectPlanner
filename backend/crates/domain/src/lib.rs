@@ -21,6 +21,7 @@ pub mod captcha;
 pub mod comments;
 pub mod configuration;
 pub mod conflicts;
+pub mod dashboards;
 pub mod dates;
 pub mod dependencies;
 pub mod devices;

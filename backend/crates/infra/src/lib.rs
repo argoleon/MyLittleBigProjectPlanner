@@ -24,6 +24,7 @@ pub mod configs;
 pub mod conflicts;
 pub mod credentials;
 pub mod crypto;
+pub mod dashboards;
 pub mod day_capacity;
 pub mod day_load;
 pub mod db;

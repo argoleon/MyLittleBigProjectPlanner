@@ -315,6 +315,9 @@ pub enum SystemField {
     Project,
     Type,
     Status,
+    /// The category of the status (`todo`, `in_progress`, `done`), whatever
+    /// the workflow (L14-US01).
+    StatusCategory,
     Priority,
     Assignee,
     Reporter,
@@ -336,11 +339,12 @@ pub enum SystemField {
 }
 
 impl SystemField {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Key,
         Self::Project,
         Self::Type,
         Self::Status,
+        Self::StatusCategory,
         Self::Priority,
         Self::Assignee,
         Self::Reporter,
@@ -363,6 +367,7 @@ impl SystemField {
             Self::Project => "project",
             Self::Type => "type",
             Self::Status => "status",
+            Self::StatusCategory => "statusCategory",
             Self::Priority => "priority",
             Self::Assignee => "assignee",
             Self::Reporter => "reporter",
@@ -601,6 +606,10 @@ mod tests {
     #[test]
     fn fields_are_read_in_any_case_and_custom_keys_are_identifiers() {
         assert_eq!(Field::parse("Status"), Some(Field::System(SystemField::Status)));
+        assert_eq!(
+            Field::parse("statuscategory"),
+            Some(Field::System(SystemField::StatusCategory))
+        );
         assert_eq!(
             Field::parse("FIXVERSION"),
             Some(Field::System(SystemField::FixVersion))

@@ -682,6 +682,10 @@
     "request_type": {
       "limit": "Ce portail a déjà le nombre maximal de types de demande (50)."
     },
+    "dashboard": {
+      "limit": "Vous avez atteint le nombre maximal de tableaux de bord (50).",
+      "gadget_limit": "Ce tableau de bord a atteint le nombre maximal de gadgets (30)."
+    },
     "portal_invitation": {
       "pending": "Cette adresse a déjà une invitation en attente : renvoyez-la plutôt.",
       "accepted": "Cette adresse a déjà accepté une invitation à ce portail.",
@@ -2244,6 +2248,71 @@
       "openBacklog": "Ouvrir le backlog"
     },
     "unestimated": "{{ count }} non estimés"
+  },
+  "dashboards": {
+    "selector": "Tableau de bord",
+    "actions": "Actions du tableau de bord",
+    "addGadget": "Ajouter un gadget",
+    "loading": "Chargement des tableaux de bord",
+    "none": {
+      "title": "Aucun tableau de bord",
+      "message": "Créez un tableau de bord et ajoutez-y les gadgets dont vous avez besoin d’un coup d’œil."
+    },
+    "empty": {
+      "title": "Aucun gadget",
+      "message": "Ajoutez des gadgets depuis le catalogue, puis déplacez-les et redimensionnez-les.",
+      "readOnly": "Ce tableau de bord n’a aucun gadget."
+    },
+    "fields": {
+      "name": "Nom"
+    },
+    "create": {
+      "title": "Nouveau tableau de bord",
+      "submit": "Créer"
+    },
+    "rename": {
+      "title": "Renommer",
+      "submit": "Renommer"
+    },
+    "delete": {
+      "title": "Supprimer",
+      "message": "Supprimer le tableau de bord « {{name}} » et ses gadgets ? Cette action est définitive.",
+      "confirm": "Supprimer"
+    },
+    "removeGadget": {
+      "title": "Retirer le gadget",
+      "message": "Retirer le gadget « {{title}} » de ce tableau de bord ?",
+      "confirm": "Retirer"
+    },
+    "conflict": "Ce tableau de bord a été modifié ailleurs, dans un autre onglet ou une autre fenêtre. Votre dernière modification n’a pas été enregistrée : rechargez-le pour voir son état actuel.",
+    "reload": "Recharger",
+    "catalog": {
+      "title": "Ajouter un gadget"
+    },
+    "gadget": {
+      "actions": "Actions du gadget {{title}}",
+      "moveEarlier": "Déplacer avant",
+      "moveLater": "Déplacer après",
+      "wider": "Plus large",
+      "narrower": "Plus étroit",
+      "taller": "Plus haut",
+      "shorter": "Moins haut",
+      "remove": "Retirer",
+      "movedTo": "{{title}} déplacé en position {{position}} sur {{total}}.",
+      "resizedTo": "{{title}} fait maintenant {{width}} colonnes de large et {{height}} rangées de haut."
+    },
+    "kinds": {
+      "my_tickets": {
+        "title": "Mes tickets",
+        "description": "Les tickets non résolus qui vous sont assignés, les plus urgents d’abord.",
+        "empty": "Aucun ticket non résolu ne vous est assigné.",
+        "all": "Tout voir dans la recherche ({{count}})"
+      },
+      "unknown": {
+        "title": "Gadget",
+        "description": "Ce gadget n’est pas disponible."
+      }
+    }
   },
   "exports": {
     "title": "Export",

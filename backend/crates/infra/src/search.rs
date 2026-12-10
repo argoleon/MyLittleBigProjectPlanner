@@ -568,14 +568,20 @@ fn values_of(condition: &Condition) -> &[Value] {
     }
 }
 
-/// Whether a condition keeps the tickets matching its values (`=`, `IN`)
-/// or those not matching them (`!=`, `NOT IN`).
 /// A recurring occurrence still open while its day has passed (L11-US05).
 const LATE_SQL: &str = "(i.late_since IS NOT NULL AND NOT EXISTS (\
      SELECT 1 FROM workflow_status ws \
      JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published' \
      WHERE ws.item_id = i.status_id AND ws.category = 'done'))";
 
+/// The rank of the ticket's status category in the published
+/// configuration: To do 1, In progress 2, Done 3 (L14-US01).
+const STATUS_CATEGORY_RANK_SQL: &str = "(SELECT CASE ws.category WHEN 'todo' THEN 1 WHEN 'in_progress' THEN 2 ELSE 3 END \
+     FROM workflow_status ws JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published' \
+     WHERE ws.item_id = i.status_id LIMIT 1)";
+
+/// Whether a condition keeps the tickets matching its values (`=`, `IN`)
+/// or those not matching them (`!=`, `NOT IN`).
 const fn negated(condition: &Condition) -> bool {
     matches!(
         condition,
@@ -835,6 +841,17 @@ impl Compiler<'_> {
                 qb.push("i.status_id IN (SELECT s.item_id FROM workflow_status s WHERE s.key = ANY(")
                     .push_bind(lower)
                     .push("))");
+            }
+            // The category of the status in the published configuration
+            // (L14-US01).
+            SystemField::StatusCategory => {
+                qb.push(
+                    "i.status_id IN (SELECT ws.item_id FROM workflow_status ws \
+                     JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published' \
+                     WHERE ws.category = ANY(",
+                )
+                .push_bind(lower)
+                .push("))");
             }
             SystemField::Priority => {
                 qb.push("i.priority = ANY(").push_bind(lower).push(")");
@@ -1185,6 +1202,7 @@ impl Compiler<'_> {
                         d,
                     ));
                 }
+                SystemField::StatusCategory => keys.push(key(STATUS_CATEGORY_RANK_SQL, "integer", d)),
                 SystemField::Priority => keys.push(key(PRIORITY_RANK_SQL, "integer", d)),
                 SystemField::Assignee => keys.push(key("lower(app_member_name(i.assignee_id))", "text", d)),
                 SystemField::Reporter => keys.push(key("lower(app_member_name(i.reporter_id))", "text", d)),

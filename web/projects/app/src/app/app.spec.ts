@@ -163,6 +163,19 @@ async function boot(
   return { fixture, request };
 }
 
+/** Answers the list of the dashboards page (L14-US01): none yet, once its page is loaded. */
+async function answerNoDashboard(): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    const [request] = http().match('/api/v1/dashboards');
+    if (request) {
+      request.flush({ items: [], openingId: null });
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error('no request to /api/v1/dashboards');
+}
+
 async function navigate(fixture: ComponentFixture<App>, url: string): Promise<void> {
   await TestBed.inject(Router).navigateByUrl(url);
   await fixture.whenStable();
@@ -268,16 +281,18 @@ describe('App', () => {
     expect(TestBed.inject(AuthService).signedIn()).toBe(true);
   });
 
-  it('navigates between two placeholder screens', async () => {
+  it('navigates from the placeholder home screen to other screens', async () => {
     const { fixture } = await boot();
     expect(query(fixture, 'main h1')?.textContent).toBe('Home');
+    expect(query(fixture, 'main [role="heading"]')?.textContent).toBe('Coming soon');
     expect(document.title).toBe('Home · My Little Big Project Planner');
 
     query(fixture, 'nav a[href="/dashboards"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    await answerNoDashboard();
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/dashboards');
     expect(query(fixture, 'main h1')?.textContent).toBe('Dashboards');
-    expect(query(fixture, 'main [role="heading"]')?.textContent).toBe('Coming soon');
+    expect(query(fixture, 'main [role="heading"]')?.textContent).toBe('No dashboard yet');
     expect(query(fixture, 'nav a[aria-current="page"]')?.getAttribute('href')).toBe('/dashboards');
     expect(document.title).toBe('Dashboards · My Little Big Project Planner');
 
@@ -316,6 +331,7 @@ describe('App', () => {
     const signIn = await answer('/api/v1/auth/sign-in', SESSION);
     expect(signIn.request.body).toEqual({ email: 'lucas.bernard@acme.example', password: 'correct horse battery' });
     await answerFrame([ACME]);
+    await answerNoDashboard();
     await fixture.whenStable();
 
     expect(router.url).toBe('/dashboards');

@@ -9,6 +9,7 @@ use super::{
     SystemField, Value,
 };
 use crate::issues::Priority;
+use crate::workflows::Category;
 
 /// Checks every condition and sort key of `query`; the first problem, with
 /// its span.
@@ -37,6 +38,8 @@ enum Values {
     Identifiers,
     /// One of the five priorities.
     Priorities,
+    /// One of the three status categories.
+    StatusCategories,
     /// Email addresses, or `currentUser()`.
     People,
     /// Dates (`2026-11-20`, `2026-11-20 09:30`), durations from now, and
@@ -98,6 +101,10 @@ const fn rule(field: SystemField) -> Rule {
     };
     match field {
         SystemField::Key | SystemField::Type | SystemField::Status => identifiers,
+        SystemField::StatusCategory => Rule {
+            values: Values::StatusCategories,
+            ..identifiers
+        },
         SystemField::Parent => Rule {
             empty: true,
             ..identifiers
@@ -222,6 +229,11 @@ fn check_value(values: Values, value: &Value, in_list: bool, field: &str) -> Res
                 .map(|_| ())
                 .ok_or_else(|| QueryErrorKind::UnknownPriority(text.clone()));
         }
+        (Values::StatusCategories, Value::Text(text)) => {
+            return Category::parse(&text.to_ascii_lowercase())
+                .map(|_| ())
+                .ok_or_else(not_allowed);
+        }
         (Values::Instants, Value::Text(text)) if !super::is_date_literal(text) => {
             return Err(QueryErrorKind::InvalidDate(text.clone()));
         }
@@ -239,9 +251,12 @@ fn check_value(values: Values, value: &Value, in_list: bool, field: &str) -> Res
             Values::Projects => in_list && matches!(function, Function::DescendantsOf(_)),
             Values::Sprints => in_list && *function == Function::OpenSprints,
             Values::Any => !hierarchy_or_sprints(function),
-            Values::Identifiers | Values::Priorities | Values::Versions | Values::Text | Values::Booleans => {
-                false
-            }
+            Values::Identifiers
+            | Values::Priorities
+            | Values::StatusCategories
+            | Values::Versions
+            | Values::Text
+            | Values::Booleans => false,
         },
         Value::Text(_) => !matches!(values, Values::Text),
         Value::Number(_) => matches!(values, Values::Sprints | Values::Versions | Values::Any),
@@ -303,9 +318,38 @@ mod tests {
             "description IS EMPTY ORDER BY summary, key DESC",
             "late = true AND assignee = currentUser()",
             "late != TRUE OR late = false",
+            "assignee = currentUser() AND statusCategory != done",
+            "statusCategory IN (todo, IN_PROGRESS) ORDER BY statusCategory DESC",
         ] {
             assert!(parse(query).is_ok(), "{query}: {:?}", parse(query));
         }
+    }
+
+    #[test]
+    fn a_status_category_is_one_of_the_three_compared_for_equality() {
+        assert_eq!(
+            refusal("statusCategory = closed"),
+            QueryErrorKind::ValueNotAllowed {
+                field: "statusCategory".to_owned(),
+                value: "closed".to_owned(),
+            }
+        );
+        assert!(matches!(
+            refusal("statusCategory = currentUser()"),
+            QueryErrorKind::ValueNotAllowed { .. }
+        ));
+        assert!(matches!(
+            refusal("statusCategory = 2"),
+            QueryErrorKind::ValueNotAllowed { .. }
+        ));
+        assert!(matches!(
+            refusal("statusCategory > todo"),
+            QueryErrorKind::OperatorNotAllowed { .. }
+        ));
+        assert!(matches!(
+            refusal("statusCategory IS EMPTY"),
+            QueryErrorKind::OperatorNotAllowed { .. }
+        ));
     }
 
     #[test]

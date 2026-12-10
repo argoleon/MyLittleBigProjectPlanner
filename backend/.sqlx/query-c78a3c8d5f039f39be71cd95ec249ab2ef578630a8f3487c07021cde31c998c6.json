@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO dashboard (id, tenant_id, owner_id, name) VALUES ($1, app_current_tenant(), $2, $3)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c78a3c8d5f039f39be71cd95ec249ab2ef578630a8f3487c07021cde31c998c6"
+}
