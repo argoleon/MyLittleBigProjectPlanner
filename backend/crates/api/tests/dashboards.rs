@@ -3,7 +3,9 @@
 //! added, laid out, changed and removed, versions and stale writes, limits,
 //! invalid input, the owner's privacy and tenant isolation; the gadgets fed
 //! by a query (L14-US02), their settings checked and the saved filter they
-//! follow.
+//! follow; the burndown and workload mini-heatmap gadgets (L14-US03), the
+//! board or team they name, what the reader may see of them, and busy time
+//! for confidential load.
 
 #![allow(clippy::unwrap_used)]
 
@@ -239,7 +241,11 @@ async fn gadgets_are_added_laid_out_changed_and_removed_with_the_dashboards_vers
             "settings": {},
             "query": "assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC",
             "filter": null,
-            "filterUnavailable": false
+            "filterUnavailable": false,
+            "board": null,
+            "boardUnavailable": false,
+            "team": null,
+            "teamUnavailable": false
         })
     );
     // Its query runs as it is.
@@ -346,7 +352,7 @@ async fn invalid_gadgets_layouts_and_names_are_refused_with_their_fields() {
     let board = create(&api, a, &mine, "Platform").await;
     let gadgets = format!("/api/v1/dashboards/{}/gadgets", id_of(&board));
     for (body, field, code) in [
-        (json!({"kind": "burndown"}), "kind", "not_allowed"),
+        (json!({"kind": "velocity"}), "kind", "not_allowed"),
         (
             json!({"kind": "my_tickets", "settings": {"query": "x"}}),
             "settings",
@@ -858,4 +864,428 @@ async fn a_gadget_follows_its_saved_filter_until_it_is_no_longer_seen() {
         (&gadget["query"], &gadget["filter"], &gadget["filterUnavailable"]),
         (&Value::Null, &Value::Null, &json!(true))
     );
+}
+
+/// A request by a tenant admin of `tenant`, in English.
+fn admin(api: &TestApi, tenant: &SeedTenant, method: Method, path: &str) -> reqwest::RequestBuilder {
+    api.request(method, tenant, path).header("accept-language", "en")
+}
+
+/// What a tenant admin created at `path`.
+async fn created(api: &TestApi, tenant: &SeedTenant, path: &str, body: Value) -> Value {
+    let (status, created) = send(admin(api, tenant, Method::POST, path).json(&body)).await;
+    assert!(status == 201 || status == 200, "{path}: {status} {created}");
+    created
+}
+
+/// The node `body`, created by a tenant admin: its id.
+async fn node(api: &TestApi, tenant: &SeedTenant, body: Value) -> String {
+    created(api, tenant, "/api/v1/nodes", body).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// A board of `kind` on `node`: its id.
+async fn agile_board(api: &TestApi, tenant: &SeedTenant, node: &str, name: &str, kind: &str) -> String {
+    created(
+        api,
+        tenant,
+        "/api/v1/boards",
+        json!({
+            "nodeId": node,
+            "name": name,
+            "kind": kind,
+            "filter": "project = PLAT ORDER BY key",
+            "columns": [
+                {"name": "To do", "statuses": ["todo"]},
+                {"name": "Done", "statuses": ["done"]}
+            ],
+            "quickFilters": []
+        }),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The team "Platform" ("Plateforme" in French): its id.
+async fn platform_team(api: &TestApi, tenant: &SeedTenant) -> String {
+    created(
+        api,
+        tenant,
+        "/api/v1/teams",
+        json!({"nameTranslations": {"fr": "Plateforme", "en": "Platform"}}),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+/// The Reader role granted to `account` on `node`: the grant's id.
+async fn grant_reader(api: &TestApi, tenant: &SeedTenant, node: &str, account: Uuid) -> String {
+    let (status, roles) = send(admin(api, tenant, Method::GET, "/api/v1/tenant/roles")).await;
+    assert_eq!(status, 200, "{roles}");
+    let reader = roles["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["labelTranslations"]["en"] == "Reader")
+        .unwrap()["id"]
+        .clone();
+    created(
+        api,
+        tenant,
+        &format!("/api/v1/nodes/{node}/grants"),
+        json!({"roleId": reader, "accountId": account}),
+    )
+    .await["grantId"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+fn settings_errors(problem: &Value) -> &Value {
+    &problem["errors"]
+}
+
+#[tokio::test]
+async fn agile_and_workload_gadgets_name_a_scrum_board_or_a_team_the_member_sees() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let plat = node(
+        &api,
+        a,
+        json!({"type": "project", "name": "Identity platform", "key": "PLAT"}),
+    )
+    .await;
+    let ops = node(
+        &api,
+        a,
+        json!({"type": "project", "name": "Operations", "key": "OPS"}),
+    )
+    .await;
+    let sprints = agile_board(&api, a, &plat, "Platform sprints", "scrum").await;
+    let flow = agile_board(&api, a, &plat, "Platform flow", "kanban").await;
+    let elsewhere = agile_board(&api, a, &ops, "Operations sprints", "scrum").await;
+    let team = platform_team(&api, a).await;
+    let theirs_node = node(
+        &api,
+        b,
+        json!({"type": "project", "name": "Theirs", "key": "THR"}),
+    )
+    .await;
+    let their_board = agile_board(&api, b, &theirs_node, "Their sprints", "scrum").await;
+    let their_team = platform_team(&api, b).await;
+    let (account, mine) = member(&db, &api, a).await;
+    let grant = grant_reader(&api, a, &plat, account).await;
+    let dashboard = create(&api, a, &mine, "Delivery").await;
+
+    // A burndown names a Scrum board the member sees.
+    let (status, added) = add(
+        &api,
+        a,
+        &mine,
+        &dashboard,
+        json!({"kind": "burndown", "settings": {"boardId": sprints}}),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let burndown = &added["gadgets"][0];
+    assert_eq!(
+        (
+            &burndown["settings"],
+            &burndown["query"],
+            &burndown["width"],
+            &burndown["board"],
+            &burndown["boardUnavailable"],
+            &burndown["team"],
+        ),
+        (
+            &json!({"boardId": sprints}),
+            &Value::Null,
+            &json!(2),
+            &json!({"id": sprints, "name": "Platform sprints", "estimation": "points"}),
+            &json!(false),
+            &Value::Null,
+        )
+    );
+
+    // A mini-heatmap names a team, over four weeks unless told.
+    let (status, added) = add(
+        &api,
+        a,
+        &mine,
+        &added,
+        json!({"kind": "workload_heatmap", "settings": {"teamId": team}}),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let heatmap = &added["gadgets"][1];
+    assert_eq!(
+        (
+            &heatmap["settings"],
+            &heatmap["team"],
+            &heatmap["teamUnavailable"],
+            &heatmap["board"]
+        ),
+        (
+            &json!({"teamId": team, "weeks": 4}),
+            &json!({"id": team, "name": "Plateforme"}),
+            &json!(false),
+            &Value::Null
+        ),
+        "in the tenant's language unless asked"
+    );
+    let path = format!("/api/v1/dashboards/{}", id_of(&added));
+    let (status, english) =
+        send(by(&api, a, &mine, Method::GET, &path).header("accept-language", "en")).await;
+    assert_eq!(status, 200, "{english}");
+    assert_eq!(english["gadgets"][1]["team"]["name"], "Platform");
+    let gadget_path = format!("{path}/gadgets/{}", heatmap["id"].as_str().unwrap());
+    let (status, changed) = write(
+        &api,
+        a,
+        &mine,
+        Method::PUT,
+        &gadget_path,
+        &added,
+        Some(json!({"width": 4, "height": 1, "settings": {"teamId": team, "weeks": 12}})),
+    )
+    .await;
+    assert_eq!(status, 200, "{changed}");
+    assert_eq!(
+        changed["gadgets"][1]["settings"],
+        json!({"teamId": team, "weeks": 12})
+    );
+
+    // Refused: what is missing, of another kind, out of range, not Scrum,
+    // not seen, or of another tenant.
+    let refused = [
+        (
+            json!({"kind": "burndown"}),
+            json!([{"field": "settings.boardId", "code": "required"}]),
+        ),
+        (
+            json!({"kind": "burndown", "settings": {"boardId": sprints, "weeks": 4}}),
+            json!([{"field": "settings", "code": "invalid"}]),
+        ),
+        (
+            json!({"kind": "burndown", "settings": {"boardId": flow}}),
+            json!([{"field": "settings.boardId", "code": "not_scrum"}]),
+        ),
+        (
+            json!({"kind": "burndown", "settings": {"boardId": elsewhere}}),
+            json!([{"field": "settings.boardId", "code": "not_found"}]),
+        ),
+        (
+            json!({"kind": "burndown", "settings": {"boardId": their_board}}),
+            json!([{"field": "settings.boardId", "code": "not_found"}]),
+        ),
+        (
+            json!({"kind": "workload_heatmap", "settings": {"weeks": 4}}),
+            json!([{"field": "settings.teamId", "code": "required"}]),
+        ),
+        (
+            json!({"kind": "workload_heatmap", "settings": {"teamId": team, "weeks": 13}}),
+            json!([{"field": "settings.weeks", "code": "out_of_range"}]),
+        ),
+        (
+            json!({"kind": "workload_heatmap", "settings": {"teamId": team, "weeks": 1}}),
+            json!([{"field": "settings.weeks", "code": "out_of_range"}]),
+        ),
+        (
+            json!({"kind": "workload_heatmap", "settings": {"teamId": their_team}}),
+            json!([{"field": "settings.teamId", "code": "not_found"}]),
+        ),
+        (
+            json!({"kind": "workload_heatmap", "settings": {"teamId": Uuid::now_v7()}}),
+            json!([{"field": "settings.teamId", "code": "not_found"}]),
+        ),
+    ];
+    for (body, errors) in refused {
+        let (status, problem) = add(&api, a, &mine, &changed, body.clone()).await;
+        assert_eq!(status, 400, "{body}: {problem}");
+        assert_eq!(settings_errors(&problem), &errors, "{body}");
+    }
+
+    // The member no longer sees the board, and the team is deleted: the
+    // gadgets stay and say so.
+    let (status, _) = send(admin(
+        &api,
+        a,
+        Method::DELETE,
+        &format!("/api/v1/nodes/{plat}/grants/{grant}"),
+    ))
+    .await;
+    assert_eq!(status, 204);
+    let (status, _) =
+        send(admin(&api, a, Method::DELETE, &format!("/api/v1/teams/{team}")).header("if-match", "*")).await;
+    assert_eq!(status, 204);
+    let (status, read) = send(by(&api, a, &mine, Method::GET, &path)).await;
+    assert_eq!(status, 200, "{read}");
+    assert_eq!(
+        (
+            &read["gadgets"][0]["board"],
+            &read["gadgets"][0]["boardUnavailable"],
+            &read["gadgets"][1]["team"],
+            &read["gadgets"][1]["teamUnavailable"],
+        ),
+        (&Value::Null, &json!(true), &Value::Null, &json!(true))
+    );
+    // Nor can its sprints be read any more.
+    let (status, _) = send(by(
+        &api,
+        a,
+        &mine,
+        Method::GET,
+        &format!("/api/v1/boards/{sprints}/sprints?state=open"),
+    ))
+    .await;
+    assert_eq!(status, 404);
+}
+
+/// A story `KEY-1` in the project `key`, written by a tenant admin.
+async fn story(api: &TestApi, tenant: &SeedTenant, key: &str) {
+    let (status, form) = send(admin(
+        api,
+        tenant,
+        Method::GET,
+        &format!("/api/v1/projects/{key}/issue-form"),
+    ))
+    .await;
+    assert_eq!(status, 200, "{form}");
+    let story = form["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "story")
+        .unwrap()["id"]
+        .clone();
+    created(
+        api,
+        tenant,
+        &format!("/api/v1/projects/{key}/issues"),
+        json!({"typeId": story, "summary": format!("Work on {key}")}),
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn the_mini_heatmap_shows_confidential_load_as_busy_time_without_detail() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    // The program MOD holds PLAT and the confidential SEC; Camille, of the
+    // team Platform, works 3 h a day on each the week of 16 November 2026.
+    let program = node(
+        &api,
+        a,
+        json!({"type": "program", "name": "Modernization", "key": "MOD"}),
+    )
+    .await;
+    node(
+        &api,
+        a,
+        json!({"type": "project", "name": "Identity platform", "key": "PLAT", "parentId": program}),
+    )
+    .await;
+    let sec = node(
+        &api,
+        a,
+        json!({"type": "project", "name": "Security audit", "key": "SEC", "parentId": program}),
+    )
+    .await;
+    let (status, made) = send(
+        admin(
+            &api,
+            a,
+            Method::PUT,
+            &format!("/api/v1/nodes/{sec}/confidentiality"),
+        )
+        .header("if-match", "*")
+        .json(&json!({"confidential": true})),
+    )
+    .await;
+    assert_eq!(status, 200, "{made}");
+    story(&api, a, "PLAT").await;
+    story(&api, a, "SEC").await;
+    let camille = created(
+        &api,
+        a,
+        "/api/v1/resources",
+        json!({"kind": "generic", "displayName": "Camille Martin"}),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let team = platform_team(&api, a).await;
+    let (status, _) = send(admin(
+        &api,
+        a,
+        Method::PUT,
+        &format!("/api/v1/teams/{team}/members/{camille}"),
+    ))
+    .await;
+    assert!(status < 300, "{status}");
+    for key in ["PLAT-1", "SEC-1"] {
+        created(
+            &api,
+            a,
+            &format!("/api/v1/issues/{key}/assignments"),
+            json!({"resourceId": camille, "segments": [
+                {"start": "2026-11-16", "end": "2026-11-20", "mode": "hours_per_day", "value": 180}
+            ]}),
+        )
+        .await;
+    }
+
+    // A reader of the program, whose grant SEC does not inherit, shows the
+    // team on a dashboard.
+    let (account, mine) = member(&db, &api, a).await;
+    grant_reader(&api, a, &program, account).await;
+    let dashboard = create(&api, a, &mine, "Load").await;
+    let (status, added) = add(
+        &api,
+        a,
+        &mine,
+        &dashboard,
+        json!({"kind": "workload_heatmap", "settings": {"teamId": team, "weeks": 2}}),
+    )
+    .await;
+    assert_eq!(status, 201, "{added}");
+    let gadget = &added["gadgets"][0];
+    let heatmap_path = format!(
+        "/api/v1/workload/heatmap?scale=week&from=2026-11-16&to=2026-11-29&teamId={}",
+        gadget["team"]["id"].as_str().unwrap()
+    );
+    let (status, heatmap) = send(by(&api, a, &mine, Method::GET, &heatmap_path)).await;
+    assert_eq!(status, 200, "{heatmap}");
+    let row = &heatmap["rows"][0];
+    assert_eq!(
+        (&row["resource"]["displayName"], &row["load"], &row["hidden"]),
+        (&json!("Camille Martin"), &json!([1800, 0]), &json!([900, 0])),
+        "SEC's load counts, as busy time"
+    );
+    let cell = format!("/api/v1/workload/cell?resourceId={camille}&from=2026-11-16&to=2026-11-22");
+    let (status, details) = send(by(&api, a, &mine, Method::GET, &cell)).await;
+    assert_eq!(status, 200, "{details}");
+    let items = details["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2, "{details}");
+    let keys: Vec<&Value> = items.iter().map(|i| &i["issue"]).collect();
+    assert!(keys.iter().any(|issue| issue["key"] == "PLAT-1"), "{details}");
+    let busy = items.iter().find(|i| i["issue"].is_null()).unwrap();
+    assert_eq!((&busy["minutes"], &busy["segments"]), (&json!(900), &json!([])));
+    assert!(!details.to_string().contains("SEC"), "no detail: {details}");
+
+    // A tenant admin sees it all; another tenant sees nothing of the team.
+    let (_, full) = send(admin(&api, a, Method::GET, &heatmap_path)).await;
+    assert_eq!(full["rows"][0]["hidden"], json!([0, 0]));
+    let (status, theirs) = send(admin(&api, &db.tenant_b, Method::GET, &heatmap_path)).await;
+    assert_eq!(status, 200, "{theirs}");
+    assert_eq!(theirs["rows"], json!([]));
 }

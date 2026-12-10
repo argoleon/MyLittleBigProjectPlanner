@@ -31,7 +31,7 @@ pub const MAX_GADGETS: usize = 30;
 pub const MAX_OWNED: usize = 50;
 
 /// The kinds of gadget. "My tickets" comes first (L14-US01), then those
-/// fed by a query (L14-US02); the agile and workload gadgets follow
+/// fed by a query (L14-US02), then the agile and workload gadgets
 /// (L14-US03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GadgetKind {
@@ -44,10 +44,22 @@ pub enum GadgetKind {
     /// The tickets a query finds counted per value of a field, in bars or
     /// a pie.
     Chart,
+    /// The burndown of a Scrum board's active sprint.
+    Burndown,
+    /// A team's occupation rate per resource and week, from the current
+    /// week onward.
+    WorkloadHeatmap,
 }
 
 impl GadgetKind {
-    pub const ALL: [Self; 4] = [Self::MyTickets, Self::FilterResults, Self::Counter, Self::Chart];
+    pub const ALL: [Self; 6] = [
+        Self::MyTickets,
+        Self::FilterResults,
+        Self::Counter,
+        Self::Chart,
+        Self::Burndown,
+        Self::WorkloadHeatmap,
+    ];
 
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -55,6 +67,8 @@ impl GadgetKind {
             Self::FilterResults => "filter_results",
             Self::Counter => "counter",
             Self::Chart => "chart",
+            Self::Burndown => "burndown",
+            Self::WorkloadHeatmap => "workload_heatmap",
         }
     }
 
@@ -65,7 +79,9 @@ impl GadgetKind {
     /// Its size when added: `(width, height)`.
     pub const fn default_size(self) -> (u8, u8) {
         match self {
-            Self::MyTickets | Self::FilterResults | Self::Chart => (2, 2),
+            Self::MyTickets | Self::FilterResults | Self::Chart | Self::Burndown | Self::WorkloadHeatmap => {
+                (2, 2)
+            }
             Self::Counter => (1, 1),
         }
     }
@@ -75,7 +91,9 @@ impl GadgetKind {
     pub const fn query(self) -> Option<&'static str> {
         match self {
             Self::MyTickets => Some(MY_TICKETS_QUERY),
-            Self::FilterResults | Self::Counter | Self::Chart => None,
+            Self::FilterResults | Self::Counter | Self::Chart | Self::Burndown | Self::WorkloadHeatmap => {
+                None
+            }
         }
     }
 }
@@ -191,6 +209,14 @@ pub const CHART_MAX_VALUES: i64 = 20;
 /// Values a chart shows by default.
 pub const CHART_DEFAULT_VALUES: i64 = 10;
 
+/// Weeks a workload mini-heatmap shows at least and at most, from the
+/// current week onward.
+pub const HEATMAP_MIN_WEEKS: i64 = 2;
+pub const HEATMAP_MAX_WEEKS: i64 = 12;
+
+/// Weeks a workload mini-heatmap shows by default.
+pub const HEATMAP_DEFAULT_WEEKS: i64 = 4;
+
 /// A gadget's settings, as its kind reads them.
 #[derive(Debug, Clone, PartialEq)]
 pub enum GadgetSettings {
@@ -210,6 +236,15 @@ pub enum GadgetSettings {
         /// Values shown before "Others".
         limit: i64,
     },
+    Burndown {
+        /// The Scrum board whose active sprint burns down.
+        board: u128,
+    },
+    WorkloadHeatmap {
+        team: u128,
+        /// Weeks shown, the current one first.
+        weeks: i64,
+    },
 }
 
 impl GadgetSettings {
@@ -219,13 +254,15 @@ impl GadgetSettings {
             Self::FilterResults { .. } => GadgetKind::FilterResults,
             Self::Counter { .. } => GadgetKind::Counter,
             Self::Chart { .. } => GadgetKind::Chart,
+            Self::Burndown { .. } => GadgetKind::Burndown,
+            Self::WorkloadHeatmap { .. } => GadgetKind::WorkloadHeatmap,
         }
     }
 
     /// Where its tickets come from, for the kinds fed by a query.
     pub const fn source(&self) -> Option<&Source> {
         match self {
-            Self::MyTickets => None,
+            Self::MyTickets | Self::Burndown { .. } | Self::WorkloadHeatmap { .. } => None,
             Self::FilterResults { source, .. } | Self::Counter { source } | Self::Chart { source, .. } => {
                 Some(source)
             }
@@ -280,8 +317,14 @@ pub fn validate_gadget(fields: &GadgetFields<'_>) -> Result<(), Vec<FieldError>>
     }
     check_size(&mut v, "", fields.width, fields.height);
     match fields.settings {
-        // Nothing to set.
-        GadgetSettings::MyTickets | GadgetSettings::Counter { .. } => {}
+        // Nothing to set, or checked against the tenant by the caller (the
+        // board, the team).
+        GadgetSettings::MyTickets | GadgetSettings::Counter { .. } | GadgetSettings::Burndown { .. } => {}
+        GadgetSettings::WorkloadHeatmap { weeks, .. } => {
+            if !(HEATMAP_MIN_WEEKS..=HEATMAP_MAX_WEEKS).contains(weeks) {
+                v.add("settings.weeks", "out_of_range");
+            }
+        }
         GadgetSettings::FilterResults {
             columns, page_size, ..
         } => {
@@ -393,10 +436,17 @@ mod tests {
             assert!((1..=COLUMNS).contains(&width) && (1..=MAX_HEIGHT).contains(&height));
         }
         assert_eq!(GadgetKind::parse("My_Tickets"), None);
-        assert_eq!(GadgetKind::parse("burndown"), None);
+        assert_eq!(GadgetKind::parse("velocity"), None);
+        assert_eq!(GadgetKind::parse("burndown"), Some(GadgetKind::Burndown));
+        assert_eq!(
+            GadgetKind::parse("workload_heatmap"),
+            Some(GadgetKind::WorkloadHeatmap)
+        );
         assert_eq!(GadgetSettings::MyTickets.kind(), GadgetKind::MyTickets);
         assert_eq!(GadgetKind::Counter.default_size(), (1, 1));
         assert_eq!(GadgetKind::Chart.query(), None);
+        assert_eq!(GadgetKind::Burndown.query(), None);
+        assert_eq!(GadgetKind::WorkloadHeatmap.default_size(), (2, 2));
         let query = GadgetKind::MyTickets.query().unwrap();
         assert!(crate::query::parse(query).is_ok(), "{query}");
         assert!(query.contains("assignee = currentUser()") && query.contains("statusCategory != done"));
@@ -511,6 +561,27 @@ mod tests {
         assert_eq!(settings(&long), [("settings.query".to_owned(), "too_long")]);
         assert_eq!(long.kind(), GadgetKind::Counter);
         assert_eq!(GadgetSettings::MyTickets.source(), None);
+    }
+
+    #[test]
+    fn a_mini_heatmap_shows_two_to_twelve_weeks_and_agile_gadgets_run_no_query() {
+        let heatmap = |weeks| GadgetSettings::WorkloadHeatmap { team: 3, weeks };
+        assert_eq!(settings(&heatmap(HEATMAP_MIN_WEEKS)), []);
+        assert_eq!(settings(&heatmap(HEATMAP_DEFAULT_WEEKS)), []);
+        assert_eq!(settings(&heatmap(HEATMAP_MAX_WEEKS)), []);
+        for weeks in [1, 13, 0, -4] {
+            assert_eq!(
+                settings(&heatmap(weeks)),
+                [("settings.weeks".to_owned(), "out_of_range")],
+                "{weeks}"
+            );
+        }
+        let burndown = GadgetSettings::Burndown { board: 5 };
+        assert_eq!(settings(&burndown), []);
+        assert_eq!(burndown.kind(), GadgetKind::Burndown);
+        assert_eq!(burndown.source(), None);
+        assert_eq!(heatmap(4).kind(), GadgetKind::WorkloadHeatmap);
+        assert_eq!(heatmap(4).source(), None);
     }
 
     fn place(gadget: u128, width: i64, height: i64) -> Placement {

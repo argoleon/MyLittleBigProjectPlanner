@@ -13,7 +13,8 @@ export interface NewGadget {
   height?: (number | null);
 
   /**
-   * `my_tickets`, `filter_results`, `counter` or `chart`.
+   * `my_tickets`, `filter_results`, `counter`, `chart`, `burndown` or
+   * `workload_heatmap`.
    */
   kind: string;
 
@@ -27,7 +28,9 @@ export interface NewGadget {
    * assignee by default) and `pageSize` (5, 10 or 20; 10 by default);
    * `chart` `chart` (`bar` by default, or `pie`), `groupBy` (as for
    * `POST /search/aggregate`) and `limit` (values shown before "Others",
-   * 5 to 20; 10 by default).
+   * 5 to 20; 10 by default). `burndown` takes `boardId` (a Scrum board
+   * the member sees); `workload_heatmap` takes `teamId` and `weeks` (2 to
+   * 12 from the current week; 4 by default).
    */
   settings?: {
 };
