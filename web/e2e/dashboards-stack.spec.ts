@@ -14,8 +14,14 @@
  * then a table, its "Detail" opening the board's reports; a team's workload
  * mini-heatmap over four weeks, then made narrow to show its key figures.
  *
+ * L14-US04: a dashboard with a counter and a chart shared read only, from
+ * the Share dialog, with a group holding the viewer of the stack; they see
+ * it without edit controls, its gadgets counting only what they may see; a
+ * gadget added by the owner appears for them live, and once the share is
+ * revoked the dashboard is no longer available to them.
+ *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
- * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
+ * and the viewer, and passes E2E_ADMIN_* and E2E_VIEWER_*.
  */
 import { type Page, expect, test } from '@playwright/test';
 
@@ -23,6 +29,8 @@ import { accessibilityViolations } from './fixtures';
 
 const adminEmail = process.env['E2E_ADMIN_EMAIL'];
 const adminSecret = process.env['E2E_ADMIN_SECRET'];
+const viewerEmail = process.env['E2E_VIEWER_EMAIL'];
+const viewerSecret = process.env['E2E_VIEWER_SECRET'];
 
 test.skip(!adminEmail || !adminSecret, 'needs the compose stack (just compose-e2e)');
 
@@ -143,6 +151,27 @@ async function deleteDashboard(page: Page, id: string): Promise<number> {
     });
     return response.status;
   }, id);
+}
+
+/** Through the API, as the admin signed in on `page`: the group `name` holding the member `email`. */
+async function groupOf(page: Page, name: string, email: string): Promise<void> {
+  await page.evaluate(
+    async ({ name, email }) => {
+      const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
+      const headers = { 'content-type': 'application/json', 'x-csrf-token': session.csrfToken };
+      const members = (await (await fetch(`/api/v1/tenant/members?search=${encodeURIComponent(email)}`)).json()) as {
+        items: { accountId: string; email: string }[];
+      };
+      const member = members.items.find((m) => m.email === email);
+      if (!member) throw new Error(`no member ${email}`);
+      const created = await fetch('/api/v1/tenant/groups', { method: 'POST', headers, body: JSON.stringify({ name }) });
+      if (created.status !== 201) throw new Error(`group: ${created.status} ${await created.text()}`);
+      const group = (await created.json()) as { id: string };
+      const added = await fetch(`/api/v1/tenant/groups/${group.id}/members/${member.accountId}`, { method: 'PUT', headers });
+      if (added.status >= 300) throw new Error(`group member: ${added.status} ${await added.text()}`);
+    },
+    { name, email },
+  );
 }
 
 /** Opens the menu of gadget `index` and runs its item `name`, from the keyboard only. */
@@ -331,4 +360,82 @@ test('a sprint burndown and a team workload mini-heatmap, as charts, tables and 
   await expect(page.locator('.card-title').first()).toHaveText(`Burndown · ${key} Sprint 1`);
 
   expect(await deleteDashboard(page, id)).toBe(204);
+});
+
+test('a dashboard shared read only shows its viewer their own data, follows the owner live, and goes once revoked', async ({ browser }) => {
+  test.skip(!viewerEmail || !viewerSecret, 'needs the viewer of the stack');
+  test.setTimeout(180_000);
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const project = `SH${run}`;
+  const name = `Shared cockpit ${run}`;
+  const group = `Dashboard viewers ${run}`;
+  const owner = await (await browser.newContext()).newPage();
+  await signIn(owner, adminEmail!, adminSecret!);
+  await assignedTicket(owner, project, `Shared ticket ${run}`);
+  await groupOf(owner, group, viewerEmail!);
+  const id = await newDashboard(owner, name);
+  await owner.goto(`/dashboards/${id}`);
+  const dialog = owner.getByRole('dialog');
+
+  // A counter and a chart on the project the viewer does not see.
+  for (const kind of ['Counter', 'Chart']) {
+    await owner.getByRole('button', { name: 'Add a gadget' }).click();
+    await dialog.getByRole('button', { name: new RegExp(`^${kind}`) }).click();
+    await dialog.getByLabel('Query').fill(`project = ${project}`);
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await expect(owner.locator('app-counter-gadget a.value')).toHaveText('1');
+  await expect(owner.locator('app-chart-gadget .bars .count')).toHaveText(['1']);
+
+  // Shared with the group, read only, from the Share dialog.
+  await owner.getByRole('button', { name: 'Share' }).click();
+  await expect(dialog.getByRole('heading', { name: `Share “${name}”` })).toBeVisible();
+  await expect(dialog.getByText('Not shared yet')).toBeVisible();
+  await dialog.getByLabel('Share with').fill(group);
+  await owner.getByRole('option', { name: group }).click();
+  await expect(dialog.getByLabel('Role')).toContainText('Can view');
+  await dialog.getByRole('button', { name: 'Share', exact: true }).click();
+  await expect(dialog.locator('.share .name')).toHaveText([group]);
+  expect(await accessibilityViolations(owner)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(owner.locator('.sharing')).toHaveText(`shared with ${group}`);
+
+  // The viewer: no edit control, and only what they may see counted.
+  const viewer = await (await browser.newContext()).newPage();
+  await signIn(viewer, viewerEmail!, viewerSecret!);
+  // One of their own, so the selector lists theirs and those shared with them apart.
+  const own = await newDashboard(viewer, `Mine ${run}`);
+  await viewer.goto(`/dashboards/${id}`);
+  await expect(viewer.locator('.sharing')).toHaveText(`Dashboard of E2E Admin · read only · shared with ${group}`);
+  await expect(viewer.locator('.gadget')).toHaveCount(2);
+  await expect(viewer.locator('app-counter-gadget a.value')).toHaveText('0');
+  await expect(viewer.locator('app-chart-gadget')).toContainText('No ticket matches.');
+  await expect(viewer.getByRole('button', { name: 'Add a gadget' })).toHaveCount(0);
+  await expect(viewer.getByRole('button', { name: 'Share' })).toHaveCount(0);
+  await expect(viewer.locator('.gadget-menu')).toHaveCount(0);
+  await viewer.getByRole('combobox', { name: 'Dashboard' }).click();
+  await expect(viewer.getByRole('group', { name: 'Shared with me' }).getByRole('option', { name })).toBeVisible();
+  await expect(viewer.getByRole('group', { name: 'My dashboards' }).getByRole('option', { name: `Mine ${run}` })).toBeVisible();
+  await viewer.keyboard.press('Escape');
+  expect(await accessibilityViolations(viewer)).toEqual([]);
+
+  // The owner adds a gadget: the viewer sees it without reloading.
+  const navigations: string[] = [];
+  viewer.on('framenavigated', (frame) => navigations.push(frame.url()));
+  await owner.getByRole('button', { name: 'Add a gadget' }).click();
+  await dialog.getByRole('button', { name: /^My tickets/ }).click();
+  await expect(owner.locator('.gadget')).toHaveCount(3);
+  await expect(viewer.locator('.gadget')).toHaveCount(3, { timeout: 30_000 });
+
+  // Revoked: no longer available to the viewer.
+  await owner.getByRole('button', { name: 'Share' }).click();
+  await dialog.getByRole('button', { name: `Stop sharing with ${group}` }).click();
+  await expect(dialog.getByText('Not shared yet')).toBeVisible();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(viewer.getByText('This dashboard is no longer available')).toBeVisible({ timeout: 30_000 });
+  expect(navigations).toEqual([]);
+
+  expect(await deleteDashboard(owner, id)).toBe(204);
+  expect(await deleteDashboard(viewer, own)).toBe(204);
 });

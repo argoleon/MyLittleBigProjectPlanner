@@ -1,0 +1,72 @@
+.error {
+  margin: 0 0 var(--app-space-3);
+  color: var(--mat-sys-error);
+  font: var(--mat-sys-body-medium);
+}
+
+.add {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+}
+
+.who {
+  flex: 1 1 16rem;
+}
+
+.role {
+  flex: 0 1 10rem;
+}
+
+.share-submit {
+  margin-top: var(--app-space-2);
+}
+
+.current {
+  margin: var(--app-space-4) 0 var(--app-space-2);
+  font: var(--mat-sys-title-small);
+}
+
+.none {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.shares {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-3);
+  padding: var(--app-space-2) 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+
+  &:last-child {
+    border-bottom: none;
+  }
+
+  > mat-icon {
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  .name {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font: var(--mat-sys-body-large);
+  }
+
+  .share-role {
+    width: 10rem;
+  }
+}
+
+mat-option mat-icon {
+  color: var(--mat-sys-on-surface-variant);
+}

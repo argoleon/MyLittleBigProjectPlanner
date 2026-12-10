@@ -10,15 +10,20 @@
  * query refused in the dialog and nothing saved; its settings changed from
  * its menu; gadgets read again once a burst of real-time ticket events has
  * ended, without reloading the page.
+ *
+ * L14-US04: a viewer sees no edit control and whose dashboard it is; the
+ * selector lists shared dashboards apart; the Share dialog's changes go
+ * through the page's queue; a dashboard changed elsewhere is read again,
+ * one no longer shared says it is no longer available.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
-import { Dashboard, DashboardList, EVENT_SOURCE, EventSourceLike, Gadget, Realtime, provideApi, provideMaterialDefaults } from 'ui';
+import { Dashboard, DashboardList, DashboardShare, EVENT_SOURCE, EventSourceLike, Gadget, Realtime, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
-import { DashboardsPage, REFRESH_DELAY_MS } from './dashboards-page';
+import { DashboardsPage, REFRESH_DELAY_MS, RELOAD_DELAY_MS } from './dashboards-page';
 
 const QUERY = 'assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC';
 
@@ -32,8 +37,11 @@ function dashboard(gadgets: Gadget[], version = 3, overrides: Partial<Dashboard>
     name: 'Platform steering',
     owner: { accountId: 'me', displayName: 'Lucas Bernard' },
     mine: true,
+    access: 'owner',
     canEdit: true,
+    canShare: true,
     canDelete: true,
+    shares: [],
     gadgets,
     version,
     ...overrides,
@@ -62,8 +70,8 @@ class FakeSource implements EventSourceLike {
 
 const LIST: DashboardList = {
   items: [
-    { id: 'd2', name: 'Alpha', owner: null, mine: true, version: 1 },
-    { id: 'd1', name: 'Platform steering', owner: null, mine: true, version: 3 },
+    { id: 'd2', name: 'Alpha', owner: null, mine: true, access: 'owner', shared: false, version: 1 },
+    { id: 'd1', name: 'Platform steering', owner: null, mine: true, access: 'owner', shared: false, version: 3 },
   ],
   openingId: 'd1',
 };
@@ -369,9 +377,104 @@ describe('the dashboards page', () => {
     expect(navigate).toHaveBeenCalledWith(['/dashboards', 'd2']);
   });
 
-  it('tells when the dashboard of the address is not found', async () => {
+  it('tells when the dashboard of the address is not found, or no longer shared', async () => {
     const missing = await open({ id: 'nope', shown: null });
-    expect(missing.page().querySelector('ui-error-state')).not.toBeNull();
+    expect(missing.page().querySelector('ui-empty-state')?.textContent).toContain('This dashboard is no longer available');
     expect(missing.page().querySelector('button.add-gadget')).toBeNull();
+    expect(missing.page().querySelector('button.share')).toBeNull();
+    await missing.click(missing.page().querySelector('button.open-first'));
+    expect(missing.navigate).toHaveBeenCalledWith(['/dashboards']);
+    expect(await axeViolations(missing.page())).toEqual([]);
   });
+
+  const SHARED: DashboardList = {
+    items: [
+      { id: 'd2', name: 'Alpha', owner: null, mine: true, access: 'owner', shared: false, version: 1 },
+      { id: 'd1', name: 'Platform steering', owner: { accountId: 'lb', displayName: 'Lucas Bernard' }, mine: false, access: 'viewer', shared: true, version: 3 },
+    ],
+    openingId: 'd1',
+  };
+  const SHARES: DashboardShare[] = [
+    { id: 's1', target: 'team', targetId: 't1', name: 'Platform', role: 'viewer' },
+    { id: 's2', target: 'member', targetId: 'me', name: 'Camille Martin', role: 'viewer' },
+  ];
+
+  it('shows a shared dashboard read only, whose it is and whom it is shared with', async () => {
+    const viewer = dashboard([gadget('g1')], 3, { mine: false, access: 'viewer', canEdit: false, canShare: false, canDelete: false, shares: SHARES });
+    const { page, texts, click } = await open({ list: SHARED, shown: viewer });
+    expect(texts('.sharing')).toEqual(['Dashboard of Lucas Bernard · read only · shared with the Platform team and Camille Martin']);
+    expect(page().querySelector('button.add-gadget')).toBeNull();
+    expect(page().querySelector('button.share')).toBeNull();
+    expect(page().querySelector('.gadget-menu')).toBeNull();
+    expect(page().querySelectorAll('.gadget.cdk-drag-disabled').length).toBe(1);
+    await click(page().querySelector('button.dashboard-menu'));
+    expect(document.querySelector('.mat-mdc-menu-panel .rename')).toBeNull();
+    expect(document.querySelector('.mat-mdc-menu-panel .delete')).toBeNull();
+    expect(document.querySelector('.mat-mdc-menu-panel .new-dashboard')).not.toBeNull();
+    (document.querySelector('.mat-mdc-menu-panel .new-dashboard') as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await click(page().querySelector('mat-select .mat-mdc-select-trigger'));
+    expect(texts('mat-optgroup .mat-mdc-optgroup-label', document)).toEqual(['My dashboards', 'Shared with me']);
+    expect(texts('mat-option', document)).toEqual(['Alpha', 'Platform steering']);
+    expect(await axeViolations(page())).toEqual([]);
+  });
+
+  it('lets an editor change the dashboard and share it, the dialog writing through the page', async () => {
+    const editor = dashboard([gadget('g1')], 3, { mine: false, access: 'editor', canEdit: true, canShare: true, canDelete: false, shares: SHARES });
+    const { http, page, click } = await open({ list: SHARED, shown: editor });
+    expect(page().querySelector('button.add-gadget')).not.toBeNull();
+    expect(page().querySelector('.gadget-menu')).not.toBeNull();
+    await click(page().querySelector('button.share'));
+    expect(document.querySelector('mat-dialog-container h2')?.textContent).toContain('Share “Platform steering”');
+    await click(document.querySelector('mat-dialog-container .share .revoke'));
+    const revoke = await next(http, (r) => r.url === '/api/v1/dashboards/d1/shares/s1' && r.method === 'DELETE');
+    expect(revoke.request.headers.get('If-Match')).toBe('"3"');
+    revoke.flush(dashboard([gadget('g1')], 4, { ...editor, version: 4, shares: [SHARES[1]] }));
+    await settle();
+    expect(page().querySelector('.sharing')?.textContent).toContain('shared with Camille Martin');
+    (await next(http, (r) => r.url === '/api/v1/dashboards' && r.method === 'GET')).flush(SHARED);
+    // The member revokes their own access: the page opens another dashboard.
+    await click(document.querySelector('mat-dialog-container .share .revoke'));
+    const own = await next(http, (r) => r.url === '/api/v1/dashboards/d1/shares/s2' && r.method === 'DELETE');
+    expect(own.request.headers.get('If-Match')).toBe('"4"');
+    own.flush(null, { status: 204, statusText: 'No Content' });
+    await settle();
+    expect(document.querySelector('mat-dialog-container')).toBeNull();
+  });
+
+  it('reads the dashboard shown again when it changes elsewhere, and the list when its shares change', async () => {
+    const source = new FakeSource();
+    const { http, page } = await open({ shown: dashboard([gadget('g1')]), source });
+    http.match((r) => r.url.startsWith('/api/v1/dashboards'));
+    source.emit('dashboard', { topic: 'dashboard', kind: 'dashboard.updated', dashboardId: 'd1' });
+    source.emit('dashboard', { topic: 'dashboard', kind: 'dashboard.updated', dashboardId: 'd1' });
+    source.emit('dashboard', { topic: 'dashboard', kind: 'dashboard.updated', dashboardId: 'other' });
+    await new Promise((resolve) => setTimeout(resolve, RELOAD_DELAY_MS + 100));
+    await settle();
+    const reads = http.match((r) => r.url === '/api/v1/dashboards/d1' && r.method === 'GET');
+    expect(reads.length).toBe(1);
+    expect(http.match((r) => r.url === '/api/v1/dashboards')).toEqual([]);
+    reads[0].flush(dashboard([gadget('g1'), gadget('g2')], 4));
+    await settle();
+    answerSearches(http);
+    await settle();
+    expect(page().querySelectorAll('.gadget').length).toBe(2);
+    expect(http.match((r) => r.url === '/api/v1/search')).toEqual([]);
+
+    // No longer shared: the list is read again, and the dashboard is no longer available.
+    source.emit('dashboard', { topic: 'dashboard', kind: 'dashboard.shared', dashboardId: 'd1' });
+    await new Promise((resolve) => setTimeout(resolve, RELOAD_DELAY_MS + 100));
+    await settle();
+    (await next(http, (r) => r.url === '/api/v1/dashboards' && r.method === 'GET')).flush(LIST);
+    (await next(http, (r) => r.url === '/api/v1/dashboards/d1' && r.method === 'GET')).flush(
+      { code: 'not_found', status: 404, title: 'Not found' },
+      { status: 404, statusText: 'Not found' },
+    );
+    await settle();
+    expect(page().querySelector('ui-empty-state')?.textContent).toContain('no longer available');
+    // A ticket event does not read the dashboard again.
+    source.emit('issue', { topic: 'issue', kind: 'issue.updated', issueId: 'i1', issueKey: 'PLAT-1', projectId: 'p1' });
+    await new Promise((resolve) => setTimeout(resolve, RELOAD_DELAY_MS + 100));
+    await settle();
+    expect(http.match((r) => r.url.startsWith('/api/v1/dashboards'))).toEqual([]);
+  }, 15_000);
 });

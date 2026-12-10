@@ -516,7 +516,8 @@
       "too_large": "Le fichier est trop volumineux.",
       "unsupported": "Ce type de fichier n’est pas accepté.",
       "not_groupable": "Les tickets ne peuvent pas être comptés par ce champ.",
-      "not_scrum": "Ce board n'est pas un board Scrum."
+      "not_scrum": "Ce board n'est pas un board Scrum.",
+      "owner": "Son propriétaire a déjà tous les droits."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -686,7 +687,8 @@
     },
     "dashboard": {
       "limit": "Vous avez atteint le nombre maximal de tableaux de bord (50).",
-      "gadget_limit": "Ce tableau de bord a atteint le nombre maximal de gadgets (30)."
+      "gadget_limit": "Ce tableau de bord a atteint le nombre maximal de gadgets (30).",
+      "share_limit": "Ce tableau de bord a atteint le nombre maximal de partages (50)."
     },
     "portal_invitation": {
       "pending": "Cette adresse a déjà une invitation en attente : renvoyez-la plutôt.",
@@ -2257,6 +2259,8 @@
   },
   "dashboards": {
     "selector": "Tableau de bord",
+    "mine": "Mes tableaux de bord",
+    "sharedWithMe": "Partagés avec moi",
     "actions": "Actions du tableau de bord",
     "addGadget": "Ajouter un gadget",
     "loading": "Chargement des tableaux de bord",
@@ -2292,6 +2296,44 @@
     },
     "conflict": "Ce tableau de bord a été modifié ailleurs, dans un autre onglet ou une autre fenêtre. Votre dernière modification n’a pas été enregistrée : rechargez-le pour voir son état actuel.",
     "reload": "Recharger",
+    "sharing": {
+      "organization": "toute l’organisation",
+      "team": "l’équipe {{name}}",
+      "unknown": "quelqu’un",
+      "of": "Tableau de bord de {{owner}}",
+      "ofFormer": "Tableau de bord d’un ancien membre",
+      "readOnly": "lecture seule",
+      "more": "{{names}} et {{count}} autres",
+      "and": " et ",
+      "with": "partagé avec {{names}}"
+    },
+    "share": {
+      "action": "Partager",
+      "title": "Partager « {{name}} »",
+      "with": "Partager avec",
+      "withHint": "Un membre, un groupe, une équipe ou toute l’organisation",
+      "noMatch": "Aucun membre, groupe ou équipe ne correspond",
+      "role": "Rôle",
+      "roles": {
+        "viewer": "Lecture",
+        "editor": "Modification"
+      },
+      "add": "Partager",
+      "current": "Partagé avec",
+      "none": "Pas encore partagé : seul son propriétaire le voit.",
+      "roleOf": "Rôle de {{name}}",
+      "revoke": "Ne plus partager avec {{name}}",
+      "kinds": {
+        "member": "Membres",
+        "group": "Groupes",
+        "team": "Équipes"
+      }
+    },
+    "unavailable": {
+      "title": "Ce tableau de bord n’est plus disponible",
+      "message": "Il a été supprimé, ou il n’est plus partagé avec vous.",
+      "action": "Ouvrir mes tableaux de bord"
+    },
     "catalog": {
       "title": "Ajouter un gadget"
     },
