@@ -255,6 +255,7 @@ fn ticket_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(issues::form))
         .routes(routes!(issues::mine))
         .routes(routes!(search::search))
+        .routes(routes!(search::aggregate))
         .routes(routes!(gantt::gantt))
         .routes(routes!(bulk_actions::create))
         .routes(routes!(bulk_actions::options))
