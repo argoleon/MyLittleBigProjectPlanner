@@ -68,10 +68,12 @@
     <app-dashboard-grid
       [gadgets]="gadgets()"
       [editable]="editable()"
+      [refresh]="refresh()"
       [attr.aria-busy]="saving()"
       (moved)="move($event)"
       (resized)="resize($event)"
       (remove)="removeGadget($event)"
+      (configure)="configure($event)"
     />
   }
 } @else {

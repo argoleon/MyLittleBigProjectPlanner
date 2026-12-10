@@ -1,0 +1,50 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-height: 0;
+}
+
+.scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.table {
+  width: 100%;
+  background: transparent;
+}
+
+.key a {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-label-large);
+  white-space: nowrap;
+}
+
+.summary {
+  min-width: 10rem;
+}
+
+.pager {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.all {
+  margin-inline-end: auto;
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-label-large);
+}
+
+.range {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.empty {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
