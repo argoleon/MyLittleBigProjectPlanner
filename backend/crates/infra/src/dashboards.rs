@@ -1,14 +1,22 @@
-//! SQL of dashboards and their gadgets (L14-US01). Row-level security
-//! scopes every query to the current tenant; what a member sees of it is
-//! decided here: their own dashboards (shares come with L14-US04).
+//! SQL of dashboards, their gadgets (L14-US01) and their shares
+//! (L14-US04). Row-level security scopes every query to the current
+//! tenant; what a member sees of it is decided here: their own dashboards,
+//! and those shared with them, with the members, groups and teams they are
+//! in, or with the whole organization.
 //!
 //! Every change to a dashboard or to one of its gadgets bumps the
 //! dashboard's version, checked against the version the writer read: the
 //! row lock this takes also serializes concurrent writes to one dashboard.
 
+use std::collections::BTreeMap;
+
 use sqlx::postgres::PgConnection;
+use sqlx::types::Json;
 use time::OffsetDateTime;
 use uuid::Uuid;
+
+use crate::events::{Signal, Topic};
+use crate::notifications::{PUBLISH_JOB, PublishJob};
 
 /// A dashboard, as the selector lists it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,6 +29,34 @@ pub struct DashboardSummary {
     pub owner_name: Option<String>,
     pub version: i64,
     pub created_at: OffsetDateTime,
+    /// The strongest role the reader's shares give (`viewer`, `editor`);
+    /// `None`: none (their own dashboard).
+    pub role: Option<String>,
+    /// Whether it is shared with anyone.
+    pub shared: bool,
+}
+
+/// A share of a dashboard.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Share {
+    pub id: Uuid,
+    /// `member`, `group`, `team` or `organization`.
+    pub target: String,
+    /// The member's account, the group or the team; `None`: the organization.
+    pub target_id: Option<Uuid>,
+    /// `viewer` or `editor`.
+    pub role: String,
+    /// The member's name (their pseudonym once erased), or the group's.
+    pub name: Option<String>,
+    /// The team's name, per language.
+    pub team_name: Option<BTreeMap<String, String>>,
+}
+
+/// Someone to share a dashboard with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Candidate {
+    pub id: Uuid,
+    pub name: String,
 }
 
 /// A gadget, in its dashboard's order.
@@ -78,9 +114,26 @@ async fn visible(
     sqlx::query_as!(
         DashboardSummary,
         r#"
-        SELECT d.id, d.name, d.owner_id, app_member_name(d.owner_id) AS owner_name, d.version, d.created_at
+        WITH theirs AS (
+            SELECT s.dashboard_id,
+                   CASE WHEN bool_or(s.role = 'editor') THEN 'editor' ELSE 'viewer' END AS role
+            FROM dashboard_share s
+            WHERE ($2::uuid IS NULL OR s.dashboard_id = $2)
+              AND (s.target = 'organization'
+                   OR s.account_id = $1
+                   OR s.group_id IN (SELECT gm.group_id FROM group_member gm WHERE gm.account_id = $1)
+                   OR s.team_id IN (
+                       SELECT tm.team_id FROM team_member tm
+                       JOIN resource r ON r.id = tm.resource_id
+                       WHERE r.account_id = $1 AND r.active))
+            GROUP BY s.dashboard_id
+        )
+        SELECT d.id, d.name, d.owner_id, app_member_name(d.owner_id) AS owner_name, d.version, d.created_at,
+               t.role AS "role?",
+               EXISTS (SELECT 1 FROM dashboard_share x WHERE x.dashboard_id = d.id) AS "shared!"
         FROM dashboard d
-        WHERE ($2::uuid IS NULL OR d.id = $2) AND d.owner_id = $1
+        LEFT JOIN theirs t ON t.dashboard_id = d.id
+        WHERE ($2::uuid IS NULL OR d.id = $2) AND (d.owner_id = $1 OR t.dashboard_id IS NOT NULL)
         ORDER BY lower(d.name), d.id
         "#,
         reader,
@@ -114,7 +167,7 @@ pub async fn find(conn: &mut PgConnection, reader: Uuid, id: Uuid) -> Result<Opt
     Ok(Some(Dashboard { summary, gadgets }))
 }
 
-/// How many dashboards `owner` has.
+/// How many dashboards `owner` has, shared or not.
 pub async fn count_owned(conn: &mut PgConnection, owner: Uuid) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM dashboard WHERE owner_id = $1"#,
@@ -122,6 +175,216 @@ pub async fn count_owned(conn: &mut PgConnection, owner: Uuid) -> Result<i64, sq
     )
     .fetch_one(conn)
     .await
+}
+
+/// The shares of the dashboard `id`: the organization first, then teams,
+/// groups and members, each in the order they were shared.
+pub async fn shares(conn: &mut PgConnection, id: Uuid) -> Result<Vec<Share>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT s.id, s.target, COALESCE(s.account_id, s.group_id, s.team_id) AS target_id, s.role,
+               CASE s.target WHEN 'member' THEN app_member_name(s.account_id) WHEN 'group' THEN g.name END AS name,
+               tm.name AS "team_name?: Json<BTreeMap<String, String>>"
+        FROM dashboard_share s
+        LEFT JOIN "group" g ON g.id = s.group_id
+        LEFT JOIN team tm ON tm.id = s.team_id
+        WHERE s.dashboard_id = $1
+        ORDER BY CASE s.target WHEN 'organization' THEN 0 WHEN 'team' THEN 1 WHEN 'group' THEN 2 ELSE 3 END,
+                 s.created_at, s.id
+        "#,
+        id
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| Share {
+            id: row.id,
+            target: row.target,
+            target_id: row.target_id,
+            role: row.role,
+            name: row.name,
+            team_name: row.team_name.map(|Json(names)| names),
+        })
+        .collect())
+}
+
+/// How many shares the dashboard `id` has.
+pub async fn count_shares(conn: &mut PgConnection, id: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM dashboard_share WHERE dashboard_id = $1"#,
+        id
+    )
+    .fetch_one(conn)
+    .await
+}
+
+/// Whether `target` (`member`, `group`, `team`) `id` exists in the tenant: an
+/// active member, a group, a team.
+pub async fn target_exists(conn: &mut PgConnection, target: &str, id: Uuid) -> Result<bool, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT CASE $1::text
+            WHEN 'member' THEN EXISTS (SELECT 1 FROM membership WHERE account_id = $2 AND status = 'active')
+            WHEN 'group' THEN EXISTS (SELECT 1 FROM "group" WHERE id = $2)
+            WHEN 'team' THEN EXISTS (SELECT 1 FROM team WHERE id = $2)
+            ELSE false
+        END AS "exists!"
+        "#,
+        target,
+        id
+    )
+    .fetch_one(conn)
+    .await
+}
+
+/// Up to `limit` active members, then up to `limit` groups, whose name
+/// holds `search` (all if `None`), each by name. Teams, with names per
+/// language, come from `crate::teams::list`.
+pub async fn candidates(
+    conn: &mut PgConnection,
+    search: Option<&str>,
+    limit: usize,
+) -> Result<(Vec<Candidate>, Vec<Candidate>), sqlx::Error> {
+    let pattern = search.map(crate::invitations::like_pattern);
+    let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+    let members = sqlx::query_as!(
+        Candidate,
+        r#"
+        SELECT a.id, a.display_name AS name
+        FROM membership m
+        JOIN account a ON a.id = m.account_id
+        WHERE m.status = 'active' AND ($1::text IS NULL OR lower(a.display_name) LIKE $1)
+        ORDER BY lower(a.display_name), a.id
+        LIMIT $2
+        "#,
+        pattern,
+        limit
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    let groups = sqlx::query_as!(
+        Candidate,
+        r#"
+        SELECT id, name FROM "group"
+        WHERE $1::text IS NULL OR lower(name) LIKE $1
+        ORDER BY lower(name), id
+        LIMIT $2
+        "#,
+        pattern,
+        limit
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok((members, groups))
+}
+
+/// Shares the dashboard `id` with `target` (`member`, `group`, `team`,
+/// with its id; `organization` without) as `role`: `false` when it already
+/// is (its role stays).
+#[allow(clippy::too_many_arguments)]
+pub async fn add_share(
+    conn: &mut PgConnection,
+    id: Uuid,
+    expected_versions: Option<&[i64]>,
+    share: Uuid,
+    target: &str,
+    target_id: Option<Uuid>,
+    role: &str,
+) -> WriteResult<bool> {
+    if let Err(conflict) = bump(conn, id, expected_versions).await? {
+        return Ok(Err(conflict));
+    }
+    let only = |kind: &str| target_id.filter(|_| target == kind);
+    let added = sqlx::query!(
+        r#"
+        INSERT INTO dashboard_share (id, tenant_id, dashboard_id, target, account_id, group_id, team_id, role)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7)
+        ON CONFLICT (tenant_id, dashboard_id, target, account_id, group_id, team_id) DO NOTHING
+        "#,
+        share,
+        id,
+        target,
+        only("member"),
+        only("group"),
+        only("team"),
+        role
+    )
+    .execute(conn)
+    .await?;
+    Ok(Ok(added.rows_affected() == 1))
+}
+
+/// Gives the share `share` of the dashboard `id` the role `role`.
+pub async fn update_share(
+    conn: &mut PgConnection,
+    id: Uuid,
+    expected_versions: Option<&[i64]>,
+    share: Uuid,
+    role: &str,
+) -> WriteResult<()> {
+    if let Err(conflict) = bump(conn, id, expected_versions).await? {
+        return Ok(Err(conflict));
+    }
+    let updated = sqlx::query!(
+        "UPDATE dashboard_share SET role = $3 WHERE id = $2 AND dashboard_id = $1",
+        id,
+        share,
+        role
+    )
+    .execute(conn)
+    .await?;
+    Ok(if updated.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(WriteConflict::NotFound)
+    })
+}
+
+/// Revokes the share `share` of the dashboard `id`.
+pub async fn remove_share(
+    conn: &mut PgConnection,
+    id: Uuid,
+    expected_versions: Option<&[i64]>,
+    share: Uuid,
+) -> WriteResult<()> {
+    if let Err(conflict) = bump(conn, id, expected_versions).await? {
+        return Ok(Err(conflict));
+    }
+    let removed = sqlx::query!(
+        "DELETE FROM dashboard_share WHERE id = $2 AND dashboard_id = $1",
+        id,
+        share
+    )
+    .execute(conn)
+    .await?;
+    Ok(if removed.rows_affected() == 1 {
+        Ok(())
+    } else {
+        Err(WriteConflict::NotFound)
+    })
+}
+
+/// Tells the browsers of the tenant, once committed, that the dashboard
+/// `id` changed (`kind`: `dashboard.updated`, `dashboard.renamed`,
+/// `dashboard.shared` or `dashboard.deleted`). The signal names it only:
+/// each browser reads it again with its member's rights.
+pub async fn signal(conn: &mut PgConnection, id: Uuid, kind: &str) -> Result<(), sqlx::Error> {
+    let job = PublishJob {
+        signals: vec![Signal {
+            topic: Topic::Dashboard,
+            kind: Some(kind.to_owned()),
+            issue_id: None,
+            issue_key: None,
+            project_id: None,
+            actor_id: None,
+            recipients: Vec::new(),
+            dashboard_id: Some(id),
+        }],
+    };
+    let payload = serde_json::to_value(job).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+    crate::jobs::enqueue(conn, PUBLISH_JOB, &payload).await?;
+    Ok(())
 }
 
 /// Creates an empty dashboard of `owner`.
@@ -335,15 +598,27 @@ pub async fn set_last_viewed(
     Ok(())
 }
 
-/// Deletes the dashboards of `account` and what they last viewed: they
-/// leave the tenant, or are erased. Returns how many dashboards.
+/// Deletes what `account` last viewed, the shares naming them and the
+/// dashboards they own that are shared with no one: they leave the tenant,
+/// or are erased. Their shared dashboards stay, shown under their former
+/// name. Returns how many dashboards.
 pub async fn delete_private_of(conn: &mut PgConnection, account: Uuid) -> Result<u64, sqlx::Error> {
     sqlx::query!("DELETE FROM dashboard_last_viewed WHERE account_id = $1", account)
         .execute(&mut *conn)
         .await?;
-    let deleted = sqlx::query!("DELETE FROM dashboard WHERE owner_id = $1", account)
-        .execute(conn)
+    sqlx::query!("DELETE FROM dashboard_share WHERE account_id = $1", account)
+        .execute(&mut *conn)
         .await?;
+    let deleted = sqlx::query!(
+        r#"
+        DELETE FROM dashboard d
+        WHERE d.owner_id = $1
+          AND NOT EXISTS (SELECT 1 FROM dashboard_share s WHERE s.dashboard_id = d.id)
+        "#,
+        account
+    )
+    .execute(conn)
+    .await?;
     Ok(deleted.rows_affected())
 }
 

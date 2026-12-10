@@ -12,6 +12,13 @@ export interface RealtimeSignal {
    * Who changed it; the member's own changes come back too.
    */
   actorId: (string | null);
+
+  /**
+   * The dashboard that changed (`dashboard`): `kind` says how
+   * (`dashboard.updated`, `dashboard.renamed`, `dashboard.shared`,
+   * `dashboard.deleted`).
+   */
+  dashboardId: (string | null);
   issueId: (string | null);
   issueKey: (string | null);
 
@@ -27,7 +34,7 @@ export interface RealtimeSignal {
   projectId: (string | null);
 
   /**
-   * `issue` or `notifications`.
+   * `issue`, `notifications` or `dashboard`.
    */
   topic: string;
 }

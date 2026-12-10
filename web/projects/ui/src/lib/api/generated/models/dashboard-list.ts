@@ -9,7 +9,7 @@ import { DashboardSummaryView } from '../models/dashboard-summary-view';
 export interface DashboardList {
 
   /**
-   * Theirs, by name.
+   * Theirs and those shared with them, by name.
    */
   items: Array<DashboardSummaryView>;
 

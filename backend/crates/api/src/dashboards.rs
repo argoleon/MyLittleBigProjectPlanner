@@ -1,8 +1,15 @@
 //! Dashboards (specification §13, L14-US01): a member's pages of gadgets.
 //! Every internal member creates their own, adds gadgets from the catalog,
 //! moves and resizes them in a grid of four columns, and opens again the
-//! dashboard they viewed last. A dashboard is personal: anyone else gets
-//! 404 (sharing comes with L14-US04).
+//! dashboard they viewed last.
+//!
+//! A dashboard is its owner's; they share it (L14-US04) with members,
+//! groups, teams or the whole organization, as viewer or editor. Editors
+//! change it and its shares too; only the owner deletes it (and a tenant
+//! admin, once shared). Anyone it is not shared with gets 404. Gadgets
+//! always show what the reader's own rights let them see. Every change is
+//! signalled in real time (`dashboard` events), so open pages read it
+//! again.
 //!
 //! The burndown and workload mini-heatmap gadgets (L14-US03) name a Scrum
 //! board or a team; their data comes from the board's sprint burndown and
@@ -18,26 +25,26 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use domain::boards::{Estimation, Kind};
 use domain::dashboards::{
-    self as rules, CHART_DEFAULT_VALUES, ChartType, Column, DEFAULT_COLUMNS, DEFAULT_PAGE_SIZE, GadgetFields,
-    GadgetKind, GadgetSettings, HEATMAP_DEFAULT_WEEKS, MAX_GADGETS, MAX_OWNED, Source, can_delete, can_edit,
-    opening,
+    self as rules, Access, CHART_DEFAULT_VALUES, ChartType, Column, DEFAULT_COLUMNS, DEFAULT_PAGE_SIZE,
+    GadgetFields, GadgetKind, GadgetSettings, HEATMAP_DEFAULT_WEEKS, MAX_GADGETS, MAX_OWNED, MAX_SHARES,
+    ShareFields, ShareRole, ShareTarget, Source, access, can_delete, can_edit, can_share, opening,
 };
 use domain::validation::FieldError;
 use infra::boards::Board;
 use infra::dashboards::{
-    self as repo, Dashboard, DashboardSummary, Gadget, GadgetInput, Placement, WriteConflict,
+    self as repo, Dashboard, DashboardSummary, Gadget, GadgetInput, Placement, Share, WriteConflict,
 };
 use infra::saved_filters::SavedFilter;
 use infra::search::Context;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
 use crate::boards::EstimationView;
 use crate::etag::{etag, if_none_match, require_if_match};
-use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
+use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::idempotency::{self, Start};
-use crate::nodes::Sight;
+use crate::nodes::{Sight, is_tenant_admin};
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::roles::Language;
 use crate::search::{GroupByBody, query_problem, search_problem};
@@ -46,6 +53,16 @@ use crate::tenant::TenantTx;
 pub const TAG: &str = "dashboards";
 
 const PATH: &str = "/api/v1/dashboards";
+
+/// Kinds of the `dashboard` real-time signals.
+const UPDATED: &str = "dashboard.updated";
+const RENAMED: &str = "dashboard.renamed";
+const SHARED: &str = "dashboard.shared";
+const DELETED: &str = "dashboard.deleted";
+
+/// Share candidates listed per kind, by default and at most.
+const CANDIDATES_DEFAULT: usize = 10;
+const CANDIDATES_MAX: usize = 50;
 
 /// Who owns a dashboard.
 #[derive(Debug, Serialize, ToSchema)]
@@ -70,14 +87,53 @@ pub struct DashboardSummaryView {
     owner: Option<OwnerView>,
     /// Owned by the member reading it.
     mine: bool,
+    /// What the member reading it may do: everything (`owner`), change it
+    /// and its shares (`editor`), or read it (`viewer`).
+    access: AccessView,
+    /// Shared with anyone.
+    shared: bool,
     #[schema(example = 3)]
     version: i64,
+}
+
+/// What a member may do with a dashboard.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DashboardAccess)]
+pub enum AccessView {
+    Owner,
+    Editor,
+    Viewer,
+}
+
+impl From<Access> for AccessView {
+    fn from(access: Access) -> Self {
+        match access {
+            Access::Owner => Self::Owner,
+            Access::Editor => Self::Editor,
+            Access::Viewer => Self::Viewer,
+        }
+    }
+}
+
+/// What the reader of `summary` may do with it (they see it: a viewer at
+/// least).
+fn access_of(summary: &DashboardSummary, reader: Uuid) -> Access {
+    let roles: Vec<ShareRole> = summary
+        .role
+        .as_deref()
+        .and_then(ShareRole::parse)
+        .into_iter()
+        .collect();
+    access(summary.owner_id == Some(reader), &roles).unwrap_or(Access::Viewer)
 }
 
 impl DashboardSummaryView {
     fn of(summary: DashboardSummary, reader: Uuid) -> Self {
         Self {
             id: summary.id,
+            access: access_of(&summary, reader).into(),
+            shared: summary.shared,
             mine: summary.owner_id == Some(reader),
             owner: summary.owner_id.map(|account_id| OwnerView {
                 account_id,
@@ -93,7 +149,7 @@ impl DashboardSummaryView {
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct DashboardList {
-    /// Theirs, by name.
+    /// Theirs and those shared with them, by name.
     items: Vec<DashboardSummaryView>,
     /// The one to open first: the one they viewed last if they still see
     /// it, else the first; `null` when they have none.
@@ -132,6 +188,84 @@ pub struct GadgetTeamView {
     /// In the language of the request.
     #[schema(required = true, example = "Platform")]
     name: Option<String>,
+}
+
+/// Whom a dashboard is shared with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DashboardShareTarget)]
+pub enum ShareTargetView {
+    Member,
+    Group,
+    Team,
+    Organization,
+}
+
+impl From<ShareTarget> for ShareTargetView {
+    fn from(target: ShareTarget) -> Self {
+        match target {
+            ShareTarget::Member => Self::Member,
+            ShareTarget::Group => Self::Group,
+            ShareTarget::Team => Self::Team,
+            ShareTarget::Organization => Self::Organization,
+        }
+    }
+}
+
+/// What a share gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = DashboardShareRole)]
+pub enum ShareRoleView {
+    /// Reads it.
+    Viewer,
+    /// Also renames it, changes its gadgets and its shares.
+    Editor,
+}
+
+impl From<ShareRole> for ShareRoleView {
+    fn from(role: ShareRole) -> Self {
+        match role {
+            ShareRole::Viewer => Self::Viewer,
+            ShareRole::Editor => Self::Editor,
+        }
+    }
+}
+
+/// A share of a dashboard.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = DashboardShare)]
+pub struct ShareView {
+    id: Uuid,
+    /// `member`, `group`, `team` (the members its resources are) or
+    /// `organization` (every member).
+    target: ShareTargetView,
+    /// The member's account, the group or the team; `null`: the organization.
+    #[schema(required = true)]
+    target_id: Option<Uuid>,
+    /// The member's name, the group's, or the team's in the language of the
+    /// request; `null`: the organization.
+    #[schema(required = true, example = "Platform")]
+    name: Option<String>,
+    role: ShareRoleView,
+}
+
+impl ShareView {
+    fn of(share: Share, language: &Language) -> Option<Self> {
+        let target = ShareTarget::parse(&share.target)?;
+        let name = match target {
+            ShareTarget::Team => share.team_name.as_ref().and_then(|names| language.label(names)),
+            _ => share.name,
+        };
+        Some(Self {
+            id: share.id,
+            target: target.into(),
+            target_id: share.target_id,
+            name,
+            role: ShareRole::parse(&share.role)?.into(),
+        })
+    }
 }
 
 /// A gadget, in its dashboard's order.
@@ -199,6 +333,8 @@ struct Refs {
     boards: HashMap<Uuid, Board>,
     /// The teams, their name in the reader's language.
     teams: HashMap<Uuid, Option<String>>,
+    /// The dashboard's shares.
+    shares: Vec<ShareView>,
 }
 
 /// The id stored settings hold under `key` (`filterId`, `boardId`,
@@ -270,10 +406,19 @@ pub struct DashboardView {
     owner: Option<OwnerView>,
     /// Owned by the member reading it.
     mine: bool,
+    /// What the member reading it may do: everything (`owner`), change it
+    /// and its shares (`editor`), or read it (`viewer`).
+    access: AccessView,
     /// The member reading it may change its name, layout and gadgets.
     can_edit: bool,
-    /// The member reading it may delete it.
+    /// The member reading it may share it, change and revoke its shares.
+    can_share: bool,
+    /// The member reading it may delete it: its owner, or a tenant admin
+    /// once it is shared.
     can_delete: bool,
+    /// Whom it is shared with: the organization first, then teams, groups
+    /// and members.
+    shares: Vec<ShareView>,
     /// Its gadgets in order: they flow in a grid of 4 columns.
     gadgets: Vec<GadgetView>,
     #[schema(example = 3)]
@@ -281,11 +426,17 @@ pub struct DashboardView {
 }
 
 impl DashboardView {
-    fn of(dashboard: Dashboard, reader: Uuid, refs: &Refs) -> Self {
+    fn of(dashboard: Dashboard, reader: Uuid, tenant_admin: bool, mut refs: Refs) -> Self {
+        let access = access_of(&dashboard.summary, reader);
+        let shared = dashboard.summary.shared;
         let summary = DashboardSummaryView::of(dashboard.summary, reader);
+        let shares = std::mem::take(&mut refs.shares);
         Self {
-            can_edit: can_edit(summary.mine),
-            can_delete: can_delete(summary.mine),
+            access: access.into(),
+            can_edit: can_edit(access),
+            can_share: can_share(access),
+            can_delete: can_delete(access, tenant_admin, shared),
+            shares,
             id: summary.id,
             name: summary.name,
             owner: summary.owner,
@@ -293,7 +444,7 @@ impl DashboardView {
             gadgets: dashboard
                 .gadgets
                 .into_iter()
-                .map(|g| GadgetView::of(g, refs))
+                .map(|g| GadgetView::of(g, &refs))
                 .collect(),
             version: summary.version,
         }
@@ -392,6 +543,60 @@ pub struct GadgetBody {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct LastViewedBody {
     dashboard_id: Uuid,
+}
+
+/// A share to add to a dashboard.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = NewDashboardShare, example = json!({
+    "target": "team",
+    "targetId": "0193a3c0-0000-7000-8000-000000000001",
+    "role": "viewer"
+}))]
+pub struct NewShareBody {
+    /// `member`, `group`, `team` or `organization`.
+    target: String,
+    /// The member's account, the group or the team; none for the
+    /// organization.
+    #[serde(default)]
+    target_id: Option<Uuid>,
+    /// `viewer` or `editor`.
+    role: String,
+}
+
+/// A share's new role.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = DashboardShareFields, example = json!({"role": "editor"}))]
+pub struct ShareBody {
+    /// `viewer` or `editor`.
+    role: String,
+}
+
+/// `?search=&limit=` of the members, groups and teams a dashboard can be
+/// shared with.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[into_params(parameter_in = Query)]
+pub struct CandidateParams {
+    /// Part of the name, any case.
+    pub search: Option<String>,
+    /// Most of each kind, from 1 to 50 (default 10).
+    #[param(minimum = 1, maximum = 50)]
+    pub limit: Option<usize>,
+}
+
+/// Someone a dashboard can be shared with.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = DashboardShareCandidate)]
+pub struct CandidateView {
+    /// `member`, `group` or `team`.
+    target: ShareTargetView,
+    /// The member's account, the group or the team.
+    id: Uuid,
+    /// The team's in the language of the request.
+    #[schema(example = "Platform")]
+    name: String,
 }
 
 fn empty_object() -> serde_json::Value {
@@ -668,6 +873,11 @@ async fn refs_of(tx: &mut TenantTx, dashboard: &Dashboard, language: &Language) 
             refs.teams.insert(id, language.label(&team.name_translations));
         }
     }
+    refs.shares = repo::shares(tx, dashboard.summary.id)
+        .await?
+        .into_iter()
+        .filter_map(|share| ShareView::of(share, language))
+        .collect();
     Ok(refs)
 }
 
@@ -705,8 +915,21 @@ async fn visible(tx: &mut TenantTx, id: Uuid) -> Result<Dashboard, Problem> {
 /// The dashboard `id`, if the member may change it.
 async fn editable(tx: &mut TenantTx, id: Uuid) -> Result<Dashboard, Problem> {
     let dashboard = visible(tx, id).await?;
-    if !can_edit(dashboard.summary.owner_id == Some(tx.account_id())) {
-        return Err(Problem::new(ErrorCode::Forbidden).with_detail("only its owner changes a dashboard"));
+    if !can_edit(access_of(&dashboard.summary, tx.account_id())) {
+        return Err(
+            Problem::new(ErrorCode::Forbidden).with_detail("only its owner and editors change a dashboard")
+        );
+    }
+    Ok(dashboard)
+}
+
+/// The dashboard `id`, if the member may change its shares.
+async fn shareable(tx: &mut TenantTx, id: Uuid) -> Result<Dashboard, Problem> {
+    let dashboard = visible(tx, id).await?;
+    if !can_share(access_of(&dashboard.summary, tx.account_id())) {
+        return Err(
+            Problem::new(ErrorCode::Forbidden).with_detail("only its owner and editors share a dashboard")
+        );
     }
     Ok(dashboard)
 }
@@ -722,7 +945,7 @@ async fn answer(
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
     let refs = refs_of(&mut tx, &dashboard, &language).await?;
-    let view = DashboardView::of(dashboard, tx.account_id(), &refs);
+    let view = DashboardView::of(dashboard, tx.account_id(), is_tenant_admin(&tx), refs);
     tx.commit().await?;
     Ok(with_etag((status, ApiJson(view)).into_response(), version))
 }
@@ -734,7 +957,7 @@ async fn answer(
     tag = TAG,
     operation_id = "listDashboards",
     summary = "List the member's dashboards",
-    description = "Theirs, by name (50 at most: no pages), with the one to open first.",
+    description = "Theirs and those shared with them, by name, with the one to open first.",
     responses(
         (status = 200, description = "The dashboards", body = DashboardList),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -799,7 +1022,7 @@ pub async fn create(
     tracing::info!(target: "audit", actor = %owner, dashboard = %id, "dashboard created");
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
-    let view = DashboardView::of(dashboard, owner, &Refs::default());
+    let view = DashboardView::of(dashboard, owner, is_tenant_admin(&tx), Refs::default());
     let response =
         idempotency::created(&mut tx, key.as_deref(), &view, format!("{PATH}/{id}"), version).await?;
     tx.commit().await?;
@@ -813,7 +1036,7 @@ pub async fn create(
     tag = TAG,
     operation_id = "getDashboard",
     summary = "Read a dashboard",
-    description = "One of the member's, with its gadgets in order.",
+    description = "One the member owns or that is shared with them, with its shares and its gadgets in order.",
     params(
         ("id" = Uuid, Path, description = "Id of the dashboard"),
         ("If-None-Match" = Option<String>, Header, description = "ETag already held: 304 if still current"),
@@ -824,7 +1047,7 @@ pub async fn create(
         )),
         (status = 304, description = "Not modified since the `If-None-Match` ETag"),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 404, description = "No such dashboard in this tenant, or not the member's", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn read(
@@ -837,7 +1060,7 @@ pub async fn read(
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
     let refs = refs_of(&mut tx, &dashboard, &language).await?;
-    let view = DashboardView::of(dashboard, tx.account_id(), &refs);
+    let view = DashboardView::of(dashboard, tx.account_id(), is_tenant_admin(&tx), refs);
     tx.commit().await?;
     if if_none_match(&headers, version) {
         return Ok(with_etag(StatusCode::NOT_MODIFIED.into_response(), version));
@@ -852,7 +1075,7 @@ pub async fn read(
     tag = TAG,
     operation_id = "updateDashboard",
     summary = "Rename a dashboard and lay its gadgets out",
-    description = "Its owner only: its name, and every gadget in its new order with its size.",
+    description = "Its owner or an editor: its name, and every gadget in its new order with its size.",
     params(
         ("id" = Uuid, Path, description = "Id of the dashboard"),
         ("If-Match" = String, Header, description = "ETag of the version being replaced, or `*`"),
@@ -864,8 +1087,8 @@ pub async fn read(
         )),
         (status = 400, description = "`validation_failed` (`gadgets`: `mismatch` when not every gadget once)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`forbidden`: not its owner; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 404, description = "No such dashboard in this tenant, or not the member's", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: neither its owner nor an editor; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The dashboard changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -910,6 +1133,8 @@ pub async fn update(
     repo::update(&mut tx, id, if_match.versions(), &body.name, &placements)
         .await?
         .map_err(conflict_problem)?;
+    let renamed = body.name.trim() != dashboard.summary.name;
+    repo::signal(&mut tx, id, if renamed { RENAMED } else { UPDATED }).await?;
     tracing::info!(target: "audit", actor = %tx.account_id(), dashboard = %id, "dashboard laid out");
     answer(tx, &accept, id, StatusCode::OK).await
 }
@@ -921,7 +1146,7 @@ pub async fn update(
     tag = TAG,
     operation_id = "deleteDashboard",
     summary = "Delete a dashboard",
-    description = "Its owner only, with its gadgets.",
+    description = "Its owner, or a tenant admin once it is shared; with its gadgets and shares.",
     params(
         ("id" = Uuid, Path, description = "Id of the dashboard"),
         ("If-Match" = String, Header, description = "ETag of the dashboard, or `*`"),
@@ -929,8 +1154,8 @@ pub async fn update(
     responses(
         (status = 204, description = "Deleted"),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`forbidden`: not its owner; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 404, description = "No such dashboard in this tenant, or not the member's", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: not its owner (nor a tenant admin, once shared); or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The dashboard changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -942,13 +1167,15 @@ pub async fn delete(
 ) -> Result<StatusCode, Problem> {
     let dashboard = visible(&mut tx, id).await?;
     let actor = tx.account_id();
-    if !can_delete(dashboard.summary.owner_id == Some(actor)) {
+    let access = access_of(&dashboard.summary, actor);
+    if !can_delete(access, is_tenant_admin(&tx), dashboard.summary.shared) {
         return Err(Problem::new(ErrorCode::Forbidden).with_detail("only its owner deletes a dashboard"));
     }
     let if_match = require_if_match(&headers)?;
     repo::delete(&mut tx, id, if_match.versions())
         .await?
         .map_err(conflict_problem)?;
+    repo::signal(&mut tx, id, DELETED).await?;
     tracing::info!(target: "audit", actor = %actor, dashboard = %id, "dashboard deleted");
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
@@ -961,7 +1188,7 @@ pub async fn delete(
     tag = TAG,
     operation_id = "addGadget",
     summary = "Add a gadget to a dashboard",
-    description = "Its owner only: the gadget goes last, 30 per dashboard at most. Answers the whole \
+    description = "Its owner or an editor: the gadget goes last, 30 per dashboard at most. Answers the whole \
                    dashboard, whose ETag the `If-Match` names (a repeated request gets 412).",
     params(
         ("id" = Uuid, Path, description = "Id of the dashboard"),
@@ -978,8 +1205,8 @@ pub async fn delete(
                                       `not_allowed`; `settings.limit`: `out_of_range`; `settings.groupBy.*` as for \
                                       counts), or `query.invalid` for the settings' query", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`forbidden`: not its owner; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 404, description = "No such dashboard in this tenant, or not the member's", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: neither its owner nor an editor; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`dashboard.gadget_limit`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The dashboard changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -1018,6 +1245,7 @@ pub async fn add_gadget(
     repo::add_gadget(&mut tx, id, if_match.versions(), gadget, &input)
         .await?
         .map_err(conflict_problem)?;
+    repo::signal(&mut tx, id, UPDATED).await?;
     tracing::info!(target: "audit", actor = %tx.account_id(), dashboard = %id, gadget = %gadget, kind = kind.as_str(), "gadget added");
     answer(tx, &accept, id, StatusCode::CREATED).await
 }
@@ -1029,7 +1257,7 @@ pub async fn add_gadget(
     tag = TAG,
     operation_id = "updateGadget",
     summary = "Change a gadget",
-    description = "Its dashboard's owner only: its title, size and settings; its kind stays.",
+    description = "Its dashboard's owner or an editor: its title, size and settings; its kind stays.",
     params(
         ("id" = Uuid, Path, description = "Id of the dashboard"),
         ("gadgetId" = Uuid, Path, description = "Id of the gadget"),
@@ -1042,8 +1270,8 @@ pub async fn add_gadget(
         )),
         (status = 400, description = "`validation_failed`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`forbidden`: not its owner; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 404, description = "No such dashboard or gadget, or not the member's", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: neither its owner nor an editor; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard or gadget, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The dashboard changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -1081,6 +1309,7 @@ pub async fn update_gadget(
     repo::update_gadget(&mut tx, id, if_match.versions(), gadget_id, &input)
         .await?
         .map_err(conflict_problem)?;
+    repo::signal(&mut tx, id, UPDATED).await?;
     tracing::info!(target: "audit", actor = %tx.account_id(), dashboard = %id, gadget = %gadget_id, "gadget changed");
     answer(tx, &accept, id, StatusCode::OK).await
 }
@@ -1092,7 +1321,7 @@ pub async fn update_gadget(
     tag = TAG,
     operation_id = "removeGadget",
     summary = "Remove a gadget from a dashboard",
-    description = "Its dashboard's owner only; the gadgets after it move up one place. Answers the \
+    description = "Its dashboard's owner or an editor; the gadgets after it move up one place. Answers the \
                    whole dashboard with its new ETag.",
     params(
         ("id" = Uuid, Path, description = "Id of the dashboard"),
@@ -1104,8 +1333,8 @@ pub async fn update_gadget(
             ("ETag" = String, description = "New version of the dashboard"),
         )),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`forbidden`: not its owner; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 404, description = "No such dashboard or gadget, or not the member's", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: neither its owner nor an editor; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard or gadget, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The dashboard changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -1121,6 +1350,7 @@ pub async fn remove_gadget(
     repo::remove_gadget(&mut tx, id, if_match.versions(), gadget_id)
         .await?
         .map_err(conflict_problem)?;
+    repo::signal(&mut tx, id, UPDATED).await?;
     tracing::info!(target: "audit", actor = %tx.account_id(), dashboard = %id, gadget = %gadget_id, "gadget removed");
     answer(tx, &accept, id, StatusCode::OK).await
 }
@@ -1138,7 +1368,7 @@ pub async fn remove_gadget(
         (status = 204, description = "Recorded"),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 404, description = "No such dashboard in this tenant, or not the member's", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn set_last_viewed(
@@ -1150,4 +1380,250 @@ pub async fn set_last_viewed(
     repo::set_last_viewed(&mut tx, reader, body.dashboard_id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
+}
+
+/// `GET /api/v1/dashboards/share-candidates`.
+#[utoipa::path(
+    get,
+    path = "/dashboards/share-candidates",
+    tag = TAG,
+    operation_id = "listDashboardShareCandidates",
+    summary = "Search whom a dashboard can be shared with",
+    description = "Active members, then groups, then teams, whose name holds `search`, each by name \
+                   (`limit` of each). Any member.",
+    params(CandidateParams),
+    responses(
+        (status = 200, description = "The candidates", body = Vec<CandidateView>),
+        (status = 400, description = "Invalid `limit`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn share_candidates(
+    mut tx: TenantTx,
+    accept: AcceptLanguage,
+    ApiQuery(params): ApiQuery<CandidateParams>,
+) -> Result<ApiJson<Vec<CandidateView>>, Problem> {
+    let limit = params.limit.unwrap_or(CANDIDATES_DEFAULT);
+    if !(1..=CANDIDATES_MAX).contains(&limit) {
+        return Err(Problem::new(ErrorCode::InvalidQuery).with_detail("limit: 1 to 50"));
+    }
+    let language = Language::of(&tx, &accept);
+    let search = params.search.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let (members, groups) = repo::candidates(&mut tx, search, limit).await?;
+    let needle = search.map(str::to_lowercase);
+    let mut teams: Vec<CandidateView> = infra::teams::list(&mut tx)
+        .await?
+        .into_iter()
+        .filter_map(|team| {
+            let name = language.label(&team.name_translations)?;
+            needle
+                .as_deref()
+                .is_none_or(|n| name.to_lowercase().contains(n))
+                .then_some(CandidateView {
+                    target: ShareTargetView::Team,
+                    id: team.id,
+                    name,
+                })
+        })
+        .collect();
+    teams.sort_by(|a, b| {
+        a.name
+            .to_lowercase()
+            .cmp(&b.name.to_lowercase())
+            .then(a.id.cmp(&b.id))
+    });
+    teams.truncate(limit);
+    tx.commit().await?;
+    let of = |target: ShareTargetView| {
+        move |c: repo::Candidate| CandidateView {
+            target,
+            id: c.id,
+            name: c.name,
+        }
+    };
+    Ok(ApiJson(
+        members
+            .into_iter()
+            .map(of(ShareTargetView::Member))
+            .chain(groups.into_iter().map(of(ShareTargetView::Group)))
+            .chain(teams)
+            .collect(),
+    ))
+}
+
+/// `POST /api/v1/dashboards/{id}/shares`: requires `If-Match`.
+#[utoipa::path(
+    post,
+    path = "/dashboards/{id}/shares",
+    tag = TAG,
+    operation_id = "addDashboardShare",
+    summary = "Share a dashboard",
+    description = "Its owner or an editor: with a member, a group, a team (the members its resources \
+                   are) or the whole organization, as `viewer` or `editor`; 50 shares at most. Those \
+                   it is shared with see the gadgets with their own rights. Answers the whole \
+                   dashboard with its new ETag.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the dashboard"),
+        ("If-Match" = String, Header, description = "ETag of the dashboard, or `*`"),
+    ),
+    request_body = NewShareBody,
+    responses(
+        (status = 201, description = "Shared: the dashboard", body = DashboardView, headers(
+            ("ETag" = String, description = "New version of the dashboard"),
+        )),
+        (status = 400, description = "`validation_failed` (`target`, `role`: `not_allowed`; `target`: \
+                                      `duplicate` when already shared with them; `targetId`: `required`, \
+                                      `not_allowed`, `not_found`, `owner`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: neither its owner nor an editor; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`dashboard.share_limit`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "The dashboard changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn add_share(
+    mut tx: TenantTx,
+    accept: AcceptLanguage,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<NewShareBody>,
+) -> Result<Response, Problem> {
+    let dashboard = shareable(&mut tx, id).await?;
+    let if_match = require_if_match(&headers)?;
+    let fields = ShareFields {
+        target: &body.target,
+        target_id: body.target_id.map(|id| id.as_u128()),
+        role: &body.role,
+    };
+    let owner = dashboard.summary.owner_id.map(|id| id.as_u128());
+    let (target, role) = rules::validate_share(&fields, owner).map_err(Problem::validation)?;
+    let target_id = body.target_id.filter(|_| target.names_one());
+    if let Some(target_id) = target_id
+        && !repo::target_exists(&mut tx, target.as_str(), target_id).await?
+    {
+        return Err(Problem::validation(vec![FieldError::new(
+            "targetId",
+            "not_found",
+        )]));
+    }
+    if usize::try_from(repo::count_shares(&mut tx, id).await?).unwrap_or(usize::MAX) >= MAX_SHARES {
+        return Err(Problem::new(ErrorCode::ShareLimit));
+    }
+    let share = infra::id::new_id();
+    let added = repo::add_share(
+        &mut tx,
+        id,
+        if_match.versions(),
+        share,
+        target.as_str(),
+        target_id,
+        role.as_str(),
+    )
+    .await?
+    .map_err(conflict_problem)?;
+    if !added {
+        return Err(Problem::validation(vec![FieldError::new("target", "duplicate")]));
+    }
+    repo::signal(&mut tx, id, SHARED).await?;
+    tracing::info!(
+        target: "audit", actor = %tx.account_id(), dashboard = %id, share = %share,
+        to = target.as_str(), role = role.as_str(), "dashboard shared"
+    );
+    answer(tx, &accept, id, StatusCode::CREATED).await
+}
+
+/// `PUT /api/v1/dashboards/{id}/shares/{shareId}`: requires `If-Match`.
+#[utoipa::path(
+    put,
+    path = "/dashboards/{id}/shares/{shareId}",
+    tag = TAG,
+    operation_id = "updateDashboardShare",
+    summary = "Change the role a share gives",
+    description = "Its dashboard's owner or an editor. Answers the whole dashboard with its new ETag.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the dashboard"),
+        ("shareId" = Uuid, Path, description = "Id of the share"),
+        ("If-Match" = String, Header, description = "ETag of the dashboard, or `*`"),
+    ),
+    request_body = ShareBody,
+    responses(
+        (status = 200, description = "The dashboard", body = DashboardView, headers(
+            ("ETag" = String, description = "New version of the dashboard"),
+        )),
+        (status = 400, description = "`validation_failed` (`role`: `not_allowed`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: neither its owner nor an editor; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard or share, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "The dashboard changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn update_share(
+    mut tx: TenantTx,
+    accept: AcceptLanguage,
+    headers: HeaderMap,
+    ApiPath((id, share)): ApiPath<(Uuid, Uuid)>,
+    ApiJson(body): ApiJson<ShareBody>,
+) -> Result<Response, Problem> {
+    shareable(&mut tx, id).await?;
+    let if_match = require_if_match(&headers)?;
+    let role = rules::validate_role(&body.role).map_err(Problem::validation)?;
+    repo::update_share(&mut tx, id, if_match.versions(), share, role.as_str())
+        .await?
+        .map_err(conflict_problem)?;
+    repo::signal(&mut tx, id, SHARED).await?;
+    tracing::info!(
+        target: "audit", actor = %tx.account_id(), dashboard = %id, share = %share,
+        role = role.as_str(), "dashboard share changed"
+    );
+    answer(tx, &accept, id, StatusCode::OK).await
+}
+
+/// `DELETE /api/v1/dashboards/{id}/shares/{shareId}`: requires `If-Match`.
+#[utoipa::path(
+    delete,
+    path = "/dashboards/{id}/shares/{shareId}",
+    tag = TAG,
+    operation_id = "removeDashboardShare",
+    summary = "Revoke a share",
+    description = "Its dashboard's owner or an editor: those it named no longer see the dashboard, \
+                   unless another share still gives it to them. Answers the whole dashboard with its \
+                   new ETag, or 204 when the member revoked their own access.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the dashboard"),
+        ("shareId" = Uuid, Path, description = "Id of the share"),
+        ("If-Match" = String, Header, description = "ETag of the dashboard, or `*`"),
+    ),
+    responses(
+        (status = 200, description = "Revoked: the dashboard", body = DashboardView, headers(
+            ("ETag" = String, description = "New version of the dashboard"),
+        )),
+        (status = 204, description = "Revoked: the member no longer sees the dashboard"),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: neither its owner nor an editor; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard or share, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "The dashboard changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn remove_share(
+    mut tx: TenantTx,
+    accept: AcceptLanguage,
+    headers: HeaderMap,
+    ApiPath((id, share)): ApiPath<(Uuid, Uuid)>,
+) -> Result<Response, Problem> {
+    shareable(&mut tx, id).await?;
+    let if_match = require_if_match(&headers)?;
+    repo::remove_share(&mut tx, id, if_match.versions(), share)
+        .await?
+        .map_err(conflict_problem)?;
+    repo::signal(&mut tx, id, SHARED).await?;
+    let actor = tx.account_id();
+    tracing::info!(target: "audit", actor = %actor, dashboard = %id, share = %share, "dashboard share revoked");
+    if repo::find(&mut tx, actor, id).await?.is_none() {
+        tx.commit().await?;
+        return Ok(StatusCode::NO_CONTENT.into_response());
+    }
+    answer(tx, &accept, id, StatusCode::OK).await
 }
