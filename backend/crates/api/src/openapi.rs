@@ -74,6 +74,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
         (name = crate::portals::TAG, description = "Request portals: their administration, and access for requesters"),
         (name = crate::bulk_actions::TAG, description = "Several tickets of a search result changed at once"),
         (name = crate::list_exports::TAG, description = "Exports of list views, as CSV or Excel files"),
+        (name = crate::dashboards::TAG, description = "Dashboards of the signed-in member and their gadgets"),
         (name = crate::boards::TAG, description = "Kanban and Scrum boards: columns mapped to statuses, cards moved through the workflow"),
         (name = crate::sprints::TAG, description = "Sprints and the backlog of Scrum boards, and the manual rank of boards"),
         (name = crate::versions::TAG, description = "Versions and releases of projects, their release notes, and the versions tickets are delivered in"),

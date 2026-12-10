@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE gadget g\n        SET position = l.position - 1, width = l.width, height = l.height\n        FROM unnest($2::uuid[], $3::smallint[], $4::smallint[]) WITH ORDINALITY AS l(id, width, height, position)\n        WHERE g.dashboard_id = $1 AND g.id = l.id\n          AND (g.position, g.width, g.height) IS DISTINCT FROM (l.position - 1, l.width, l.height)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Int2Array",
+        "Int2Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bc423edba69e543e1f9b1e1e09781cc4538e549eaa42b83c30474bbe238e3ada"
+}

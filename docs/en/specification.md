@@ -184,7 +184,7 @@ A single query language, inspired by JQL, powers search, filters, boards, the Ga
 
 | Element | Example |
 | --- | --- |
-| Comparisons | `priority = high`, `points > 3`, `status IN (todo, in_progress)`, `assignee IS EMPTY` |
+| Comparisons | `priority = high`, `points > 3`, `status IN (todo, in_progress)`, `statusCategory != done`, `assignee IS EMPTY` |
 | Logic | `AND`, `OR`, `NOT`, parentheses |
 | Text | `text ~ "outage"` |
 | Relative dates | `created > -7d`, `due < endOfWeek()` |
@@ -195,6 +195,7 @@ A single query language, inspired by JQL, powers search, filters, boards, the Ga
 
 - The query is parsed, then compiled to parameterized SQL: no injection is possible. Permissions and RLS always apply.
 - It relies on stable identifiers (`in_progress`), never on translated labels.
+- `statusCategory` names the category of the status (`todo`, `in_progress`, `done`) whatever the workflow, to find unresolved tickets across projects.
 - The interface offers a visual builder that generates the query, and an editor with autocompletion.
 - Filters can be saved, personal or shared.
 - Full-text search: PostgreSQL (`tsvector`, French and English stemming, accents ignored) over the title, the description and the comments (public ones only for the portal), behind an abstraction that will allow a dedicated engine later. Typos are corrected against the words already written in the tenant, by edit distance (swapping two letters counts as one edit): none under 4 letters, one edit up to 7, two beyond.

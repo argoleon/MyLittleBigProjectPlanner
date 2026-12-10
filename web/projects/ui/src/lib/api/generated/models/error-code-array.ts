@@ -135,6 +135,8 @@ export const ERROR_CODE: ErrorCode[] = [
   'portal.access_denied',
   'portal.project_locked',
   'request_type.limit',
+  'dashboard.limit',
+  'dashboard.gadget_limit',
   'portal_invitation.pending',
   'portal_invitation.accepted',
   'portal_invitation.closed',

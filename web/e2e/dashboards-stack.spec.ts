@@ -1,0 +1,139 @@
+/**
+ * A personal dashboard on the production stack, nothing mocked (L14-US01):
+ * the tenant admin creates a dashboard, adds two "My tickets" gadgets from
+ * the catalog, the ticket assigned to them listed; moves one and widens it
+ * from the keyboard only, the change saved and still there once the page is
+ * read again; `/dashboards` then opens the dashboard viewed last; a gadget
+ * removed once confirmed, then the dashboard deleted. axe passes.
+ *
+ * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
+ * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
+ */
+import { type Page, expect, test } from '@playwright/test';
+
+import { accessibilityViolations } from './fixtures';
+
+const adminEmail = process.env['E2E_ADMIN_EMAIL'];
+const adminSecret = process.env['E2E_ADMIN_SECRET'];
+
+test.skip(!adminEmail || !adminSecret, 'needs the compose stack (just compose-e2e)');
+
+async function signIn(page: Page, email: string, secret: string) {
+  await page.context().addInitScript(() => localStorage.setItem('mlbpp.language', 'en'));
+  await page.goto('/sign-in');
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password').fill(secret);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Home');
+}
+
+/** Through the API, as the admin signed in on `page`: the project `key` with a ticket assigned to the admin; its key. */
+async function assignedTicket(page: Page, key: string, summary: string): Promise<string> {
+  return page.evaluate(
+    async ({ key, summary }) => {
+      const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string; account: { id: string } };
+      const headers = { 'content-type': 'application/json', 'x-csrf-token': session.csrfToken };
+      const created = await fetch('/api/v1/nodes', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ type: 'project', name: `Dashboard project ${key}`, key }),
+      });
+      if (created.status !== 201) throw new Error(`project: ${created.status} ${await created.text()}`);
+      const form = (await (await fetch(`/api/v1/projects/${key}/issue-form`)).json()) as { types: { id: string; key: string }[] };
+      const story = form.types.find((type) => type.key === 'story');
+      const response = await fetch(`/api/v1/projects/${key}/issues`, {
+        method: 'POST',
+        headers: { ...headers, 'idempotency-key': crypto.randomUUID() },
+        body: JSON.stringify({ summary, typeId: story?.id, priority: 'highest', assigneeId: session.account.id }),
+      });
+      if (response.status !== 201) throw new Error(`ticket: ${response.status} ${await response.text()}`);
+      return ((await response.json()) as { key: string }).key;
+    },
+    { key, summary },
+  );
+}
+
+/** Opens the menu of gadget `index` and runs its item `name`, from the keyboard only. */
+async function gadgetAction(page: Page, index: number, name: string) {
+  await page.locator('.gadget-menu').nth(index).focus();
+  await page.keyboard.press('Enter');
+  const item = page.getByRole('menuitem', { name });
+  await expect(item).toBeVisible();
+  await item.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+}
+
+/** Waits for the layout of the dashboard shown to be saved. */
+async function saved(page: Page) {
+  await page.waitForResponse((r) => /\/api\/v1\/dashboards\/[^/]+$/.test(r.url()) && r.request().method() === 'PUT' && r.ok());
+}
+
+test('a dashboard gets gadgets, laid out from the keyboard and kept, then goes', async ({ page }) => {
+  test.setTimeout(120_000);
+  // Unique per run: the stack keeps its data.
+  const run = Date.now().toString(36).toUpperCase().slice(-5);
+  const name = `Steering ${run}`;
+  await signIn(page, adminEmail!, adminSecret!);
+  const ticket = await assignedTicket(page, `DB${run}`, `Prepare the steering ${run}`);
+
+  // A new dashboard, from the page's menu (the admin may have others from earlier runs).
+  await page.goto('/dashboards');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Dashboards');
+  const createFirst = page.getByRole('button', { name: 'New dashboard' });
+  if (await createFirst.isVisible()) {
+    await createFirst.click();
+  } else {
+    await page.getByRole('button', { name: 'Dashboard actions' }).click();
+    await page.getByRole('menuitem', { name: 'New dashboard' }).click();
+  }
+  await page.getByRole('dialog').getByLabel('Name').fill(name);
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click();
+  await expect(page).toHaveURL(/\/dashboards\/[0-9a-f-]{36}$/);
+  const url = page.url();
+  await expect(page.getByLabel('Dashboard', { exact: true })).toContainText(name);
+  await expect(page.getByText('No gadget yet')).toBeVisible();
+
+  // Two "My tickets" gadgets from the catalog, each listing the ticket assigned to the admin.
+  for (let i = 1; i <= 2; i++) {
+    await page.getByRole('button', { name: 'Add a gadget' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /My tickets/ }).click();
+    await expect(page.locator('.gadget')).toHaveCount(i);
+  }
+  const gadgets = page.locator('.gadget');
+  await expect(gadgets.first().locator('.ticket .key', { hasText: ticket })).toBeVisible();
+  const [first, second] = [await gadgets.nth(0).getAttribute('data-gadget'), await gadgets.nth(1).getAttribute('data-gadget')];
+  expect(await accessibilityViolations(page)).toEqual([]);
+
+  // Keyboard only: the first one moved after the second, then widened.
+  const moved = saved(page);
+  await gadgetAction(page, 0, 'Move later');
+  await moved;
+  await expect(gadgets.nth(1)).toHaveAttribute('data-gadget', first!);
+  await expect(page.locator(`[data-gadget="${first}"] .gadget-menu`)).toBeFocused();
+  const widened = saved(page);
+  await gadgetAction(page, 1, 'Wider');
+  await widened;
+  await expect(gadgets.nth(1)).toHaveAttribute('style', /--width: 3/);
+
+  // Kept once read again; /dashboards opens the dashboard viewed last.
+  await page.goto('/dashboards');
+  await expect(page.getByLabel('Dashboard', { exact: true })).toContainText(name);
+  await expect(gadgets).toHaveCount(2);
+  expect([await gadgets.nth(0).getAttribute('data-gadget'), await gadgets.nth(1).getAttribute('data-gadget')]).toEqual([second, first]);
+  await expect(gadgets.nth(1)).toHaveAttribute('style', /--width: 3/);
+
+  // A gadget removed once confirmed, then the dashboard deleted.
+  await gadgetAction(page, 0, 'Remove');
+  await page.getByRole('dialog').getByRole('button', { name: 'Remove' }).click();
+  await expect(gadgets).toHaveCount(1);
+  await page.getByRole('button', { name: 'Dashboard actions' }).click();
+  await page.getByRole('menuitem', { name: 'Delete' }).click();
+  const deleted = page.waitForResponse((r) => r.request().method() === 'DELETE' && /\/api\/v1\/dashboards\/[^/]+$/.test(r.url()));
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete' }).click();
+  expect((await deleted).status()).toBe(204);
+  await expect(page).toHaveURL(/\/dashboards$/);
+  await expect(page.getByText(name)).toHaveCount(0);
+  const id = url.split('/').pop();
+  expect(await page.evaluate(async (id) => (await fetch(`/api/v1/dashboards/${id}`)).status, id)).toBe(404);
+});

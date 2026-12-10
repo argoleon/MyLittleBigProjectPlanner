@@ -1,0 +1,102 @@
+// The gadgets flow in a grid of four columns (mockup 25), two on medium
+// widths (wide gadgets spanning both), one on narrow ones.
+:host {
+  display: block;
+  container: dashboard / inline-size;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-rows: minmax(11rem, auto);
+  gap: var(--app-space-4);
+}
+
+.gadget {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+  min-width: 0;
+  padding: var(--app-space-4) var(--app-space-5);
+  overflow: hidden;
+  grid-column: span var(--width);
+  grid-row: span var(--height);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface-container-lowest);
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.handle {
+  cursor: grab;
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.title {
+  flex: 1;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--mat-sys-title-medium);
+}
+
+.body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+}
+
+.unavailable {
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.placeholder {
+  grid-column: span var(--width);
+  grid-row: span var(--height);
+  min-height: 11rem;
+  border: 2px dashed var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-large);
+}
+
+.cdk-drag-preview {
+  box-shadow: var(--mat-sys-level3);
+}
+
+.cdk-drop-list-dragging .gadget:not(.cdk-drag-placeholder) {
+  transition: transform 200ms;
+}
+
+@container dashboard (width < 64rem) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .gadget {
+    grid-column: span 1;
+  }
+
+  .gadget[data-wide='true'] {
+    grid-column: span 2;
+  }
+}
+
+@container dashboard (width < 36rem) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .gadget,
+  .gadget[data-wide='true'] {
+    grid-column: 1 / -1;
+  }
+}

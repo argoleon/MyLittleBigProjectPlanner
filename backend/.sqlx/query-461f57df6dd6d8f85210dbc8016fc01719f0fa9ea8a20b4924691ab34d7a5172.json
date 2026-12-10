@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE gadget SET position = position - 1 WHERE dashboard_id = $1 AND position > $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "461f57df6dd6d8f85210dbc8016fc01719f0fa9ea8a20b4924691ab34d7a5172"
+}
