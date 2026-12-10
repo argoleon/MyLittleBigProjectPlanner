@@ -8,7 +8,10 @@ import { MatMenuModule } from '@angular/material/menu';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Gadget } from 'ui';
 
-import { Resize, canResize, kindInfo } from './dashboard-layout';
+import { ChartGadget } from './chart-gadget';
+import { CounterGadget } from './counter-gadget';
+import { ChartSettings, ListSettings, QuerySource, Resize, canResize, kindInfo } from './dashboard-layout';
+import { FilterResultsGadget } from './filter-results-gadget';
 import { MyTicketsGadget } from './my-tickets-gadget';
 
 /** A gadget moved from one place of the order to another. */
@@ -41,6 +44,9 @@ const SHORTER: Resize = { columns: 0, rows: -1 };
     CdkDragHandle,
     CdkDragPlaceholder,
     CdkDropList,
+    ChartGadget,
+    CounterGadget,
+    FilterResultsGadget,
     MatButtonModule,
     MatDividerModule,
     MatIconModule,
@@ -55,10 +61,14 @@ export class DashboardGrid {
   readonly gadgets = input.required<readonly Gadget[]>();
   /** Whether the reader may move, resize and remove the gadgets. */
   readonly editable = input(false);
+  /** Bumped when tickets changed elsewhere: the gadgets read them again. */
+  readonly refresh = input(0);
 
   readonly moved = output<GadgetMove>();
   readonly resized = output<GadgetResize>();
   readonly remove = output<number>();
+  /** The settings of the gadget at this index are to be changed. */
+  readonly configure = output<number>();
 
   private readonly announcer = inject(LiveAnnouncer);
   private readonly transloco = inject(TranslocoService);
@@ -71,11 +81,28 @@ export class DashboardGrid {
   protected readonly shorter = SHORTER;
   protected readonly canResize = canResize;
 
+  protected configurable(gadget: Gadget): boolean {
+    return kindInfo(gadget.kind)?.configurable ?? false;
+  }
+
+  /** The settings of a gadget, as its kind reads them. */
+  protected listSettings(gadget: Gadget): ListSettings {
+    return gadget.settings as unknown as ListSettings;
+  }
+
+  protected chartSettings(gadget: Gadget): ChartSettings {
+    return gadget.settings as unknown as ChartSettings;
+  }
+
+  protected sourceOf(gadget: Gadget): QuerySource {
+    return gadget.settings as QuerySource;
+  }
+
   protected titleKey(gadget: Gadget): string {
     return kindInfo(gadget.kind)?.titleKey ?? 'dashboards.kinds.unknown.title';
   }
 
-  private titleOf(gadget: Gadget): string {
+  protected titleOf(gadget: Gadget): string {
     return gadget.title ? gadget.title : this.transloco.translate<string>(this.titleKey(gadget));
   }
 

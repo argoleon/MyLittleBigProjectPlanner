@@ -1,0 +1,40 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT DISTINCT ON (t.key) t.key, t.label\n                FROM issue_type t\n                JOIN project_config_version v ON v.id = t.version_id AND v.state = 'published'\n                WHERE t.key = ANY($1)\n                ORDER BY t.key, t.position\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "issue_type",
+            "name": "key"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "label",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "issue_type",
+            "name": "label"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "5dbb7e6c390b5c0a0a749c09aed1007fc894fa44c12f655cf2add43ead3833d1"
+}

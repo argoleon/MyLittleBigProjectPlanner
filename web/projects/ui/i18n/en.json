@@ -514,7 +514,8 @@
       "unknown_variable": "Uses a variable this email does not offer.",
       "empty": "The file is empty.",
       "too_large": "The file is too large.",
-      "unsupported": "This type of file is not accepted."
+      "unsupported": "This type of file is not accepted.",
+      "not_groupable": "Tickets cannot be counted by this field."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -2056,7 +2057,11 @@
       "updated": "Updated",
       "due": "Due",
       "start": "Start",
-      "parent": "Parent"
+      "parent": "Parent",
+      "statusCategory": "Status category",
+      "sprint": "Sprint",
+      "fixVersion": "Fix version",
+      "late": "Late"
     },
     "filters": {
       "title": "Saved filters",
@@ -2299,7 +2304,9 @@
       "shorter": "Shorter",
       "remove": "Remove",
       "movedTo": "{{title}} moved to position {{position}} of {{total}}.",
-      "resizedTo": "{{title}} is now {{width}} columns wide and {{height}} rows high."
+      "resizedTo": "{{title}} is now {{width}} columns wide and {{height}} rows high.",
+      "configure": "Settings",
+      "filterUnavailable": "The saved filter of this gadget was deleted or is no longer shared with you. Choose another source in its settings."
     },
     "kinds": {
       "my_tickets": {
@@ -2308,10 +2315,63 @@
         "empty": "No unresolved ticket is assigned to you.",
         "all": "See all in the search ({{count}})"
       },
+      "filter_results": {
+        "title": "Filter results",
+        "description": "The tickets of a query or saved filter, in a table, a page at a time.",
+        "empty": "No ticket matches.",
+        "all": "Open in the search",
+        "range": "{{from}}–{{to}} of {{total}}",
+        "previous": "Previous page",
+        "next": "Next page"
+      },
+      "counter": {
+        "title": "Counter",
+        "description": "How many tickets a query or saved filter finds, opening them in the search.",
+        "open": "{{count}} tickets: open in the search"
+      },
+      "chart": {
+        "title": "Chart",
+        "description": "Tickets counted per value of a field, in bars or a ring, with a data table.",
+        "empty": "No ticket matches.",
+        "asTable": "Show as a table",
+        "tickets": "Tickets"
+      },
       "unknown": {
         "title": "Gadget",
         "description": "This gadget is not available."
       }
+    },
+    "chart": {
+      "others": "Others",
+      "week": "Week of {{date}}",
+      "range": "{{from}} to {{to}}"
+    },
+    "settings": {
+      "title": "Settings: {{kind}}",
+      "gadgetTitle": "Title",
+      "gadgetTitleHint": "Leave empty to use the name of the gadget.",
+      "source": "Tickets",
+      "fromQuery": "Query",
+      "fromFilter": "Saved filter",
+      "filter": "Saved filter",
+      "filterHint": "The gadget follows the filter: its changes show here.",
+      "columns": "Columns",
+      "columnsHint": "Up to {{max}} columns.",
+      "pageSize": "Rows per page",
+      "chartType": "Chart type",
+      "bar": "Bars",
+      "pie": "Ring",
+      "groupBy": "Count by",
+      "period": "Per",
+      "periods": {
+        "day": "Day",
+        "week": "Week",
+        "month": "Month"
+      },
+      "width": "Range width",
+      "limit": "Values shown",
+      "limitHint": "From {{min}} to {{max}}; the others are put together.",
+      "save": "Save"
     }
   },
   "exports": {

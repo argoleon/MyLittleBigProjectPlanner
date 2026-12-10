@@ -4569,7 +4569,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed` (`kind`: `not_allowed`; `settings`: `invalid`)",
+            "description": "`validation_failed` (`kind`: `not_allowed`; `settings`: `invalid`; `settings.query`: `required`, `too_long`; `settings.filterId`: `not_found`, `not_allowed`; `settings.columns[i]`, `settings.chart`, `settings.pageSize`: `not_allowed`; `settings.limit`: `out_of_range`; `settings.groupBy.*` as for counts), or `query.invalid` for the settings' query",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -26592,6 +26592,82 @@
         }
       }
     },
+    "/api/v1/search/aggregate": {
+      "post": {
+        "tags": [
+          "search"
+        ],
+        "summary": "Count tickets per value of a field",
+        "description": "Runs a query of the language over the tickets the member sees, as `POST /search` does, and counts them per value of `groupBy.field`: one bucket per value (a ticket holding several, such as labels or fix versions, counts in each), one for tickets without a value, dates per `period` in the member's time zone, numbers per range of `width`. The `limit` biggest buckets come with labels in the language asked for; the others add up into `others`.",
+        "operationId": "countWithQuery",
+        "parameters": [
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CountRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The counts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Counts"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`query.invalid` (see `query`); `validation_failed`: `groupBy.field` (`unknown_field`, `not_groupable`), `groupBy.period` (`required`, `not_allowed`), `groupBy.width` (`required`, `not_allowed`, `out_of_range`), `limit` (`out_of_range`)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/search/parse": {
       "post": {
         "tags": [
@@ -35986,6 +36062,134 @@
         },
         "additionalProperties": false
       },
+      "CountBucket": {
+        "type": "object",
+        "description": "One value of the field and how many tickets hold it.",
+        "required": [
+          "value",
+          "label",
+          "count",
+          "category"
+        ],
+        "properties": {
+          "category": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Statuses and status categories: `todo`, `in_progress` or `done`."
+          },
+          "count": {
+            "type": "integer",
+            "format": "int64",
+            "example": 14
+          },
+          "label": {
+            "type": "string",
+            "description": "In the language asked for; dates and ranges as their value, for the\ninterface to format.",
+            "example": "In progress"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A stable value: a key (`in_progress`, `story`, `high`), an id\n(people, projects, sprints, versions, groups, list values), `true`\nor `false`, a label, a date (`YYYY-MM-DD`, the first day of the\nperiod) or the lower bound of a range of numbers; `null`: tickets\nwithout a value.",
+            "example": "in_progress"
+          }
+        }
+      },
+      "CountRequest": {
+        "type": "object",
+        "description": "A count of tickets per value of a field.",
+        "required": [
+          "groupBy"
+        ],
+        "properties": {
+          "groupBy": {
+            "$ref": "#/components/schemas/GroupBy"
+          },
+          "limit": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "Buckets to show, 1 to 50 (10 by default): the biggest; the rest\nadd up into `others`.",
+            "minimum": 0
+          },
+          "query": {
+            "type": "string",
+            "description": "The query (specification §6); empty: every ticket the member sees.\nIts `ORDER BY` does not matter."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "groupBy": {
+            "field": "status"
+          },
+          "limit": 10,
+          "query": "project = PLAT"
+        }
+      },
+      "Counts": {
+        "type": "object",
+        "description": "Tickets counted per value of a field.",
+        "required": [
+          "field",
+          "period",
+          "width",
+          "ordered",
+          "buckets",
+          "others",
+          "total"
+        ],
+        "properties": {
+          "buckets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountBucket"
+            },
+            "description": "The biggest buckets, at most `limit`."
+          },
+          "field": {
+            "type": "string",
+            "description": "The field, in its canonical name.",
+            "example": "status"
+          },
+          "ordered": {
+            "type": "boolean",
+            "description": "Whether the buckets come in the field's own order (dates, numbers,\npriorities, statuses, yes and no) rather than the biggest first."
+          },
+          "others": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tickets counted in the buckets left out (a ticket with several\nvalues counts in each).",
+            "example": 3
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`day`, `week` or `month` for dates."
+          },
+          "total": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Tickets the query finds.",
+            "example": 42
+          },
+          "width": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "The width of the ranges, for numbers."
+          }
+        }
+      },
       "Dashboard": {
         "type": "object",
         "description": "A dashboard with its gadgets.",
@@ -36984,9 +37188,26 @@
           "width",
           "height",
           "settings",
-          "query"
+          "query",
+          "filter",
+          "filterUnavailable"
         ],
         "properties": {
+          "filter": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/GadgetFilter",
+                "description": "The saved filter it follows, when the reader sees it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "filterUnavailable": {
+            "type": "boolean",
+            "description": "It follows a saved filter that is gone, or no longer shared with the\nreader."
+          },
           "height": {
             "type": "integer",
             "format": "int32",
@@ -36999,7 +37220,7 @@
           },
           "kind": {
             "type": "string",
-            "description": "`my_tickets`: unresolved tickets assigned to the reader.",
+            "description": "`my_tickets`: unresolved tickets assigned to the reader;\n`filter_results`: the tickets of a query in columns; `counter`: how\nmany; `chart`: counted per value of a field.",
             "example": "my_tickets"
           },
           "query": {
@@ -37007,12 +37228,12 @@
               "string",
               "null"
             ],
-            "description": "The query of the language it shows, to run with `POST /search`, for\nthe kinds that show one of their own (`my_tickets`); else `null`.",
+            "description": "The query of the language it shows, to run with `POST /search` or\n`POST /search/aggregate`: the kind's own (`my_tickets`), its\nsettings', or that of the saved filter it follows; `null` when that\nfilter is unavailable.",
             "example": "assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC"
           },
           "settings": {
             "type": "object",
-            "description": "The settings of its kind (none for `my_tickets`)."
+            "description": "The settings of its kind, as written (see `NewGadget`)."
           },
           "title": {
             "type": [
@@ -37065,6 +37286,24 @@
           "settings": {},
           "title": "Mine",
           "width": 2
+        }
+      },
+      "GadgetFilter": {
+        "type": "object",
+        "description": "The saved filter a gadget follows.",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": "string",
+            "example": "Open incidents"
+          }
         }
       },
       "GadgetPlacement": {
@@ -37410,6 +37649,38 @@
             "format": "int64",
             "example": 1
           }
+        }
+      },
+      "GroupBy": {
+        "type": "object",
+        "description": "What to count tickets by.",
+        "required": [
+          "field"
+        ],
+        "properties": {
+          "field": {
+            "type": "string",
+            "description": "A field of the language: `status`, `statusCategory`, `type`,\n`priority`, `assignee`, `reporter`, `project`, `sprint`,\n`fixVersion`, `late`, `created`, `updated`, `due`, `start`, or the\nkey of a custom field (lists, people, groups, checkbox, labels,\ndates, numbers)."
+          },
+          "period": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Dates only, required for them: `day`, `week` (from Monday) or\n`month`, in the member's time zone."
+          },
+          "width": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "format": "double",
+            "description": "Numbers only, required for them: the width of each range, from 0."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "field": "status"
         }
       },
       "GroupDetail": {
@@ -40949,11 +41220,11 @@
           },
           "kind": {
             "type": "string",
-            "description": "`my_tickets`."
+            "description": "`my_tickets`, `filter_results`, `counter` or `chart`."
           },
           "settings": {
             "type": "object",
-            "description": "The settings of the kind: `{}` for `my_tickets`."
+            "description": "The settings of the kind: `{}` for `my_tickets`. The others take\ntheir tickets from `query` (a query of the language) or `filterId`\n(a saved filter the member sees, followed as it changes), then:\n`filter_results` `columns` (1 to 8 of `key`, `summary`, `type`,\n`status`, `priority`, `assignee`, `reporter`, `project`, `dueDate`,\n`startDate`, `createdAt`, `updatedAt`; key, summary, status and\nassignee by default) and `pageSize` (5, 10 or 20; 10 by default);\n`chart` `chart` (`bar` by default, or `pie`), `groupBy` (as for\n`POST /search/aggregate`) and `limit` (values shown before \"Others\",\n5 to 20; 10 by default)."
           },
           "title": {
             "type": [

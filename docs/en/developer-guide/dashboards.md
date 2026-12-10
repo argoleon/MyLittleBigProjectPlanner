@@ -1,14 +1,16 @@
 # Dashboards
 
-A dashboard (specification §13) is a page of gadgets laid out on a grid. In L14-US01 each member has personal dashboards that only they see; sharing and the other gadgets come with the next stories.
+A dashboard (specification §13) is a page of gadgets laid out on a grid. In L14-US01 each member has personal dashboards that only they see; L14-US02 adds the gadgets fed by a query (filter results, counter, chart). Sharing and the agile and workload gadgets come with the next stories.
 
 | Layer | File | Holds |
 | --- | --- | --- |
 | Rules | `backend/crates/domain/src/dashboards.rs` | Grid size, limits, gadget kinds and their default size, name, gadget and layout validation, who edits, which dashboard opens |
 | Table | `backend/migrations/20270108000001_dashboards.sql` | `dashboard`, `gadget` (position unique per dashboard, deferred), `dashboard_last_viewed` |
 | SQL | `backend/crates/infra/src/dashboards.rs` | Dashboards and their gadgets, layouts, the last one viewed, a member's private dashboards removed |
-| HTTP | `backend/crates/api/src/dashboards.rs` | `/api/v1/dashboards/…` |
-| Screens | `web/projects/app/src/app/dashboards/` | The page (`dashboards-page`), the grid (`dashboard-grid`), the gadgets (`my-tickets-gadget`), the layout helpers (`dashboard-layout.ts`) |
+| Counts | `backend/crates/domain/src/query/group.rs`, `backend/crates/infra/src/search/counts.rs` | What a field counts by (value, period, range), the biggest values kept and the rest summed; the SQL of the counts and their labels |
+| HTTP | `backend/crates/api/src/dashboards.rs`, `backend/crates/api/src/search.rs` | `/api/v1/dashboards/…`, `POST /api/v1/search/aggregate` |
+| Screens | `web/projects/app/src/app/dashboards/` | The page (`dashboards-page`), the grid (`dashboard-grid`), the gadgets (`my-tickets-gadget`, `filter-results-gadget`, `counter-gadget`, `chart-gadget`), their settings (`gadget-settings-dialog`), the layout helpers (`dashboard-layout.ts`), the chart's labels (`count-slices.ts`) |
+| Chart | `web/projects/ui/src/lib/charts/count-chart.ts` | `ui-count-chart`: bars or a ring in SVG, or the same counts as a table |
 
 ## The grid
 
@@ -39,7 +41,42 @@ From the keyboard, each gadget's menu moves it earlier or later and makes it wid
 A gadget kind is declared in `domain::dashboards::GadgetKind` (its key, default size and settings) and in `GADGET_CATALOG` on the screen side, with a component in the grid's `@switch`.
 
 - **My tickets** (`my_tickets`): the unresolved tickets assigned to the member, the most urgent first. It runs `assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC` through the search (shown in `GadgetView.query`), so it only lists tickets the member may see. It shows 20 and links to the search for the rest.
+- **Filter results** (`filter_results`, 2 × 2): the tickets of its query in a `mat-table`, with the columns chosen (`columns`, 1 to 8 of `key`, `summary`, `type`, `status`, `priority`, `assignee`, `reporter`, `project`, `dueDate`, `startDate`, `createdAt`, `updatedAt`) and `pageSize` rows per page (5, 10 or 20). Pages follow the search's cursors; the first page gives the total.
+- **Counter** (`counter`, 1 × 1): how many tickets its query finds, in large figures, linking to the search.
+- **Chart** (`chart`, 2 × 2): the tickets counted per value of a field (`groupBy`), in bars or a ring (`chart`), the `limit` biggest values (5 to 20) and the rest as "Others". A button shows the same counts as a table, the equivalent for screen readers.
 - An unknown kind (one retired from the catalog) shows as a placeholder that can still be removed.
+
+### Where a gadget's tickets come from
+
+The settings of the three gadgets above hold either a `query` of their own or the `filterId` of a saved filter (not both). The query is parsed and checked on save (`query.invalid` with its position, like the search), so an invalid query is shown in the settings dialog and nothing is saved.
+
+A gadget follows its saved filter: `GadgetView.query` is the filter's current query, `GadgetView.filter` its id and name. When the filter is deleted or no longer shared with the member, `filterUnavailable` is `true` and the gadget says so instead of running anything; its settings let the member pick another source. Every search goes through the search API, so a gadget only shows tickets the member may see.
+
+Settings are stored in full, with their defaults (`columns`, `pageSize`, `limit`). Fields of another kind are refused (`settings: invalid`), and so is a chart field that cannot be counted.
+
+### Counts: `POST /api/v1/search/aggregate`
+
+`{ query, groupBy: { field, period?, width? }, limit? }` counts the tickets of `query` the member may see per value of `field` (the query's `ORDER BY` is ignored). Labels come in the `Accept-Language` language.
+
+| Field | Counted per |
+| --- | --- |
+| `status`, `statusCategory`, `type`, `priority`, `assignee`, `reporter`, `project`, `sprint`, `fixVersion`, `late` | value (statuses carry their `category`, for their color) |
+| `created`, `updated`, `due`, `start` | `period`: `day`, `week` (from Monday) or `month`, in the member's time zone for instants |
+| Custom single and multi select, cascading select (first level), user, group, checkbox, labels | value (a ticket with several values counts once per value) |
+| Custom date and date-time | `period` |
+| Custom number | ranges of `width` |
+
+Long texts, keys, URLs and links cannot be counted (`not_groupable`). Tickets without a value fall in a bucket whose `value` is `null` ("None"). The answer keeps the `limit` biggest values (1 to 50, 10 by default) in `buckets`, sums the rest in `others` and gives the `total`. Ordered fields (statuses, priorities, dates, ranges) keep their natural order, the others go from the biggest count down.
+
+The screen names dates and ranges itself, from `value`, `period` and `width`, in the member's locale.
+
+### Colors
+
+Charts take their colors from tokens only: `--app-status-*-bar` for statuses, `--app-chart-1` to `--app-chart-8` in turn for other values, `--app-chart-others` for "Others" (`_app-tokens.scss`, light and dark).
+
+### Real time
+
+The page listens to the real-time events (`Realtime.events`, L05-US08). After a ticket event or a `resync`, it waits until 2 seconds pass without another (`REFRESH_DELAY_MS`), then bumps a `refresh` counter that each gadget follows to read its tickets again. The page itself is not reloaded and the dashboard is not read again. Notification events are ignored.
 
 ## Data and privacy
 

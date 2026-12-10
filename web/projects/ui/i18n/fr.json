@@ -514,7 +514,8 @@
       "unknown_variable": "Utilise une variable que cet e-mail ne propose pas.",
       "empty": "Le fichier est vide.",
       "too_large": "Le fichier est trop volumineux.",
-      "unsupported": "Ce type de fichier n’est pas accepté."
+      "unsupported": "Ce type de fichier n’est pas accepté.",
+      "not_groupable": "Les tickets ne peuvent pas être comptés par ce champ."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -2056,7 +2057,11 @@
       "updated": "Modification",
       "due": "Échéance",
       "start": "Début",
-      "parent": "Parent"
+      "parent": "Parent",
+      "statusCategory": "Catégorie de statut",
+      "sprint": "Sprint",
+      "fixVersion": "Version corrigée",
+      "late": "En retard"
     },
     "filters": {
       "title": "Filtres enregistrés",
@@ -2299,7 +2304,9 @@
       "shorter": "Moins haut",
       "remove": "Retirer",
       "movedTo": "{{title}} déplacé en position {{position}} sur {{total}}.",
-      "resizedTo": "{{title}} fait maintenant {{width}} colonnes de large et {{height}} rangées de haut."
+      "resizedTo": "{{title}} fait maintenant {{width}} colonnes de large et {{height}} rangées de haut.",
+      "configure": "Paramètres",
+      "filterUnavailable": "Le filtre enregistré de ce gadget a été supprimé ou ne vous est plus partagé. Choisissez une autre source dans ses paramètres."
     },
     "kinds": {
       "my_tickets": {
@@ -2308,10 +2315,63 @@
         "empty": "Aucun ticket non résolu ne vous est assigné.",
         "all": "Tout voir dans la recherche ({{count}})"
       },
+      "filter_results": {
+        "title": "Résultats de filtre",
+        "description": "Les tickets d’une requête ou d’un filtre enregistré, en tableau, page par page.",
+        "empty": "Aucun ticket ne correspond.",
+        "all": "Ouvrir dans la recherche",
+        "range": "{{from}}–{{to}} sur {{total}}",
+        "previous": "Page précédente",
+        "next": "Page suivante"
+      },
+      "counter": {
+        "title": "Compteur",
+        "description": "Combien de tickets trouve une requête ou un filtre enregistré, ouverts dans la recherche.",
+        "open": "{{count}} tickets : ouvrir dans la recherche"
+      },
+      "chart": {
+        "title": "Graphique",
+        "description": "Les tickets comptés par valeur d’un champ, en barres ou en anneau, avec un tableau de données.",
+        "empty": "Aucun ticket ne correspond.",
+        "asTable": "Afficher en tableau",
+        "tickets": "Tickets"
+      },
       "unknown": {
         "title": "Gadget",
         "description": "Ce gadget n’est pas disponible."
       }
+    },
+    "chart": {
+      "others": "Autres",
+      "week": "Semaine du {{date}}",
+      "range": "{{from}} à {{to}}"
+    },
+    "settings": {
+      "title": "Paramètres : {{kind}}",
+      "gadgetTitle": "Titre",
+      "gadgetTitleHint": "Laissez vide pour reprendre le nom du gadget.",
+      "source": "Tickets",
+      "fromQuery": "Requête",
+      "fromFilter": "Filtre enregistré",
+      "filter": "Filtre enregistré",
+      "filterHint": "Le gadget suit le filtre : ses modifications s’y reportent.",
+      "columns": "Colonnes",
+      "columnsHint": "Jusqu’à {{max}} colonnes.",
+      "pageSize": "Lignes par page",
+      "chartType": "Type de graphique",
+      "bar": "Barres",
+      "pie": "Anneau",
+      "groupBy": "Compter par",
+      "period": "Par",
+      "periods": {
+        "day": "Jour",
+        "week": "Semaine",
+        "month": "Mois"
+      },
+      "width": "Largeur des tranches",
+      "limit": "Valeurs affichées",
+      "limitHint": "De {{min}} à {{max}} ; les autres sont regroupées.",
+      "save": "Enregistrer"
     }
   },
   "exports": {

@@ -8,16 +8,20 @@
 //! in `If-Match` and answers the whole dashboard with the new one, so a
 //! stale tab is told instead of overwriting a newer layout.
 
+use std::collections::HashMap;
+
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use domain::dashboards::{
-    self as rules, GadgetFields, GadgetKind, GadgetSettings, MAX_GADGETS, MAX_OWNED, can_delete, can_edit,
-    opening,
+    self as rules, CHART_DEFAULT_VALUES, ChartType, Column, DEFAULT_COLUMNS, DEFAULT_PAGE_SIZE, GadgetFields,
+    GadgetKind, GadgetSettings, MAX_GADGETS, MAX_OWNED, Source, can_delete, can_edit, opening,
 };
 use domain::validation::FieldError;
 use infra::dashboards::{
     self as repo, Dashboard, DashboardSummary, Gadget, GadgetInput, Placement, WriteConflict,
 };
+use infra::saved_filters::SavedFilter;
+use infra::search::Context;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -25,7 +29,9 @@ use utoipa::ToSchema;
 use crate::etag::{etag, if_none_match, require_if_match};
 use crate::extract::{ApiJson, ApiPath};
 use crate::idempotency::{self, Start};
+use crate::nodes::Sight;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
+use crate::search::{GroupByBody, query_problem, search_problem};
 use crate::tenant::TenantTx;
 
 pub const TAG: &str = "dashboards";
@@ -86,13 +92,25 @@ pub struct DashboardList {
     opening_id: Option<Uuid>,
 }
 
+/// The saved filter a gadget follows.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GadgetFilter)]
+pub struct GadgetFilterView {
+    id: Uuid,
+    #[schema(example = "Open incidents")]
+    name: String,
+}
+
 /// A gadget, in its dashboard's order.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = Gadget)]
 pub struct GadgetView {
     id: Uuid,
-    /// `my_tickets`: unresolved tickets assigned to the reader.
+    /// `my_tickets`: unresolved tickets assigned to the reader;
+    /// `filter_results`: the tickets of a query in columns; `counter`: how
+    /// many; `chart`: counted per value of a field.
     #[schema(example = "my_tickets")]
     kind: String,
     /// `null`: the kind's own title, in the reader's language.
@@ -104,24 +122,56 @@ pub struct GadgetView {
     /// Rows it spans, 1 to 3.
     #[schema(example = 2)]
     height: i16,
-    /// The settings of its kind (none for `my_tickets`).
+    /// The settings of its kind, as written (see `NewGadget`).
     #[schema(value_type = Object)]
     settings: serde_json::Value,
-    /// The query of the language it shows, to run with `POST /search`, for
-    /// the kinds that show one of their own (`my_tickets`); else `null`.
+    /// The query of the language it shows, to run with `POST /search` or
+    /// `POST /search/aggregate`: the kind's own (`my_tickets`), its
+    /// settings', or that of the saved filter it follows; `null` when that
+    /// filter is unavailable.
     #[schema(
         required = true,
         example = "assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC"
     )]
     query: Option<String>,
+    /// The saved filter it follows, when the reader sees it.
+    #[schema(required = true)]
+    filter: Option<GadgetFilterView>,
+    /// It follows a saved filter that is gone, or no longer shared with the
+    /// reader.
+    filter_unavailable: bool,
+}
+
+/// The id of the saved filter stored settings follow, if any.
+fn filter_id_of(settings: &serde_json::Value) -> Option<Uuid> {
+    settings
+        .get("filterId")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|id| Uuid::parse_str(id).ok())
 }
 
 impl GadgetView {
-    fn of(gadget: Gadget) -> Self {
-        Self {
-            query: GadgetKind::parse(&gadget.kind)
-                .and_then(GadgetKind::query)
+    /// `gadget`, the saved filters the reader sees by id.
+    fn of(gadget: Gadget, filters: &HashMap<Uuid, SavedFilter>) -> Self {
+        let followed = filter_id_of(&gadget.settings);
+        let filter = followed.and_then(|id| filters.get(&id));
+        let query = match GadgetKind::parse(&gadget.kind) {
+            Some(GadgetKind::MyTickets) => GadgetKind::MyTickets.query().map(str::to_owned),
+            Some(_) if followed.is_some() => filter.map(|f| f.query.clone()),
+            Some(_) => gadget
+                .settings
+                .get("query")
+                .and_then(serde_json::Value::as_str)
                 .map(str::to_owned),
+            None => None,
+        };
+        Self {
+            query,
+            filter: filter.map(|f| GadgetFilterView {
+                id: f.id,
+                name: f.name.clone(),
+            }),
+            filter_unavailable: followed.is_some() && filter.is_none(),
             id: gadget.id,
             kind: gadget.kind,
             title: gadget.title,
@@ -156,7 +206,7 @@ pub struct DashboardView {
 }
 
 impl DashboardView {
-    fn of(dashboard: Dashboard, reader: Uuid) -> Self {
+    fn of(dashboard: Dashboard, reader: Uuid, filters: &HashMap<Uuid, SavedFilter>) -> Self {
         let summary = DashboardSummaryView::of(dashboard.summary, reader);
         Self {
             can_edit: can_edit(summary.mine),
@@ -165,7 +215,11 @@ impl DashboardView {
             name: summary.name,
             owner: summary.owner,
             mine: summary.mine,
-            gadgets: dashboard.gadgets.into_iter().map(GadgetView::of).collect(),
+            gadgets: dashboard
+                .gadgets
+                .into_iter()
+                .map(|g| GadgetView::of(g, filters))
+                .collect(),
             version: summary.version,
         }
     }
@@ -211,7 +265,7 @@ pub struct LayoutBody {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = NewGadget, example = json!({"kind": "my_tickets"}))]
 pub struct NewGadgetBody {
-    /// `my_tickets`.
+    /// `my_tickets`, `filter_results`, `counter` or `chart`.
     kind: String,
     /// Up to 100 characters; the kind's own title when left out or empty.
     #[serde(default)]
@@ -222,9 +276,18 @@ pub struct NewGadgetBody {
     /// Rows, 1 to 3; the kind's default when left out.
     #[serde(default)]
     height: Option<i64>,
-    /// The settings of the kind: `{}` for `my_tickets`.
+    /// The settings of the kind: `{}` for `my_tickets`. The others take
+    /// their tickets from `query` (a query of the language) or `filterId`
+    /// (a saved filter the member sees, followed as it changes), then:
+    /// `filter_results` `columns` (1 to 8 of `key`, `summary`, `type`,
+    /// `status`, `priority`, `assignee`, `reporter`, `project`, `dueDate`,
+    /// `startDate`, `createdAt`, `updatedAt`; key, summary, status and
+    /// assignee by default) and `pageSize` (5, 10 or 20; 10 by default);
+    /// `chart` `chart` (`bar` by default, or `pie`), `groupBy` (as for
+    /// `POST /search/aggregate`) and `limit` (values shown before "Others",
+    /// 5 to 20; 10 by default).
     #[serde(default = "empty_object")]
-    #[schema(value_type = Object)]
+    #[schema(value_type = Object, example = json!({"query": "project = PLAT", "chart": "bar", "groupBy": {"field": "status"}, "limit": 10}))]
     settings: serde_json::Value,
 }
 
@@ -257,21 +320,174 @@ fn empty_object() -> serde_json::Value {
     serde_json::Value::Object(serde_json::Map::new())
 }
 
-/// The settings of `kind` read from `raw`, and as they are stored.
-fn settings_of(
+/// The settings of the kinds fed by a query, as written.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct QuerySettingsDoc {
+    #[serde(default)]
+    query: Option<String>,
+    #[serde(default)]
+    filter_id: Option<Uuid>,
+    /// `filter_results`.
+    #[serde(default)]
+    columns: Option<Vec<String>>,
+    #[serde(default)]
+    page_size: Option<i64>,
+    /// `chart`.
+    #[serde(default)]
+    chart: Option<String>,
+    #[serde(default)]
+    group_by: Option<GroupByBody>,
+    #[serde(default)]
+    limit: Option<i64>,
+}
+
+/// The settings of `kind` read from `raw`, checked against what the
+/// member sees (the query runs, the filter is theirs to see, the field
+/// groups), and as they are stored.
+async fn settings_of(
+    tx: &mut TenantTx,
     kind: GadgetKind,
     raw: &serde_json::Value,
 ) -> Result<(GadgetSettings, serde_json::Value), Problem> {
     let invalid = || Problem::validation(vec![FieldError::new("settings", "invalid")]);
-    match kind {
-        GadgetKind::MyTickets => {
-            // Nothing to set: an empty object only.
-            if raw.as_object().is_none_or(|object| !object.is_empty()) {
-                return Err(invalid());
-            }
-            Ok((GadgetSettings::MyTickets, empty_object()))
+    let not_allowed =
+        |field: &str| Problem::validation(vec![FieldError::new(format!("settings.{field}"), "not_allowed")]);
+    if kind == GadgetKind::MyTickets {
+        // Nothing to set: an empty object only.
+        if raw.as_object().is_none_or(|object| !object.is_empty()) {
+            return Err(invalid());
         }
+        return Ok((GadgetSettings::MyTickets, empty_object()));
     }
+    let doc: QuerySettingsDoc = serde_json::from_value(raw.clone()).map_err(|_| invalid())?;
+    // Fields of another kind.
+    let list_only = doc.columns.is_some() || doc.page_size.is_some();
+    let chart_only = doc.chart.is_some() || doc.group_by.is_some() || doc.limit.is_some();
+    if (kind != GadgetKind::FilterResults && list_only) || (kind != GadgetKind::Chart && chart_only) {
+        return Err(invalid());
+    }
+
+    let mut stored = serde_json::Map::new();
+    let source = match (doc.query, doc.filter_id) {
+        (Some(_), Some(_)) => return Err(not_allowed("filterId")),
+        (None, None) => {
+            return Err(Problem::validation(vec![FieldError::new(
+                "settings.query",
+                "required",
+            )]));
+        }
+        (Some(text), None) => {
+            let query = domain::query::parse(&text).map_err(|e| query_problem(&e))?;
+            let account = tx.account_id();
+            let sight = Sight::of(tx).await?;
+            let visible = sight.visible();
+            let time_zone = infra::search::time_zone_of(tx, account).await?;
+            let context = Context {
+                account_id: account,
+                time_zone: &time_zone,
+                visible_projects: visible.as_deref(),
+                audience: infra::full_text::Audience::Members,
+            };
+            infra::search::check(tx, &query, &context)
+                .await
+                .map_err(search_problem)?;
+            stored.insert("query".to_owned(), serde_json::Value::String(text.clone()));
+            Source::Query(text)
+        }
+        (None, Some(id)) => {
+            let reader = tx.account_id();
+            if infra::saved_filters::find(tx, reader, id).await?.is_none() {
+                return Err(Problem::validation(vec![FieldError::new(
+                    "settings.filterId",
+                    "not_found",
+                )]));
+            }
+            stored.insert("filterId".to_owned(), serde_json::Value::String(id.to_string()));
+            Source::Filter(id.as_u128())
+        }
+    };
+    let settings = match kind {
+        GadgetKind::FilterResults => {
+            let columns = match doc.columns {
+                None => DEFAULT_COLUMNS.to_vec(),
+                Some(names) => {
+                    let mut columns = Vec::with_capacity(names.len());
+                    for (i, name) in names.iter().enumerate() {
+                        columns
+                            .push(Column::parse(name).ok_or_else(|| not_allowed(&format!("columns[{i}]")))?);
+                    }
+                    columns
+                }
+            };
+            let page_size = doc.page_size.unwrap_or(DEFAULT_PAGE_SIZE);
+            stored.insert(
+                "columns".to_owned(),
+                columns
+                    .iter()
+                    .map(|c| serde_json::Value::from(c.as_str()))
+                    .collect(),
+            );
+            stored.insert("pageSize".to_owned(), serde_json::Value::from(page_size));
+            GadgetSettings::FilterResults {
+                source,
+                columns,
+                page_size,
+            }
+        }
+        GadgetKind::Counter => GadgetSettings::Counter { source },
+        GadgetKind::Chart => {
+            let chart = match doc.chart.as_deref() {
+                None => ChartType::Bar,
+                Some(raw) => ChartType::parse(raw).ok_or_else(|| not_allowed("chart"))?,
+            };
+            let body = doc
+                .group_by
+                .ok_or_else(|| Problem::validation(vec![FieldError::new("settings.groupBy", "required")]))?;
+            let group_by = body.parse("settings.groupBy.")?;
+            infra::search::counts::check(tx, "settings.groupBy.", &group_by)
+                .await?
+                .map_err(Problem::validation)?;
+            let limit = doc.limit.unwrap_or(CHART_DEFAULT_VALUES);
+            let mut group = serde_json::Map::new();
+            group.insert("field".to_owned(), serde_json::Value::from(group_by.field.name()));
+            if let Some(period) = group_by.period {
+                group.insert("period".to_owned(), serde_json::Value::from(period.as_str()));
+            }
+            if let Some(width) = group_by.width {
+                group.insert("width".to_owned(), serde_json::Value::from(width));
+            }
+            stored.insert("chart".to_owned(), serde_json::Value::from(chart.as_str()));
+            stored.insert("groupBy".to_owned(), serde_json::Value::Object(group));
+            stored.insert("limit".to_owned(), serde_json::Value::from(limit));
+            GadgetSettings::Chart {
+                source,
+                chart,
+                group_by,
+                limit,
+            }
+        }
+        GadgetKind::MyTickets => GadgetSettings::MyTickets,
+    };
+    Ok((settings, serde_json::Value::Object(stored)))
+}
+
+/// The saved filters the reader sees, by id, when a gadget of `dashboard`
+/// follows one.
+async fn filters_of(tx: &mut TenantTx, dashboard: &Dashboard) -> Result<HashMap<Uuid, SavedFilter>, Problem> {
+    if !dashboard
+        .gadgets
+        .iter()
+        .any(|g| filter_id_of(&g.settings).is_some())
+    {
+        return Ok(HashMap::new());
+    }
+    let reader = tx.account_id();
+    Ok(infra::saved_filters::list(tx, reader)
+        .await?
+        .into_iter()
+        .map(|f| (f.id, f))
+        .collect())
 }
 
 fn kind_of(raw: &str) -> Result<GadgetKind, Problem> {
@@ -318,7 +534,8 @@ async fn editable(tx: &mut TenantTx, id: Uuid) -> Result<Dashboard, Problem> {
 async fn answer(mut tx: TenantTx, id: Uuid, status: StatusCode) -> Result<Response, Problem> {
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
-    let view = DashboardView::of(dashboard, tx.account_id());
+    let filters = filters_of(&mut tx, &dashboard).await?;
+    let view = DashboardView::of(dashboard, tx.account_id(), &filters);
     tx.commit().await?;
     Ok(with_etag((status, ApiJson(view)).into_response(), version))
 }
@@ -395,7 +612,7 @@ pub async fn create(
     tracing::info!(target: "audit", actor = %owner, dashboard = %id, "dashboard created");
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
-    let view = DashboardView::of(dashboard, owner);
+    let view = DashboardView::of(dashboard, owner, &HashMap::new());
     let response =
         idempotency::created(&mut tx, key.as_deref(), &view, format!("{PATH}/{id}"), version).await?;
     tx.commit().await?;
@@ -430,7 +647,8 @@ pub async fn read(
 ) -> Result<Response, Problem> {
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
-    let view = DashboardView::of(dashboard, tx.account_id());
+    let filters = filters_of(&mut tx, &dashboard).await?;
+    let view = DashboardView::of(dashboard, tx.account_id(), &filters);
     tx.commit().await?;
     if if_none_match(&headers, version) {
         return Ok(with_etag(StatusCode::NOT_MODIFIED.into_response(), version));
@@ -564,7 +782,11 @@ pub async fn delete(
         (status = 201, description = "Added: the dashboard, the new gadget last", body = DashboardView, headers(
             ("ETag" = String, description = "New version of the dashboard"),
         )),
-        (status = 400, description = "`validation_failed` (`kind`: `not_allowed`; `settings`: `invalid`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed` (`kind`: `not_allowed`; `settings`: `invalid`; \
+                                      `settings.query`: `required`, `too_long`; `settings.filterId`: `not_found`, \
+                                      `not_allowed`; `settings.columns[i]`, `settings.chart`, `settings.pageSize`: \
+                                      `not_allowed`; `settings.limit`: `out_of_range`; `settings.groupBy.*` as for \
+                                      counts), or `query.invalid` for the settings' query", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`: not its owner; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such dashboard in this tenant, or not the member's", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -582,7 +804,7 @@ pub async fn add_gadget(
     let dashboard = editable(&mut tx, id).await?;
     let if_match = require_if_match(&headers)?;
     let kind = kind_of(&body.kind)?;
-    let (settings, stored) = settings_of(kind, &body.settings)?;
+    let (settings, stored) = settings_of(&mut tx, kind, &body.settings).await?;
     let (width, height) = kind.default_size();
     let fields = GadgetFields {
         title: body.title.as_deref(),
@@ -649,7 +871,7 @@ pub async fn update_gadget(
         .ok_or_else(|| Problem::new(ErrorCode::NotFound))?;
     let if_match = require_if_match(&headers)?;
     let kind = kind_of(&gadget.kind)?;
-    let (settings, stored) = settings_of(kind, &body.settings)?;
+    let (settings, stored) = settings_of(&mut tx, kind, &body.settings).await?;
     let fields = GadgetFields {
         title: body.title.as_deref(),
         width: body.width,

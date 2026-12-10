@@ -3,6 +3,9 @@
  * gadgets in their order and sizes, dragged or moved and resized from the
  * menu, each change announced and the focus kept; read-only without the
  * handles and menus.
+ *
+ * L14-US02: the gadgets fed by a query drawn by kind, with a "Settings"
+ * action; one whose saved filter is gone says so instead of reading it.
  */
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDropList } from '@angular/cdk/drag-drop';
@@ -16,7 +19,7 @@ import { axeViolations, provideI18nTesting } from 'ui/testing';
 import { DashboardGrid, GadgetMove, GadgetResize } from './dashboard-grid';
 
 function gadget(id: string, width: number, height: number, title: string | null = null): Gadget {
-  return { id, kind: id === 'x' ? 'retired_kind' : 'my_tickets', title, width, height, settings: {}, query: 'assignee = currentUser()' };
+  return { id, kind: id === 'x' ? 'retired_kind' : 'my_tickets', title, width, height, settings: {}, query: 'assignee = currentUser()', filter: null, filterUnavailable: false };
 }
 
 describe('the dashboard grid', () => {
@@ -38,6 +41,8 @@ describe('the dashboard grid', () => {
     const moves: GadgetMove[] = [];
     const resizes: GadgetResize[] = [];
     const removals: number[] = [];
+    const configured: number[] = [];
+    fixture.componentInstance.configure.subscribe((i) => configured.push(i));
     fixture.componentInstance.moved.subscribe((m) => moves.push(m));
     fixture.componentInstance.resized.subscribe((r) => resizes.push(r));
     fixture.componentInstance.remove.subscribe((i) => removals.push(i));
@@ -49,7 +54,7 @@ describe('the dashboard grid', () => {
       await settle();
       return document.querySelector<HTMLButtonElement>(`.mat-mdc-menu-panel ${selector}`)!;
     };
-    return { fixture, page, announce, moves, resizes, removals, menuItem };
+    return { fixture, page, announce, moves, resizes, removals, configured, menuItem };
   }
 
   it('lays the gadgets out in their order and sizes, titled by kind or their own title', async () => {
@@ -108,5 +113,28 @@ describe('the dashboard grid', () => {
     const { page } = await render([gadget('a', 2, 2)], false);
     expect(page().querySelector('.handle')).toBeNull();
     expect(page().querySelector('.gadget-menu')).toBeNull();
+  });
+
+  it('draws the gadgets fed by a query by kind, each with its settings; a lost filter says so', async () => {
+    const counter: Gadget = { ...gadget('c', 1, 1), kind: 'counter', settings: { query: 'type = bug' }, query: 'type = bug' };
+    const list: Gadget = {
+      ...gadget('l', 2, 2, 'Bugs'),
+      kind: 'filter_results',
+      settings: { filterId: 'f1', columns: ['key'], pageSize: 5 },
+      query: 'type = bug',
+      filter: { id: 'f1', name: 'Bugs' },
+    };
+    const lost: Gadget = { ...gadget('z', 2, 2), kind: 'chart', settings: { filterId: 'f9' }, query: null, filterUnavailable: true };
+    const { page, configured, menuItem } = await render([gadget('a', 1, 1), counter, list, lost]);
+    const cards = Array.from(page().querySelectorAll<HTMLElement>('.gadget'));
+    expect(cards.map((c) => c.querySelector('h2')?.textContent)).toEqual(['My tickets', 'Counter', 'Bugs', 'Chart']);
+    const drawn = (c: HTMLElement) =>
+      ['app-my-tickets-gadget', 'app-counter-gadget', 'app-filter-results-gadget', 'app-chart-gadget'].filter((tag) => c.querySelector(tag));
+    expect(cards.map(drawn)).toEqual([['app-my-tickets-gadget'], ['app-counter-gadget'], ['app-filter-results-gadget'], []]);
+    expect(cards[3].textContent).toContain('The saved filter of this gadget was deleted or is no longer shared with you.');
+    // "My tickets" has no settings.
+    expect(await menuItem(0, '.configure')).toBeNull();
+    (await menuItem(3, '.configure')).click();
+    expect(configured).toEqual([3]);
   });
 });

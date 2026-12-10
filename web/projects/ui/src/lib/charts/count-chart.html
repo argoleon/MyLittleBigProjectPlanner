@@ -1,0 +1,53 @@
+@if (view() === 'chart') {
+  <div class="chart" role="img" [attr.aria-label]="labels().summary">
+    @if (type() === 'bar') {
+      <div class="bars" aria-hidden="true">
+        @for (bar of bars(); track bar.slice.key) {
+          <span class="label" [title]="bar.slice.label">{{ bar.slice.label }}</span>
+          <svg class="bar" viewBox="0 0 100 10" preserveAspectRatio="none">
+            <rect class="track" x="0" y="0" width="100" height="10" rx="2" />
+            @if (bar.percent > 0) {
+              <rect class="fill" x="0" y="0" [attr.width]="bar.percent" height="10" rx="2" [style.fill]="bar.color" />
+            }
+          </svg>
+          <span class="count">{{ format()(bar.slice.count) }}</span>
+        }
+      </div>
+    } @else {
+      <div class="pie" aria-hidden="true">
+        <svg class="ring" viewBox="0 0 100 100">
+          @for (arc of arcs(); track arc.key) {
+            <path class="arc" [attr.d]="arc.path" [style.fill]="arc.color" />
+          }
+        </svg>
+        <ul class="legend">
+          @for (bar of bars(); track bar.slice.key) {
+            <li class="entry">
+              <span class="swatch" [style.background]="bar.color"></span>
+              <span class="label" [title]="bar.slice.label">{{ bar.slice.label }}</span>
+              <span class="count">{{ format()(bar.slice.count) }}</span>
+            </li>
+          }
+        </ul>
+      </div>
+    }
+  </div>
+} @else {
+  <table class="table">
+    <caption>{{ labels().caption }}</caption>
+    <thead>
+      <tr>
+        <th scope="col">{{ labels().value }}</th>
+        <th scope="col">{{ labels().count }}</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (slice of slices(); track slice.key) {
+        <tr>
+          <th scope="row">{{ slice.label }}</th>
+          <td>{{ format()(slice.count) }}</td>
+        </tr>
+      }
+    </tbody>
+  </table>
+}

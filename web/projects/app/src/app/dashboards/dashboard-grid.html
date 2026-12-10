@@ -32,6 +32,12 @@
             <mat-icon aria-hidden="true">more_vert</mat-icon>
           </button>
           <mat-menu #menu="matMenu">
+            @if (configurable(gadget)) {
+              <button mat-menu-item type="button" class="configure" (click)="configure.emit(i)">
+                <mat-icon aria-hidden="true">tune</mat-icon>{{ 'dashboards.gadget.configure' | transloco }}
+              </button>
+              <mat-divider />
+            }
             <button mat-menu-item type="button" class="move-earlier" [disabled]="first" (click)="move(gadget, i, i - 1)">
               <mat-icon aria-hidden="true">arrow_back</mat-icon>{{ 'dashboards.gadget.moveEarlier' | transloco }}
             </button>
@@ -59,12 +65,30 @@
         }
       </header>
       <div class="body">
-        @switch (gadget.kind) {
-          @case ('my_tickets') {
-            <app-my-tickets-gadget [query]="gadget.query ?? ''" />
-          }
-          @default {
-            <p class="unavailable">{{ 'dashboards.kinds.unknown.description' | transloco }}</p>
+        @if (gadget.filterUnavailable) {
+          <p class="unavailable">{{ 'dashboards.gadget.filterUnavailable' | transloco }}</p>
+        } @else {
+          @switch (gadget.kind) {
+            @case ('my_tickets') {
+              <app-my-tickets-gadget [query]="gadget.query ?? ''" [refresh]="refresh()" />
+            }
+            @case ('filter_results') {
+              <app-filter-results-gadget
+                [query]="gadget.query ?? ''"
+                [settings]="listSettings(gadget)"
+                [title]="titleOf(gadget)"
+                [refresh]="refresh()"
+              />
+            }
+            @case ('counter') {
+              <app-counter-gadget [query]="gadget.query ?? ''" [source]="sourceOf(gadget)" [filterName]="gadget.filter?.name ?? null" [refresh]="refresh()" />
+            }
+            @case ('chart') {
+              <app-chart-gadget [query]="gadget.query ?? ''" [settings]="chartSettings(gadget)" [title]="titleOf(gadget)" [refresh]="refresh()" />
+            }
+            @default {
+              <p class="unavailable">{{ 'dashboards.kinds.unknown.description' | transloco }}</p>
+            }
           }
         }
       </div>

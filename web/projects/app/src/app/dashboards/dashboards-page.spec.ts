@@ -5,20 +5,25 @@
  * keyboard, saved one write after another with the version each returns;
  * a stale write warned of instead of overwriting; gadgets added from the
  * catalog and removed; a dashboard not found; accessibility.
+ *
+ * L14-US02: a gadget fed by a query added with its settings, an invalid
+ * query refused in the dialog and nothing saved; its settings changed from
+ * its menu; gadgets read again once a burst of real-time ticket events has
+ * ended, without reloading the page.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { Router, provideRouter } from '@angular/router';
-import { Dashboard, DashboardList, Gadget, provideApi, provideMaterialDefaults } from 'ui';
+import { Dashboard, DashboardList, EVENT_SOURCE, EventSourceLike, Gadget, Realtime, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
-import { DashboardsPage } from './dashboards-page';
+import { DashboardsPage, REFRESH_DELAY_MS } from './dashboards-page';
 
 const QUERY = 'assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC';
 
 function gadget(id: string, width = 2, height = 2, title: string | null = null): Gadget {
-  return { id, kind: 'my_tickets', title, width, height, settings: {}, query: QUERY };
+  return { id, kind: 'my_tickets', title, width, height, settings: {}, query: QUERY, filter: null, filterUnavailable: false };
 }
 
 function dashboard(gadgets: Gadget[], version = 3, overrides: Partial<Dashboard> = {}): Dashboard {
@@ -33,6 +38,26 @@ function dashboard(gadgets: Gadget[], version = 3, overrides: Partial<Dashboard>
     version,
     ...overrides,
   };
+}
+
+/** A stream of real-time events the test drives. */
+class FakeSource implements EventSourceLike {
+  readyState = 1;
+  onerror: ((event: Event) => unknown) | null = null;
+  onopen: ((event: Event) => unknown) | null = null;
+  private readonly listeners = new Map<string, ((event: MessageEvent) => void)[]>();
+
+  addEventListener(type: string, listener: (event: MessageEvent) => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+
+  close(): void {
+    this.readyState = 2;
+  }
+
+  emit(type: string, data: object = {}): void {
+    for (const listener of this.listeners.get(type) ?? []) listener(new MessageEvent(type, { data: JSON.stringify(data) }));
+  }
 }
 
 const LIST: DashboardList = {
@@ -72,10 +97,19 @@ describe('the dashboards page', () => {
     }
   }
 
-  async function open(options: { list?: DashboardList; shown?: Dashboard | null; id?: string } = {}) {
+  async function open(options: { list?: DashboardList; shown?: Dashboard | null; id?: string; source?: FakeSource } = {}) {
+    const source = options.source;
     TestBed.configureTestingModule({
-      providers: [provideRouter([]), provideApi(), provideHttpClientTesting(), provideI18nTesting(), provideMaterialDefaults()],
+      providers: [
+        provideRouter([]),
+        provideApi(),
+        provideHttpClientTesting(),
+        provideI18nTesting(),
+        provideMaterialDefaults(),
+        ...(source ? [{ provide: EVENT_SOURCE, useValue: () => source }] : []),
+      ],
     });
+    if (source) TestBed.inject(Realtime).start();
     const http = TestBed.inject(HttpTestingController);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
     const fixture = TestBed.createComponent(DashboardsPage);
@@ -208,7 +242,7 @@ describe('the dashboards page', () => {
     const { http, page, texts, click, gadgetAction } = await open({ shown: dashboard([]) });
     expect(page().querySelector('ui-empty-state')?.textContent).toContain('No gadget yet');
     await click(page().querySelector('button.add-gadget'));
-    expect(texts('mat-dialog-container .kind [matListItemTitle]', document)).toEqual(['My tickets']);
+    expect(texts('mat-dialog-container .kind [matListItemTitle]', document)).toEqual(['My tickets', 'Filter results', 'Counter', 'Chart']);
     await click(document.querySelector('mat-dialog-container .kind'));
     const added = await next(http, (r) => r.url === '/api/v1/dashboards/d1/gadgets');
     expect(added.request.method).toBe('POST');
@@ -232,6 +266,99 @@ describe('the dashboards page', () => {
     TestBed.tick();
     expect(page().querySelector('.gadget')).toBeNull();
   });
+
+  it('adds a counter with its settings, refusing an invalid query, then changes them from its menu', async () => {
+    const { http, page, texts, click, gadgetAction } = await open({ shown: dashboard([]) });
+    await click(page().querySelector('button.add-gadget'));
+    await click(Array.from(document.querySelectorAll('mat-dialog-container .kind')).find((k) => k.textContent?.includes('Counter')) ?? null);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle();
+    const settings = () => document.querySelector('app-gadget-settings-dialog')!;
+    expect(settings().querySelector('h2')?.textContent?.trim()).toBe('Settings: Counter');
+    const field = settings().querySelector('textarea') as HTMLTextAreaElement;
+    field.value = 'status =';
+    field.dispatchEvent(new Event('input'));
+    await settle();
+    await click(settings().querySelector('button.save'));
+    const refused = await next(http, (r) => r.url === '/api/v1/dashboards/d1/gadgets');
+    expect(refused.request.body).toEqual({ kind: 'counter', title: null, settings: { query: 'status =' } });
+    refused.flush(
+      { code: 'query.invalid', status: 400, title: 'The query cannot be run', query: { reason: 'syntax', position: 8, length: 0, expected: ['a value'], found: null } },
+      { status: 400, statusText: 'Bad Request' },
+    );
+    await settle();
+    // Shown in the dialog, which stays open; nothing saved, nothing said on the page.
+    expect(settings().querySelector('#gadget-query-error .reason')?.textContent).toBe('Character 9: expected a value, found the end of the query.');
+    expect(page().querySelector('.notice')).toBeNull();
+    expect(page().querySelector('.gadget')).toBeNull();
+
+    field.value = 'status = done';
+    field.dispatchEvent(new Event('input'));
+    await settle();
+    await click(settings().querySelector('button.save'));
+    const added = await next(http, (r) => r.url === '/api/v1/dashboards/d1/gadgets');
+    expect([added.request.headers.get('If-Match'), added.request.body.settings]).toEqual(['"3"', { query: 'status = done' }]);
+    const counter: Gadget = { ...gadget('g1', 1, 1), kind: 'counter', settings: { query: 'status = done' }, query: 'status = done' };
+    added.flush(dashboard([counter], 4));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle();
+    expect(document.querySelector('app-gadget-settings-dialog')).toBeNull();
+    (await next(http, (r) => r.url === '/api/v1/search')).flush({ items: [], nextCursor: null, total: 12 });
+    await settle();
+    expect(texts('.gadget .title')).toEqual(['Counter']);
+    expect(texts('app-counter-gadget .value')).toEqual(['12']);
+
+    await gadgetAction(0, '.configure');
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle();
+    expect((settings().querySelector('textarea') as HTMLTextAreaElement).value).toBe('status = done');
+    const title = settings().querySelector('input.title') as HTMLInputElement;
+    title.value = 'Done';
+    title.dispatchEvent(new Event('input'));
+    await click(settings().querySelector('button.save'));
+    const changed = await next(http, (r) => r.url === '/api/v1/dashboards/d1/gadgets/g1');
+    expect([changed.request.method, changed.request.headers.get('If-Match')]).toEqual(['PUT', '"4"']);
+    expect(changed.request.body).toEqual({ title: 'Done', settings: { query: 'status = done' }, width: 1, height: 1 });
+    changed.flush(dashboard([{ ...counter, title: 'Done' }], 5));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await settle();
+    expect(texts('.gadget .title')).toEqual(['Done']);
+    expect(await axeViolations(page())).toEqual([]);
+  });
+
+  it('reads the gadgets again once a burst of ticket events has ended, without reloading the page', async () => {
+    const source = new FakeSource();
+    const { http, page } = await open({ shown: dashboard([gadget('g1'), gadget('g2')]), source });
+    const searches = () => http.match((r) => r.url === '/api/v1/search');
+    expect(searches()).toEqual([]);
+    // The dashboard read and recorded as viewed on opening.
+    const dashboards = () => http.match((r) => r.url.startsWith('/api/v1/dashboards'));
+    dashboards();
+    const signal = { topic: 'issue', kind: 'issue.updated', issueId: 'i1', issueKey: 'PLAT-1', actorId: 'a2', projectId: 'p1' };
+    source.emit('issue', signal);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    source.emit('issue', { ...signal, issueId: 'i2', issueKey: 'PLAT-2' });
+    source.emit('notifications');
+    await new Promise((resolve) => setTimeout(resolve, REFRESH_DELAY_MS / 2));
+    await settle();
+    // Still within the burst: nothing read yet.
+    expect(searches()).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, REFRESH_DELAY_MS));
+    await settle();
+    // Once per gadget, for the whole burst; the dashboard itself is not read again.
+    const again = searches();
+    expect(again.length).toBe(2);
+    expect(dashboards()).toEqual([]);
+    for (const search of again) search.flush({ items: [], nextCursor: null, total: 0 });
+    await settle();
+    expect(page().querySelectorAll('.gadget').length).toBe(2);
+
+    // Notifications alone are not ticket changes.
+    source.emit('notifications');
+    await new Promise((resolve) => setTimeout(resolve, REFRESH_DELAY_MS + 200));
+    await settle();
+    expect(searches()).toEqual([]);
+  }, 15_000);
 
   it('opens the dashboard chosen in the selector', async () => {
     const { page, click, navigate } = await open({ shown: dashboard([]) });
