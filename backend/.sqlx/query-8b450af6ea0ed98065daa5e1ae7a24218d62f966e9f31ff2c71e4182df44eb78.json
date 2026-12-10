@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM dashboard WHERE owner_id = $1",
+  "query": "DELETE FROM dashboard_share WHERE account_id = $1",
   "describe": {
     "columns": [],
     "parameters": {
@@ -10,5 +10,5 @@
     },
     "nullable": []
   },
-  "hash": "b5b0e94e9bdbb851692b73b2d7c4da8f5aa4bb3347c7258a1b9893de3b240e66"
+  "hash": "8b450af6ea0ed98065daa5e1ae7a24218d62f966e9f31ff2c71e4182df44eb78"
 }

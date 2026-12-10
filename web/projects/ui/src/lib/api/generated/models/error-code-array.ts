@@ -137,6 +137,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'request_type.limit',
   'dashboard.limit',
   'dashboard.gadget_limit',
+  'dashboard.share_limit',
   'portal_invitation.pending',
   'portal_invitation.accepted',
   'portal_invitation.closed',
