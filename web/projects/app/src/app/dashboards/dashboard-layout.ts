@@ -1,4 +1,4 @@
-import { Dashboard, Gadget, GadgetPlacement } from 'ui';
+import { Dashboard, Gadget, GadgetPlacement, addDays, mondayOf } from 'ui';
 
 /** Columns of the grid (`domain::dashboards::COLUMNS`). */
 export const COLUMNS = 4;
@@ -19,7 +19,7 @@ export interface GadgetKindInfo {
   readonly configurable: boolean;
 }
 
-/** The catalog (L14-US01: "My tickets"; L14-US02: the gadgets fed by a query). */
+/** The catalog (L14-US01: "My tickets"; L14-US02: the gadgets fed by a query; L14-US03: agile and workload). */
 export const GADGET_CATALOG: readonly GadgetKindInfo[] = [
   {
     kind: 'my_tickets',
@@ -47,6 +47,20 @@ export const GADGET_CATALOG: readonly GadgetKindInfo[] = [
     icon: 'bar_chart',
     titleKey: 'dashboards.kinds.chart.title',
     descriptionKey: 'dashboards.kinds.chart.description',
+    configurable: true,
+  },
+  {
+    kind: 'burndown',
+    icon: 'trending_down',
+    titleKey: 'dashboards.kinds.burndown.title',
+    descriptionKey: 'dashboards.kinds.burndown.description',
+    configurable: true,
+  },
+  {
+    kind: 'workload_heatmap',
+    icon: 'calendar_view_week',
+    titleKey: 'dashboards.kinds.workload_heatmap.title',
+    descriptionKey: 'dashboards.kinds.workload_heatmap.description',
     configurable: true,
   },
 ];
@@ -80,6 +94,36 @@ export interface ChartSettings extends QuerySource {
   readonly chart: 'bar' | 'pie';
   readonly groupBy: ChartGroupBy;
   readonly limit: number;
+}
+
+/** Settings of the burndown gadget. */
+export interface BurndownSettings {
+  readonly boardId: string;
+}
+
+/** Settings of the workload mini-heatmap. */
+export interface HeatmapSettings {
+  readonly teamId: string;
+  readonly weeks: number;
+}
+
+/** Weeks a mini-heatmap shows (`domain::dashboards::HEATMAP_*_WEEKS`). */
+export const HEATMAP_MIN_WEEKS = 2;
+export const HEATMAP_MAX_WEEKS = 12;
+export const HEATMAP_DEFAULT_WEEKS = 4;
+
+/** The days a mini-heatmap reads: `weeks` weeks from the Monday of `today`, both included. */
+export function heatmapRange(today: string, weeks: number): { from: string; to: string } {
+  const from = mondayOf(today);
+  return { from, to: addDays(from, weeks * 7 - 1) };
+}
+
+/**
+ * Whether a gadget is drawn small (a column wide or a row high): the
+ * burndown and the mini-heatmap then show their key figure.
+ */
+export function compact(width: number, height: number): boolean {
+  return width === 1 || height === 1;
 }
 
 /** The columns a filter results gadget can show, in their order, with their header's key. */

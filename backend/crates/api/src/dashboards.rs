@@ -4,6 +4,10 @@
 //! dashboard they viewed last. A dashboard is personal: anyone else gets
 //! 404 (sharing comes with L14-US04).
 //!
+//! The burndown and workload mini-heatmap gadgets (L14-US03) name a Scrum
+//! board or a team; their data comes from the board's sprint burndown and
+//! the workload heatmap, read with the reader's own rights.
+//!
 //! The dashboard's version covers its gadgets: every write takes its ETag
 //! in `If-Match` and answers the whole dashboard with the new one, so a
 //! stale tab is told instead of overwriting a newer layout.
@@ -12,11 +16,14 @@ use std::collections::HashMap;
 
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
+use domain::boards::{Estimation, Kind};
 use domain::dashboards::{
     self as rules, CHART_DEFAULT_VALUES, ChartType, Column, DEFAULT_COLUMNS, DEFAULT_PAGE_SIZE, GadgetFields,
-    GadgetKind, GadgetSettings, MAX_GADGETS, MAX_OWNED, Source, can_delete, can_edit, opening,
+    GadgetKind, GadgetSettings, HEATMAP_DEFAULT_WEEKS, MAX_GADGETS, MAX_OWNED, Source, can_delete, can_edit,
+    opening,
 };
 use domain::validation::FieldError;
+use infra::boards::Board;
 use infra::dashboards::{
     self as repo, Dashboard, DashboardSummary, Gadget, GadgetInput, Placement, WriteConflict,
 };
@@ -26,11 +33,13 @@ use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::boards::EstimationView;
 use crate::etag::{etag, if_none_match, require_if_match};
-use crate::extract::{ApiJson, ApiPath};
+use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
 use crate::idempotency::{self, Start};
 use crate::nodes::Sight;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
+use crate::roles::Language;
 use crate::search::{GroupByBody, query_problem, search_problem};
 use crate::tenant::TenantTx;
 
@@ -102,6 +111,29 @@ pub struct GadgetFilterView {
     name: String,
 }
 
+/// The Scrum board a burndown gadget follows.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GadgetBoard)]
+pub struct GadgetBoardView {
+    id: Uuid,
+    #[schema(example = "Platform sprints")]
+    name: String,
+    /// What its sprints burn down: story points, or remaining hours.
+    estimation: EstimationView,
+}
+
+/// The team a workload mini-heatmap shows.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = GadgetTeam)]
+pub struct GadgetTeamView {
+    id: Uuid,
+    /// In the language of the request.
+    #[schema(required = true, example = "Platform")]
+    name: Option<String>,
+}
+
 /// A gadget, in its dashboard's order.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -110,7 +142,9 @@ pub struct GadgetView {
     id: Uuid,
     /// `my_tickets`: unresolved tickets assigned to the reader;
     /// `filter_results`: the tickets of a query in columns; `counter`: how
-    /// many; `chart`: counted per value of a field.
+    /// many; `chart`: counted per value of a field; `burndown`: the active
+    /// sprint of a Scrum board; `workload_heatmap`: a team's occupation by
+    /// week.
     #[schema(example = "my_tickets")]
     kind: String,
     /// `null`: the kind's own title, in the reader's language.
@@ -140,21 +174,51 @@ pub struct GadgetView {
     /// It follows a saved filter that is gone, or no longer shared with the
     /// reader.
     filter_unavailable: bool,
+    /// The Scrum board of a `burndown`, when the reader sees it: read its
+    /// active sprint with `GET /boards/{id}/sprints?state=open`, then its
+    /// burndown.
+    #[schema(required = true)]
+    board: Option<GadgetBoardView>,
+    /// Its board is gone, no longer Scrum, or no longer seen by the reader.
+    board_unavailable: bool,
+    /// The team of a `workload_heatmap`, when it still exists: read with
+    /// `GET /workload/heatmap?scale=week&teamId=` from the current week over
+    /// `settings.weeks` weeks.
+    #[schema(required = true)]
+    team: Option<GadgetTeamView>,
+    /// Its team is gone.
+    team_unavailable: bool,
 }
 
-/// The id of the saved filter stored settings follow, if any.
-fn filter_id_of(settings: &serde_json::Value) -> Option<Uuid> {
+/// What the gadgets of a dashboard refer to, as the reader sees them.
+#[derive(Default)]
+struct Refs {
+    /// The saved filters they see.
+    filters: HashMap<Uuid, SavedFilter>,
+    /// The Scrum boards they see.
+    boards: HashMap<Uuid, Board>,
+    /// The teams, their name in the reader's language.
+    teams: HashMap<Uuid, Option<String>>,
+}
+
+/// The id stored settings hold under `key` (`filterId`, `boardId`,
+/// `teamId`), if any.
+fn id_in(settings: &serde_json::Value, key: &str) -> Option<Uuid> {
     settings
-        .get("filterId")
+        .get(key)
         .and_then(serde_json::Value::as_str)
         .and_then(|id| Uuid::parse_str(id).ok())
 }
 
 impl GadgetView {
-    /// `gadget`, the saved filters the reader sees by id.
-    fn of(gadget: Gadget, filters: &HashMap<Uuid, SavedFilter>) -> Self {
-        let followed = filter_id_of(&gadget.settings);
-        let filter = followed.and_then(|id| filters.get(&id));
+    /// `gadget`, with what it refers to as the reader sees it.
+    fn of(gadget: Gadget, refs: &Refs) -> Self {
+        let followed = id_in(&gadget.settings, "filterId");
+        let filter = followed.and_then(|id| refs.filters.get(&id));
+        let board_id = id_in(&gadget.settings, "boardId");
+        let board = board_id.and_then(|id| refs.boards.get(&id));
+        let team_id = id_in(&gadget.settings, "teamId");
+        let team = team_id.and_then(|id| refs.teams.get(&id).map(|name| (id, name)));
         let query = match GadgetKind::parse(&gadget.kind) {
             Some(GadgetKind::MyTickets) => GadgetKind::MyTickets.query().map(str::to_owned),
             Some(_) if followed.is_some() => filter.map(|f| f.query.clone()),
@@ -172,6 +236,17 @@ impl GadgetView {
                 name: f.name.clone(),
             }),
             filter_unavailable: followed.is_some() && filter.is_none(),
+            board: board.map(|b| GadgetBoardView {
+                id: b.id,
+                name: b.name.clone(),
+                estimation: Estimation::parse(&b.estimation).unwrap_or_default().into(),
+            }),
+            board_unavailable: board_id.is_some() && board.is_none(),
+            team: team.map(|(id, name)| GadgetTeamView {
+                id,
+                name: name.clone(),
+            }),
+            team_unavailable: team_id.is_some() && team.is_none(),
             id: gadget.id,
             kind: gadget.kind,
             title: gadget.title,
@@ -206,7 +281,7 @@ pub struct DashboardView {
 }
 
 impl DashboardView {
-    fn of(dashboard: Dashboard, reader: Uuid, filters: &HashMap<Uuid, SavedFilter>) -> Self {
+    fn of(dashboard: Dashboard, reader: Uuid, refs: &Refs) -> Self {
         let summary = DashboardSummaryView::of(dashboard.summary, reader);
         Self {
             can_edit: can_edit(summary.mine),
@@ -218,7 +293,7 @@ impl DashboardView {
             gadgets: dashboard
                 .gadgets
                 .into_iter()
-                .map(|g| GadgetView::of(g, filters))
+                .map(|g| GadgetView::of(g, refs))
                 .collect(),
             version: summary.version,
         }
@@ -265,7 +340,8 @@ pub struct LayoutBody {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = NewGadget, example = json!({"kind": "my_tickets"}))]
 pub struct NewGadgetBody {
-    /// `my_tickets`, `filter_results`, `counter` or `chart`.
+    /// `my_tickets`, `filter_results`, `counter`, `chart`, `burndown` or
+    /// `workload_heatmap`.
     kind: String,
     /// Up to 100 characters; the kind's own title when left out or empty.
     #[serde(default)]
@@ -285,7 +361,9 @@ pub struct NewGadgetBody {
     /// assignee by default) and `pageSize` (5, 10 or 20; 10 by default);
     /// `chart` `chart` (`bar` by default, or `pie`), `groupBy` (as for
     /// `POST /search/aggregate`) and `limit` (values shown before "Others",
-    /// 5 to 20; 10 by default).
+    /// 5 to 20; 10 by default). `burndown` takes `boardId` (a Scrum board
+    /// the member sees); `workload_heatmap` takes `teamId` and `weeks` (2 to
+    /// 12 from the current week; 4 by default).
     #[serde(default = "empty_object")]
     #[schema(value_type = Object, example = json!({"query": "project = PLAT", "chart": "bar", "groupBy": {"field": "status"}, "limit": 10}))]
     settings: serde_json::Value,
@@ -342,9 +420,86 @@ struct QuerySettingsDoc {
     limit: Option<i64>,
 }
 
+/// The settings of a burndown gadget, as written.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BurndownSettingsDoc {
+    #[serde(default)]
+    board_id: Option<Uuid>,
+}
+
+/// The settings of a workload mini-heatmap, as written.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct HeatmapSettingsDoc {
+    #[serde(default)]
+    team_id: Option<Uuid>,
+    #[serde(default)]
+    weeks: Option<i64>,
+}
+
+fn required(field: &str) -> Problem {
+    Problem::validation(vec![FieldError::new(format!("settings.{field}"), "required")])
+}
+
+/// The settings of a burndown: a Scrum board the member sees.
+async fn burndown_settings(
+    tx: &mut TenantTx,
+    raw: &serde_json::Value,
+) -> Result<(GadgetSettings, serde_json::Value), Problem> {
+    let doc: BurndownSettingsDoc = serde_json::from_value(raw.clone())
+        .map_err(|_| Problem::validation(vec![FieldError::new("settings", "invalid")]))?;
+    let id = doc.board_id.ok_or_else(|| required("boardId"))?;
+    let sight = Sight::of(tx).await?;
+    let board = infra::boards::find(tx, id)
+        .await?
+        .filter(|b| sight.sees(b.node_id))
+        .ok_or_else(|| Problem::validation(vec![FieldError::new("settings.boardId", "not_found")]))?;
+    if Kind::parse(&board.kind) != Some(Kind::Scrum) {
+        return Err(Problem::validation(vec![FieldError::new(
+            "settings.boardId",
+            "not_scrum",
+        )]));
+    }
+    let mut stored = serde_json::Map::new();
+    stored.insert("boardId".to_owned(), serde_json::Value::String(id.to_string()));
+    Ok((
+        GadgetSettings::Burndown { board: id.as_u128() },
+        serde_json::Value::Object(stored),
+    ))
+}
+
+/// The settings of a workload mini-heatmap: a team of the tenant, and how
+/// many weeks.
+async fn heatmap_settings(
+    tx: &mut TenantTx,
+    raw: &serde_json::Value,
+) -> Result<(GadgetSettings, serde_json::Value), Problem> {
+    let doc: HeatmapSettingsDoc = serde_json::from_value(raw.clone())
+        .map_err(|_| Problem::validation(vec![FieldError::new("settings", "invalid")]))?;
+    let id = doc.team_id.ok_or_else(|| required("teamId"))?;
+    if infra::teams::find(tx, id).await?.is_none() {
+        return Err(Problem::validation(vec![FieldError::new(
+            "settings.teamId",
+            "not_found",
+        )]));
+    }
+    let weeks = doc.weeks.unwrap_or(HEATMAP_DEFAULT_WEEKS);
+    let mut stored = serde_json::Map::new();
+    stored.insert("teamId".to_owned(), serde_json::Value::String(id.to_string()));
+    stored.insert("weeks".to_owned(), serde_json::Value::from(weeks));
+    Ok((
+        GadgetSettings::WorkloadHeatmap {
+            team: id.as_u128(),
+            weeks,
+        },
+        serde_json::Value::Object(stored),
+    ))
+}
+
 /// The settings of `kind` read from `raw`, checked against what the
 /// member sees (the query runs, the filter is theirs to see, the field
-/// groups), and as they are stored.
+/// groups, the board or team exists and is seen), and as they are stored.
 async fn settings_of(
     tx: &mut TenantTx,
     kind: GadgetKind,
@@ -360,6 +515,11 @@ async fn settings_of(
         }
         return Ok((GadgetSettings::MyTickets, empty_object()));
     }
+    match kind {
+        GadgetKind::Burndown => return burndown_settings(tx, raw).await,
+        GadgetKind::WorkloadHeatmap => return heatmap_settings(tx, raw).await,
+        _ => {}
+    }
     let doc: QuerySettingsDoc = serde_json::from_value(raw.clone()).map_err(|_| invalid())?;
     // Fields of another kind.
     let list_only = doc.columns.is_some() || doc.page_size.is_some();
@@ -371,12 +531,7 @@ async fn settings_of(
     let mut stored = serde_json::Map::new();
     let source = match (doc.query, doc.filter_id) {
         (Some(_), Some(_)) => return Err(not_allowed("filterId")),
-        (None, None) => {
-            return Err(Problem::validation(vec![FieldError::new(
-                "settings.query",
-                "required",
-            )]));
-        }
+        (None, None) => return Err(required("query")),
         (Some(text), None) => {
             let query = domain::query::parse(&text).map_err(|e| query_problem(&e))?;
             let account = tx.account_id();
@@ -467,27 +622,53 @@ async fn settings_of(
                 limit,
             }
         }
-        GadgetKind::MyTickets => GadgetSettings::MyTickets,
+        GadgetKind::MyTickets | GadgetKind::Burndown | GadgetKind::WorkloadHeatmap => {
+            unreachable!("read above")
+        }
     };
     Ok((settings, serde_json::Value::Object(stored)))
 }
 
-/// The saved filters the reader sees, by id, when a gadget of `dashboard`
-/// follows one.
-async fn filters_of(tx: &mut TenantTx, dashboard: &Dashboard) -> Result<HashMap<Uuid, SavedFilter>, Problem> {
-    if !dashboard
-        .gadgets
-        .iter()
-        .any(|g| filter_id_of(&g.settings).is_some())
-    {
-        return Ok(HashMap::new());
+/// What the gadgets of `dashboard` refer to, as the reader sees it: the
+/// saved filters, Scrum boards and teams still there for them.
+async fn refs_of(tx: &mut TenantTx, dashboard: &Dashboard, language: &Language) -> Result<Refs, Problem> {
+    let ids = |key: &str| -> Vec<Uuid> {
+        let mut ids: Vec<Uuid> = dashboard
+            .gadgets
+            .iter()
+            .filter_map(|g| id_in(&g.settings, key))
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids
+    };
+    let (filters, boards, teams) = (ids("filterId"), ids("boardId"), ids("teamId"));
+    let mut refs = Refs::default();
+    if !filters.is_empty() {
+        let reader = tx.account_id();
+        refs.filters = infra::saved_filters::list(tx, reader)
+            .await?
+            .into_iter()
+            .map(|f| (f.id, f))
+            .collect();
     }
-    let reader = tx.account_id();
-    Ok(infra::saved_filters::list(tx, reader)
-        .await?
-        .into_iter()
-        .map(|f| (f.id, f))
-        .collect())
+    if !boards.is_empty() {
+        let sight = Sight::of(tx).await?;
+        for id in boards {
+            if let Some(board) = infra::boards::find(tx, id).await?
+                && sight.sees(board.node_id)
+                && Kind::parse(&board.kind) == Some(Kind::Scrum)
+            {
+                refs.boards.insert(id, board);
+            }
+        }
+    }
+    for id in teams {
+        if let Some(team) = infra::teams::find(tx, id).await? {
+            refs.teams.insert(id, language.label(&team.name_translations));
+        }
+    }
+    Ok(refs)
 }
 
 fn kind_of(raw: &str) -> Result<GadgetKind, Problem> {
@@ -531,11 +712,17 @@ async fn editable(tx: &mut TenantTx, id: Uuid) -> Result<Dashboard, Problem> {
 }
 
 /// The dashboard `id` as it now stands, with its ETag; commits.
-async fn answer(mut tx: TenantTx, id: Uuid, status: StatusCode) -> Result<Response, Problem> {
+async fn answer(
+    mut tx: TenantTx,
+    accept: &AcceptLanguage,
+    id: Uuid,
+    status: StatusCode,
+) -> Result<Response, Problem> {
+    let language = Language::of(&tx, accept);
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
-    let filters = filters_of(&mut tx, &dashboard).await?;
-    let view = DashboardView::of(dashboard, tx.account_id(), &filters);
+    let refs = refs_of(&mut tx, &dashboard, &language).await?;
+    let view = DashboardView::of(dashboard, tx.account_id(), &refs);
     tx.commit().await?;
     Ok(with_etag((status, ApiJson(view)).into_response(), version))
 }
@@ -612,7 +799,7 @@ pub async fn create(
     tracing::info!(target: "audit", actor = %owner, dashboard = %id, "dashboard created");
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
-    let view = DashboardView::of(dashboard, owner, &HashMap::new());
+    let view = DashboardView::of(dashboard, owner, &Refs::default());
     let response =
         idempotency::created(&mut tx, key.as_deref(), &view, format!("{PATH}/{id}"), version).await?;
     tx.commit().await?;
@@ -642,13 +829,15 @@ pub async fn create(
 )]
 pub async fn read(
     mut tx: TenantTx,
+    accept: AcceptLanguage,
     headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Response, Problem> {
+    let language = Language::of(&tx, &accept);
     let dashboard = visible(&mut tx, id).await?;
     let version = dashboard.summary.version;
-    let filters = filters_of(&mut tx, &dashboard).await?;
-    let view = DashboardView::of(dashboard, tx.account_id(), &filters);
+    let refs = refs_of(&mut tx, &dashboard, &language).await?;
+    let view = DashboardView::of(dashboard, tx.account_id(), &refs);
     tx.commit().await?;
     if if_none_match(&headers, version) {
         return Ok(with_etag(StatusCode::NOT_MODIFIED.into_response(), version));
@@ -683,6 +872,7 @@ pub async fn read(
 )]
 pub async fn update(
     mut tx: TenantTx,
+    accept: AcceptLanguage,
     headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(body): ApiJson<LayoutBody>,
@@ -721,7 +911,7 @@ pub async fn update(
         .await?
         .map_err(conflict_problem)?;
     tracing::info!(target: "audit", actor = %tx.account_id(), dashboard = %id, "dashboard laid out");
-    answer(tx, id, StatusCode::OK).await
+    answer(tx, &accept, id, StatusCode::OK).await
 }
 
 /// `DELETE /api/v1/dashboards/{id}`: requires `If-Match`.
@@ -797,6 +987,7 @@ pub async fn delete(
 )]
 pub async fn add_gadget(
     mut tx: TenantTx,
+    accept: AcceptLanguage,
     headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(body): ApiJson<NewGadgetBody>,
@@ -828,7 +1019,7 @@ pub async fn add_gadget(
         .await?
         .map_err(conflict_problem)?;
     tracing::info!(target: "audit", actor = %tx.account_id(), dashboard = %id, gadget = %gadget, kind = kind.as_str(), "gadget added");
-    answer(tx, id, StatusCode::CREATED).await
+    answer(tx, &accept, id, StatusCode::CREATED).await
 }
 
 /// `PUT /api/v1/dashboards/{id}/gadgets/{gadgetId}`: requires `If-Match`.
@@ -859,6 +1050,7 @@ pub async fn add_gadget(
 )]
 pub async fn update_gadget(
     mut tx: TenantTx,
+    accept: AcceptLanguage,
     headers: HeaderMap,
     ApiPath((id, gadget_id)): ApiPath<(Uuid, Uuid)>,
     ApiJson(body): ApiJson<GadgetBody>,
@@ -890,7 +1082,7 @@ pub async fn update_gadget(
         .await?
         .map_err(conflict_problem)?;
     tracing::info!(target: "audit", actor = %tx.account_id(), dashboard = %id, gadget = %gadget_id, "gadget changed");
-    answer(tx, id, StatusCode::OK).await
+    answer(tx, &accept, id, StatusCode::OK).await
 }
 
 /// `DELETE /api/v1/dashboards/{id}/gadgets/{gadgetId}`: requires `If-Match`.
@@ -920,6 +1112,7 @@ pub async fn update_gadget(
 )]
 pub async fn remove_gadget(
     mut tx: TenantTx,
+    accept: AcceptLanguage,
     headers: HeaderMap,
     ApiPath((id, gadget_id)): ApiPath<(Uuid, Uuid)>,
 ) -> Result<Response, Problem> {
@@ -929,7 +1122,7 @@ pub async fn remove_gadget(
         .await?
         .map_err(conflict_problem)?;
     tracing::info!(target: "audit", actor = %tx.account_id(), dashboard = %id, gadget = %gadget_id, "gadget removed");
-    answer(tx, id, StatusCode::OK).await
+    answer(tx, &accept, id, StatusCode::OK).await
 }
 
 /// `PUT /api/v1/dashboards/last-viewed`.

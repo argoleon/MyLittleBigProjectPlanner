@@ -8,7 +8,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
-import { Api, isApiProblem, listSavedFilters, placeApiErrors, suggestQuery } from 'ui';
+import { Api, isApiProblem, listBoards, listSavedFilters, listTeams, placeApiErrors, suggestQuery } from 'ui';
 
 import { QueryEditor } from '../search/query-editor';
 import { QueryErrorMessage, queryErrorMessage } from '../search/query-error';
@@ -16,9 +16,14 @@ import {
   CHART_DEFAULT_VALUES,
   CHART_MAX_VALUES,
   CHART_MIN_VALUES,
+  BurndownSettings,
   ChartSettings,
   DEFAULT_LIST_COLUMNS,
   GROUPABLE_FIELDS,
+  HEATMAP_DEFAULT_WEEKS,
+  HEATMAP_MAX_WEEKS,
+  HEATMAP_MIN_WEEKS,
+  HeatmapSettings,
   LIST_COLUMNS,
   ListSettings,
   MAX_LIST_COLUMNS,
@@ -55,12 +60,13 @@ interface GroupField {
 const DEFAULT_WIDTH = 10;
 
 /**
- * The settings of a gadget fed by a query (L14-US02): where its tickets
- * come from (a query written with the editor of the search, or a saved
- * filter it follows), and what the kind shows (the columns and page size
- * of a list; the field, type and number of values of a chart). Nothing is
- * saved while the API refuses them: the reason is shown where it applies.
- * Closes with `true` once saved.
+ * The settings of a gadget: for those fed by a query (L14-US02), where
+ * their tickets come from (a query written with the editor of the search,
+ * or a saved filter it follows) and what the kind shows (the columns and
+ * page size of a list; the field, type and number of values of a chart);
+ * the Scrum board of a burndown, the team and weeks of a workload
+ * mini-heatmap (L14-US03). Nothing is saved while the API refuses them:
+ * the reason is shown where it applies. Closes with `true` once saved.
  */
 @Component({
   selector: 'app-gadget-settings-dialog',
@@ -93,10 +99,17 @@ export class GadgetSettingsDialog {
   protected readonly maxValues = CHART_MAX_VALUES;
   protected readonly isList = this.data.kind === 'filter_results';
   protected readonly isChart = this.data.kind === 'chart';
+  protected readonly isBurndown = this.data.kind === 'burndown';
+  protected readonly isHeatmap = this.data.kind === 'workload_heatmap';
+  /** Its tickets come from a query or a saved filter. */
+  protected readonly fedByQuery = !this.isBurndown && !this.isHeatmap;
+  protected readonly weekCounts = Array.from({ length: HEATMAP_MAX_WEEKS - HEATMAP_MIN_WEEKS + 1 }, (_, i) => HEATMAP_MIN_WEEKS + i);
 
   private readonly initial = this.data.settings ?? {};
   private readonly list = this.initial as Partial<ListSettings>;
   private readonly chart = this.initial as Partial<ChartSettings>;
+  private readonly burndown = this.initial as Partial<BurndownSettings>;
+  private readonly heatmap = this.initial as Partial<HeatmapSettings>;
 
   /** The query of the gadget, as typed. */
   protected readonly query = signal(typeof this.initial['query'] === 'string' ? this.initial['query'] : '');
@@ -118,13 +131,30 @@ export class GadgetSettingsDialog {
     period: [this.chart.groupBy?.period ?? 'week'],
     width: [this.chart.groupBy?.width ?? DEFAULT_WIDTH],
     limit: [this.chart.limit ?? CHART_DEFAULT_VALUES],
+    boardId: [this.burndown.boardId ?? ''],
+    teamId: [this.heatmap.teamId ?? ''],
+    weeks: [this.heatmap.weeks ?? HEATMAP_DEFAULT_WEEKS],
   });
   protected readonly source = toSignal(this.form.controls.source.valueChanges, { initialValue: this.form.controls.source.value });
   private readonly field = toSignal(this.form.controls.field.valueChanges, { initialValue: this.form.controls.field.value });
 
-  protected readonly filters = resource({ loader: () => this.api.invoke(listSavedFilters, {}) });
+  protected readonly filters = resource({
+    params: () => (this.fedByQuery ? true : undefined),
+    loader: () => this.api.invoke(listSavedFilters, {}),
+  });
+  /** The Scrum boards the member sees, for a burndown. */
+  protected readonly boards = resource({
+    params: () => (this.isBurndown ? true : undefined),
+    loader: async () => (await this.api.invoke(listBoards, {})).items.filter((b) => b.kind === 'scrum'),
+  });
+  /** The teams, for a mini-heatmap. */
+  protected readonly teams = resource({
+    params: () => (this.isHeatmap ? true : undefined),
+    loader: async () => (await this.api.invoke(listTeams, {})).items,
+  });
   /** The custom fields known, with their kind: from the suggestions of the query editor. */
   private readonly customFields = resource({
+    params: () => (this.isChart ? true : undefined),
     loader: () => this.api.invoke(suggestQuery, { body: { query: '', cursor: 0 } }),
   });
   protected readonly groupFields = computed<GroupField[]>(() => {
@@ -164,6 +194,8 @@ export class GadgetSettingsDialog {
   /** The settings as the API takes them. */
   private settings(): Record<string, unknown> {
     const value = this.form.getRawValue();
+    if (this.isBurndown) return { boardId: value.boardId || null };
+    if (this.isHeatmap) return { teamId: value.teamId || null, weeks: Number(value.weeks) };
     const source = value.source === 'filter' ? { filterId: value.filterId || null } : { query: this.query().trim() };
     if (this.isList) return { ...source, columns: value.columns, pageSize: value.pageSize };
     if (this.isChart) {
@@ -216,6 +248,9 @@ export class GadgetSettingsDialog {
         'settings.groupBy.period': c.period,
         'settings.groupBy.width': c.width,
         'settings.limit': c.limit,
+        'settings.boardId': c.boardId,
+        'settings.teamId': c.teamId,
+        'settings.weeks': c.weeks,
       }),
     );
   }

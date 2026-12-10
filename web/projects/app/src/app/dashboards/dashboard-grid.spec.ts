@@ -6,6 +6,10 @@
  *
  * L14-US02: the gadgets fed by a query drawn by kind, with a "Settings"
  * action; one whose saved filter is gone says so instead of reading it.
+ *
+ * L14-US03: the burndown and the mini-heatmap drawn with their board or
+ * team, small when a column wide or a row high; one whose board or team is
+ * gone says so.
  */
 import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDropList } from '@angular/cdk/drag-drop';
@@ -19,7 +23,7 @@ import { axeViolations, provideI18nTesting } from 'ui/testing';
 import { DashboardGrid, GadgetMove, GadgetResize } from './dashboard-grid';
 
 function gadget(id: string, width: number, height: number, title: string | null = null): Gadget {
-  return { id, kind: id === 'x' ? 'retired_kind' : 'my_tickets', title, width, height, settings: {}, query: 'assignee = currentUser()', filter: null, filterUnavailable: false };
+  return { id, kind: id === 'x' ? 'retired_kind' : 'my_tickets', title, width, height, settings: {}, query: 'assignee = currentUser()', filter: null, filterUnavailable: false, board: null, boardUnavailable: false, team: null, teamUnavailable: false };
 }
 
 describe('the dashboard grid', () => {
@@ -136,5 +140,37 @@ describe('the dashboard grid', () => {
     expect(await menuItem(0, '.configure')).toBeNull();
     (await menuItem(3, '.configure')).click();
     expect(configured).toEqual([3]);
+  });
+
+  it('draws the burndown and the mini-heatmap with their board or team, small when narrow; a lost board or team says so', async () => {
+    const burndown: Gadget = {
+      ...gadget('bd', 2, 2),
+      kind: 'burndown',
+      settings: { boardId: 'b1' },
+      query: null,
+      board: { id: 'b1', name: 'Platform sprints', estimation: 'points' },
+    };
+    const heatmap: Gadget = {
+      ...gadget('hm', 4, 1),
+      kind: 'workload_heatmap',
+      settings: { teamId: 't1', weeks: 6 },
+      query: null,
+      team: { id: 't1', name: 'Platform' },
+    };
+    const noBoard: Gadget = { ...gadget('nb', 2, 2), kind: 'burndown', settings: { boardId: 'b9' }, query: null, boardUnavailable: true };
+    const noTeam: Gadget = { ...gadget('nt', 2, 2), kind: 'workload_heatmap', settings: { teamId: 't9', weeks: 4 }, query: null, teamUnavailable: true };
+    const { fixture, page, configured, menuItem } = await render([burndown, heatmap, noBoard, noTeam]);
+    const cards = Array.from(page().querySelectorAll<HTMLElement>('.gadget'));
+    expect(cards.map((c) => c.querySelector('h2')?.textContent)).toEqual(['Sprint burndown', 'Team workload', 'Sprint burndown', 'Team workload']);
+    const shown = fixture.debugElement;
+    const burndownGadget = shown.query(By.css('app-burndown-gadget')).componentInstance;
+    expect([burndownGadget.board().id, burndownGadget.compact()]).toEqual(['b1', false]);
+    const heatmapGadget = shown.query(By.css('app-workload-heatmap-gadget')).componentInstance;
+    expect([heatmapGadget.team().id, heatmapGadget.weeks(), heatmapGadget.compact()]).toEqual(['t1', 6, true]);
+    expect(page().querySelectorAll('app-burndown-gadget, app-workload-heatmap-gadget')).toHaveLength(2);
+    expect(cards[2].textContent).toContain('The board of this gadget was deleted, is no longer a Scrum board or is no longer visible to you.');
+    expect(cards[3].textContent).toContain('The team of this gadget was deleted.');
+    (await menuItem(2, '.configure')).click();
+    expect(configured).toEqual([2]);
   });
 });
