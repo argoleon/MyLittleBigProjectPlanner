@@ -24,10 +24,50 @@ const PHONE = {
   lastSeenAt: '2026-11-10T19:00:00Z',
 };
 
+/** A personal API token, as listed once created. */
+const ERP_SYNC = {
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b01',
+  tenantId: MEMBERSHIP.tenantId,
+  tenantSlug: MEMBERSHIP.slug,
+  tenantName: MEMBERSHIP.name,
+  name: 'ERP sync',
+  scopes: ['tickets:read', 'time:write'],
+  expiresOn: '2027-01-10',
+  expiresAt: '2027-01-10T23:00:00Z',
+  expired: false,
+  lastUsedAt: null,
+  createdAt: '2026-12-11T08:00:00Z',
+};
+
+/** Its value, shown once (fake). */
+const ERP_SYNC_VALUE = 'mlbpp_pat_AbCdEf012345' + 's'.repeat(43);
+
 /** The account's API, recording what the page sends. */
 async function mockAccount(page: Page) {
   const sent: { method: string; path: string; body: unknown }[] = [];
   let sessions = [THIS, PHONE];
+  let apiTokens: object[] = [];
+  await page.route('**/api/v1/me/api-tokens', (route) => {
+    if (route.request().method() !== 'POST') return route.fulfill({ json: apiTokens });
+    sent.push({ method: 'POST', path: '/api/v1/me/api-tokens', body: route.request().postDataJSON() });
+    apiTokens = [ERP_SYNC];
+    return route.fulfill({ status: 201, json: { token: ERP_SYNC, value: ERP_SYNC_VALUE } });
+  });
+  await page.route('**/api/v1/me/api-tokens/options', (route) =>
+    route.fulfill({
+      json: {
+        scopes: ['tickets:read', 'tickets:write', 'time:read', 'time:write', 'admin'],
+        maxLifetimeDays: 365,
+        today: '2026-12-11',
+        latestExpiry: '2027-12-11',
+      },
+    }),
+  );
+  await page.route('**/api/v1/me/api-tokens/' + ERP_SYNC.id, (route) => {
+    sent.push({ method: route.request().method(), path: new URL(route.request().url()).pathname, body: null });
+    apiTokens = [];
+    return route.fulfill({ status: 204 });
+  });
   await page.route('**/api/v1/account/mfa', (route) =>
     route.fulfill({ json: { enabled: true, backupCodesLeft: 8, requiredByPolicy: false } }),
   );
@@ -139,6 +179,41 @@ test('another device is signed out from the sessions', async ({ page }) => {
   expect(sent).toEqual([{ method: 'DELETE', path: `/api/v1/me/sessions/${PHONE.id}`, body: null }]);
 });
 
+test('an API token is created, its value shown once, then revoked', async ({ page }) => {
+  const sent = await mockAccount(page);
+  await page.goto('/account');
+  await expect(page.getByText('No API token')).toBeVisible();
+  await page.getByRole('button', { name: 'Create a token' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Create an API token' });
+  await dialog.getByLabel('Name').fill('ERP sync');
+  await dialog.getByRole('checkbox', { name: /^tickets:read/ }).check();
+  await dialog.getByRole('checkbox', { name: /^time:write/ }).check();
+  await dialog.getByRole('button', { name: 'Create the token' }).click();
+
+  const created = page.getByRole('dialog', { name: 'Token created' });
+  await expect(created.getByLabel('Token “ERP sync”')).toHaveValue(ERP_SYNC_VALUE);
+  await expect(created.getByText('it will never be shown again')).toBeVisible();
+  await created.getByRole('button', { name: 'I copied the token' }).click();
+  await expect(created).toBeHidden();
+  // Thirty days ahead by default.
+  expect(sent).toEqual([
+    {
+      method: 'POST',
+      path: '/api/v1/me/api-tokens',
+      body: { name: 'ERP sync', scopes: ['tickets:read', 'time:write'], expiresOn: '2027-01-10' },
+    },
+  ]);
+
+  const row = page.getByRole('row', { name: /ERP sync/ });
+  await expect(row).toContainText(MEMBERSHIP.name);
+  await expect(row).toContainText('Never');
+  await row.getByRole('button', { name: `Revoke the token ERP sync (${MEMBERSHIP.name})` }).click();
+  await page.getByRole('dialog', { name: 'Revoke the token “ERP sync”?' }).getByRole('button', { name: 'Revoke' }).click();
+  await expect(page.getByText('The token is revoked.')).toBeVisible();
+  await expect(page.getByText('No API token')).toBeVisible();
+  expect(sent.at(-1)).toEqual({ method: 'DELETE', path: '/api/v1/me/api-tokens/' + ERP_SYNC.id, body: null });
+});
+
 test('the personal data are exported as a JSON file, dated in the organization’s time zone', async ({ page }) => {
   await mockAccount(page);
   await mockPersonalData(page);
@@ -206,6 +281,13 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.getByRole('dialog')).toBeVisible();
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'erasure').toEqual([]);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+
+        await page.locator('app-api-tokens-card button.create').click();
+        await expect(page.getByRole('dialog').getByRole('checkbox')).toHaveCount(5);
+        await animationsDone(page);
+        expect(await accessibilityViolations(page), 'API token').toEqual([]);
       });
     });
   }

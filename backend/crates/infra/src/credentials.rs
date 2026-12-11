@@ -73,7 +73,11 @@ pub fn token_hash_hex(token: &str) -> String {
 
 /// Constant-time comparison of two secrets (CSRF tokens).
 pub fn constant_time_eq(a: &str, b: &str) -> bool {
-    let (a, b) = (a.as_bytes(), b.as_bytes());
+    constant_time_eq_bytes(a.as_bytes(), b.as_bytes())
+}
+
+/// Constant-time comparison of two byte strings (hashes of API tokens).
+pub fn constant_time_eq_bytes(a: &[u8], b: &[u8]) -> bool {
     if a.len() != b.len() {
         return false;
     }

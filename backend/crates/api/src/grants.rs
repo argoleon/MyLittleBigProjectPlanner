@@ -234,6 +234,7 @@ fn grant_problem(conflict: GrantConflict) -> Problem {
     get,
     path = "/nodes/{id}/access",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listNodeAccess",
     summary = "List who has access to a node",
     description = "Every grant that applies on the node: those made on it (`direct`), then those \
@@ -276,6 +277,7 @@ pub async fn access(
     post,
     path = "/nodes/{id}/grants",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "grantNodeRole",
     summary = "Grant a role on a node to a member or a group",
     description = "The role applies on the node and on its descendants, from the next request. \
@@ -362,6 +364,7 @@ pub async fn grant(
     delete,
     path = "/nodes/{id}/grants/{grantId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "revokeNodeRole",
     summary = "Revoke a role granted on a node",
     description = "Only a grant made on this node: an inherited one is revoked on its `origin`. \
@@ -415,6 +418,7 @@ pub async fn revoke(
     get,
     path = "/nodes/{id}/grant-candidates",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listNodeGrantCandidates",
     summary = "Search the members and groups a role can be granted to",
     description = "The groups, then the active members of the tenant, whose name (or email) holds \
@@ -451,6 +455,7 @@ pub async fn candidates(
     get,
     path = "/nodes/{id}/grantable-roles",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listNodeGrantableRoles",
     summary = "List the roles the member may grant on a node",
     description = "Every role of the tenant for tenant admins; for the members with \
@@ -498,6 +503,7 @@ const MAX_ROLES: usize = 200;
     get,
     path = "/nodes/{id}/my-permissions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "listMyNodePermissions",
     summary = "List the signed-in member's permissions on a node",
     description = "The union of the roles that reach them there: granted to them or to one of \

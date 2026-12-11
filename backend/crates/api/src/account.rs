@@ -122,6 +122,7 @@ fn session_views(
     put,
     path = "/me/preferences",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "updateMyPreferences",
     summary = "Set the language and time zone of the signed-in account",
     description = "Both apply in every tenant of the account. `null` (or absent) means the \
@@ -163,6 +164,7 @@ pub async fn update_preferences(
     post,
     path = "/me/password",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "changeMyPassword",
     summary = "Change the password of the signed-in account",
     description = "Needs the current password. Ends every other session of the account, in every \
@@ -211,7 +213,7 @@ pub async fn change_password(
     accounts::set_password(&mut tx, account, &new_hash).await?;
     accounts::revoke_password_resets(&mut tx, account).await?;
     // Before the commit: if it fails, the other sessions merely ended.
-    let ended = auth.sessions.delete_others(account, tx.session_token()).await?;
+    let ended = auth.sessions.delete_others(account, tx.session_token()?).await?;
     tx.commit().await?;
     auth.limits.clear(&failures_key).await?;
     tracing::info!(account = %account, sessions_ended = ended, "password changed");
@@ -223,6 +225,7 @@ pub async fn change_password(
     get,
     path = "/me/sessions",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "listMySessions",
     summary = "The open sessions of the signed-in account",
     description = "In every tenant of the account: the current one first, then by latest activity.",
@@ -241,7 +244,7 @@ pub async fn sessions(
         .into_iter()
         .map(|m| (m.tenant_id, m.name))
         .collect();
-    let current = SessionStore::id_of(tx.session_token());
+    let current = SessionStore::id_of(tx.session_token()?);
     let listed = state.auth.sessions.list(tx.account_id()).await?;
     tx.commit().await?;
     Ok(ApiJson(session_views(listed, &current, &tenant_names)))
@@ -252,6 +255,7 @@ pub async fn sessions(
     delete,
     path = "/me/sessions/{id}",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "revokeMySession",
     summary = "End a session of the signed-in account",
     description = "The session is refused from its next request on. Not the session of this \
@@ -270,7 +274,7 @@ pub async fn revoke_session(
     tx: TenantTx,
     ApiPath(id): ApiPath<String>,
 ) -> Result<StatusCode, Problem> {
-    if id == SessionStore::id_of(tx.session_token()) {
+    if id == SessionStore::id_of(tx.session_token()?) {
         return Err(Problem::new(ErrorCode::SessionCurrent));
     }
     let account = tx.account_id();

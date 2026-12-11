@@ -164,6 +164,7 @@ fn unavailable(day: domain::calendars::Day) -> Option<UnavailableDayView> {
     get,
     path = "/capacity",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listCapacity",
     summary = "Read the capacity of resources, day by day",
     description = "Any internal member: for each resource of the page, the minutes of each day from \

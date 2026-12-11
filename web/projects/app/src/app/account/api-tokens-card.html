@@ -1,0 +1,91 @@
+<section class="card" aria-labelledby="api-tokens-title">
+  <div class="header">
+    <div class="heading">
+      <h2 id="api-tokens-title" class="card-title">{{ 'account.apiTokens.title' | transloco }}</h2>
+      <p class="intro">{{ 'account.apiTokens.intro' | transloco }}</p>
+    </div>
+    <button matButton="filled" type="button" class="create" (click)="create()">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      {{ 'account.apiTokens.create' | transloco }}
+    </button>
+  </div>
+  @if (notice(); as notice) {
+    <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+      {{ notice.key | transloco }}
+    </p>
+  }
+  @if (tokens.error()) {
+    <ui-error-state [error]="tokens.error()" [headingLevel]="3" (retry)="tokens.reload()" />
+  } @else if (!tokens.hasValue()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else if (tokens.value().length === 0) {
+    <ui-empty-state
+      icon="key"
+      [headingLevel]="3"
+      [title]="'account.apiTokens.empty' | transloco"
+      [message]="'account.apiTokens.emptyHint' | transloco"
+    />
+  } @else {
+    <div class="table-wrap">
+      <table mat-table [dataSource]="tokens.value()" class="table">
+        <caption class="cdk-visually-hidden">{{ 'account.apiTokens.caption' | transloco }}</caption>
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.apiTokens.columns.name' | transloco }}</th>
+          <th mat-cell *matCellDef="let token" scope="row" class="name">{{ token.name }}</th>
+        </ng-container>
+        <ng-container matColumnDef="organization">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.apiTokens.columns.organization' | transloco }}</th>
+          <td mat-cell *matCellDef="let token">{{ token.tenantName }}</td>
+        </ng-container>
+        <ng-container matColumnDef="scopes">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.apiTokens.columns.scopes' | transloco }}</th>
+          <td mat-cell *matCellDef="let token">
+            <ul class="scopes">
+              @for (scope of token.scopes; track scope) {
+                <li class="scope">{{ scope }}</li>
+              }
+            </ul>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="expiry">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.apiTokens.columns.expiry' | transloco }}</th>
+          <td mat-cell *matCellDef="let token">
+            {{ token.expiresOn | localDate: { dateStyle: 'medium' } }}
+            @if (token.expired) {
+              <span class="expired">{{ 'account.apiTokens.expired' | transloco }}</span>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="lastUse">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.apiTokens.columns.lastUse' | transloco }}</th>
+          <td mat-cell *matCellDef="let token">
+            @if (token.lastUsedAt) {
+              {{ token.lastUsedAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}
+            } @else {
+              <span class="secondary">{{ 'account.apiTokens.neverUsed' | transloco }}</span>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef scope="col">
+            <span class="cdk-visually-hidden">{{ 'account.apiTokens.columns.actions' | transloco }}</span>
+          </th>
+          <td mat-cell *matCellDef="let token" class="actions">
+            <button
+              matIconButton
+              type="button"
+              class="revoke"
+              [disabled]="revoking() === token.id"
+              [attr.aria-label]="'account.apiTokens.revokeOf' | transloco: { name: token.name, organization: token.tenantName }"
+              (click)="revoke(token)"
+            >
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let token; columns: columns"></tr>
+      </table>
+    </div>
+  }
+</section>

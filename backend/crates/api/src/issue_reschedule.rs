@@ -391,6 +391,7 @@ async fn require_rights(
     post,
     path = "/issues/{idOrKey}/reschedule",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "rescheduleIssue",
     summary = "Reschedule a ticket, its assignments along",
     description = "Members with `edit` on its project (tenant admins always): the ticket's dates \
@@ -532,6 +533,7 @@ pub async fn reschedule(
     post,
     path = "/issues/{idOrKey}/reschedule-preview",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "previewIssueReschedule",
     summary = "Preview rescheduling a ticket",
     description = "Members with `edit` on its project, and `assign_resources` for a `shift`: how \

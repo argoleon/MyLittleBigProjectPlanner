@@ -187,6 +187,7 @@ async fn send(
     get,
     path = "/tenant/invitations",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listInvitations",
     summary = "List the open invitations",
     description = "Tenant admins only. Invitations not accepted or revoked yet, expired ones \
@@ -226,6 +227,7 @@ pub async fn list(
     post,
     path = "/tenant/invitations",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createInvitation",
     summary = "Invite someone to join the tenant",
     description = "Tenant admins only. Emails a link valid for 7 days. Replaying the same request \
@@ -311,6 +313,7 @@ pub async fn create(
     post,
     path = "/tenant/invitations/{id}/resend",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "resendInvitation",
     summary = "Send an invitation again",
     description = "Tenant admins only. Emails a new link, valid for 7 days from now; the previous \
@@ -358,6 +361,7 @@ pub async fn resend(
     delete,
     path = "/tenant/invitations/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "revokeInvitation",
     summary = "Revoke an invitation",
     description = "Tenant admins only. Its link stops working.",

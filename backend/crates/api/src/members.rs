@@ -208,6 +208,7 @@ pub(crate) fn conflict_problem(conflict: WriteConflict) -> Problem {
     get,
     path = "/tenant/members",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listMembers",
     summary = "List the members of the tenant",
     description = "Tenant admins only. In the order they joined; follow `nextCursor` until it is \
@@ -249,6 +250,7 @@ pub async fn list(
     get,
     path = "/tenant/members/{accountId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getMember",
     summary = "Read a member of the tenant",
     description = "Tenant admins only.",
@@ -288,6 +290,7 @@ pub async fn read(
     put,
     path = "/tenant/members/{accountId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateMember",
     summary = "Change a member's account type and tenant role",
     description = "Tenant admins only. Applies to the member's next request. A member made \
@@ -393,6 +396,7 @@ pub(crate) async fn check_an_admin_stays(
     delete,
     path = "/tenant/members/{accountId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "removeMember",
     summary = "Remove a member from the tenant",
     description = "Tenant admins only. The member leaves the tenant and its groups, and their \

@@ -302,6 +302,7 @@ fn with_etag(mut response: Response, version: i64) -> Response {
     get,
     path = "/resources",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listResources",
     summary = "List the resources of the tenant",
     description = "Any internal member. By name; follow `nextCursor` until it is `null`.",
@@ -359,6 +360,7 @@ pub async fn list(
     post,
     path = "/resources",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "createResource",
     summary = "Create a resource",
     description = "Tenant admins and resource managers. A person linked to a member shows the \
@@ -415,6 +417,7 @@ pub async fn create(
     get,
     path = "/resources/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getResource",
     summary = "Read a resource",
     description = "Any internal member.",
@@ -459,6 +462,7 @@ pub async fn read(
     put,
     path = "/resources/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "updateResource",
     summary = "Change or deactivate a resource",
     description = "Tenant admins and resource managers: every field replaced. `active: false` \
@@ -513,6 +517,7 @@ pub async fn update(
     get,
     path = "/resources/mine",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getMyResource",
     summary = "Read the resource of the signed-in member",
     description = "The person resource linked to the signed-in member's account: where they declare \
@@ -542,6 +547,7 @@ pub async fn mine(mut tx: TenantTx, accept: AcceptLanguage) -> Result<Response, 
     get,
     path = "/resources/linkable-accounts",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listLinkableAccounts",
     summary = "Search the members a person can be linked to",
     description = "Tenant admins and resource managers. The internal members linked to no resource \

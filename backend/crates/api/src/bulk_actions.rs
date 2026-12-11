@@ -377,6 +377,7 @@ fn too_many(count: usize) -> Problem {
     post,
     path = "/bulk-actions/options",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getBulkOptions",
     summary = "What a bulk action can do on a selection",
     description = "The tickets selected that the member sees, whether they change in the request \
@@ -508,6 +509,7 @@ pub async fn options(
     post,
     path = "/bulk-actions/move-plan",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "planBulkMove",
     summary = "What moving a selection to a project takes",
     description = "The types and statuses of the selected tickets (and their sub-tasks) the target \
@@ -758,6 +760,7 @@ fn action_of(body: &ActionBody) -> Result<Action, Problem> {
     post,
     path = "/bulk-actions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createBulkAction",
     summary = "Change several tickets at once",
     description = "Any member, on the tickets they see. Each ticket is checked and changed on its \
@@ -878,6 +881,7 @@ pub async fn create(
     get,
     path = "/bulk-actions/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getBulkAction",
     summary = "A bulk action and its report",
     description = "Its requester only, for 7 days: what became of each ticket, so far.",

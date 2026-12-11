@@ -12,7 +12,7 @@ pub struct AuthPolicy {
 }
 
 /// What the tenant admin sets.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PolicySettings {
     /// Members signing in with a password must use two-step verification.
     pub local_accounts_require_mfa: bool,
@@ -21,6 +21,22 @@ pub struct PolicySettings {
     /// Sign-in methods of the request portal.
     pub portal_password_enabled: bool,
     pub portal_magic_link_enabled: bool,
+    /// The longest lifetime of an API token, in days
+    /// (`domain::api_tokens::MAX_LIFETIME_DAYS_RANGE`).
+    pub api_token_max_lifetime_days: i32,
+}
+
+impl Default for PolicySettings {
+    /// The policy of a new tenant.
+    fn default() -> Self {
+        Self {
+            local_accounts_require_mfa: false,
+            internal_accounts_require_sso: false,
+            portal_password_enabled: true,
+            portal_magic_link_enabled: true,
+            api_token_max_lifetime_days: domain::api_tokens::DEFAULT_MAX_LIFETIME_DAYS,
+        }
+    }
 }
 
 impl AuthPolicy {
@@ -38,6 +54,7 @@ struct Row {
     internal_accounts_require_sso: bool,
     portal_password_enabled: bool,
     portal_magic_link_enabled: bool,
+    api_token_max_lifetime_days: i32,
     version: i64,
 }
 
@@ -49,6 +66,7 @@ impl From<Row> for AuthPolicy {
                 internal_accounts_require_sso: row.internal_accounts_require_sso,
                 portal_password_enabled: row.portal_password_enabled,
                 portal_magic_link_enabled: row.portal_magic_link_enabled,
+                api_token_max_lifetime_days: row.api_token_max_lifetime_days,
             },
             version: row.version,
         }
@@ -61,7 +79,8 @@ pub async fn get(conn: &mut PgConnection) -> Result<AuthPolicy, sqlx::Error> {
         Row,
         r#"
         SELECT local_accounts_require_mfa, internal_accounts_require_sso,
-               portal_password_enabled, portal_magic_link_enabled, version
+               portal_password_enabled, portal_magic_link_enabled, api_token_max_lifetime_days,
+               version
         FROM tenant_auth_policy
         "#
     )
@@ -82,15 +101,18 @@ pub async fn set(
         r#"
         UPDATE tenant_auth_policy
         SET local_accounts_require_mfa = $1, internal_accounts_require_sso = $2,
-            portal_password_enabled = $3, portal_magic_link_enabled = $4, version = version + 1
-        WHERE $5::bigint[] IS NULL OR version = ANY($5)
+            portal_password_enabled = $3, portal_magic_link_enabled = $4,
+            api_token_max_lifetime_days = $5, version = version + 1
+        WHERE $6::bigint[] IS NULL OR version = ANY($6)
         RETURNING local_accounts_require_mfa, internal_accounts_require_sso,
-                  portal_password_enabled, portal_magic_link_enabled, version
+                  portal_password_enabled, portal_magic_link_enabled, api_token_max_lifetime_days,
+                  version
         "#,
         settings.local_accounts_require_mfa,
         settings.internal_accounts_require_sso,
         settings.portal_password_enabled,
         settings.portal_magic_link_enabled,
+        settings.api_token_max_lifetime_days,
         expected_versions
     )
     .fetch_optional(conn)

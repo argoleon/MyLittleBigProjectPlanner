@@ -217,6 +217,7 @@ pub(crate) async fn sums_of(
     get,
     path = "/workload/heatmap",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getWorkloadHeatmap",
     summary = "The workload heatmap",
     description = "Internal members: the active resources (of a team, or with load on a node's \
@@ -431,6 +432,7 @@ pub struct CellView {
     get,
     path = "/workload/cell",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getWorkloadCell",
     summary = "What is behind a cell of the heatmap",
     description = "Internal members: a resource's capacity and load over a period, the tickets \

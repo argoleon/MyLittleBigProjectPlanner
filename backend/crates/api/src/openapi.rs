@@ -14,7 +14,7 @@ use axum::Router;
 use axum::http::{HeaderValue, header};
 use tower_http::set_header::SetResponseHeaderLayer;
 use utoipa::openapi::OpenApi as Contract;
-use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
@@ -51,11 +51,19 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
                        - `?fields=` selects the returned fields.\n\
                        - Translated labels follow `Accept-Language`, then the tenant's default language.\n\n\
                        **Authentication**\n\n\
-                       Endpoints need a session unless stated otherwise: sign in with \
-                       `POST /api/v1/auth/sign-in`, which sets the `mlbpp_session` cookie. Every \
-                       state-changing request (POST, PUT, PATCH, DELETE) must also send the session's \
-                       CSRF token in the `X-CSRF-Token` header (403 `csrf.invalid` otherwise); it is in \
-                       the `mlbpp_csrf` cookie and in `GET /api/v1/auth/session`.",
+                       Endpoints need a session or an API token unless stated otherwise.\n\n\
+                       - **Session** (the web front end): sign in with `POST /api/v1/auth/sign-in`, \
+                       which sets the `mlbpp_session` cookie. Every state-changing request (POST, PUT, \
+                       PATCH, DELETE) must also send the session's CSRF token in the `X-CSRF-Token` \
+                       header (403 `csrf.invalid` otherwise); it is in the `mlbpp_csrf` cookie and in \
+                       `GET /api/v1/auth/session`. Scopes never restrict a session.\n\
+                       - **Personal API token** (scripts, integrations): created in My account, sent as \
+                       `Authorization: Bearer <value>`, on the host of its tenant only, without CSRF \
+                       token. It acts with its owner's permissions, narrowed to its scopes: each \
+                       operation lists the scopes it needs under `bearer` (none listed: any token). A \
+                       write scope also gives the read scope of its family. Invalid, expired or revoked: \
+                       401 `token.invalid`; a scope missing: 403 `insufficient_scope`; an operation \
+                       without `bearer` is for the web front end only: 403 `session_required`.",
         license(name = "MIT", identifier = "MIT"),
     ),
     components(schemas(ErrorCode, ProblemBody)),
@@ -89,7 +97,8 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
 )]
 struct ApiDoc;
 
-/// The `session` cookie scheme required by default.
+/// The `session` cookie scheme required by default, and the `bearer`
+/// scheme of API tokens (`crate::scopes`).
 struct SecuritySchemes;
 
 impl Modify for SecuritySchemes {
@@ -103,6 +112,13 @@ impl Modify for SecuritySchemes {
                  need the `X-CSRF-Token` header.",
             ))),
         );
+        let mut bearer = Http::new(HttpAuthScheme::Bearer);
+        bearer.description = Some(
+            "Personal API token (`mlbpp_pat_…`), created in My account. The scopes an operation \
+             lists are those the token needs."
+                .to_owned(),
+        );
+        components.add_security_scheme(crate::scopes::BEARER_SCHEME, SecurityScheme::Http(bearer));
     }
 }
 
@@ -255,6 +271,87 @@ mod tests {
             assert!(
                 contract["components"]["schemas"][name].is_object(),
                 "{target} is not in the contract"
+            );
+        }
+    }
+
+    /// L15-US01/US02: every operation says what calls it (a scope, any
+    /// token, the web front end only, or nobody signed in), in its own
+    /// `security`, never by falling back to the contract's default.
+    #[test]
+    fn every_operation_declares_its_security() {
+        let contract = contract_value();
+        let known: Vec<&str> = domain::api_tokens::Scope::ALL
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
+        let mut undeclared = Vec::new();
+        for (path, item) in contract["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                let Some(alternatives) = operation["security"].as_array() else {
+                    undeclared.push(format!("{method} {path}"));
+                    continue;
+                };
+                assert!(!alternatives.is_empty(), "{method} {path}: empty security");
+                for alternative in alternatives {
+                    for (scheme, scopes) in alternative.as_object().unwrap() {
+                        assert!(
+                            scheme == crate::scopes::SESSION_SCHEME || scheme == crate::scopes::BEARER_SCHEME,
+                            "{method} {path}: unknown scheme {scheme}"
+                        );
+                        for scope in scopes.as_array().unwrap() {
+                            let scope = scope.as_str().unwrap();
+                            assert!(
+                                scheme == crate::scopes::BEARER_SCHEME && known.contains(&scope),
+                                "{method} {path}: unknown scope {scope} for {scheme}"
+                            );
+                        }
+                    }
+                }
+                let has_bearer = alternatives
+                    .iter()
+                    .any(|a| a.get(crate::scopes::BEARER_SCHEME).is_some());
+                let has_session = alternatives
+                    .iter()
+                    .any(|a| a.get(crate::scopes::SESSION_SCHEME).is_some());
+                assert!(
+                    !has_bearer || has_session,
+                    "{method} {path}: a token operation is also open to the web front end"
+                );
+            }
+        }
+        assert!(
+            undeclared.is_empty(),
+            "operations without security:\n{}",
+            undeclared.join("\n")
+        );
+        let schemes = &contract["components"]["securitySchemes"];
+        assert_eq!(schemes["bearer"]["type"], "http");
+        assert_eq!(schemes["bearer"]["scheme"], "bearer");
+    }
+
+    /// Account security and the tokens themselves are never open to a token.
+    #[test]
+    fn account_security_is_for_the_web_front_end_only() {
+        let table = crate::scopes::ScopeTable::from_contract(&contract());
+        for (method, path) in [
+            ("POST", "/api/v1/me/password"),
+            ("GET", "/api/v1/me/sessions"),
+            ("POST", "/api/v1/me/erasure"),
+            ("POST", "/api/v1/me/switch"),
+            ("GET", "/api/v1/me/api-tokens"),
+            ("POST", "/api/v1/me/api-tokens"),
+            ("DELETE", "/api/v1/me/api-tokens/{id}"),
+            ("POST", "/api/v1/account/mfa/disable"),
+            ("POST", "/api/v1/auth/sign-out"),
+            ("GET", "/api/v1/platform/tenants"),
+            ("POST", "/api/v1/tenant/members/{accountId}/erasure"),
+        ] {
+            let method = axum::http::Method::from_bytes(method.as_bytes()).unwrap();
+            assert_eq!(
+                table.requirement(&method, path),
+                domain::api_tokens::Requirement::SessionOnly,
+                "{method} {path}"
             );
         }
     }
