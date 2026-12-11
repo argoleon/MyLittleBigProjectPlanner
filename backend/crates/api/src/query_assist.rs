@@ -297,6 +297,7 @@ async fn value_suggestions(
     post,
     path = "/search/suggestions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "suggestQuery",
     summary = "Suggest what may come at the cursor of a query",
     description = "Reads the query up to `cursor` in a tolerant way and suggests what the language \
@@ -512,6 +513,7 @@ fn parsed_view(query: &Query) -> ParsedView {
     post,
     path = "/search/parse",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "parseQuery",
     summary = "Read a query of the language as a tree",
     description = "Parses and checks the query, then returns it as a tree (`and` and `or` chains \

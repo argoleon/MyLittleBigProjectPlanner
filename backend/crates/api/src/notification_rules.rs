@@ -232,6 +232,7 @@ async fn rule_list(
     get,
     path = "/project-configs/{id}/notification-rules",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listNotificationRules",
     summary = "List the notification rules of a configuration",
     description = "Tenant admins and configuration admins. One per event, in their order, with the \
@@ -275,6 +276,7 @@ pub async fn list(
     put,
     path = "/project-configs/{id}/notification-rules/{event}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateNotificationRule",
     summary = "Change whom an event notifies, in the draft of a configuration",
     description = "Tenant admins and configuration admins. In the draft, opened if needed. Each \

@@ -73,6 +73,7 @@ pub struct EnabledView {
     get,
     path = "/account/mfa",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "getMfa",
     summary = "My two-step verification",
     responses(
@@ -100,6 +101,7 @@ pub async fn status(mut tx: StagedTenantTx) -> Result<ApiJson<StatusView>, Probl
     post,
     path = "/account/mfa/setup",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "setUpMfa",
     summary = "Start enabling two-step verification",
     description = "Draws a new secret, shown as a QR code and as text. It is only enabled once \
@@ -142,6 +144,7 @@ pub async fn setup(
     post,
     path = "/account/mfa/confirm",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "confirmMfa",
     summary = "Enable two-step verification with a first code",
     description = "A code from the app proves it holds the secret. Answers 8 backup codes, shown \
@@ -191,7 +194,7 @@ pub async fn confirm(
         )
             .into_response());
     }
-    let session = SessionView::new(&member, tx.session());
+    let session = SessionView::new(&member, tx.session()?);
     tx.0.commit().await?;
     Ok(ApiJson(EnabledView {
         backup_codes,
@@ -205,6 +208,7 @@ pub async fn confirm(
     post,
     path = "/account/mfa/disable",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "disableMfa",
     summary = "Disable two-step verification",
     description = "Confirmed by a code from the app or a backup code. Refused when the \

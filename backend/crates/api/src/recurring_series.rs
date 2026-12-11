@@ -1257,6 +1257,7 @@ fn duration_of(body: &SeriesBody, errors: &mut Vec<FieldError>) -> i32 {
     post,
     path = "/recurring-series/preview",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "previewRecurringSeries",
     summary = "The occurrences a recurrence gives",
     description = "Any member: the RRULE the form generates and its first occurrences from its \
@@ -1354,6 +1355,7 @@ pub async fn preview(
     get,
     path = "/nodes/{id}/recurring-series",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listRecurringSeries",
     summary = "The recurring series of a project",
     description = "Members who see the project: its series, oldest first, with their resources.",
@@ -1394,6 +1396,7 @@ pub async fn list(
     post,
     path = "/nodes/{id}/recurring-series",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "createRecurringSeries",
     summary = "Create a recurring series in a project",
     description = "Members with `create_ticket` and `assign_resources` on the project (tenant admins \
@@ -1589,6 +1592,7 @@ async fn next_occurrences(
     get,
     path = "/recurring-series/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getRecurringSeries",
     summary = "Read a recurring series",
     description = "Members who see its project: the series with its next occurrences from today.",
@@ -1713,6 +1717,7 @@ impl OccurrenceTicketView {
     get,
     path = "/recurring-series/{id}/occurrences",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listSeriesOccurrences",
     summary = "The occurrence tickets of a recurring series",
     description = "Members who see its project: its tickets from today on (in the series' time \
@@ -1778,6 +1783,7 @@ pub struct ResourceListView {
     get,
     path = "/resources/{id}/recurring-series",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listResourceRecurringSeries",
     summary = "The recurring series of a resource",
     description = "Members: the series the resource is one of the resources of, on the projects \
@@ -2054,6 +2060,7 @@ fn kept(found: &[OccurrenceTicket], actions: &[Action]) -> Vec<domain::dates::Da
     patch,
     path = "/recurring-series/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "updateRecurringSeries",
     summary = "Change a recurring series: this occurrence, this and the following ones, or all",
     description = "Members with `create_ticket` and `assign_resources` on its project. The body is \
@@ -2416,6 +2423,7 @@ fn trace_forced(tx: &mut TenantTx, id: Uuid, forced: Option<&Vec<OverloadDay>>) 
     delete,
     path = "/recurring-series/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "deleteRecurringSeries",
     summary = "Delete a recurring series: this occurrence, this and the following ones, or all",
     description = "Members with `create_ticket` and `assign_resources` on its project. `this`: the \

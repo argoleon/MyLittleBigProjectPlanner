@@ -958,6 +958,7 @@ pub(crate) async fn insert(
     post,
     path = "/projects/{key}/issues",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createIssue",
     summary = "Create a ticket in a project",
     description = "Members with `create_ticket` on the project (tenant admins always). The ticket \
@@ -1070,6 +1071,7 @@ pub async fn create(
     get,
     path = "/issues/{idOrKey}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getIssue",
     summary = "Read a ticket",
     description = "Whoever sees its project. By id, key (`PLAT-142`) or former key.",
@@ -1144,6 +1146,7 @@ pub async fn read(
     get,
     path = "/projects/{key}/issue-form",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getIssueForm",
     summary = "What creating a ticket in a project offers",
     description = "Members with `create_ticket` on the project. The types of its configuration, \
@@ -1301,6 +1304,7 @@ pub(crate) fn fields_shown(
     get,
     path = "/me/issues",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listMyIssues",
     summary = "List the tickets assigned to the signed-in member or reported by them",
     description = "Newest first; only those of projects they see.",
@@ -1368,6 +1372,7 @@ pub async fn mine(
     get,
     path = "/projects/{key}/people",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listProjectPeople",
     summary = "Search the members or groups a ticket of a project can name",
     description = "Whoever sees the project. The active members of the organization whose name \

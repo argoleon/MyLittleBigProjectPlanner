@@ -107,7 +107,8 @@ fn request_span(request: &Request<Body>) -> Span {
         .extensions()
         .get::<MatchedPath>()
         .map_or("", MatchedPath::as_str);
-    // `tenant` is filled in by the TenantTx extractor once resolved.
+    // `tenant` and `api_token` are filled in by the TenantTx extractor once
+    // resolved.
     let span = tracing::info_span!(
         "request",
         method = %request.method(),
@@ -116,6 +117,7 @@ fn request_span(request: &Request<Body>) -> Span {
         request_id,
         client_ip = tracing::field::Empty,
         tenant = tracing::field::Empty,
+        api_token = tracing::field::Empty,
         otel.name = %format!("{} {route}", request.method()),
         otel.kind = "server",
     );

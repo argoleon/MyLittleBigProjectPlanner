@@ -17,6 +17,21 @@
             </li>
           }
         </ul>
+        <mat-form-field appearance="outline" class="lifetime">
+          <mat-label>{{ 'admin.auth.tokenLifetime' | transloco }}</mat-label>
+          <input
+            matInput
+            type="number"
+            inputmode="numeric"
+            formControlName="apiTokenMaxLifetimeDays"
+            min="1"
+            [max]="maxTokenLifetimeDays"
+            required
+          />
+          <span matTextSuffix>{{ 'admin.auth.tokenLifetimeUnit' | transloco }}</span>
+          <mat-hint>{{ 'admin.auth.tokenLifetimeHint' | transloco }}</mat-hint>
+          <mat-error>{{ 'admin.auth.tokenLifetimeRange' | transloco: { max: maxTokenLifetimeDays } }}</mat-error>
+        </mat-form-field>
         @if (ssoWithoutProvider()) {
           <p class="message warning" role="status">{{ 'admin.auth.ssoWithoutProvider' | transloco }}</p>
         }

@@ -7,6 +7,7 @@
 pub mod absences;
 pub mod account;
 pub mod anonymous_requests;
+pub mod api_tokens;
 pub mod assignments;
 pub mod auth;
 pub mod boards;
@@ -72,6 +73,7 @@ pub mod resources;
 pub mod roles;
 mod routes;
 pub mod saved_filters;
+pub mod scopes;
 pub mod screens;
 pub mod search;
 pub mod sprints;

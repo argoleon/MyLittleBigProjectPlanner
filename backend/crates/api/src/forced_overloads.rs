@@ -97,6 +97,7 @@ pub struct ForcedOverloadPage {
     get,
     path = "/tenant/forced-overloads",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listForcedOverloads",
     summary = "List the forced overloads",
     description = "Tenant admins only, newest first: who forced an assignment beyond its \

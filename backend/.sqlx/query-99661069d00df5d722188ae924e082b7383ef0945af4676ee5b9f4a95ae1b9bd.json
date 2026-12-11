@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE tenant_auth_policy\n        SET local_accounts_require_mfa = $1, internal_accounts_require_sso = $2,\n            portal_password_enabled = $3, portal_magic_link_enabled = $4, version = version + 1\n        WHERE $5::bigint[] IS NULL OR version = ANY($5)\n        RETURNING local_accounts_require_mfa, internal_accounts_require_sso,\n                  portal_password_enabled, portal_magic_link_enabled, version\n        ",
+  "query": "\n        UPDATE tenant_auth_policy\n        SET local_accounts_require_mfa = $1, internal_accounts_require_sso = $2,\n            portal_password_enabled = $3, portal_magic_link_enabled = $4,\n            api_token_max_lifetime_days = $5, version = version + 1\n        WHERE $6::bigint[] IS NULL OR version = ANY($6)\n        RETURNING local_accounts_require_mfa, internal_accounts_require_sso,\n                  portal_password_enabled, portal_magic_link_enabled, api_token_max_lifetime_days,\n                  version\n        ",
   "describe": {
     "columns": [
       {
@@ -49,6 +49,17 @@
       },
       {
         "ordinal": 4,
+        "name": "api_token_max_lifetime_days",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "tenant_auth_policy",
+            "name": "api_token_max_lifetime_days"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -65,6 +76,7 @@
         "Bool",
         "Bool",
         "Bool",
+        "Int4",
         "Int8Array"
       ]
     },
@@ -73,8 +85,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "76137e1ee677d74abedd6f5c81fb05555fbcc93d4083b66363ce7c2baa9ddfcb"
+  "hash": "99661069d00df5d722188ae924e082b7383ef0945af4676ee5b9f4a95ae1b9bd"
 }

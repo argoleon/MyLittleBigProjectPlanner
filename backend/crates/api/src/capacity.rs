@@ -226,6 +226,7 @@ async fn require_resource(tx: &mut TenantTx, id: Uuid) -> Result<(), Problem> {
     get,
     path = "/resources/{id}/capacity-patterns",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listCapacityPatterns",
     summary = "List the capacity periods of a resource",
     description = "Any internal member. By effective date, with the tenant's default capacity, which \
@@ -266,6 +267,7 @@ pub async fn list(
     post,
     path = "/resources/{id}/capacity-patterns",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "createCapacityPattern",
     summary = "Add a capacity period to a resource",
     description = "Tenant admins and resource managers. It applies from its date until the next period.",
@@ -327,6 +329,7 @@ pub async fn create(
     put,
     path = "/resources/{id}/capacity-patterns/{patternId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "updateCapacityPattern",
     summary = "Change a capacity period",
     description = "Tenant admins and resource managers: its date, minutes and label, all replaced.",
@@ -377,6 +380,7 @@ pub async fn update(
     delete,
     path = "/resources/{id}/capacity-patterns/{patternId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "deleteCapacityPattern",
     summary = "Delete a capacity period",
     description = "Tenant admins and resource managers. The previous period, or the tenant's default, \
@@ -416,6 +420,7 @@ pub async fn delete(
     get,
     path = "/tenant/workload-settings",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getWorkloadSettings",
     summary = "Read the workload settings of the tenant",
     description = "Tenant admins only: default capacity, overload tolerance and mode, and whether \
@@ -446,6 +451,7 @@ pub async fn settings(mut tx: TenantTx) -> Result<Response, Problem> {
     put,
     path = "/tenant/workload-settings",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateWorkloadSettings",
     summary = "Change the workload settings of the tenant",
     description = "Tenant admins only. A new default capacity applies at once to every resource \

@@ -6,6 +6,7 @@ pub mod accounts;
 pub mod aggregates;
 pub mod anonymous_requests;
 pub mod antivirus;
+pub mod api_tokens;
 pub mod assignments;
 pub mod attachments;
 pub mod audit;
