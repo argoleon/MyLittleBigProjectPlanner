@@ -236,6 +236,7 @@ pub(crate) fn search_problem(error: SearchError) -> Problem {
     post,
     path = "/search",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "searchWithQuery",
     summary = "Search tickets with the query language",
     description = "Runs a query of the language over the tickets of the projects the member sees \
@@ -550,6 +551,7 @@ pub(crate) fn count_problem(error: infra::search::counts::CountError) -> Problem
     post,
     path = "/search/aggregate",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "countWithQuery",
     summary = "Count tickets per value of a field",
     description = "Runs a query of the language over the tickets the member sees, as `POST /search` \

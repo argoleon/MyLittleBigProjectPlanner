@@ -163,6 +163,7 @@ fn default_name() -> String {
     post,
     path = "/exports",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "createExport",
     summary = "Export the tickets of a query",
     description = "Any member: the tickets they may see, as the query finds them, with the columns \
@@ -280,6 +281,7 @@ async fn mine(tx: &mut TenantTx, id: Uuid) -> Result<ListExport, Problem> {
     get,
     path = "/exports",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listMyExports",
     summary = "The member's exports",
     description = "Those of the last 24 hours, newest first (50 at most).",
@@ -304,6 +306,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<ExportList>, Problem> {
     get,
     path = "/exports/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getExport",
     summary = "Read an export",
     description = "Its requester only, until it expires.",
@@ -325,6 +328,7 @@ pub async fn read(mut tx: TenantTx, ApiPath(id): ApiPath<Uuid>) -> Result<ApiJso
     get,
     path = "/exports/{id}/file",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "downloadExport",
     summary = "Download an export's file",
     description = "Its requester only, once ready and until it expires: a redirect to a link of the \

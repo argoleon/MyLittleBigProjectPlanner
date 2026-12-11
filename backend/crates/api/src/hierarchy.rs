@@ -183,6 +183,7 @@ pub struct BrowseParams {
     get,
     path = "/hierarchy",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "browseHierarchy",
     summary = "Browse one level of the hierarchy, with aggregates",
     description = "Without `under`: the nodes at the top of what the member sees, that is without \
@@ -235,6 +236,7 @@ pub async fn browse(
     get,
     path = "/nodes/{id}/aggregate",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "getNodeAggregate",
     summary = "Read the aggregate of a node",
     description = "Planned load, consumed capacity, progress, open and late tickets over the \

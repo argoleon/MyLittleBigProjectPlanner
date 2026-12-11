@@ -254,6 +254,7 @@ fn overloads_of(moved: &Moved, overloads: &[Overload]) -> Vec<Overload> {
     post,
     path = "/resources/{id}/replacement/preview",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "previewResourceReplacement",
     summary = "Preview replacing a generic resource with a person",
     description = "Tenant admins and resource managers: the assignments that would move from today \
@@ -316,6 +317,7 @@ pub async fn preview(
     post,
     path = "/resources/{id}/replacement",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "replaceResource",
     summary = "Replace a generic resource with a person",
     description = "Tenant admins and resource managers. The assignments of the generic resource move \

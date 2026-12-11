@@ -12,38 +12,42 @@
 }
 
 <div class="layout">
-  <section class="card organizations" aria-labelledby="organizations-title">
-    <h2 id="organizations-title" class="card-title">{{ 'account.organizations.title' | transloco }}</h2>
-    @if (memberships.isLoading() && !memberships.hasValue()) {
-      <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
-    } @else if (memberships.error()) {
-      <ui-error-state [error]="memberships.error()" [headingLevel]="3" (retry)="memberships.reload()" />
-    } @else {
-      <ul class="rows">
-        @for (membership of memberships.value(); track membership.tenantId) {
-          <li class="row">
-            <mat-icon class="row-icon" aria-hidden="true">corporate_fare</mat-icon>
-            <span class="row-text">
-              <span class="row-title">{{ membership.name }}</span>
-              <span class="row-detail">
-                {{ 'shell.role.' + membership.tenantRole | transloco }} ·
-                {{ 'member.accountType.' + membership.accountType | transloco }}
+  <div class="main">
+    <app-api-tokens-card />
+
+    <section class="card organizations" aria-labelledby="organizations-title">
+      <h2 id="organizations-title" class="card-title">{{ 'account.organizations.title' | transloco }}</h2>
+      @if (memberships.isLoading() && !memberships.hasValue()) {
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+      } @else if (memberships.error()) {
+        <ui-error-state [error]="memberships.error()" [headingLevel]="3" (retry)="memberships.reload()" />
+      } @else {
+        <ul class="rows">
+          @for (membership of memberships.value(); track membership.tenantId) {
+            <li class="row">
+              <mat-icon class="row-icon" aria-hidden="true">corporate_fare</mat-icon>
+              <span class="row-text">
+                <span class="row-title">{{ membership.name }}</span>
+                <span class="row-detail">
+                  {{ 'shell.role.' + membership.tenantRole | transloco }} ·
+                  {{ 'member.accountType.' + membership.accountType | transloco }}
+                </span>
               </span>
-            </span>
-            @if (membership.current) {
-              <span class="current">{{ 'account.organizations.current' | transloco }}</span>
-            }
-          </li>
-        }
-      </ul>
-    }
-    @if (myResource.hasValue()) {
-      <a class="my-absences" mat-button [routerLink]="['/workload/resources', myResource.value().id]">
-        <mat-icon aria-hidden="true">event_busy</mat-icon>
-        {{ 'account.myAbsences' | transloco }}
-      </a>
-    }
-  </section>
+              @if (membership.current) {
+                <span class="current">{{ 'account.organizations.current' | transloco }}</span>
+              }
+            </li>
+          }
+        </ul>
+      }
+      @if (myResource.hasValue()) {
+        <a class="my-absences" mat-button [routerLink]="['/workload/resources', myResource.value().id]">
+          <mat-icon aria-hidden="true">event_busy</mat-icon>
+          {{ 'account.myAbsences' | transloco }}
+        </a>
+      }
+    </section>
+  </div>
 
   <div class="side">
     <section class="card" aria-labelledby="preferences-title">

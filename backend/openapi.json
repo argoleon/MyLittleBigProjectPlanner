@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "My Little Big Project Planner API",
-    "description": "REST API of My Little Big Project Planner. The web interface uses this same API.\n\n**Conventions**\n\n- Errors are RFC 9457 Problem Details (`application/problem+json`) with a stable `code`, listed in the `ErrorCode` schema.\n- Updates and deletions require `If-Match` with the resource's `ETag` (428 without it, 412 when the resource changed).\n- Creations accept an `Idempotency-Key` header: replaying the request does not create a duplicate.\n- Lists are paginated with an opaque cursor (`limit`, `cursor`, `nextCursor`).\n- `?fields=` selects the returned fields.\n- Translated labels follow `Accept-Language`, then the tenant's default language.\n\n**Authentication**\n\nEndpoints need a session unless stated otherwise: sign in with `POST /api/v1/auth/sign-in`, which sets the `mlbpp_session` cookie. Every state-changing request (POST, PUT, PATCH, DELETE) must also send the session's CSRF token in the `X-CSRF-Token` header (403 `csrf.invalid` otherwise); it is in the `mlbpp_csrf` cookie and in `GET /api/v1/auth/session`.",
+    "description": "REST API of My Little Big Project Planner. The web interface uses this same API.\n\n**Conventions**\n\n- Errors are RFC 9457 Problem Details (`application/problem+json`) with a stable `code`, listed in the `ErrorCode` schema.\n- Updates and deletions require `If-Match` with the resource's `ETag` (428 without it, 412 when the resource changed).\n- Creations accept an `Idempotency-Key` header: replaying the request does not create a duplicate.\n- Lists are paginated with an opaque cursor (`limit`, `cursor`, `nextCursor`).\n- `?fields=` selects the returned fields.\n- Translated labels follow `Accept-Language`, then the tenant's default language.\n\n**Authentication**\n\nEndpoints need a session or an API token unless stated otherwise.\n\n- **Session** (the web front end): sign in with `POST /api/v1/auth/sign-in`, which sets the `mlbpp_session` cookie. Every state-changing request (POST, PUT, PATCH, DELETE) must also send the session's CSRF token in the `X-CSRF-Token` header (403 `csrf.invalid` otherwise); it is in the `mlbpp_csrf` cookie and in `GET /api/v1/auth/session`. Scopes never restrict a session.\n- **Personal API token** (scripts, integrations): created in My account, sent as `Authorization: Bearer <value>`, on the host of its tenant only, without CSRF token. It acts with its owner's permissions, narrowed to its scopes: each operation lists the scopes it needs under `bearer` (none listed: any token). A write scope also gives the read scope of its family. Invalid, expired or revoked: 401 `token.invalid`; a scope missing: 403 `insufficient_scope`; an operation without `bearer` is for the web front end only: 403 `session_required`.",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -38,7 +38,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/account/mfa/confirm": {
@@ -110,7 +115,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/account/mfa/disable": {
@@ -175,7 +185,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/account/mfa/setup": {
@@ -227,7 +242,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/assignments/preview": {
@@ -309,7 +329,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/assignments/{id}": {
@@ -371,7 +401,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -500,7 +540,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -594,7 +644,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/assignments/{id}/confirm": {
@@ -725,7 +785,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/auth/invitation": {
@@ -1165,7 +1235,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/auth/sign-in": {
@@ -1338,7 +1413,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/auth/sign-out": {
@@ -1373,7 +1453,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/auth/switch": {
@@ -1470,7 +1555,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -1600,7 +1695,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/statuses": {
@@ -1659,7 +1764,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/{id}": {
@@ -1736,7 +1851,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -1865,7 +1990,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -1949,7 +2084,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/{id}/backlog": {
@@ -2035,7 +2180,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/{id}/backlog/moves": {
@@ -2122,7 +2277,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/{id}/cards": {
@@ -2216,7 +2381,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/{id}/moves": {
@@ -2351,7 +2526,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/{id}/rank": {
@@ -2438,7 +2623,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/{id}/sprints": {
@@ -2521,7 +2716,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -2627,7 +2832,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/boards/{id}/velocity": {
@@ -2713,7 +2928,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/bulk-actions": {
@@ -2809,7 +3034,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/bulk-actions/move-plan": {
@@ -2895,7 +3130,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/bulk-actions/options": {
@@ -2981,7 +3226,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/bulk-actions/{id}": {
@@ -3035,7 +3290,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/calendars": {
@@ -3081,7 +3346,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -3201,7 +3476,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/calendars/{id}": {
@@ -3275,7 +3560,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -3416,7 +3711,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -3510,7 +3815,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/calendars/{id}/exceptions": {
@@ -3616,7 +3931,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/calendars/{id}/exceptions/{exceptionId}": {
@@ -3749,7 +4074,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -3843,7 +4178,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/calendars/{id}/year": {
@@ -3919,7 +4264,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/capacity": {
@@ -4032,7 +4387,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/dashboards": {
@@ -4064,7 +4429,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -4172,7 +4547,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/dashboards/last-viewed": {
@@ -4227,7 +4612,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/dashboards/share-candidates": {
@@ -4294,7 +4689,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/dashboards/{id}": {
@@ -4371,7 +4776,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -4490,7 +4905,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -4574,7 +4999,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/dashboards/{id}/gadgets": {
@@ -4705,7 +5140,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/dashboards/{id}/gadgets/{gadgetId}": {
@@ -4836,7 +5281,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -4945,7 +5400,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/dashboards/{id}/shares": {
@@ -5076,7 +5541,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/dashboards/{id}/shares/{shareId}": {
@@ -5207,7 +5682,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -5319,7 +5804,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/events": {
@@ -5365,7 +5860,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/exports": {
@@ -5397,7 +5897,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -5501,7 +6011,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/exports/{id}": {
@@ -5555,7 +6075,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/exports/{id}/file": {
@@ -5630,7 +6160,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/gantt": {
@@ -5706,7 +6246,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/hierarchy": {
@@ -5773,7 +6323,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues": {
@@ -5850,7 +6410,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}": {
@@ -5942,7 +6512,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "patch": {
         "tags": [
@@ -6082,7 +6662,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/activity": {
@@ -6177,7 +6767,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/assignments": {
@@ -6230,7 +6830,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -6357,7 +6967,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/attachments": {
@@ -6413,7 +7033,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -6524,7 +7154,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/attachments/{attachmentId}": {
@@ -6600,7 +7240,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/attachments/{attachmentId}/content": {
@@ -6684,7 +7334,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/attachments/{attachmentId}/thumbnail": {
@@ -6758,7 +7418,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/attachments/{attachmentId}/uploaded": {
@@ -6851,7 +7521,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/comments": {
@@ -6907,7 +7587,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -7018,7 +7708,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/comments/{commentId}": {
@@ -7158,7 +7858,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -7232,7 +7942,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/edit-form": {
@@ -7307,7 +8027,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/fix-versions": {
@@ -7400,7 +8130,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/links": {
@@ -7505,7 +8245,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/links/{linkId}": {
@@ -7581,7 +8331,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       },
       "patch": {
         "tags": [
@@ -7694,7 +8454,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/move": {
@@ -7842,7 +8612,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/move-plan": {
@@ -7947,7 +8727,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/parent": {
@@ -8089,7 +8879,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/remaining": {
@@ -8190,7 +8990,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/reschedule": {
@@ -8332,7 +9142,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/reschedule-preview": {
@@ -8415,7 +9235,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/time-entries": {
@@ -8497,7 +9327,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "time:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -8596,7 +9436,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "time:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/transitions": {
@@ -8674,7 +9524,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -8814,7 +9674,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/watch": {
@@ -8877,7 +9747,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "notifications:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -8937,7 +9817,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "notifications:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/watchers": {
@@ -8990,7 +9880,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "notifications:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/me": {
@@ -9032,7 +9932,249 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/api-tokens": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The API tokens of the signed-in account",
+        "description": "In every tenant of the account, newest first; revoked tokens are left out, expired ones stay until revoked. Values are never returned.",
+        "operationId": "listMyApiTokens",
+        "responses": {
+          "200": {
+            "description": "The tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiToken"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: an external account; `session_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Create an API token in this tenant",
+        "description": "Returns the token's value this once: only a hash of it is kept. The token works in this tenant only, with the member's permissions narrowed to its scopes, until the end of its last day. Not idempotent: replaying creates another token.",
+        "operationId": "createMyApiToken",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created, with its value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `name` required or too long; `scopes` required or `not_entitled`; `expiresOn` `in_past` or `too_far`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: an external account; `csrf.invalid`; `session_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`api_token.limit`: 50 active tokens in this tenant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/api-tokens/options": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "What a new API token of this tenant may carry",
+        "description": "The scopes the signed-in member may choose, and the range of expiry dates.",
+        "operationId": "getMyApiTokenOptions",
+        "responses": {
+          "200": {
+            "description": "The options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: an external account; `session_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/api-tokens/{id}": {
+      "delete": {
+        "tags": [
+          "me"
+        ],
+        "summary": "Revoke an API token of the signed-in account",
+        "description": "In any tenant of the account. The token is refused from its next call on.",
+        "operationId": "revokeMyApiToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "The token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: an external account; `csrf.invalid`; `session_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such token of this account, or already revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/erasure": {
@@ -9107,7 +10249,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/exports": {
@@ -9159,7 +10306,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/exports/{id}": {
@@ -9211,7 +10363,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/exports/{id}/file": {
@@ -9278,7 +10435,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/issues": {
@@ -9354,7 +10516,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/me/memberships": {
@@ -9399,7 +10571,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/notification-preferences": {
@@ -9431,7 +10608,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "notifications:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -9491,7 +10678,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "notifications:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/me/notifications": {
@@ -9586,7 +10783,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "notifications:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/me/notifications/read": {
@@ -9638,7 +10845,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "notifications:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/me/notifications/unread": {
@@ -9670,7 +10887,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "notifications:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/me/password": {
@@ -9745,7 +10972,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/preferences": {
@@ -9807,7 +11039,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/sessions": {
@@ -9852,7 +11089,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/sessions/{id}": {
@@ -9918,7 +11160,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/switch": {
@@ -9980,7 +11227,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/me/time-entries": {
@@ -10063,7 +11315,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "time:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes": {
@@ -10165,7 +11427,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -10273,7 +11545,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}": {
@@ -10349,7 +11631,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -10478,7 +11770,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/access": {
@@ -10553,7 +11855,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/aggregate": {
@@ -10607,7 +11919,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/archiving": {
@@ -10738,7 +12060,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/children": {
@@ -10795,7 +12127,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/confidentiality": {
@@ -10926,7 +12268,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/configuration": {
@@ -10992,7 +12344,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -11096,7 +12458,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/grant-candidates": {
@@ -11193,7 +12565,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/grantable-roles": {
@@ -11268,7 +12650,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/grants": {
@@ -11362,7 +12754,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/grants/{grantId}": {
@@ -11429,7 +12831,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/my-permissions": {
@@ -11486,7 +12898,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/parent-candidates": {
@@ -11573,7 +12995,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/parents": {
@@ -11630,7 +13062,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/parents/{parentId}": {
@@ -11744,7 +13186,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -11819,7 +13271,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "projects:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/recurring-series": {
@@ -11873,7 +13335,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -11979,7 +13451,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/versions": {
@@ -12042,7 +13524,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -12134,7 +13626,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/nodes/{id}/workload": {
@@ -12227,7 +13729,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/ping": {
@@ -12328,7 +13840,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/platform/tenants": {
@@ -12402,7 +13919,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -12520,7 +14042,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/platform/tenants/{id}": {
@@ -12607,7 +14134,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -12726,7 +14258,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -12847,7 +14384,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/portal/{slug}": {
@@ -15253,7 +16795,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -15361,7 +16913,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}": {
@@ -15448,7 +17010,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -15577,7 +17149,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -15671,7 +17253,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/appearance": {
@@ -15802,7 +17394,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/email-templates": {
@@ -15866,7 +17468,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/email-templates/{notice}": {
@@ -15959,7 +17571,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -16023,7 +17645,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/email-templates/{notice}/preview": {
@@ -16116,7 +17748,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/invitations": {
@@ -16219,7 +17861,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -16319,7 +17971,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/invitations/{invitationId}": {
@@ -16425,7 +18087,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/invitations/{invitationId}/resend": {
@@ -16517,7 +18189,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/logos": {
@@ -16611,7 +18293,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/logos/{logoId}": {
@@ -16685,7 +18377,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/logos/{logoId}/content": {
@@ -16780,7 +18482,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/logos/{logoId}/uploaded": {
@@ -16874,7 +18586,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/publication": {
@@ -16995,7 +18717,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/request-type-options": {
@@ -17071,7 +18803,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/request-types": {
@@ -17147,7 +18889,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -17287,7 +19039,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/request-types/order": {
@@ -17383,7 +19145,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/request-types/{requestTypeId}": {
@@ -17492,7 +19264,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -17633,7 +19415,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -17727,7 +19519,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/portals/{id}/status-labels": {
@@ -17803,7 +19605,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -17897,7 +19709,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs": {
@@ -17991,7 +19813,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -18111,7 +19943,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/transition-candidates": {
@@ -18188,7 +20030,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/transition-roles": {
@@ -18247,7 +20099,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}": {
@@ -18352,7 +20214,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -18493,7 +20365,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -18587,7 +20469,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/draft": {
@@ -18671,7 +20563,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -18792,7 +20694,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/duplicate": {
@@ -18934,7 +20846,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/fields": {
@@ -19010,7 +20932,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -19150,7 +21082,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/fields/{fieldId}": {
@@ -19244,7 +21186,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -19395,7 +21347,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -19499,7 +21461,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/issue-types": {
@@ -19575,7 +21547,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -19715,7 +21697,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/issue-types/order": {
@@ -19811,7 +21803,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/issue-types/{typeId}": {
@@ -19905,7 +21907,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -20056,7 +22068,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -20160,7 +22182,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/migration-plan": {
@@ -20246,7 +22278,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/migrations": {
@@ -20377,7 +22419,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/migrations/{migrationId}": {
@@ -20451,7 +22503,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/notification-rules": {
@@ -20527,7 +22589,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/notification-rules/{event}": {
@@ -20661,7 +22733,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/projects": {
@@ -20725,7 +22807,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/publish": {
@@ -20848,7 +22940,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/publish-impact": {
@@ -20922,7 +23024,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/resolved-screen": {
@@ -21047,7 +23159,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/screens": {
@@ -21123,7 +23245,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -21263,7 +23395,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/screens/{screenId}": {
@@ -21406,7 +23548,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -21522,7 +23674,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/workflow-statuses/{statusId}": {
@@ -21657,7 +23819,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -21751,7 +23923,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/workflow-transitions/{transitionId}": {
@@ -21886,7 +24068,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -21980,7 +24172,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/workflows": {
@@ -22056,7 +24258,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -22190,7 +24402,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/workflows/{workflowId}": {
@@ -22325,7 +24547,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -22429,7 +24661,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/workflows/{workflowId}/statuses": {
@@ -22575,7 +24817,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/project-configs/{id}/workflows/{workflowId}/transitions": {
@@ -22721,7 +24973,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/projects/{key}/issue-form": {
@@ -22806,7 +25068,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/projects/{key}/issues": {
@@ -22947,7 +25219,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/projects/{key}/people": {
@@ -23036,7 +25318,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/recurring-series/preview": {
@@ -23120,7 +25412,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/recurring-series/{id}": {
@@ -23182,7 +25484,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -23310,7 +25622,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "patch": {
         "tags": [
@@ -23463,7 +25785,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/recurring-series/{id}/occurrences": {
@@ -23563,7 +25895,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/reference-items": {
@@ -23656,7 +25998,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -23801,7 +26153,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/reference-items/{id}": {
@@ -23914,7 +26276,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -24069,7 +26441,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -24152,7 +26534,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources": {
@@ -24273,7 +26665,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -24393,7 +26795,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/linkable-accounts": {
@@ -24470,7 +26882,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/mine": {
@@ -24526,7 +26948,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}": {
@@ -24615,7 +27047,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -24756,7 +27198,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/absences": {
@@ -24840,7 +27292,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -24958,7 +27420,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/absences/{absenceId}": {
@@ -25099,7 +27571,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -25193,7 +27675,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/assignments": {
@@ -25306,7 +27798,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/capacity-patterns": {
@@ -25360,7 +27862,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -25488,7 +28000,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/capacity-patterns/{patternId}": {
@@ -25629,7 +28151,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -25723,7 +28255,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/days": {
@@ -25810,7 +28352,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/exceptions": {
@@ -25894,7 +28446,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -25998,7 +28560,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/exceptions/{exceptionId}": {
@@ -26131,7 +28703,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -26225,7 +28807,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/recurring-series": {
@@ -26279,7 +28871,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/replacement": {
@@ -26373,7 +28975,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/resources/{id}/replacement/preview": {
@@ -26457,7 +29069,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/saved-filters": {
@@ -26489,7 +29111,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -26597,7 +29229,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/saved-filters/share-groups": {
@@ -26664,7 +29306,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/saved-filters/{id}": {
@@ -26741,7 +29393,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -26870,7 +29532,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -26954,7 +29626,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/search": {
@@ -27030,7 +29712,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/search/aggregate": {
@@ -27106,7 +29798,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/search/parse": {
@@ -27168,7 +29870,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/search/suggestions": {
@@ -27244,7 +29956,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/sprints/{id}": {
@@ -27321,7 +30043,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -27450,7 +30182,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -27544,7 +30286,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/sprints/{id}/burndown": {
@@ -27608,7 +30360,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/sprints/{id}/close": {
@@ -27731,7 +30493,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/sprints/{id}/scope": {
@@ -27785,7 +30557,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/sprints/{id}/start": {
@@ -27916,7 +30698,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/teams": {
@@ -27970,7 +30762,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -28090,7 +30892,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/teams/{id}": {
@@ -28185,7 +30997,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -28326,7 +31148,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -28410,7 +31242,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/teams/{id}/members/{resourceId}": {
@@ -28477,7 +31319,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -28542,7 +31394,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/teams/{id}/workload": {
@@ -28635,7 +31497,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant": {
@@ -28735,7 +31607,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/tenant/auth-policy": {
@@ -28785,14 +31662,24 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
           "authentication-settings"
         ],
         "summary": "Change the authentication policy of the tenant",
-        "description": "Tenant admins only. Every field is required.",
+        "description": "Tenant admins only. Every field is required, except `apiTokenMaxLifetimeDays` (absent: unchanged).",
         "operationId": "updateAuthPolicy",
         "parameters": [
           {
@@ -28835,7 +31722,7 @@
             }
           },
           "400": {
-            "description": "Invalid JSON",
+            "description": "Invalid JSON; `validation_failed`: `apiTokenMaxLifetimeDays` `out_of_range`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -28884,7 +31771,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/forced-overloads": {
@@ -28958,7 +31855,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/groups": {
@@ -29032,7 +31939,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -29140,7 +32057,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/groups/{id}": {
@@ -29227,7 +32154,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -29356,7 +32293,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -29440,7 +32387,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/groups/{id}/members/{accountId}": {
@@ -29507,7 +32464,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -29572,7 +32539,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/invitations": {
@@ -29664,7 +32641,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -29772,7 +32759,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/invitations/{id}": {
@@ -29868,7 +32865,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/invitations/{id}/resend": {
@@ -29950,7 +32957,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/members": {
@@ -30042,7 +33059,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/members/{accountId}": {
@@ -30129,7 +33156,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -30258,7 +33295,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -30352,7 +33399,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/members/{accountId}/erasure": {
@@ -30458,7 +33515,12 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
       }
     },
     "/api/v1/tenant/oidc-providers": {
@@ -30503,7 +33565,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -30587,7 +33659,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/oidc-providers/{id}": {
@@ -30674,7 +33756,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -30803,7 +33895,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -30887,7 +33989,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/oidc-providers/{id}/test": {
@@ -30961,7 +34073,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/roles": {
@@ -31055,7 +34177,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "post": {
         "tags": [
@@ -31175,7 +34307,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/roles/{id}": {
@@ -31280,7 +34422,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -31421,7 +34573,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -31515,7 +34677,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/tenant/workload-settings": {
@@ -31565,7 +34737,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       },
       "put": {
         "tags": [
@@ -31664,7 +34846,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/time-entries/{id}": {
@@ -31795,7 +34987,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "time:write"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -31860,7 +35062,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "time:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/versions/{id}": {
@@ -31914,7 +35126,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       },
       "delete": {
         "tags": [
@@ -32008,7 +35230,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       },
       "patch": {
         "tags": [
@@ -32129,7 +35361,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/versions/{id}/release": {
@@ -32252,7 +35494,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/versions/{id}/release-notes": {
@@ -32337,7 +35589,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/versions/{id}/unrelease": {
@@ -32440,7 +35702,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/workload/availability": {
@@ -32547,7 +35819,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/workload/cell": {
@@ -32640,7 +35922,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/workload/conflicts": {
@@ -32743,7 +36035,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/workload/heatmap": {
@@ -32855,7 +36157,17 @@
               }
             }
           }
-        }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "workload:read"
+            ]
+          }
+        ]
       }
     }
   },
@@ -33493,6 +36805,168 @@
           }
         }
       },
+      "ApiScope": {
+        "type": "string",
+        "description": "A scope of the API: what a token may do. A write scope also gives the\nread scope of its family; `admin` gives tenant administration only.",
+        "enum": [
+          "tickets:read",
+          "tickets:write",
+          "projects:read",
+          "projects:write",
+          "workload:read",
+          "workload:write",
+          "time:read",
+          "time:write",
+          "dashboards:read",
+          "dashboards:write",
+          "notifications:read",
+          "notifications:write",
+          "admin"
+        ]
+      },
+      "ApiToken": {
+        "type": "object",
+        "description": "A token of the signed-in account. Its value is never shown again.",
+        "required": [
+          "id",
+          "tenantId",
+          "tenantSlug",
+          "tenantName",
+          "name",
+          "scopes",
+          "expiresOn",
+          "expiresAt",
+          "expired",
+          "createdAt"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expired": {
+            "type": "boolean",
+            "description": "Expired: kept in the list until revoked."
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The end of that day: refused from then on."
+          },
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day it works, in its owner's time zone at creation.",
+            "example": "2027-03-31"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Last call made with it, to the minute; `null`: never used."
+          },
+          "name": {
+            "type": "string",
+            "example": "ERP sync"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiScope"
+            }
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The tenant it works in, only."
+          },
+          "tenantName": {
+            "type": "string",
+            "example": "Acme Industrie"
+          },
+          "tenantSlug": {
+            "type": "string",
+            "example": "acme"
+          }
+        }
+      },
+      "ApiTokenInput": {
+        "type": "object",
+        "description": "`POST /me/api-tokens` body.",
+        "required": [
+          "name",
+          "scopes",
+          "expiresOn"
+        ],
+        "properties": {
+          "expiresOn": {
+            "type": "string",
+            "format": "date",
+            "description": "Last day it works, in the member's time zone: from today to the\ntenant's maximum lifetime ahead (`maxLifetimeDays` of the options)."
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiScope"
+            },
+            "description": "At least one; `admin` for tenant and configuration admins only."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "expiresOn": "2027-03-31",
+          "name": "ERP sync",
+          "scopes": [
+            "tickets:read",
+            "time:write"
+          ]
+        }
+      },
+      "ApiTokenOptions": {
+        "type": "object",
+        "description": "What the signed-in member may put on a new token of this tenant.",
+        "required": [
+          "scopes",
+          "maxLifetimeDays",
+          "today",
+          "latestExpiry"
+        ],
+        "properties": {
+          "latestExpiry": {
+            "type": "string",
+            "format": "date",
+            "description": "The latest expiry."
+          },
+          "maxLifetimeDays": {
+            "type": "integer",
+            "format": "int32",
+            "description": "The tenant's longest lifetime, in days.",
+            "example": 365
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApiScope"
+            },
+            "description": "The scopes the member may choose."
+          },
+          "today": {
+            "type": "string",
+            "format": "date",
+            "description": "Today in the member's time zone: the earliest expiry."
+          }
+        }
+      },
       "AssignTarget": {
         "type": "string",
         "description": "Whom the Assign post-function assigns the ticket to.",
@@ -34076,6 +37550,17 @@
           "portalMagicLinkEnabled"
         ],
         "properties": {
+          "apiTokenMaxLifetimeDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The longest lifetime of a personal API token, 1 to 365 days (365 by\ndefault). Tokens already created keep their expiry. Always returned;\nabsent from an update: unchanged.",
+            "example": 365,
+            "maximum": 365,
+            "minimum": 1
+          },
           "internalAccountsRequireSso": {
             "type": "boolean",
             "description": "Internal members sign in through an enabled OIDC provider of the\ntenant, except the members marked as local accounts. Without an\nenabled provider, nobody is held to it."
@@ -34095,6 +37580,7 @@
         },
         "additionalProperties": false,
         "example": {
+          "apiTokenMaxLifetimeDays": 365,
           "internalAccountsRequireSso": true,
           "localAccountsRequireMfa": true,
           "portalMagicLinkEnabled": true,
@@ -36631,6 +40117,24 @@
           }
         }
       },
+      "CreatedApiToken": {
+        "type": "object",
+        "description": "A token just created, with its value: shown this once.",
+        "required": [
+          "token",
+          "value"
+        ],
+        "properties": {
+          "token": {
+            "$ref": "#/components/schemas/ApiToken"
+          },
+          "value": {
+            "type": "string",
+            "description": "Send it as `Authorization: Bearer <value>`. Never shown again: only\na hash of it is kept.",
+            "example": "mlbpp_pat_Q2xhdWRlLW1scHBfX2V4YW1wbGVfc2VjcmV0X3ZhbHVlX29ubHk"
+          }
+        }
+      },
       "Dashboard": {
         "type": "object",
         "description": "A dashboard with its gadgets.",
@@ -37094,7 +40598,7 @@
       },
       "ErrorCode": {
         "type": "string",
-        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `issue_link.cycle` | 409 | This dependency would close a cycle: a ticket would wait for itself |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n| `portal.slug_taken` | 409 | Another portal of the organization has this address |\n| `portal.slug_locked` | 409 | The address of a published portal does not change: unpublish it first |\n| `portal.published` | 409 | A published portal cannot be deleted: unpublish it first |\n| `portal.logo_not_scanned` | 409 | The logo is still being uploaded or checked by the antivirus |\n| `portal.option_not_allowed` | 400 | An option the portal's visibility does not allow is on: see errors |\n| `portal.sign_in_required` | 401 | Sign in to open this portal |\n| `portal.access_denied` | 403 | Your account does not give access to this portal |\n| `portal.project_locked` | 409 | The project of a portal with request types cannot change |\n| `request_type.limit` | 409 | This portal has the maximum number of request types |\n| `dashboard.limit` | 409 | You have the maximum number of dashboards |\n| `dashboard.gadget_limit` | 409 | This dashboard has the maximum number of gadgets |\n| `dashboard.share_limit` | 409 | This dashboard has the maximum number of shares |\n| `portal_invitation.pending` | 409 | This email has an open invitation to the portal: send it again instead |\n| `portal_invitation.accepted` | 409 | This email accepted an invitation to the portal already |\n| `portal_invitation.closed` | 409 | This invitation is accepted or revoked: it cannot be sent again |\n| `portal.invitations_not_allowed` | 409 | An internal portal takes no invitations |\n| `portal.link_invalid` | 400 | This link is invalid, expired or already used |\n| `portal.sign_up_disabled` | 403 | This portal does not take sign-ups |\n| `portal.organization_sign_in` | 403 | Sign in with your organization account |\n| `portal.anonymous_disabled` | 403 | This portal does not take requests without an account |\n| `portal.submission_rejected` | 400 | This request was rejected |\n| `captcha.invalid` | 400 | The anti-spam check failed or expired: try again |\n| `portal.tracking_link_invalid` | 403 | This tracking link is invalid or no longer works |\n",
+        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `token.invalid` | 401 | Invalid, expired or revoked API token |\n| `insufficient_scope` | 403 | The API token lacks the scope this operation requires |\n| `session_required` | 403 | Only available from the web application, not with an API token |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `issue_link.cycle` | 409 | This dependency would close a cycle: a ticket would wait for itself |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n| `portal.slug_taken` | 409 | Another portal of the organization has this address |\n| `portal.slug_locked` | 409 | The address of a published portal does not change: unpublish it first |\n| `portal.published` | 409 | A published portal cannot be deleted: unpublish it first |\n| `portal.logo_not_scanned` | 409 | The logo is still being uploaded or checked by the antivirus |\n| `portal.option_not_allowed` | 400 | An option the portal's visibility does not allow is on: see errors |\n| `portal.sign_in_required` | 401 | Sign in to open this portal |\n| `portal.access_denied` | 403 | Your account does not give access to this portal |\n| `portal.project_locked` | 409 | The project of a portal with request types cannot change |\n| `request_type.limit` | 409 | This portal has the maximum number of request types |\n| `dashboard.limit` | 409 | You have the maximum number of dashboards |\n| `api_token.limit` | 409 | You have the maximum number of active API tokens in this organization |\n| `dashboard.gadget_limit` | 409 | This dashboard has the maximum number of gadgets |\n| `dashboard.share_limit` | 409 | This dashboard has the maximum number of shares |\n| `portal_invitation.pending` | 409 | This email has an open invitation to the portal: send it again instead |\n| `portal_invitation.accepted` | 409 | This email accepted an invitation to the portal already |\n| `portal_invitation.closed` | 409 | This invitation is accepted or revoked: it cannot be sent again |\n| `portal.invitations_not_allowed` | 409 | An internal portal takes no invitations |\n| `portal.link_invalid` | 400 | This link is invalid, expired or already used |\n| `portal.sign_up_disabled` | 403 | This portal does not take sign-ups |\n| `portal.organization_sign_in` | 403 | Sign in with your organization account |\n| `portal.anonymous_disabled` | 403 | This portal does not take requests without an account |\n| `portal.submission_rejected` | 400 | This request was rejected |\n| `captcha.invalid` | 400 | The anti-spam check failed or expired: try again |\n| `portal.tracking_link_invalid` | 403 | This tracking link is invalid or no longer works |\n",
         "enum": [
           "bad_request",
           "validation_failed",
@@ -37113,6 +40617,9 @@
           "unauthenticated",
           "forbidden",
           "csrf.invalid",
+          "token.invalid",
+          "insufficient_scope",
+          "session_required",
           "auth.invalid_credentials",
           "auth.reset_token_invalid",
           "auth.invalid_code",
@@ -37225,6 +40732,7 @@
           "portal.project_locked",
           "request_type.limit",
           "dashboard.limit",
+          "api_token.limit",
           "dashboard.gadget_limit",
           "dashboard.share_limit",
           "portal_invitation.pending",
@@ -51424,6 +54932,11 @@
       }
     },
     "securitySchemes": {
+      "bearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "description": "Personal API token (`mlbpp_pat_…`), created in My account. The scopes an operation lists are those the token needs."
+      },
       "session": {
         "type": "apiKey",
         "in": "cookie",

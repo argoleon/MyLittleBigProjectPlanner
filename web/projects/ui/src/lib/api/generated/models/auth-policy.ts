@@ -8,6 +8,13 @@
 export interface AuthPolicy {
 
   /**
+   * The longest lifetime of a personal API token, 1 to 365 days (365 by
+   * default). Tokens already created keep their expiry. Always returned;
+   * absent from an update: unchanged.
+   */
+  apiTokenMaxLifetimeDays?: (number | null);
+
+  /**
    * Internal members sign in through an enabled OIDC provider of the
    * tenant, except the members marked as local accounts. Without an
    * enabled provider, nobody is held to it.

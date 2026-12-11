@@ -20,6 +20,7 @@ const POLICY = {
   localAccountsRequireMfa: true,
   portalPasswordEnabled: true,
   portalMagicLinkEnabled: true,
+  apiTokenMaxLifetimeDays: 365,
 };
 
 const PROVIDER = {
@@ -149,6 +150,26 @@ describe('AuthenticationSettings', () => {
     await click(root().querySelector('form button[type="submit"]'));
     const next = await reply('/api/v1/tenant/auth-policy', POLICY, 200, { ETag: '"6"' });
     expect(next.request.headers.get('If-Match')).toBe('"5"');
+  });
+
+  it('sets the longest lifetime of API tokens, from 1 to 365 days', async () => {
+    const { root, reply, text, click, settle } = await open();
+    const lifetime = root().querySelector('input[formcontrolname="apiTokenMaxLifetimeDays"]') as HTMLInputElement;
+    expect(lifetime.value).toBe('365');
+    const type = async (value: string) => {
+      lifetime.value = value;
+      lifetime.dispatchEvent(new Event('input'));
+      lifetime.dispatchEvent(new Event('blur'));
+      await settle();
+    };
+    await type('400');
+    await click(root().querySelector('form button[type="submit"]'));
+    expect(text('form mat-error')).toBe('From 1 to 365 days.');
+    await type('90');
+    await click(root().querySelector('form button[type="submit"]'));
+    const put = await reply('/api/v1/tenant/auth-policy', { ...POLICY, apiTokenMaxLifetimeDays: 90 }, 200, { ETag: '"5"' });
+    expect(put.request.body).toEqual({ ...POLICY, apiTokenMaxLifetimeDays: 90 });
+    expect(text('[role="status"]')).toBe('The policy is saved.');
   });
 
   it('warns that SSO cannot be required without an enabled provider', async () => {

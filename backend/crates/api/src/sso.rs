@@ -59,7 +59,8 @@ fn require_tenant_admin(tx: &TenantTx) -> Result<(), Problem> {
         "localAccountsRequireMfa": true,
         "internalAccountsRequireSso": true,
         "portalPasswordEnabled": true,
-        "portalMagicLinkEnabled": true
+        "portalMagicLinkEnabled": true,
+        "apiTokenMaxLifetimeDays": 365
     })
 )]
 pub struct PolicyBody {
@@ -74,6 +75,12 @@ pub struct PolicyBody {
     portal_password_enabled: bool,
     /// Request portal: sign-in with a link sent by email.
     portal_magic_link_enabled: bool,
+    /// The longest lifetime of a personal API token, 1 to 365 days (365 by
+    /// default). Tokens already created keep their expiry. Always returned;
+    /// absent from an update: unchanged.
+    #[serde(default)]
+    #[schema(minimum = 1, maximum = 365, example = 365)]
+    api_token_max_lifetime_days: Option<i32>,
 }
 
 impl From<PolicySettings> for PolicyBody {
@@ -83,17 +90,22 @@ impl From<PolicySettings> for PolicyBody {
             internal_accounts_require_sso: s.internal_accounts_require_sso,
             portal_password_enabled: s.portal_password_enabled,
             portal_magic_link_enabled: s.portal_magic_link_enabled,
+            api_token_max_lifetime_days: Some(s.api_token_max_lifetime_days),
         }
     }
 }
 
-impl From<PolicyBody> for PolicySettings {
-    fn from(b: PolicyBody) -> Self {
-        Self {
-            local_accounts_require_mfa: b.local_accounts_require_mfa,
-            internal_accounts_require_sso: b.internal_accounts_require_sso,
-            portal_password_enabled: b.portal_password_enabled,
-            portal_magic_link_enabled: b.portal_magic_link_enabled,
+impl PolicyBody {
+    /// The settings it sets over `current`.
+    fn settings_over(self, current: PolicySettings) -> PolicySettings {
+        PolicySettings {
+            local_accounts_require_mfa: self.local_accounts_require_mfa,
+            internal_accounts_require_sso: self.internal_accounts_require_sso,
+            portal_password_enabled: self.portal_password_enabled,
+            portal_magic_link_enabled: self.portal_magic_link_enabled,
+            api_token_max_lifetime_days: self
+                .api_token_max_lifetime_days
+                .unwrap_or(current.api_token_max_lifetime_days),
         }
     }
 }
@@ -109,6 +121,7 @@ fn policy_response(policy: AuthPolicy) -> Response {
     get,
     path = "/tenant/auth-policy",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getAuthPolicy",
     summary = "Authentication policy of the tenant",
     description = "Tenant admins only.",
@@ -132,16 +145,19 @@ pub async fn get_policy(mut tx: TenantTx) -> Result<Response, Problem> {
     put,
     path = "/tenant/auth-policy",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateAuthPolicy",
     summary = "Change the authentication policy of the tenant",
-    description = "Tenant admins only. Every field is required.",
+    description = "Tenant admins only. Every field is required, except `apiTokenMaxLifetimeDays` \
+                   (absent: unchanged).",
     params(("If-Match" = String, Header, description = "ETag of the version being replaced, or `*`")),
     request_body = PolicyBody,
     responses(
         (status = 200, description = "The new policy", body = PolicyBody, headers(
             ("ETag" = String, description = "New version of the policy"),
         )),
-        (status = 400, description = "Invalid JSON", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "Invalid JSON; `validation_failed`: `apiTokenMaxLifetimeDays` \
+                                      `out_of_range`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The policy changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -155,7 +171,12 @@ pub async fn update_policy(
 ) -> Result<Response, Problem> {
     require_tenant_admin(&tx)?;
     let if_match = require_if_match(&headers)?;
-    let policy = infra::auth_policy::set(&mut tx, &body.into(), if_match.versions())
+    if let Some(days) = body.api_token_max_lifetime_days {
+        domain::api_tokens::validate_max_lifetime(days).map_err(Problem::validation)?;
+    }
+    let current = infra::auth_policy::get(&mut tx).await?;
+    let settings = body.settings_over(current.settings);
+    let policy = infra::auth_policy::set(&mut tx, &settings, if_match.versions())
         .await?
         .ok_or(Problem::new(ErrorCode::PreconditionFailed))?;
     tx.commit().await?;
@@ -326,6 +347,7 @@ fn provider_response(provider: Provider, redirect_uri: String, status: StatusCod
     get,
     path = "/tenant/oidc-providers",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listOidcProviders",
     summary = "OIDC providers of the tenant",
     description = "Tenant admins only. In creation order; a tenant has few.",
@@ -353,6 +375,7 @@ pub async fn list_providers(State(state): State<AppState>, mut tx: TenantTx) -> 
     post,
     path = "/tenant/oidc-providers",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createOidcProvider",
     summary = "Add an OIDC provider",
     description = "Tenant admins only. Register `redirectUri` (in the answer) at the provider.",
@@ -409,6 +432,7 @@ pub async fn create_provider(
     get,
     path = "/tenant/oidc-providers/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getOidcProvider",
     summary = "An OIDC provider of the tenant",
     description = "Tenant admins only.",
@@ -457,6 +481,7 @@ pub async fn read_provider(
     put,
     path = "/tenant/oidc-providers/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateOidcProvider",
     summary = "Change an OIDC provider",
     description = "Tenant admins only. Without `clientSecret`, the stored secret is kept.",
@@ -520,6 +545,7 @@ pub async fn update_provider(
     delete,
     path = "/tenant/oidc-providers/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteOidcProvider",
     summary = "Remove an OIDC provider",
     description = "Tenant admins only.",
@@ -556,6 +582,7 @@ pub async fn delete_provider(
     post,
     path = "/tenant/oidc-providers/{id}/test",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "testOidcProvider",
     summary = "Check that an OIDC provider answers",
     description = "Tenant admins only. Reads the provider's metadata from its issuer.",

@@ -339,6 +339,7 @@ async fn record_event(
     get,
     path = "/issues/{idOrKey}/time-entries",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["time:read"])),
     operation_id = "listIssueTimeEntries",
     summary = "The time logged on a ticket",
     description = "Whoever sees its project: the entries, newest work date first, with the time \
@@ -388,6 +389,7 @@ pub async fn list(
     post,
     path = "/issues/{idOrKey}/time-entries",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["time:write"])),
     operation_id = "createIssueTimeEntry",
     summary = "Log time on a ticket",
     description = "Members with `log_time` on its project (tenant admins always), for themselves. \
@@ -503,6 +505,7 @@ async fn locked(
     put,
     path = "/time-entries/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["time:write"])),
     operation_id = "updateTimeEntry",
     summary = "Change a time entry",
     description = "Its author while they hold `log_time` on the project, or those who administer \
@@ -589,6 +592,7 @@ pub async fn update(
     delete,
     path = "/time-entries/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["time:write"])),
     operation_id = "deleteTimeEntry",
     summary = "Delete a time entry",
     description = "Its author while they hold `log_time` on the project, or those who administer \
@@ -634,6 +638,7 @@ pub async fn delete(
     get,
     path = "/me/time-entries",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["time:read"])),
     operation_id = "listMyTimeEntries",
     summary = "The time the signed-in member logged over a period",
     description = "Their entries with a work date from `from` to `to` (local dates), oldest \

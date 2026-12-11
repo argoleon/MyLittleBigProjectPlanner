@@ -419,7 +419,8 @@ async fn the_tenant_policy_forces_members_without_mfa_to_enroll() {
             "localAccountsRequireMfa": false,
             "internalAccountsRequireSso": false,
             "portalPasswordEnabled": true,
-            "portalMagicLinkEnabled": true
+            "portalMagicLinkEnabled": true,
+            "apiTokenMaxLifetimeDays": 365
         })
     );
     let (status, _) = send(
@@ -434,7 +435,10 @@ async fn the_tenant_policy_forces_members_without_mfa_to_enroll() {
             .json(&policy),
     )
     .await;
-    assert_eq!((status, updated), (200, policy));
+    // The longest token lifetime, left out, is kept.
+    let mut expected = policy.clone();
+    expected["apiTokenMaxLifetimeDays"] = json!(365);
+    assert_eq!((status, updated), (200, expected));
 
     // The member's next sign-in can only enroll.
     let (enrolling, body) = sign_in(&api, &db.tenant_a, &member).await;

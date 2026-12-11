@@ -378,6 +378,7 @@ fn with(types: &[IssueType], changed: TypeNode) -> Vec<TypeNode> {
     get,
     path = "/project-configs/{id}/issue-types",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listIssueTypes",
     summary = "List the issue types of a configuration",
     description = "Tenant admins and configuration admins. In their order; from the draft if the \
@@ -417,6 +418,7 @@ pub async fn list(
     get,
     path = "/project-configs/{id}/issue-types/{typeId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getIssueType",
     summary = "Read an issue type",
     description = "Tenant admins and configuration admins. From the draft if the configuration has \
@@ -454,6 +456,7 @@ pub async fn read(
     post,
     path = "/project-configs/{id}/issue-types",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createIssueType",
     summary = "Add an issue type to the draft of a configuration",
     description = "Tenant admins and configuration admins. It goes last, in the draft, opened if \
@@ -523,6 +526,7 @@ pub async fn create(
     put,
     path = "/project-configs/{id}/issue-types/{typeId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateIssueType",
     summary = "Change an issue type in the draft of a configuration",
     description = "Tenant admins and configuration admins. In the draft, opened if needed; its `key` \
@@ -588,6 +592,7 @@ pub async fn update(
     delete,
     path = "/project-configs/{id}/issue-types/{typeId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteIssueType",
     summary = "Remove an issue type from the draft of a configuration",
     description = "Tenant admins and configuration admins. From the draft, opened if needed, from \
@@ -643,6 +648,7 @@ pub async fn delete(
     put,
     path = "/project-configs/{id}/issue-types/order",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "reorderIssueTypes",
     summary = "Order the issue types in the draft of a configuration",
     description = "Tenant admins and configuration admins. Every type once, in the new order; each \

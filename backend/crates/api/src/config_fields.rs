@@ -680,6 +680,7 @@ fn with_etag(language: &Language, view: FieldView, version: i64) -> Response {
     get,
     path = "/project-configs/{id}/fields",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listFields",
     summary = "List the fields of a configuration",
     description = "Tenant admins and configuration admins. System fields and custom fields, in \
@@ -721,6 +722,7 @@ pub async fn list(
     get,
     path = "/project-configs/{id}/fields/{fieldId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getField",
     summary = "Read a field",
     description = "Tenant admins and configuration admins. From the draft if the configuration has \
@@ -758,6 +760,7 @@ pub async fn read(
     post,
     path = "/project-configs/{id}/fields",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createField",
     summary = "Add a custom field to the draft of a configuration",
     description = "Tenant admins and configuration admins. It goes last, in the draft, opened if \
@@ -828,6 +831,7 @@ pub async fn create(
     put,
     path = "/project-configs/{id}/fields/{fieldId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateField",
     summary = "Change a field in the draft of a configuration",
     description = "Tenant admins and configuration admins. In the draft, opened if needed, with its \
@@ -908,6 +912,7 @@ fn trimmed(labels: &BTreeMap<String, String>) -> BTreeMap<String, String> {
     delete,
     path = "/project-configs/{id}/fields/{fieldId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteField",
     summary = "Remove a custom field from the draft of a configuration",
     description = "Tenant admins and configuration admins. From the draft, opened if needed, with \

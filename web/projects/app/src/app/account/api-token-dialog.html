@@ -1,0 +1,98 @@
+@if (created(); as created) {
+  <h2 mat-dialog-title>{{ 'account.apiTokens.createdTitle' | transloco }}</h2>
+  <mat-dialog-content>
+    <p class="warning" role="status">
+      <mat-icon aria-hidden="true">warning</mat-icon>
+      <span>{{ 'account.apiTokens.createdWarning' | transloco }}</span>
+    </p>
+    <mat-form-field appearance="outline" class="field">
+      <mat-label>{{ 'account.apiTokens.value' | transloco: { name: created.token.name } }}</mat-label>
+      <input matInput class="value" readonly [value]="created.value" (focus)="$any($event.target).select()" />
+      <button matIconSuffix matIconButton type="button" class="copy" [attr.aria-label]="'account.apiTokens.copy' | transloco" (click)="copy()">
+        <mat-icon aria-hidden="true">{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+      </button>
+      <mat-hint>{{ 'account.apiTokens.usage' | transloco }}</mat-hint>
+    </mat-form-field>
+    @if (copied()) {
+      <p class="copied" role="status">{{ 'account.apiTokens.copied' | transloco }}</p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton="filled" type="button" class="done" (click)="done()">{{ 'account.apiTokens.done' | transloco }}</button>
+  </mat-dialog-actions>
+} @else {
+  <h2 mat-dialog-title>{{ 'account.apiTokens.createTitle' | transloco }}</h2>
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <mat-dialog-content class="fields">
+      <p class="intro">{{ 'account.apiTokens.createIntro' | transloco }}</p>
+      @if (errorKey(); as errorKey) {
+        <p class="message error" role="alert">{{ errorKey | transloco }}</p>
+      }
+      @if (options.error()) {
+        <ui-error-state [error]="options.error()" [headingLevel]="3" (retry)="options.reload()" />
+      } @else if (options.value(); as options) {
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'account.apiTokens.name' | transloco }}</mat-label>
+          <input matInput formControlName="name" autocomplete="off" required [maxlength]="nameMax" />
+          <mat-hint>{{ 'account.apiTokens.nameHint' | transloco }}</mat-hint>
+          <mat-error>
+            {{ form.controls.name.getError('api') ?? (form.controls.name.hasError('maxlength') ? 'errors.field.too_long' : 'errors.field.required') | transloco }}
+          </mat-error>
+        </mat-form-field>
+
+        <fieldset class="scopes" [attr.aria-describedby]="scopesMissing() ? 'scopes-error' : 'scopes-hint'">
+          <legend class="legend">{{ 'account.apiTokens.scopes' | transloco }}</legend>
+          <p id="scopes-hint" class="hint">{{ 'account.apiTokens.scopesHint' | transloco }}</p>
+          <ul class="scope-list">
+            @for (scope of options.scopes; track scope) {
+              <li>
+                <mat-checkbox [checked]="chosen().has(scope)" (change)="toggle(scope, $event.checked)">
+                  <span class="scope">{{ scope }}</span>
+                  <span class="scope-text">{{ 'account.apiTokens.scope.' + scope | transloco }}</span>
+                </mat-checkbox>
+              </li>
+            }
+          </ul>
+          @if (scopesMissing()) {
+            <p id="scopes-error" class="field-error" role="alert">{{ 'account.apiTokens.scopesRequired' | transloco }}</p>
+          }
+        </fieldset>
+
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'account.apiTokens.expiresOn' | transloco }}</mat-label>
+          <input
+            matInput
+            [matDatepicker]="picker"
+            formControlName="expiresOn"
+            [min]="minDate(options)"
+            [max]="maxDate(options)"
+            required
+          />
+          <mat-datepicker-toggle matIconSuffix [for]="picker" />
+          <mat-datepicker #picker />
+          <mat-hint>
+            {{ 'account.apiTokens.expiresOnHint' | transloco: { days: options.maxLifetimeDays, latest: (options.latestExpiry | localDate: { dateStyle: 'medium' }) } }}
+          </mat-hint>
+          <mat-error>
+            {{
+              form.controls.expiresOn.getError('api') ??
+                (form.controls.expiresOn.hasError('matDatepickerMax')
+                  ? 'errors.field.too_far'
+                  : form.controls.expiresOn.hasError('matDatepickerMin')
+                    ? 'errors.field.in_past'
+                    : 'errors.field.required') | transloco
+            }}
+          </mat-error>
+        </mat-form-field>
+      } @else {
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+      }
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+      <button matButton="filled" type="submit" class="submit" [disabled]="saving() || !options.hasValue()">
+        {{ 'account.apiTokens.submit' | transloco }}
+      </button>
+    </mat-dialog-actions>
+  </form>
+}

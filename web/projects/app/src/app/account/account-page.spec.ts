@@ -2,12 +2,13 @@
  * Integration tests of My account, with the API mocked at the HTTP level
  * and the real translations.
  */
+import { Clipboard } from '@angular/cdk/clipboard';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { AccountSession, Me, provideApi, provideMaterialDefaults } from 'ui';
+import { AccountSession, ApiToken, ApiTokenOptions, Me, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { AccountPage } from './account-page';
@@ -58,11 +59,50 @@ const PHONE: AccountSession = {
 
 const MFA_ON = { enabled: true, backupCodesLeft: 8, requiredByPolicy: false };
 
+const ERP: ApiToken = {
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b01',
+  tenantId: 't1',
+  tenantSlug: 'acme',
+  tenantName: 'Acme Industrie',
+  name: 'ERP sync',
+  scopes: ['tickets:read', 'time:write'],
+  expiresOn: '2027-03-31',
+  expiresAt: '2027-03-31T22:00:00Z',
+  expired: false,
+  lastUsedAt: '2026-12-11T08:30:00Z',
+  createdAt: '2026-12-01T08:00:00Z',
+};
+
+const IMPORT: ApiToken = {
+  ...ERP,
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b02',
+  tenantId: 't2',
+  tenantSlug: 'services',
+  tenantName: 'Acme Services',
+  name: 'Portal import',
+  scopes: ['tickets:write'],
+  expiresOn: '2026-11-20',
+  expired: true,
+  lastUsedAt: null,
+};
+
+const OPTIONS: ApiTokenOptions = {
+  scopes: ['tickets:read', 'tickets:write', 'time:write', 'admin'],
+  maxLifetimeDays: 365,
+  today: '2026-12-11',
+  latestExpiry: '2027-12-11',
+};
+
 function problem(status: number, code: string, errors: object[] = []) {
   return { type: `urn:mlbpp:problem:${code}`, title: code, status, code, errors };
 }
 
-async function open({ mfa = MFA_ON as object, sessions = [THIS, PHONE], myResource = null as object | null } = {}) {
+async function open({
+  mfa = MFA_ON as object,
+  sessions = [THIS, PHONE],
+  myResource = null as object | null,
+  tokens = [ERP, IMPORT] as ApiToken[],
+} = {}) {
   localStorage.clear();
   TestBed.configureTestingModule({
     providers: [
@@ -99,6 +139,7 @@ async function open({ mfa = MFA_ON as object, sessions = [THIS, PHONE], myResour
   await reply(get('/api/v1/account/mfa'), mfa);
   await reply(get('/api/v1/me/sessions'), sessions);
   await reply(get('/api/v1/me/memberships'), MEMBERSHIPS);
+  await reply(get('/api/v1/me/api-tokens'), tokens);
   // Linked to a resource, or not (404).
   if (myResource) await reply(get('/api/v1/resources/mine'), myResource);
   else await reply(get('/api/v1/resources/mine'), problem(404, 'not_found'), 404);
@@ -272,6 +313,122 @@ describe('AccountPage', () => {
 
     TestBed.inject(MatDialog).closeAll();
     await reply(get('/api/v1/me/sessions'), [THIS]);
+  });
+
+  it('lists the API tokens of every organization, with their scopes, expiry and last use', async () => {
+    const { page, text } = await open();
+    const card = page().querySelector('app-api-tokens-card')!;
+    expect(text(card.querySelector('h2'))).toBe('Personal API tokens');
+    const rows = Array.from(card.querySelectorAll('tr.mat-mdc-row')).map((row) =>
+      Array.from(row.querySelectorAll('th, td')).map((cell) =>
+        cell.querySelector('li') ? Array.from(cell.querySelectorAll('li')).map(text).join(' ') : text(cell),
+      ),
+    );
+    expect(rows).toEqual([
+      ['ERP sync', 'Acme Industrie', 'tickets:read time:write', 'Mar 31, 2027', 'Dec 11, 2026, 9:30 AM', 'delete'],
+      ['Portal import', 'Acme Services', 'tickets:write', 'Nov 20, 2026 Expired', 'Never', 'delete'],
+    ]);
+    expect(card.querySelector('button[aria-label="Revoke the token ERP sync (Acme Industrie)"]')).not.toBeNull();
+    expect(await axeViolations(card)).toEqual([]);
+  });
+
+  it('says when the account has no API token', async () => {
+    const { page, text } = await open({ tokens: [] });
+    const card = page().querySelector('app-api-tokens-card')!;
+    expect(text(card.querySelector('ui-empty-state'))).toContain('No API token');
+    expect(card.querySelector('table')).toBeNull();
+  });
+
+  it('revokes a token once confirmed', async () => {
+    const { reply, get, page, text, click, dialog } = await open();
+    const card = page().querySelector('app-api-tokens-card')!;
+    const revoke = card.querySelector('button[aria-label="Revoke the token Portal import (Acme Services)"]');
+    await click(revoke);
+    expect(text(dialog().querySelector('h2'))).toBe('Revoke the token “Portal import”?');
+    expect(text(dialog().querySelector('p'))).toContain('Acme Services');
+    // Cancelled: nothing is sent.
+    await click(Array.from(dialog().querySelectorAll('button')).find((b) => text(b) === 'Cancel')!);
+    await click(revoke);
+    await click(Array.from(dialog().querySelectorAll('button')).find((b) => text(b) === 'Revoke')!);
+    const revoked = await reply((url) => url === `/api/v1/me/api-tokens/${IMPORT.id}`, null, 204);
+    expect(revoked.request.method).toBe('DELETE');
+    await reply(get('/api/v1/me/api-tokens'), [ERP]);
+    expect(text(card.querySelector('[role="status"]'))).toBe('The token is revoked.');
+    expect(card.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+  });
+
+  it('creates a token and shows its value once', async () => {
+    const { reply, get, page, text, click, dialog, type } = await open({ tokens: [] });
+    await click(page().querySelector('app-api-tokens-card button.create'));
+    expect(text(dialog().querySelector('h2'))).toBe('Create an API token');
+    await reply(get('/api/v1/me/api-tokens/options'), OPTIONS);
+    const scopes = Array.from(dialog().querySelectorAll('mat-checkbox')).map((c) => text(c.querySelector('.scope')));
+    expect(scopes).toEqual(['tickets:read', 'tickets:write', 'time:write', 'admin']);
+    const hints = Array.from(dialog().querySelectorAll('mat-hint')).map((hint) => text(hint));
+    expect(hints).toContain('At most 365 days: until Dec 11, 2027.');
+    expect(await axeViolations(dialog())).toEqual([]);
+
+    // Neither a name nor a scope: nothing is sent.
+    await click(dialog().querySelector('button[type="submit"]'));
+    expect(text(dialog().querySelector('mat-error'))).toBe('This field is required.');
+    expect(text(dialog().querySelector('#scopes-error'))).toBe('Choose at least one scope.');
+
+    await type(dialog(), 'name', '  ERP sync ');
+    const tick = async (scope: string) => {
+      const box = Array.from(dialog().querySelectorAll('mat-checkbox')).find((c) => text(c.querySelector('.scope')) === scope)!;
+      await click(box.querySelector('input'));
+    };
+    await tick('time:write');
+    await tick('tickets:read');
+    await click(dialog().querySelector('button[type="submit"]'));
+    const created = await reply((url, method) => url === '/api/v1/me/api-tokens' && method === 'POST', {
+      token: { ...ERP, lastUsedAt: null },
+      value: 'mlbpp_pat_AbCdEf012345' + 's'.repeat(43),
+    }, 201);
+    // 30 days ahead by default.
+    expect(created.request.body).toEqual({ name: 'ERP sync', scopes: ['tickets:read', 'time:write'], expiresOn: '2027-01-10' });
+
+    expect(text(dialog().querySelector('h2'))).toBe('Token created');
+    expect(text(dialog().querySelector('.warning'))).toContain('it will never be shown again');
+    const value = dialog().querySelector('input.value') as HTMLInputElement;
+    expect(value.value).toBe('mlbpp_pat_AbCdEf012345' + 's'.repeat(43));
+    expect(value.readOnly).toBe(true);
+    const copied: string[] = [];
+    TestBed.inject(Clipboard).copy = (text: string) => copied.push(text) > 0;
+    await click(dialog().querySelector('button.copy'));
+    expect(copied).toEqual([value.value]);
+    expect(text(dialog().querySelector('.copied'))).toBe('Token copied to the clipboard.');
+    expect(await axeViolations(dialog())).toEqual([]);
+
+    await click(dialog().querySelector('button.done'));
+    await reply(get('/api/v1/me/api-tokens'), [ERP]);
+    expect(page().querySelectorAll('app-api-tokens-card tr.mat-mdc-row').length).toBe(1);
+  });
+
+  it('shows why a token is refused', async () => {
+    const { reply, get, page, text, click, dialog, type } = await open({ tokens: [] });
+    await click(page().querySelector('app-api-tokens-card button.create'));
+    await reply(get('/api/v1/me/api-tokens/options'), OPTIONS);
+    await type(dialog(), 'name', 'Admin script');
+    await click(Array.from(dialog().querySelectorAll('mat-checkbox input')).at(-1)!);
+    await click(dialog().querySelector('button[type="submit"]'));
+    await reply(
+      (url, method) => url === '/api/v1/me/api-tokens' && method === 'POST',
+      problem(400, 'validation_failed', [
+        { field: 'scopes', code: 'not_entitled' },
+        { field: 'expiresOn', code: 'too_far' },
+      ]),
+      400,
+    );
+    expect(text(dialog().querySelector('mat-error'))).toBe('Beyond the organization’s longest lifetime.');
+
+    await click(dialog().querySelector('button[type="submit"]'));
+    await reply((url, method) => url === '/api/v1/me/api-tokens' && method === 'POST', problem(409, 'api_token.limit'), 409);
+    expect(text(dialog().querySelector('[role="alert"]'))).toBe(
+      'You have the maximum number of active tokens in this organization (50).',
+    );
+    // Still the form: no value was shown.
+    expect(dialog().querySelector('input.value')).toBeNull();
   });
 
   it('opens two-step verification from its switch, which only follows what holds', async () => {

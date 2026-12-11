@@ -169,15 +169,18 @@ async fn every_tenant_has_a_policy_that_its_admin_can_change() {
             internal_accounts_require_sso: false,
             portal_password_enabled: true,
             portal_magic_link_enabled: true,
+            api_token_max_lifetime_days: 365,
         },
         "the defaults"
     );
+    assert_eq!(policy.settings, PolicySettings::default());
 
     let wanted = PolicySettings {
         local_accounts_require_mfa: true,
         internal_accounts_require_sso: true,
         portal_password_enabled: true,
         portal_magic_link_enabled: false,
+        api_token_max_lifetime_days: 90,
     };
     let changed = auth_policy::set(&mut tx, &wanted, Some(&[policy.version]))
         .await

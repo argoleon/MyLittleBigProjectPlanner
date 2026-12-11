@@ -371,6 +371,7 @@ async fn with_draft(tx: &mut TenantTx, id: Uuid) -> Result<(configs_repo::Config
     get,
     path = "/project-configs/{id}/migration-plan",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getMigrationPlan",
     summary = "List what publishing the draft removes, to map",
     description = "Tenant admins and configuration admins. Each status and type the draft removes, \
@@ -415,6 +416,7 @@ pub async fn plan_of(
     post,
     path = "/project-configs/{id}/migrations",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "startMigration",
     summary = "Map what the draft removes and migrate its tickets, then publish",
     description = "Tenant admins and configuration admins. Every removed status and type of the \
@@ -522,6 +524,7 @@ pub async fn start(
     get,
     path = "/project-configs/{id}/migrations/{migrationId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getMigration",
     summary = "Follow a migration",
     description = "Tenant admins and configuration admins. Its state and the tickets moved so far.",

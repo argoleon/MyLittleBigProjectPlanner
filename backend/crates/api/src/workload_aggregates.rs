@@ -131,6 +131,7 @@ fn kind(scale: Scale) -> &'static str {
     get,
     path = "/nodes/{id}/workload",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getNodeWorkload",
     summary = "Load against capacity of a node",
     description = "Members who see the node: per week or month, the load planned on its distinct \
@@ -197,6 +198,7 @@ pub async fn node(
     get,
     path = "/teams/{id}/workload",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getTeamWorkload",
     summary = "Load against capacity of a team",
     description = "Internal members: per week or month, the load and capacity of the team's active \
