@@ -201,6 +201,7 @@ async fn send(
     get,
     path = "/portals/{id}/invitations",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listPortalInvitations",
     summary = "List the invitations of a portal",
     description = "Tenant admins only. Every invitation, whatever its status, in creation order.",
@@ -238,6 +239,7 @@ pub async fn list(
     post,
     path = "/portals/{id}/invitations",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "invitePortal",
     summary = "Invite an email to a portal",
     description = "Tenant admins only, on a portal that is not internal. Emails a link valid for 7 days, \
@@ -306,6 +308,7 @@ pub async fn create(
     post,
     path = "/portals/{id}/invitations/{invitationId}/resend",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "resendPortalInvitation",
     summary = "Send an invitation to a portal again",
     description = "Tenant admins only. Emails a new link, valid for 7 days from now; the previous link \
@@ -356,6 +359,7 @@ pub async fn resend(
     delete,
     path = "/portals/{id}/invitations/{invitationId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "revokePortalInvitation",
     summary = "Revoke an invitation to a portal",
     description = "Tenant admins only. A pending invitation's link stops working; an accepted one no \

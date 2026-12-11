@@ -108,3 +108,9 @@
   background: var(--mat-sys-tertiary-container);
   color: var(--mat-sys-on-tertiary-container);
 }
+
+.lifetime {
+  display: block;
+  max-width: 320px;
+  margin-bottom: var(--app-space-2);
+}

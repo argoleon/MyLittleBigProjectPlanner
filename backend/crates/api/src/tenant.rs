@@ -4,7 +4,11 @@
 //! the tenant of the request is already set for row-level security, on
 //! behalf of a signed-in member of that tenant: the extractor answers 401
 //! without a valid session, and 403 when a state-changing request lacks the
-//! session's CSRF token (see [`crate::auth`]). [`PublicTenantTx`] is the same
+//! session's CSRF token (see [`crate::auth`]). A personal API token
+//! (`Authorization: Bearer`, L15-US01) stands for the session of its owner,
+//! in its own tenant only, for the operations whose scopes it holds
+//! ([`crate::scopes`]): 401 `token.invalid` otherwise, 403
+//! `insufficient_scope` or `session_required`. [`PublicTenantTx`] is the same
 //! without a session, for the few endpoints used before signing in. There is
 //! no other database handle in [`AppState`]'s public surface used by
 //! handlers, so neither the tenant context nor authentication can be
@@ -23,8 +27,11 @@ use std::ops::{Deref, DerefMut};
 use std::sync::Arc;
 
 use axum::extract::FromRequestParts;
+use axum::extract::MatchedPath;
+use axum::http::header::AUTHORIZATION;
 use axum::http::header::HOST;
 use axum::http::request::Parts;
+use domain::api_tokens::{Refusal, Scope, parse_token, records_use};
 use domain::tenancy::{Tenancy, tenant_slug_from_host};
 use infra::accounts::Member;
 use infra::grants::NodeGrants;
@@ -37,6 +44,7 @@ use infra::uuid::Uuid;
 
 use crate::auth::Auth;
 use crate::problem::{ErrorCode, Problem};
+use crate::scopes::ScopeTable;
 
 /// Shared state of the API.
 #[derive(Debug, Clone)]
@@ -61,6 +69,9 @@ pub struct AppState {
     pub(crate) portal_quota: domain::portal_branding::QuotaDefaults,
     /// The limits portals set, as last read.
     pub(crate) portal_limits: Arc<crate::portal_quota::LimitCache>,
+    /// What API tokens need to call each operation, read from the contract
+    /// by the router; empty (every token refused) until then.
+    pub(crate) scopes: Arc<ScopeTable>,
 }
 
 impl AppState {
@@ -82,7 +93,16 @@ impl AppState {
             captcha_difficulty: domain::captcha::DEFAULT_DIFFICULTY,
             portal_quota: domain::portal_branding::QuotaDefaults::default(),
             portal_limits: Arc::default(),
+            scopes: Arc::default(),
         }
+    }
+
+    /// Checks API tokens against `scopes` (the router does it with the
+    /// contract's).
+    #[must_use]
+    pub(crate) fn with_scopes(mut self, scopes: ScopeTable) -> Self {
+        self.scopes = Arc::new(scopes);
+        self
     }
 
     /// Takes the requests a minute to portals of `defaults`
@@ -203,14 +223,23 @@ impl FromRequestParts<AppState> for PublicTenantTx {
     }
 }
 
+/// How the member of a [`TenantTx`] authenticated.
+#[derive(Debug)]
+enum Credential {
+    /// The session cookie of the web front end.
+    Session { token: String, session: Session },
+    /// A personal API token, with its scopes.
+    ApiToken { id: Uuid, scopes: Vec<Scope> },
+}
+
 /// A database transaction bound to the request's tenant, on behalf of a
 /// signed-in, active internal member of that tenant whose session is
-/// complete (two-step verification done, when required).
+/// complete (two-step verification done, when required), or who sent one
+/// of their API tokens.
 #[derive(Debug)]
 pub struct TenantTx {
     inner: PublicTenantTx,
-    session_token: String,
-    session: Session,
+    credential: Credential,
     member: Member,
 }
 
@@ -239,27 +268,60 @@ impl TenantTx {
     }
 
     /// Who writes, and from where, for the history of tickets: the member,
-    /// from the interface (a session cookie). API tokens (L15) and the MCP server
-    /// (L16) will set their own origin here.
+    /// from the interface (a session cookie) or the API (a token). The MCP
+    /// server (L16) will set its own origin here.
     pub fn author(&self) -> infra::audit::Author {
+        let origin = match self.credential {
+            Credential::Session { .. } => domain::audit::Origin::Interface,
+            Credential::ApiToken { .. } => domain::audit::Origin::Api,
+        };
         infra::audit::Author {
             actor_id: Some(self.member.account_id),
-            origin: domain::audit::Origin::Interface,
+            origin,
         }
     }
 
-    pub(crate) fn session(&self) -> &Session {
-        &self.session
+    /// The API token the request came with, if any.
+    pub fn api_token(&self) -> Option<Uuid> {
+        match self.credential {
+            Credential::ApiToken { id, .. } => Some(id),
+            Credential::Session { .. } => None,
+        }
     }
 
-    pub(crate) fn session_token(&self) -> &str {
-        &self.session_token
+    /// The scopes of the request's API token; `None` for a session, which
+    /// scopes never restrict.
+    pub fn scopes(&self) -> Option<&[Scope]> {
+        match &self.credential {
+            Credential::ApiToken { scopes, .. } => Some(scopes),
+            Credential::Session { .. } => None,
+        }
+    }
+
+    /// The session of the request: 403 `session_required` for an API token
+    /// (the contract keeps tokens away from these operations already).
+    pub(crate) fn session(&self) -> Result<&Session, Problem> {
+        match &self.credential {
+            Credential::Session { session, .. } => Ok(session),
+            Credential::ApiToken { .. } => Err(Problem::new(ErrorCode::SessionRequired)),
+        }
+    }
+
+    /// The token of the request's session, as [`Self::session`].
+    pub(crate) fn session_token(&self) -> Result<&str, Problem> {
+        match &self.credential {
+            Credential::Session { token, .. } => Ok(token),
+            Credential::ApiToken { .. } => Err(Problem::new(ErrorCode::SessionRequired)),
+        }
     }
 
     /// Where the session stands: always `Complete` for a [`TenantTx`]
-    /// itself, any stage for a [`StagedTenantTx`].
+    /// itself (and for an API token), any stage for a [`StagedTenantTx`].
     pub fn stage(&self) -> SessionStage {
-        self.session.stage
+        match &self.credential {
+            Credential::Session { session, .. } => session.stage,
+            Credential::ApiToken { .. } => SessionStage::Complete,
+        }
     }
 
     pub async fn commit(self) -> Result<(), Problem> {
@@ -272,23 +334,116 @@ impl TenantTx {
         // The tenant first: an unknown host is a 404 whoever asks.
         let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
         let (session_token, session) = state.auth.session_of(parts, inner.tenant_id).await?;
-        let member = infra::accounts::find(&mut inner, session.account_id)
-            .await?
-            .filter(|member| member.active)
-            // Suspended or removed since sign-in.
-            .ok_or(Problem::new(ErrorCode::Unauthenticated))?;
-        if !member.account_type.reaches_internal_app() {
-            // External members use the request portal only, whatever their role.
-            return Err(Problem::new(ErrorCode::Forbidden));
-        }
-        // `app_my_memberships()` answers for this account only.
-        infra::db::set_account(&mut inner, member.account_id).await?;
+        let member =
+            active_internal_member(&mut inner, session.account_id, ErrorCode::Unauthenticated).await?;
         Ok(Self {
             inner,
-            session_token,
-            session,
+            credential: Credential::Session {
+                token: session_token,
+                session,
+            },
             member,
         })
+    }
+
+    /// The tenant and the active internal member owning the API token
+    /// `value`, if the operation of the request accepts its scopes.
+    async fn load_token(parts: &mut Parts, state: &AppState, value: &str) -> Result<Self, Problem> {
+        let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
+        let invalid = || Problem::new(ErrorCode::TokenInvalid);
+        let (lookup, secret) = parse_token(value).ok_or_else(invalid)?;
+        // Row-level security: a token of another tenant is not found.
+        let token = infra::api_tokens::find_by_lookup(&mut inner, lookup)
+            .await?
+            .ok_or_else(invalid)?;
+        let now = time::OffsetDateTime::now_utc();
+        if !token.secret_matches(secret) || !token.is_active(now) {
+            return Err(invalid());
+        }
+        let member = active_internal_member(&mut inner, token.account_id, ErrorCode::TokenInvalid).await?;
+        let path = parts
+            .extensions
+            .get::<MatchedPath>()
+            .map(MatchedPath::as_str)
+            .unwrap_or_default();
+        state
+            .scopes
+            .requirement(&parts.method, path)
+            .check(&token.scopes)
+            .map_err(|refusal| {
+                Problem::new(match refusal {
+                    Refusal::SessionOnly => ErrorCode::SessionRequired,
+                    Refusal::InsufficientScope => ErrorCode::InsufficientScope,
+                })
+            })?;
+        if records_use(
+            token.last_used_at.map(time::OffsetDateTime::unix_timestamp),
+            now.unix_timestamp(),
+        ) {
+            record_use(state, inner.tenant_id, token.id);
+        }
+        tracing::Span::current().record("api_token", tracing::field::display(token.id));
+        Ok(Self {
+            inner,
+            credential: Credential::ApiToken {
+                id: token.id,
+                scopes: token.scopes,
+            },
+            member,
+        })
+    }
+}
+
+/// The active internal member `account` of the transaction's tenant, set as
+/// the account of the transaction; `missing` when suspended or removed.
+async fn active_internal_member(
+    inner: &mut PublicTenantTx,
+    account: Uuid,
+    missing: ErrorCode,
+) -> Result<Member, Problem> {
+    let member = infra::accounts::find(inner, account)
+        .await?
+        .filter(|member| member.active)
+        // Suspended or removed since sign-in, or since the token was made.
+        .ok_or(Problem::new(missing))?;
+    if !member.account_type.reaches_internal_app() {
+        // External members use the request portal only, whatever their role.
+        return Err(Problem::new(ErrorCode::Forbidden));
+    }
+    // `app_my_memberships()` answers for this account only.
+    infra::db::set_account(inner, member.account_id).await?;
+    Ok(member)
+}
+
+/// Writes the last use of the token `id` of `tenant_id`, apart from the
+/// request: a failure only delays it to the next use.
+fn record_use(state: &AppState, tenant_id: Uuid, id: Uuid) {
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        let result = async {
+            let mut tx = infra::db::begin_tenant_tx(&pool, tenant_id).await?;
+            infra::api_tokens::record_use(&mut tx, id).await?;
+            tx.commit().await
+        }
+        .await;
+        if let Err(error) = result {
+            tracing::warn!(%error, api_token = %id, "cannot record the use of an API token");
+        }
+    });
+}
+
+/// The value of an `Authorization: Bearer` header, if the request has one;
+/// another scheme is not ours (401).
+fn bearer(parts: &Parts) -> Result<Option<String>, Problem> {
+    let Some(header) = parts.headers.get(AUTHORIZATION) else {
+        return Ok(None);
+    };
+    let value = header
+        .to_str()
+        .map_err(|_| Problem::new(ErrorCode::TokenInvalid))?;
+    match value.split_once(' ') {
+        Some((scheme, token)) if scheme.eq_ignore_ascii_case("bearer") => Ok(Some(token.trim().to_owned())),
+        _ => Err(Problem::new(ErrorCode::TokenInvalid)),
     }
 }
 
@@ -309,8 +464,12 @@ impl FromRequestParts<AppState> for TenantTx {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        // A token wins over a cookie the client might also send.
+        if let Some(value) = bearer(parts)? {
+            return Self::load_token(parts, state, &value).await;
+        }
         let tx = Self::load(parts, state).await?;
-        if tx.session.stage == SessionStage::Complete {
+        if tx.stage() == SessionStage::Complete {
             Ok(tx)
         } else {
             // Password checked, second factor still expected: not signed in yet.
@@ -329,6 +488,10 @@ impl FromRequestParts<AppState> for StagedTenantTx {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        if bearer(parts)?.is_some() {
+            // Signing in and its second step are the web front end's.
+            return Err(Problem::new(ErrorCode::SessionRequired));
+        }
         TenantTx::load(parts, state).await.map(Self)
     }
 }

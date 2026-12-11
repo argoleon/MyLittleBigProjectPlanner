@@ -384,6 +384,7 @@ async fn board_items(
     get,
     path = "/boards/{id}/backlog",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getBacklog",
     summary = "The backlog of a Scrum board",
     description = "Members who see its node. The tickets of its filter that the member may see (at \
@@ -509,6 +510,7 @@ pub async fn backlog(
     post,
     path = "/boards/{id}/sprints",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createSprint",
     summary = "Create a sprint",
     description = "Members with `manage_sprints` on the board's node (tenant admins always). The \
@@ -572,6 +574,7 @@ pub async fn create(
     get,
     path = "/sprints/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getSprint",
     summary = "Read a sprint",
     description = "Members who see its board's node.",
@@ -608,6 +611,7 @@ pub async fn read(
     put,
     path = "/sprints/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "updateSprint",
     summary = "Change a sprint",
     description = "Members with `manage_sprints` on its board's node: its name, goal and dates, all \
@@ -670,6 +674,7 @@ pub async fn update(
     delete,
     path = "/sprints/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "deleteSprint",
     summary = "Delete a sprint",
     description = "Members with `manage_sprints` on its board's node, while it is future: its \
@@ -799,6 +804,7 @@ async fn rank(
     post,
     path = "/boards/{id}/backlog/moves",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "moveBacklogIssue",
     summary = "Move a ticket between the backlog and the sprints",
     description = "Members with `manage_sprints` on the board's node. Puts the ticket in a sprint of \
@@ -902,6 +908,7 @@ pub async fn move_issue(
     post,
     path = "/boards/{id}/rank",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "rankBoardIssue",
     summary = "Move a ticket in a board's order",
     description = "Members with `manage_sprints` on the board's node, on a Kanban or Scrum board. \
@@ -1118,6 +1125,7 @@ fn count_of(count: usize) -> i32 {
     post,
     path = "/sprints/{id}/start",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "startSprint",
     summary = "Start a sprint",
     description = "Members with `manage_sprints` on its board's node. The sprint must be future and \
@@ -1212,6 +1220,7 @@ pub async fn start(
     post,
     path = "/sprints/{id}/close",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "closeSprint",
     summary = "Close a sprint",
     description = "Members with `manage_sprints` on its board's node, while it is active. Its \
@@ -1341,6 +1350,7 @@ pub async fn close(
     get,
     path = "/boards/{id}/sprints",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listSprints",
     summary = "The sprints of a Scrum board",
     description = "Members who see its node: its open sprints (the active one first, then by number), \
@@ -1387,6 +1397,7 @@ pub async fn list(
     get,
     path = "/sprints/{id}/scope",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getSprintScope",
     summary = "The scope of a sprint over its life",
     description = "Members who see its board's node: every stay of a ticket in the sprint, whether it \
@@ -1502,6 +1513,7 @@ async fn working_days(tx: &mut TenantTx, from: Date, to: Date) -> Result<Vec<dom
     get,
     path = "/sprints/{id}/burndown",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getSprintBurndown",
     summary = "The burndown of a sprint",
     description = "Members who see its board's node, once it has started. What remained at the end \
@@ -1762,6 +1774,7 @@ pub struct VelocityView {
     get,
     path = "/boards/{id}/velocity",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getBoardVelocity",
     summary = "The velocity of a Scrum board",
     description = "Members who see its node: what its last closed sprints committed to (the \

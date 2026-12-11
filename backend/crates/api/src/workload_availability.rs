@@ -128,6 +128,7 @@ fn ranked(found: Vec<(HeatmapResource, Availability)>, need: Option<Need>) -> Ve
     get,
     path = "/workload/availability",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "findAvailability",
     summary = "Search for available resources",
     description = "Internal members: the active resources (of a team) with at least `minHours` \

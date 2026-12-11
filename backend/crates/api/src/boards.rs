@@ -726,6 +726,7 @@ async fn projects_below(
     get,
     path = "/boards",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listBoards",
     summary = "List the boards the member sees",
     description = "The boards of the nodes the member sees, or of one node, by node name then board \
@@ -769,6 +770,7 @@ pub async fn list(
     get,
     path = "/boards/statuses",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listBoardStatuses",
     summary = "The statuses board columns may show",
     description = "One per key, from the published configurations of the projects the member sees \
@@ -808,6 +810,7 @@ pub async fn statuses(
     post,
     path = "/boards",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createBoard",
     summary = "Create a board",
     description = "Members with `manage_boards` on the node (tenant admins always). Columns left \
@@ -894,6 +897,7 @@ pub async fn create(
     get,
     path = "/boards/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getBoard",
     summary = "Read a board",
     description = "Members who see its node.",
@@ -936,6 +940,7 @@ pub async fn read(
     put,
     path = "/boards/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "updateBoard",
     summary = "Change a board",
     description = "Members with `manage_boards` on its node: its name, filter, estimation, \
@@ -1017,6 +1022,7 @@ pub async fn update(
     delete,
     path = "/boards/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "deleteBoard",
     summary = "Delete a board",
     description = "Members with `manage_boards` on its node. Its tickets stay as they are.",
@@ -1079,6 +1085,7 @@ fn quick_toggled(raw: Option<&str>, count: usize) -> Result<Vec<usize>, Problem>
     get,
     path = "/boards/{id}/cards",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getBoardCards",
     summary = "The cards of a board",
     description = "Members who see its node. The tickets of its filter (`AND` the quick filters \
@@ -1392,6 +1399,7 @@ fn lanes_of(
     post,
     path = "/boards/{id}/moves",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "moveBoardCard",
     summary = "Drop a card in a column",
     description = "Members with `edit` on the ticket's project. Runs the transition of its workflow \

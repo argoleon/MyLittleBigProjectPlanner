@@ -375,6 +375,14 @@ export type { CountMyUnreadNotifications$Params as CountMyUnreadNotifications$Pa
 export { countMyUnreadNotifications as countMyUnreadNotifications } from './fn/notifications/count-my-unread-notifications';
 export type { GetMe$Params as GetMe$Params } from './fn/me/get-me';
 export { getMe as getMe } from './fn/me/get-me';
+export type { ListMyApiTokens$Params as ListMyApiTokens$Params } from './fn/me/list-my-api-tokens';
+export { listMyApiTokens as listMyApiTokens } from './fn/me/list-my-api-tokens';
+export type { CreateMyApiToken$Params as CreateMyApiToken$Params } from './fn/me/create-my-api-token';
+export { createMyApiToken as createMyApiToken } from './fn/me/create-my-api-token';
+export type { GetMyApiTokenOptions$Params as GetMyApiTokenOptions$Params } from './fn/me/get-my-api-token-options';
+export { getMyApiTokenOptions as getMyApiTokenOptions } from './fn/me/get-my-api-token-options';
+export type { RevokeMyApiToken$Params as RevokeMyApiToken$Params } from './fn/me/revoke-my-api-token';
+export { revokeMyApiToken as revokeMyApiToken } from './fn/me/revoke-my-api-token';
 export type { EraseMyAccount$Params as EraseMyAccount$Params } from './fn/me/erase-my-account';
 export { eraseMyAccount as eraseMyAccount } from './fn/me/erase-my-account';
 export type { ExportMyData$Params as ExportMyData$Params } from './fn/me/export-my-data';

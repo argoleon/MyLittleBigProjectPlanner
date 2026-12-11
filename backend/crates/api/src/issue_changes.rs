@@ -255,6 +255,7 @@ pub(crate) fn ticket_response(view: IssueView, language: &Language) -> Response 
     patch,
     path = "/issues/{idOrKey}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "updateIssue",
     summary = "Edit a ticket",
     description = "Members with `edit` on its project (tenant admins always). Only what is given \
@@ -330,6 +331,7 @@ pub async fn update(
     get,
     path = "/issues/{idOrKey}/edit-form",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getIssueEditForm",
     summary = "What editing a ticket offers",
     description = "Members with `edit` on its project. The fields of its type's view screen at its \
@@ -423,6 +425,7 @@ pub(crate) fn mappings(body: &[MappingBody]) -> BTreeMap<u128, u128> {
     post,
     path = "/issues/{idOrKey}/move-plan",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "planIssueMove",
     summary = "What moving a ticket to a project takes",
     description = "Members with `edit` on its project and `create_ticket` on the target. The \
@@ -567,6 +570,7 @@ pub async fn move_plan(
     post,
     path = "/issues/{idOrKey}/move",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "moveIssue",
     summary = "Move a ticket to another project",
     description = "Members with `edit` on its project and `create_ticket` on the target. The ticket \

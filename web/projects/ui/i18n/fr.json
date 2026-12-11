@@ -217,7 +217,11 @@
       "test": "Tester la connexion",
       "testOk": "Le fournisseur répond.",
       "editOf": "Modifier {{ name }}",
-      "deleteOf": "Supprimer {{ name }}"
+      "deleteOf": "Supprimer {{ name }}",
+      "tokenLifetime": "Durée maximale des tokens d’API",
+      "tokenLifetimeUnit": "jours",
+      "tokenLifetimeHint": "Les tokens déjà créés gardent leur expiration.",
+      "tokenLifetimeRange": "Entre 1 et {{ max }} jours."
     },
     "members": {
       "search": "Rechercher un membre",
@@ -517,7 +521,10 @@
       "unsupported": "Ce type de fichier n’est pas accepté.",
       "not_groupable": "Les tickets ne peuvent pas être comptés par ce champ.",
       "not_scrum": "Ce board n'est pas un board Scrum.",
-      "owner": "Son propriétaire a déjà tous les droits."
+      "owner": "Son propriétaire a déjà tous les droits.",
+      "not_entitled": "Vous ne pouvez pas choisir ce scope.",
+      "in_past": "Choisissez aujourd’hui ou une date future.",
+      "too_far": "Plus loin que la durée maximale de l’organisation."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -697,6 +704,14 @@
     },
     "captcha": {
       "invalid": "La vérification anti-robot a échoué ou a expiré. Envoyez la demande à nouveau."
+    },
+    "token": {
+      "invalid": "Ce token d’API est invalide, expiré ou révoqué."
+    },
+    "insufficient_scope": "Ce token d’API n’a pas le scope nécessaire.",
+    "session_required": "Disponible uniquement depuis l’application web, pas avec un token d’API.",
+    "api_token": {
+      "limit": "Vous avez atteint le nombre maximal de tokens actifs dans cette organisation (50)."
     }
   },
   "dialog": {
@@ -808,7 +823,62 @@
       "purgeComments": "Supprimer aussi mes commentaires",
       "submit": "Supprimer définitivement"
     },
-    "myAbsences": "Mes absences"
+    "myAbsences": "Mes absences",
+    "apiTokens": {
+      "title": "Tokens d’API personnels",
+      "intro": "Pour vos scripts et intégrations. Chaque token vaut pour une seule organisation, avec vos droits limités à ses scopes.",
+      "create": "Créer un token",
+      "caption": "Vos tokens d’API personnels",
+      "empty": "Aucun token d’API",
+      "emptyHint": "Créez-en un pour appeler l’API depuis un script.",
+      "columns": {
+        "name": "Nom",
+        "organization": "Organisation",
+        "scopes": "Scopes",
+        "expiry": "Expiration",
+        "lastUse": "Dernière utilisation",
+        "actions": "Actions"
+      },
+      "expired": "Expiré",
+      "neverUsed": "Jamais",
+      "revokeOf": "Révoquer le token {{ name }} ({{ organization }})",
+      "revokeTitle": "Révoquer le token « {{ name }} » ?",
+      "revokeMessage": "Les scripts qui l’utilisent dans {{ organization }} seront refusés dès leur prochain appel. Cette action est définitive.",
+      "revoke": "Révoquer",
+      "revoked": "Le token est révoqué.",
+      "createTitle": "Créer un token d’API",
+      "createIntro": "Le token vaut pour l’organisation courante, avec vos droits limités aux scopes choisis.",
+      "name": "Nom",
+      "nameHint": "Pour le reconnaître : « Synchronisation ERP »…",
+      "scopes": "Scopes",
+      "scopesHint": "Un scope en écriture donne aussi la lecture de sa famille.",
+      "scopesRequired": "Choisissez au moins un scope.",
+      "expiresOn": "Dernier jour de validité",
+      "expiresOnHint": "Au plus {{ days }} jours : jusqu’au {{ latest }}.",
+      "submit": "Créer le token",
+      "createdTitle": "Token créé",
+      "createdWarning": "Copiez-le maintenant : il ne sera plus jamais affiché. Seule une empreinte en est conservée.",
+      "value": "Token « {{ name }} »",
+      "copy": "Copier le token",
+      "copied": "Token copié dans le presse-papiers.",
+      "usage": "À envoyer dans l’en-tête Authorization: Bearer <token>.",
+      "done": "J’ai copié le token",
+      "scope": {
+        "tickets:read": "Lire les tickets, la recherche, les boards, sprints et versions",
+        "tickets:write": "Créer et modifier les tickets, boards, sprints et versions",
+        "projects:read": "Lire la hiérarchie : portefeuilles, programmes, projets",
+        "projects:write": "Créer et modifier les nœuds de la hiérarchie",
+        "workload:read": "Lire les ressources, équipes, calendriers, la charge et le Gantt",
+        "workload:write": "Modifier ressources, absences, affectations et récurrences",
+        "time:read": "Lire les temps saisis",
+        "time:write": "Saisir et modifier des temps",
+        "dashboards:read": "Lire les tableaux de bord",
+        "dashboards:write": "Créer et modifier les tableaux de bord",
+        "notifications:read": "Lire les notifications",
+        "notifications:write": "Marquer lues, suivre des tickets, préférences",
+        "admin": "Administrer l’organisation : membres, rôles, configurations, portails"
+      }
+    }
   },
   "hierarchy": {
     "intro": "Le haut de la hiérarchie : portefeuilles, programmes et projets, avec leurs indicateurs agrégés.",

@@ -528,6 +528,7 @@ fn named(entries: &[Recorded], fields: &BTreeMap<u128, &Field>) -> (Vec<Uuid>, V
     get,
     path = "/issues/{idOrKey}/activity",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listIssueActivity",
     summary = "The history of a ticket",
     description = "Whoever sees its project. Newest first: each field a change set with its old \

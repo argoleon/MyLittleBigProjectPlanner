@@ -348,6 +348,7 @@ pub(crate) fn redirect(url: &str) -> Result<Response, Problem> {
     get,
     path = "/issues/{idOrKey}/attachments",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listIssueAttachments",
     summary = "The files attached to a ticket",
     description = "Whoever sees its project: the files uploaded, oldest first, with their scan \
@@ -378,6 +379,7 @@ pub async fn list(
     post,
     path = "/issues/{idOrKey}/attachments",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createIssueAttachment",
     summary = "Announce a file to attach to a ticket",
     description = "Members with `edit` on its project (tenant admins always). Checks the size \
@@ -432,6 +434,7 @@ pub async fn create(
     post,
     path = "/issues/{idOrKey}/attachments/{attachmentId}/uploaded",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "completeIssueAttachment",
     summary = "Tell that a file was uploaded",
     description = "Its uploader. Checks that the storage holds the file whole, queues its \
@@ -475,6 +478,7 @@ pub async fn uploaded(
     get,
     path = "/issues/{idOrKey}/attachments/{attachmentId}/content",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "downloadIssueAttachment",
     summary = "Download an attached file",
     description = "Whoever sees its project, once the antivirus found it clean: redirects (303) \
@@ -511,6 +515,7 @@ pub async fn content(
     get,
     path = "/issues/{idOrKey}/attachments/{attachmentId}/thumbnail",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "readIssueAttachmentThumbnail",
     summary = "The thumbnail of an attached image",
     description = "Whoever sees its project, once clean: redirects (303) to a PNG of at most \
@@ -556,6 +561,7 @@ pub async fn thumbnail(
     delete,
     path = "/issues/{idOrKey}/attachments/{attachmentId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "deleteIssueAttachment",
     summary = "Remove a file from a ticket",
     description = "Its uploader while they hold `edit` on the project, or those who administer it \

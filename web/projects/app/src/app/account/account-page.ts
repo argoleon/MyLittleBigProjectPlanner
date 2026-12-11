@@ -25,6 +25,7 @@ import {
 } from 'ui';
 
 import { MfaDialog } from '../layout/mfa-dialog';
+import { ApiTokensCard } from './api-tokens-card';
 import { MyAccount } from './my-account';
 import { PasswordDialog } from './password-dialog';
 import { PersonalDataCard } from './personal-data-card';
@@ -34,14 +35,15 @@ import { SessionsDialog } from './sessions-dialog';
 const AUTO = 'auto';
 
 /**
- * My account (mockup 10, L02-US08, L02-US09): preferences, security
- * (two-step verification, password, sessions), personal data (export,
- * erasure) and the account's organizations. API
- * tokens and authorized applications come with L15.
+ * My account (mockup 10, L02-US08, L02-US09, L15-US01): personal API
+ * tokens, the account's organizations, preferences, security (two-step
+ * verification, password, sessions) and personal data (export, erasure).
+ * Authorized applications come with L15-US03.
  */
 @Component({
   selector: 'app-account-page',
   imports: [
+    ApiTokensCard,
     ErrorState,
     InstantPipe,
     MatButtonModule,

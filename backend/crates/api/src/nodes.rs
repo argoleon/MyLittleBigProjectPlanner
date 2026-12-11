@@ -637,6 +637,7 @@ fn with_etag(mut response: Response, version: i64) -> Response {
     get,
     path = "/nodes",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "listNodes",
     summary = "List the portfolios, programs and projects",
     description = "In creation order; follow `nextCursor` until it is `null`. The active nodes, or \
@@ -688,6 +689,7 @@ pub async fn list(
     post,
     path = "/nodes",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:write"])),
     operation_id = "createNode",
     summary = "Create a portfolio, program or project",
     description = "At the root: tenant admins only. Under `parentId`: tenant admins, and the \
@@ -808,6 +810,7 @@ pub async fn create(
     get,
     path = "/nodes/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "getNode",
     summary = "Read a portfolio, program or project",
     params(
@@ -853,6 +856,7 @@ pub async fn read(
     put,
     path = "/nodes/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:write"])),
     operation_id = "updateNode",
     summary = "Change a portfolio, program or project",
     description = "Tenant admins, and the members who administer the node. The type does not \
@@ -918,6 +922,7 @@ pub async fn update(
     put,
     path = "/nodes/{id}/confidentiality",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:write"])),
     operation_id = "setNodeConfidentiality",
     summary = "Make a project confidential, or open it again",
     description = "A confidential project blocks inherited access: only the roles granted on the \
@@ -1013,6 +1018,7 @@ pub struct ArchivingBody {
     put,
     path = "/nodes/{id}/archiving",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:write"])),
     operation_id = "setNodeArchiving",
     summary = "Archive a project, or restore it",
     description = "Tenant admins, and the members who administer the project. An archived project \
@@ -1123,6 +1129,7 @@ fn link_problem(conflict: WriteConflict) -> Problem {
     get,
     path = "/nodes/{id}/parents",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "listNodeParents",
     summary = "List the parents of a node",
     description = "By name, each with the weighting of its link; only the parents the member sees.",
@@ -1156,6 +1163,7 @@ pub async fn parents(
     get,
     path = "/nodes/{id}/children",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "listNodeChildren",
     summary = "List the children of a node",
     description = "By name, each with the weighting of its link. A confidential child the member \
@@ -1190,6 +1198,7 @@ pub async fn children(
     put,
     path = "/nodes/{id}/parents/{parentId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:write"])),
     operation_id = "linkNodeParent",
     summary = "Attach a node under a parent, or change the link's weighting",
     description = "Tenant admins, and the members who administer both nodes. The node's type must \
@@ -1275,6 +1284,7 @@ pub async fn link_parent(
     delete,
     path = "/nodes/{id}/parents/{parentId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:write"])),
     operation_id = "unlinkNodeParent",
     summary = "Detach a node from one of its parents",
     description = "Tenant admins, and the members who administer both nodes. Without parents left, \
@@ -1321,6 +1331,7 @@ pub async fn unlink_parent(
     get,
     path = "/nodes/{id}/parent-candidates",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "listNodeParentCandidates",
     summary = "Search the nodes that might become a parent",
     description = "Active nodes the member sees, other than the node, whose name or key holds \

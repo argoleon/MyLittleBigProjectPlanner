@@ -217,7 +217,11 @@
       "test": "Test the connection",
       "testOk": "The provider answers.",
       "editOf": "Edit {{ name }}",
-      "deleteOf": "Delete {{ name }}"
+      "deleteOf": "Delete {{ name }}",
+      "tokenLifetime": "Longest lifetime of API tokens",
+      "tokenLifetimeUnit": "days",
+      "tokenLifetimeHint": "Tokens already created keep their expiry.",
+      "tokenLifetimeRange": "From 1 to {{ max }} days."
     },
     "members": {
       "search": "Search a member",
@@ -517,7 +521,10 @@
       "unsupported": "This type of file is not accepted.",
       "not_groupable": "Tickets cannot be counted by this field.",
       "not_scrum": "This board is not a Scrum board.",
-      "owner": "The owner already has every right on it."
+      "owner": "The owner already has every right on it.",
+      "not_entitled": "You may not choose this scope.",
+      "in_past": "Choose today or a later date.",
+      "too_far": "Beyond the organization’s longest lifetime."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -697,6 +704,14 @@
     },
     "captcha": {
       "invalid": "The robot check failed or expired. Send the request again."
+    },
+    "token": {
+      "invalid": "This API token is invalid, expired or revoked."
+    },
+    "insufficient_scope": "This API token lacks the scope this needs.",
+    "session_required": "Only available from the web application, not with an API token.",
+    "api_token": {
+      "limit": "You have the maximum number of active tokens in this organization (50)."
     }
   },
   "dialog": {
@@ -808,7 +823,62 @@
       "purgeComments": "Also delete my comments",
       "submit": "Delete for good"
     },
-    "myAbsences": "My absences"
+    "myAbsences": "My absences",
+    "apiTokens": {
+      "title": "Personal API tokens",
+      "intro": "For your scripts and integrations. Each token works in one organization only, with your permissions narrowed to its scopes.",
+      "create": "Create a token",
+      "caption": "Your personal API tokens",
+      "empty": "No API token",
+      "emptyHint": "Create one to call the API from a script.",
+      "columns": {
+        "name": "Name",
+        "organization": "Organization",
+        "scopes": "Scopes",
+        "expiry": "Expiry",
+        "lastUse": "Last use",
+        "actions": "Actions"
+      },
+      "expired": "Expired",
+      "neverUsed": "Never",
+      "revokeOf": "Revoke the token {{ name }} ({{ organization }})",
+      "revokeTitle": "Revoke the token “{{ name }}”?",
+      "revokeMessage": "Scripts using it in {{ organization }} will be refused from their next call. This cannot be undone.",
+      "revoke": "Revoke",
+      "revoked": "The token is revoked.",
+      "createTitle": "Create an API token",
+      "createIntro": "The token works in the current organization, with your permissions narrowed to the scopes you choose.",
+      "name": "Name",
+      "nameHint": "To recognize it: “ERP sync”…",
+      "scopes": "Scopes",
+      "scopesHint": "A write scope also gives the read scope of its family.",
+      "scopesRequired": "Choose at least one scope.",
+      "expiresOn": "Last day it works",
+      "expiresOnHint": "At most {{ days }} days: until {{ latest }}.",
+      "submit": "Create the token",
+      "createdTitle": "Token created",
+      "createdWarning": "Copy it now: it will never be shown again. Only a fingerprint of it is kept.",
+      "value": "Token “{{ name }}”",
+      "copy": "Copy the token",
+      "copied": "Token copied to the clipboard.",
+      "usage": "Send it in the header Authorization: Bearer <token>.",
+      "done": "I copied the token",
+      "scope": {
+        "tickets:read": "Read tickets, search, boards, sprints and versions",
+        "tickets:write": "Create and change tickets, boards, sprints and versions",
+        "projects:read": "Read the hierarchy: portfolios, programs, projects",
+        "projects:write": "Create and change nodes of the hierarchy",
+        "workload:read": "Read resources, teams, calendars, workload and the Gantt chart",
+        "workload:write": "Change resources, absences, assignments and recurrences",
+        "time:read": "Read logged time",
+        "time:write": "Log and change time",
+        "dashboards:read": "Read dashboards",
+        "dashboards:write": "Create and change dashboards",
+        "notifications:read": "Read notifications",
+        "notifications:write": "Mark read, watch tickets, preferences",
+        "admin": "Administer the organization: members, roles, configurations, portals"
+      }
+    }
   },
   "hierarchy": {
     "intro": "The top of the hierarchy: portfolios, programs and projects, with their aggregated indicators.",

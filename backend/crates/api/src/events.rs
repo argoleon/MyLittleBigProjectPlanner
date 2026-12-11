@@ -234,6 +234,7 @@ impl Viewer {
     get,
     path = "/events",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "streamEvents",
     summary = "Real-time signals (Server-Sent Events)",
     description = "A `text/event-stream` of the changes of the member's tenant they may see: \

@@ -120,6 +120,7 @@ async fn my_export(state: &AppState, tx: &TenantTx, id: &str) -> Result<infra::e
     post,
     path = "/me/exports",
     tag = crate::me::TAG,
+    security(("session" = [])),
     operation_id = "exportMyData",
     summary = "Export the personal data of the signed-in account",
     description = "Right of access: the account, its preferences and memberships in every tenant, \
@@ -155,6 +156,7 @@ pub async fn create_export(State(state): State<AppState>, mut tx: TenantTx) -> R
     get,
     path = "/me/exports/{id}",
     tag = crate::me::TAG,
+    security(("session" = [])),
     operation_id = "getMyDataExport",
     summary = "Follow an export of the signed-in account's personal data",
     params(("id" = String, Path, description = "`id` of the export")),
@@ -179,6 +181,7 @@ pub async fn get_export(
     get,
     path = "/me/exports/{id}/file",
     tag = crate::me::TAG,
+    security(("session" = [])),
     operation_id = "downloadMyDataExport",
     summary = "Download an export of the signed-in account's personal data",
     description = "A JSON file (`format`: `mlbpp.personal-data.v1`).",
@@ -224,6 +227,7 @@ pub async fn download_export(
     post,
     path = "/me/erasure",
     tag = crate::me::TAG,
+    security(("session" = [])),
     operation_id = "eraseMyAccount",
     summary = "Erase the signed-in account",
     description = "Right to erasure: the account's name, email, password and preferences are \
@@ -255,12 +259,12 @@ pub async fn erase_me(
         errors.push(FieldError::new("confirmation", "mismatch"));
     }
     let hash = accounts::password_hash(&mut tx, account).await?;
-    let session_age = std::time::Duration::try_from(OffsetDateTime::now_utc() - tx.session().created_at)
+    let session_age = std::time::Duration::try_from(OffsetDateTime::now_utc() - tx.session()?.created_at)
         .unwrap_or_default();
     // Same counter as the password change: both guess the password.
     let failures_key = format!("password-change:{account}");
     match (
-        reauthentication(hash.is_some(), tx.session().sso, session_age),
+        reauthentication(hash.is_some(), tx.session()?.sso, session_age),
         hash,
     ) {
         (Reauthentication::Password, Some(hash)) => {
@@ -317,6 +321,7 @@ fn erased(erasure: AccountErasure) -> Result<i64, Problem> {
     post,
     path = "/tenant/members/{accountId}/erasure",
     tag = crate::members::TAG,
+    security(("session" = [])),
     operation_id = "eraseMember",
     summary = "Remove a member and erase them from the tenant",
     description = "Tenant admins only. The member leaves the tenant like a removal, and the \
@@ -383,6 +388,7 @@ pub async fn erase_member(
     post,
     path = "/platform/accounts/{accountId}/erasure",
     tag = crate::platform::TAG,
+    security(("session" = [])),
     operation_id = "eraseAccount",
     summary = "Erase a global account",
     description = "Platform super admins only. The account leaves every tenant and appears as \

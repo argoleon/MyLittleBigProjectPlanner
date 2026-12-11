@@ -209,6 +209,7 @@ pub(crate) async fn write(
     get,
     path = "/issues/{idOrKey}/comments",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listIssueComments",
     summary = "The comments of a ticket",
     description = "Whoever sees its project: internal and public comments, oldest first, deleted \
@@ -237,6 +238,7 @@ pub async fn list(
     post,
     path = "/issues/{idOrKey}/comments",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createIssueComment",
     summary = "Comment on a ticket",
     description = "Members with `comment` on its project (tenant admins always). Writes \
@@ -287,6 +289,7 @@ pub async fn create(
     put,
     path = "/issues/{idOrKey}/comments/{commentId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "updateIssueComment",
     summary = "Edit a comment",
     description = "Its author, while they hold `comment` on the project. Writes `comment.updated` \
@@ -414,6 +417,7 @@ async fn locked(
     delete,
     path = "/issues/{idOrKey}/comments/{commentId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "deleteIssueComment",
     summary = "Delete a comment",
     description = "Its author while they hold `comment`, or those who administer the project \

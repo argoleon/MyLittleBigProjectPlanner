@@ -20,6 +20,7 @@ use utoipa_axum::routes;
 use crate::absences;
 use crate::account;
 use crate::anonymous_requests;
+use crate::api_tokens;
 use crate::assignments;
 use crate::auth;
 use crate::boards;
@@ -94,6 +95,8 @@ const SYSTEM_TAG: &str = "system";
 
 pub fn router(state: AppState) -> Router {
     let (api, contract) = documented_routes().split_for_parts();
+    // API tokens are checked against the scopes the contract declares.
+    let state = state.with_scopes(crate::scopes::ScopeTable::from_contract(&contract));
     api.merge(openapi::docs(contract))
         .route(infra::health::LIVE_PATH, get(live))
         .route(infra::health::READY_PATH, get(ready))
@@ -159,6 +162,9 @@ fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(account::change_password))
         .routes(routes!(account::sessions))
         .routes(routes!(account::revoke_session))
+        .routes(routes!(api_tokens::list, api_tokens::create))
+        .routes(routes!(api_tokens::options))
+        .routes(routes!(api_tokens::revoke))
         .routes(routes!(gdpr::create_export))
         .routes(routes!(gdpr::get_export))
         .routes(routes!(gdpr::download_export))

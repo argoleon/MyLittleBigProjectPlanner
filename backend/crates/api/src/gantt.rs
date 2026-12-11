@@ -245,6 +245,7 @@ async fn dependency_views(
     post,
     path = "/gantt",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "ganttOfQuery",
     summary = "The Gantt chart of a query",
     description = "Runs a query of the language over the tickets of the projects the member sees, as \

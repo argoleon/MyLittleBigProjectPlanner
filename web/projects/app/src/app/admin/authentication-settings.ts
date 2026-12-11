@@ -1,8 +1,10 @@
 import { Component, computed, inject, resource, signal } from '@angular/core';
-import { FormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
+import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
+import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -22,6 +24,9 @@ import {
 
 import { ProviderDialog, ProviderDialogData } from './provider-dialog';
 
+/** The longest lifetime of an API token a tenant admin may set, in days (L15-US01). */
+export const MAX_TOKEN_LIFETIME_DAYS = 365;
+
 /** The policy's toggles, in display order. */
 export const POLICY_TOGGLES: readonly (keyof AuthPolicy)[] = [
   'internalAccountsRequireSso',
@@ -39,7 +44,8 @@ interface Check {
 
 /**
  * "Authentication" tab of the administration (mockup 09): the tenant's
- * policy, and its OIDC providers. Tenant admins only; others see the API's
+ * policy (with the longest lifetime of personal API tokens, L15-US01), and
+ * its OIDC providers. Tenant admins only; others see the API's
  * refusal.
  */
 @Component({
@@ -47,7 +53,9 @@ interface Check {
   imports: [
     ErrorState,
     MatButtonModule,
+    MatFormFieldModule,
     MatIconModule,
+    MatInputModule,
     MatProgressBarModule,
     MatSlideToggleModule,
     ReactiveFormsModule,
@@ -64,7 +72,10 @@ export class AuthenticationSettings {
   protected readonly policy = resource({
     loader: async () => {
       const response = await this.api.invoke$Response(getAuthPolicy);
-      this.form.setValue(response.body);
+      this.form.setValue({
+        ...response.body,
+        apiTokenMaxLifetimeDays: response.body.apiTokenMaxLifetimeDays ?? MAX_TOKEN_LIFETIME_DAYS,
+      });
       this.form.markAsPristine();
       return { body: response.body, etag: response.headers.get('ETag') ?? '*' };
     },
@@ -76,7 +87,12 @@ export class AuthenticationSettings {
     localAccountsRequireMfa: [false],
     portalPasswordEnabled: [true],
     portalMagicLinkEnabled: [true],
+    apiTokenMaxLifetimeDays: [
+      MAX_TOKEN_LIFETIME_DAYS,
+      [Validators.required, Validators.min(1), Validators.max(MAX_TOKEN_LIFETIME_DAYS)],
+    ],
   });
+  protected readonly maxTokenLifetimeDays = MAX_TOKEN_LIFETIME_DAYS;
   protected readonly saving = signal(false);
   protected readonly policyMessage = signal<{ ok: boolean; key: string } | null>(null);
   protected readonly checks = signal<Readonly<Record<string, Check>>>({});
@@ -96,6 +112,10 @@ export class AuthenticationSettings {
   protected async savePolicy(): Promise<void> {
     const current = this.policy.hasValue() ? this.policy.value() : null;
     if (!current) return;
+    if (this.form.invalid) {
+      this.form.markAllAsTouched();
+      return;
+    }
     this.saving.set(true);
     this.policyMessage.set(null);
     try {

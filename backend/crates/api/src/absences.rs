@@ -238,6 +238,7 @@ fn with_etag(mut response: Response, version: i64) -> Response {
     get,
     path = "/resources/{id}/absences",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listAbsences",
     summary = "List the absences of a resource",
     description = "Any internal member: the absences meeting `from`–`to` (366 days at most). The \
@@ -282,6 +283,7 @@ pub async fn list(
     post,
     path = "/resources/{id}/absences",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "createAbsence",
     summary = "Declare an absence",
     description = "The person linked to the resource, tenant admins and resource managers; the \
@@ -343,6 +345,7 @@ pub async fn create(
     put,
     path = "/resources/{id}/absences/{absenceId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "updateAbsence",
     summary = "Change an absence",
     description = "The person and the managers; the signed-in member becomes its declarer.",
@@ -391,6 +394,7 @@ pub async fn update(
     delete,
     path = "/resources/{id}/absences/{absenceId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "deleteAbsence",
     summary = "Delete an absence",
     description = "The person and the managers.",

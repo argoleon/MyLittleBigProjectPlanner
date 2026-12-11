@@ -374,6 +374,7 @@ fn validate(name: &str, description: Option<&str>) -> Result<(), Problem> {
     get,
     path = "/nodes/{id}/versions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listVersions",
     summary = "The versions of a project",
     description = "Members who see the project: its versions by release date (those without one \
@@ -415,6 +416,7 @@ pub async fn list(
     post,
     path = "/nodes/{id}/versions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createVersion",
     summary = "Create a version of a project",
     description = "Members with `manage_versions` on the project. It starts unreleased.",
@@ -471,6 +473,7 @@ pub async fn create(
     get,
     path = "/versions/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getVersion",
     summary = "Read a version",
     description = "Members who see its project.",
@@ -498,6 +501,7 @@ pub async fn read(
     patch,
     path = "/versions/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "updateVersion",
     summary = "Change a version",
     description = "Members with `manage_versions` on its project: its name, description and release \
@@ -574,6 +578,7 @@ pub async fn update(
     delete,
     path = "/versions/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "deleteVersion",
     summary = "Delete a version",
     description = "Members with `manage_versions` on its project. Its tickets no longer have it.",
@@ -651,6 +656,7 @@ async fn record_fix_versions(
     post,
     path = "/versions/{id}/release",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "releaseVersion",
     summary = "Release a version",
     description = "Members with `manage_versions` on its project, while it is unreleased. Its open \
@@ -763,6 +769,7 @@ async fn held_by(tx: &mut TenantTx, issues: &[Uuid]) -> Result<HashMap<Uuid, Vec
     post,
     path = "/versions/{id}/unrelease",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "unreleaseVersion",
     summary = "Bring a released version back to unreleased",
     description = "Members with `manage_versions` on its project, while it is released. Its release \
@@ -809,6 +816,7 @@ pub async fn unrelease(
     get,
     path = "/versions/{id}/release-notes",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getReleaseNotes",
     summary = "The release notes of a version",
     description = "Members who see its project: its done tickets grouped by type (in the order of \
@@ -917,6 +925,7 @@ pub(crate) async fn refs_of(
     put,
     path = "/issues/{idOrKey}/fix-versions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "setFixVersions",
     summary = "Set the versions a ticket is to be delivered in",
     description = "Members with `edit` on its project. Versions of its project only, several at once \
