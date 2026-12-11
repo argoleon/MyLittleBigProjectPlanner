@@ -58,6 +58,7 @@ export * from './lib/components/rich-text';
 export * from './lib/components/priority';
 export * from './lib/components/avatar';
 export * from './lib/charts/burndown-chart';
+export * from './lib/charts/count-chart';
 export * from './lib/charts/velocity-chart';
 export * from './lib/heatmap/heatmap';
 export * from './lib/gantt/gantt-time';

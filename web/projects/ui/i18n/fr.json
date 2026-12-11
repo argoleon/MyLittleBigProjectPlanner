@@ -514,7 +514,10 @@
       "unknown_variable": "Utilise une variable que cet e-mail ne propose pas.",
       "empty": "Le fichier est vide.",
       "too_large": "Le fichier est trop volumineux.",
-      "unsupported": "Ce type de fichier n’est pas accepté."
+      "unsupported": "Ce type de fichier n’est pas accepté.",
+      "not_groupable": "Les tickets ne peuvent pas être comptés par ce champ.",
+      "not_scrum": "Ce board n'est pas un board Scrum.",
+      "owner": "Son propriétaire a déjà tous les droits."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -681,6 +684,11 @@
     },
     "request_type": {
       "limit": "Ce portail a déjà le nombre maximal de types de demande (50)."
+    },
+    "dashboard": {
+      "limit": "Vous avez atteint le nombre maximal de tableaux de bord (50).",
+      "gadget_limit": "Ce tableau de bord a atteint le nombre maximal de gadgets (30).",
+      "share_limit": "Ce tableau de bord a atteint le nombre maximal de partages (50)."
     },
     "portal_invitation": {
       "pending": "Cette adresse a déjà une invitation en attente : renvoyez-la plutôt.",
@@ -2052,7 +2060,11 @@
       "updated": "Modification",
       "due": "Échéance",
       "start": "Début",
-      "parent": "Parent"
+      "parent": "Parent",
+      "statusCategory": "Catégorie de statut",
+      "sprint": "Sprint",
+      "fixVersion": "Version corrigée",
+      "late": "En retard"
     },
     "filters": {
       "title": "Filtres enregistrés",
@@ -2244,6 +2256,201 @@
       "openBacklog": "Ouvrir le backlog"
     },
     "unestimated": "{{ count }} non estimés"
+  },
+  "dashboards": {
+    "selector": "Tableau de bord",
+    "mine": "Mes tableaux de bord",
+    "sharedWithMe": "Partagés avec moi",
+    "actions": "Actions du tableau de bord",
+    "addGadget": "Ajouter un gadget",
+    "loading": "Chargement des tableaux de bord",
+    "none": {
+      "title": "Aucun tableau de bord",
+      "message": "Créez un tableau de bord et ajoutez-y les gadgets dont vous avez besoin d’un coup d’œil."
+    },
+    "empty": {
+      "title": "Aucun gadget",
+      "message": "Ajoutez des gadgets depuis le catalogue, puis déplacez-les et redimensionnez-les.",
+      "readOnly": "Ce tableau de bord n’a aucun gadget."
+    },
+    "fields": {
+      "name": "Nom"
+    },
+    "create": {
+      "title": "Nouveau tableau de bord",
+      "submit": "Créer"
+    },
+    "rename": {
+      "title": "Renommer",
+      "submit": "Renommer"
+    },
+    "delete": {
+      "title": "Supprimer",
+      "message": "Supprimer le tableau de bord « {{name}} » et ses gadgets ? Cette action est définitive.",
+      "confirm": "Supprimer"
+    },
+    "removeGadget": {
+      "title": "Retirer le gadget",
+      "message": "Retirer le gadget « {{title}} » de ce tableau de bord ?",
+      "confirm": "Retirer"
+    },
+    "conflict": "Ce tableau de bord a été modifié ailleurs, dans un autre onglet ou une autre fenêtre. Votre dernière modification n’a pas été enregistrée : rechargez-le pour voir son état actuel.",
+    "reload": "Recharger",
+    "sharing": {
+      "organization": "toute l’organisation",
+      "team": "l’équipe {{name}}",
+      "unknown": "quelqu’un",
+      "of": "Tableau de bord de {{owner}}",
+      "ofFormer": "Tableau de bord d’un ancien membre",
+      "readOnly": "lecture seule",
+      "more": "{{names}} et {{count}} autres",
+      "and": " et ",
+      "with": "partagé avec {{names}}"
+    },
+    "share": {
+      "action": "Partager",
+      "title": "Partager « {{name}} »",
+      "with": "Partager avec",
+      "withHint": "Un membre, un groupe, une équipe ou toute l’organisation",
+      "noMatch": "Aucun membre, groupe ou équipe ne correspond",
+      "role": "Rôle",
+      "roles": {
+        "viewer": "Lecture",
+        "editor": "Modification"
+      },
+      "add": "Partager",
+      "current": "Partagé avec",
+      "none": "Pas encore partagé : seul son propriétaire le voit.",
+      "roleOf": "Rôle de {{name}}",
+      "revoke": "Ne plus partager avec {{name}}",
+      "kinds": {
+        "member": "Membres",
+        "group": "Groupes",
+        "team": "Équipes"
+      }
+    },
+    "unavailable": {
+      "title": "Ce tableau de bord n’est plus disponible",
+      "message": "Il a été supprimé, ou il n’est plus partagé avec vous.",
+      "action": "Ouvrir mes tableaux de bord"
+    },
+    "catalog": {
+      "title": "Ajouter un gadget"
+    },
+    "gadget": {
+      "actions": "Actions du gadget {{title}}",
+      "moveEarlier": "Déplacer avant",
+      "moveLater": "Déplacer après",
+      "wider": "Plus large",
+      "narrower": "Plus étroit",
+      "taller": "Plus haut",
+      "shorter": "Moins haut",
+      "remove": "Retirer",
+      "movedTo": "{{title}} déplacé en position {{position}} sur {{total}}.",
+      "resizedTo": "{{title}} fait maintenant {{width}} colonnes de large et {{height}} rangées de haut.",
+      "configure": "Paramètres",
+      "filterUnavailable": "Le filtre enregistré de ce gadget a été supprimé ou ne vous est plus partagé. Choisissez une autre source dans ses paramètres.",
+      "boardUnavailable": "Le board de ce gadget a été supprimé, n'est plus un board Scrum ou ne vous est plus visible. Choisissez-en un autre dans ses réglages.",
+      "teamUnavailable": "L'équipe de ce gadget a été supprimée. Choisissez-en une autre dans ses réglages."
+    },
+    "kinds": {
+      "my_tickets": {
+        "title": "Mes tickets",
+        "description": "Les tickets non résolus qui vous sont assignés, les plus urgents d’abord.",
+        "empty": "Aucun ticket non résolu ne vous est assigné.",
+        "all": "Tout voir dans la recherche ({{count}})"
+      },
+      "filter_results": {
+        "title": "Résultats de filtre",
+        "description": "Les tickets d’une requête ou d’un filtre enregistré, en tableau, page par page.",
+        "empty": "Aucun ticket ne correspond.",
+        "all": "Ouvrir dans la recherche",
+        "range": "{{from}}–{{to}} sur {{total}}",
+        "previous": "Page précédente",
+        "next": "Page suivante"
+      },
+      "counter": {
+        "title": "Compteur",
+        "description": "Combien de tickets trouve une requête ou un filtre enregistré, ouverts dans la recherche.",
+        "open": "{{count}} tickets : ouvrir dans la recherche"
+      },
+      "chart": {
+        "title": "Graphique",
+        "description": "Les tickets comptés par valeur d’un champ, en barres ou en anneau, avec un tableau de données.",
+        "empty": "Aucun ticket ne correspond.",
+        "asTable": "Afficher en tableau",
+        "tickets": "Tickets"
+      },
+      "burndown": {
+        "title": "Burndown du sprint",
+        "description": "Le burndown du sprint actif d'un board Scrum, en points ou en heures selon le board.",
+        "none": "Aucun sprint actif sur {{board}}.",
+        "openBoard": "Ouvrir le board",
+        "detail": "Détail",
+        "detailOf": "Détail : rapports de {{board}}",
+        "sprint": "{{sprint}} · {{board}}",
+        "ofCommitted": "sur {{committed}} engagés · fin le {{end}}",
+        "figure": "{{remaining}} restants sur {{committed}} engagés dans {{sprint}}, fin le {{end}}",
+        "asTable": "Afficher en tableau"
+      },
+      "workload_heatmap": {
+        "title": "Charge de l'équipe",
+        "description": "Le taux d'occupation d'une équipe par ressource et par semaine, à partir de cette semaine, surcharges en évidence.",
+        "empty": "{{team}} n'a aucune ressource active.",
+        "full": "Heatmap complète",
+        "fullOf": "Heatmap complète de {{team}}",
+        "caption": "Charge de {{team}} par semaine, en pourcentage de la capacité",
+        "thisWeek": "{{week}} · {{team}}",
+        "overloads": "{{count}} surcharges sur la période",
+        "noOverload": "Aucune surcharge sur la période",
+        "figure": "{{team}} : {{rate}} d'occupation moyenne cette semaine, {{overloads}}",
+        "asTable": "Afficher en tableau"
+      },
+      "unknown": {
+        "title": "Gadget",
+        "description": "Ce gadget n’est pas disponible."
+      }
+    },
+    "chart": {
+      "others": "Autres",
+      "week": "Semaine du {{date}}",
+      "range": "{{from}} à {{to}}"
+    },
+    "settings": {
+      "title": "Paramètres : {{kind}}",
+      "gadgetTitle": "Titre",
+      "gadgetTitleHint": "Laissez vide pour reprendre le nom du gadget.",
+      "source": "Tickets",
+      "fromQuery": "Requête",
+      "fromFilter": "Filtre enregistré",
+      "filter": "Filtre enregistré",
+      "filterHint": "Le gadget suit le filtre : ses modifications s’y reportent.",
+      "columns": "Colonnes",
+      "columnsHint": "Jusqu’à {{max}} colonnes.",
+      "pageSize": "Lignes par page",
+      "chartType": "Type de graphique",
+      "bar": "Barres",
+      "pie": "Anneau",
+      "groupBy": "Compter par",
+      "period": "Par",
+      "periods": {
+        "day": "Jour",
+        "week": "Semaine",
+        "month": "Mois"
+      },
+      "width": "Largeur des tranches",
+      "limit": "Valeurs affichées",
+      "limitHint": "De {{min}} à {{max}} ; les autres sont regroupées.",
+      "save": "Enregistrer",
+      "board": "Board Scrum",
+      "boardHint": "Son sprint actif se consume ici.",
+      "noBoard": "Aucun board Scrum ne vous est visible.",
+      "team": "Équipe",
+      "noTeam": "Aucune équipe pour l'instant.",
+      "weeks": "Semaines affichées",
+      "weeksOption": "{{count}} semaines",
+      "weeksHint": "À partir de cette semaine."
+    }
   },
   "exports": {
     "title": "Export",

@@ -342,6 +342,7 @@ async fn erased_members_show_under_their_pseudonym_and_their_comments_can_be_pur
             ("comments", 1),
             ("history", 1),
             ("notifications", 0),
+            ("dashboards", 0),
             ("saved_filters", 0),
             ("time_entries", 0)
         ]
@@ -356,6 +357,7 @@ async fn erased_members_show_under_their_pseudonym_and_their_comments_can_be_pur
             ("comments", 0),
             ("history", 0),
             ("notifications", 0),
+            ("dashboards", 0),
             ("saved_filters", 0),
             ("time_entries", 0)
         ],
@@ -407,6 +409,7 @@ async fn kept_comments_stay_in_the_history_when_not_purged() {
             ("comments", 0),
             ("history", 0),
             ("notifications", 0),
+            ("dashboards", 0),
             ("saved_filters", 0),
             ("time_entries", 0)
         ]

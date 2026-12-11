@@ -172,6 +172,9 @@ pub enum ErrorCode {
     PortalAccessDenied,
     PortalProjectLocked,
     RequestTypeLimit,
+    DashboardLimit,
+    GadgetLimit,
+    ShareLimit,
     PortalInvitationPending,
     PortalInvitationAccepted,
     PortalInvitationClosed,
@@ -187,7 +190,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 139] = [
+    pub const ALL: [Self; 142] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -316,6 +319,9 @@ impl ErrorCode {
         Self::PortalAccessDenied,
         Self::PortalProjectLocked,
         Self::RequestTypeLimit,
+        Self::DashboardLimit,
+        Self::GadgetLimit,
+        Self::ShareLimit,
         Self::PortalInvitationPending,
         Self::PortalInvitationAccepted,
         Self::PortalInvitationClosed,
@@ -456,6 +462,9 @@ impl ErrorCode {
             Self::PortalLogoNotScanned => "portal.logo_not_scanned",
             Self::PortalProjectLocked => "portal.project_locked",
             Self::RequestTypeLimit => "request_type.limit",
+            Self::DashboardLimit => "dashboard.limit",
+            Self::GadgetLimit => "dashboard.gadget_limit",
+            Self::ShareLimit => "dashboard.share_limit",
             Self::PortalInvitationPending => "portal_invitation.pending",
             Self::PortalInvitationAccepted => "portal_invitation.accepted",
             Self::PortalInvitationClosed => "portal_invitation.closed",
@@ -598,6 +607,9 @@ impl ErrorCode {
             | Self::PortalLogoNotScanned
             | Self::PortalProjectLocked
             | Self::RequestTypeLimit
+            | Self::DashboardLimit
+            | Self::GadgetLimit
+            | Self::ShareLimit
             | Self::PortalInvitationPending
             | Self::PortalInvitationAccepted
             | Self::PortalInvitationClosed
@@ -762,6 +774,9 @@ impl ErrorCode {
             Self::PortalLogoNotScanned => "The logo is still being uploaded or checked by the antivirus",
             Self::PortalProjectLocked => "The project of a portal with request types cannot change",
             Self::RequestTypeLimit => "This portal has the maximum number of request types",
+            Self::DashboardLimit => "You have the maximum number of dashboards",
+            Self::GadgetLimit => "This dashboard has the maximum number of gadgets",
+            Self::ShareLimit => "This dashboard has the maximum number of shares",
             Self::PortalInvitationPending => {
                 "This email has an open invitation to the portal: send it again instead"
             }
@@ -1208,7 +1223,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 132] = [
+        let expected: [(ErrorCode, u16); 135] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1325,6 +1340,9 @@ mod tests {
             (ErrorCode::PortalAccessDenied, 403),
             (ErrorCode::PortalProjectLocked, 409),
             (ErrorCode::RequestTypeLimit, 409),
+            (ErrorCode::DashboardLimit, 409),
+            (ErrorCode::GadgetLimit, 409),
+            (ErrorCode::ShareLimit, 409),
             (ErrorCode::PortalInvitationPending, 409),
             (ErrorCode::PortalInvitationAccepted, 409),
             (ErrorCode::PortalInvitationClosed, 409),

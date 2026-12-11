@@ -370,7 +370,7 @@ export class GanttPage {
    * (another tab), but not said.
    */
   private onRealtime(event: RealtimeEvent): void {
-    if (event.type === 'notifications') return;
+    if (event.type === 'notifications' || event.type === 'dashboard') return;
     const gantt = this.data();
     if (!gantt) return;
     if (event.type === 'issue') {

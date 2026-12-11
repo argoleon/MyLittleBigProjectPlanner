@@ -396,6 +396,244 @@ pub async fn search(
     Ok(response)
 }
 
+/// What to count tickets by.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = GroupBy, example = json!({"field": "status"}))]
+pub struct GroupByBody {
+    /// A field of the language: `status`, `statusCategory`, `type`,
+    /// `priority`, `assignee`, `reporter`, `project`, `sprint`,
+    /// `fixVersion`, `late`, `created`, `updated`, `due`, `start`, or the
+    /// key of a custom field (lists, people, groups, checkbox, labels,
+    /// dates, numbers).
+    field: String,
+    /// Dates only, required for them: `day`, `week` (from Monday) or
+    /// `month`, in the member's time zone.
+    #[serde(default)]
+    period: Option<String>,
+    /// Numbers only, required for them: the width of each range, from 0.
+    #[serde(default)]
+    width: Option<f64>,
+}
+
+impl GroupByBody {
+    /// The group-by as the domain reads it.
+    pub(crate) fn parse(&self, prefix: &str) -> Result<domain::query::group::GroupBy, Problem> {
+        let field = domain::query::group::parse_field(prefix, &self.field).map_err(Problem::validation)?;
+        let period = match &self.period {
+            None => None,
+            Some(raw) => Some(domain::query::group::Period::parse(raw).ok_or_else(|| {
+                Problem::validation(vec![FieldError::new(format!("{prefix}period"), "not_allowed")])
+            })?),
+        };
+        Ok(domain::query::group::GroupBy {
+            field,
+            period,
+            width: self.width,
+        })
+    }
+}
+
+/// A count of tickets per value of a field.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(
+    as = CountRequest,
+    example = json!({"query": "project = PLAT", "groupBy": {"field": "status"}, "limit": 10})
+)]
+pub struct AggregateBody {
+    /// The query (specification §6); empty: every ticket the member sees.
+    /// Its `ORDER BY` does not matter.
+    #[serde(default)]
+    query: String,
+    group_by: GroupByBody,
+    /// Buckets to show, 1 to 50 (10 by default): the biggest; the rest
+    /// add up into `others`.
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+/// One value of the field and how many tickets hold it.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = CountBucket)]
+pub struct BucketView {
+    /// A stable value: a key (`in_progress`, `story`, `high`), an id
+    /// (people, projects, sprints, versions, groups, list values), `true`
+    /// or `false`, a label, a date (`YYYY-MM-DD`, the first day of the
+    /// period) or the lower bound of a range of numbers; `null`: tickets
+    /// without a value.
+    #[schema(required = true, example = "in_progress")]
+    value: Option<String>,
+    /// In the language asked for; dates and ranges as their value, for the
+    /// interface to format.
+    #[schema(example = "In progress")]
+    label: String,
+    #[schema(example = 14)]
+    count: i64,
+    /// Statuses and status categories: `todo`, `in_progress` or `done`.
+    #[schema(required = true)]
+    category: Option<String>,
+}
+
+/// Tickets counted per value of a field.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = Counts)]
+pub struct CountsView {
+    /// The field, in its canonical name.
+    #[schema(example = "status")]
+    field: String,
+    /// `day`, `week` or `month` for dates.
+    #[schema(required = true)]
+    period: Option<String>,
+    /// The width of the ranges, for numbers.
+    #[schema(required = true)]
+    width: Option<f64>,
+    /// Whether the buckets come in the field's own order (dates, numbers,
+    /// priorities, statuses, yes and no) rather than the biggest first.
+    ordered: bool,
+    /// The biggest buckets, at most `limit`.
+    buckets: Vec<BucketView>,
+    /// Tickets counted in the buckets left out (a ticket with several
+    /// values counts in each).
+    #[schema(example = 3)]
+    others: i64,
+    /// Tickets the query finds.
+    #[schema(example = 42)]
+    total: i64,
+}
+
+/// The label of `value` for the field `field`, named from the value.
+fn label_from_value(field: &domain::query::Field, value: Option<&str>, french: bool) -> String {
+    use domain::query::{Field, SystemField};
+    let Some(value) = value else {
+        return (if french { "Aucun" } else { "None" }).to_owned();
+    };
+    match field {
+        Field::System(SystemField::Priority) => {
+            domain::export::priority_label(value, if french { "fr" } else { "en" })
+                .unwrap_or(value)
+                .to_owned()
+        }
+        Field::System(SystemField::StatusCategory) => domain::workflows::Category::parse(value)
+            .map_or(value, |c| c.label(french))
+            .to_owned(),
+        Field::System(SystemField::Late) => match (value, french) {
+            ("true", true) => "En retard",
+            ("true", false) => "Late",
+            (_, true) => "Pas en retard",
+            (_, false) => "Not late",
+        }
+        .to_owned(),
+        _ => match (value, french) {
+            ("true", true) => "Oui".to_owned(),
+            ("true", false) => "Yes".to_owned(),
+            ("false", true) => "Non".to_owned(),
+            ("false", false) => "No".to_owned(),
+            _ => value.to_owned(),
+        },
+    }
+}
+
+pub(crate) fn count_problem(error: infra::search::counts::CountError) -> Problem {
+    use infra::search::counts::CountError;
+    match error {
+        CountError::Query(error) => query_problem(&error),
+        CountError::Group(errors) => Problem::validation(errors),
+        CountError::Database(err) => Problem::internal(&err),
+    }
+}
+
+/// `POST /api/v1/search/aggregate`.
+#[utoipa::path(
+    post,
+    path = "/search/aggregate",
+    tag = TAG,
+    operation_id = "countWithQuery",
+    summary = "Count tickets per value of a field",
+    description = "Runs a query of the language over the tickets the member sees, as `POST /search` \
+                   does, and counts them per value of `groupBy.field`: one bucket per value (a ticket \
+                   holding several, such as labels or fix versions, counts in each), one for tickets \
+                   without a value, dates per `period` in the member's time zone, numbers per range \
+                   of `width`. The `limit` biggest buckets come with labels in the language asked \
+                   for; the others add up into `others`.",
+    params(("Accept-Language" = Option<String>, Header, description = "Language of the labels")),
+    request_body = AggregateBody,
+    responses(
+        (status = 200, description = "The counts", body = CountsView),
+        (status = 400, description = "`query.invalid` (see `query`); `validation_failed`: \
+                                      `groupBy.field` (`unknown_field`, `not_groupable`), \
+                                      `groupBy.period` (`required`, `not_allowed`), `groupBy.width` \
+                                      (`required`, `not_allowed`, `out_of_range`), `limit` (`out_of_range`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn aggregate(
+    mut tx: TenantTx,
+    accept: AcceptLanguage,
+    ApiJson(body): ApiJson<AggregateBody>,
+) -> Result<Response, Problem> {
+    let limit = body
+        .limit
+        .map_or(domain::query::group::DEFAULT_LIMIT, |l| l as usize);
+    domain::query::group::check_limit("limit", limit).map_err(Problem::validation)?;
+    let group = body.group_by.parse("groupBy.")?;
+    let query = domain::query::parse(&body.query).map_err(|e| query_problem(&e))?;
+
+    let account = tx.account_id();
+    let sight = Sight::of(&mut tx).await?;
+    let visible = sight.visible();
+    let time_zone = infra::search::time_zone_of(&mut tx, account).await?;
+    let context = Context {
+        account_id: account,
+        time_zone: &time_zone,
+        visible_projects: visible.as_deref(),
+        audience: Audience::Members,
+    };
+    let counts = infra::search::counts::count(&mut tx, &query, &context, &group, limit)
+        .await
+        .map_err(count_problem)?;
+    let language = Language::of(&tx, &accept);
+    tx.commit().await?;
+
+    let french = language.locale() == "fr";
+    let buckets = counts
+        .buckets
+        .into_iter()
+        .map(|bucket| {
+            let label = match bucket.label {
+                infra::search::counts::BucketLabel::Text(text) => text,
+                infra::search::counts::BucketLabel::Translated(translations) => language
+                    .label(&translations)
+                    .unwrap_or_else(|| bucket.value.clone().unwrap_or_default()),
+                infra::search::counts::BucketLabel::FromValue => {
+                    label_from_value(&group.field, bucket.value.as_deref(), french)
+                }
+            };
+            BucketView {
+                value: bucket.value,
+                label,
+                count: bucket.count,
+                category: bucket.category,
+            }
+        })
+        .collect();
+    let mut response = ApiJson(CountsView {
+        field: group.field.name().to_owned(),
+        period: group.period.map(|p| p.as_str().to_owned()),
+        width: group.width,
+        ordered: counts.grouping.natural_order(),
+        buckets,
+        others: counts.others,
+        total: counts.total,
+    })
+    .into_response();
+    language.headers(&mut response);
+    Ok(response)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -5,7 +5,9 @@
 //! Each API instance reads the Valkey stream of a tenant once, however many
 //! browsers follow it ([`Realtime`]), and hands the signals to each
 //! connection, which keeps those its member may see: tickets of projects
-//! they see (tenant admins: all), their own new notifications. A browser
+//! they see (tenant admins: all), their own new notifications, and the
+//! dashboards that changed (L14-US04: only their id, so that a page showing
+//! one reads it again, and finds out if it is no longer shared). A browser
 //! that reconnects sends `Last-Event-ID` and gets exactly what it missed;
 //! if the log no longer holds it, a `resync` event tells it to read
 //! everything again. Signals carry no data: the browser reads it through
@@ -129,7 +131,7 @@ async fn read(realtime: Arc<Realtime>, tenant: Uuid, sender: broadcast::Sender<E
 #[serde(rename_all = "camelCase")]
 #[schema(as = RealtimeSignal)]
 pub struct SignalView {
-    /// `issue` or `notifications`.
+    /// `issue`, `notifications` or `dashboard`.
     topic: String,
     /// `issue.updated`, `comment.created`…
     #[schema(required = true)]
@@ -145,6 +147,11 @@ pub struct SignalView {
     /// Who changed it; the member's own changes come back too.
     #[schema(required = true)]
     actor_id: Option<Uuid>,
+    /// The dashboard that changed (`dashboard`): `kind` says how
+    /// (`dashboard.updated`, `dashboard.renamed`, `dashboard.shared`,
+    /// `dashboard.deleted`).
+    #[schema(required = true)]
+    dashboard_id: Option<Uuid>,
 }
 
 /// Who a connection is for.
@@ -202,6 +209,8 @@ impl Viewer {
                 }
                 "notifications"
             }
+            // Its id only: the page reads it again with the member's rights.
+            Topic::Dashboard => "dashboard",
         };
         let view = SignalView {
             topic: topic.to_owned(),
@@ -210,6 +219,7 @@ impl Viewer {
             issue_key: signal.issue_key.clone(),
             project_id: signal.project_id,
             actor_id: signal.actor_id,
+            dashboard_id: signal.dashboard_id,
         };
         Event::default()
             .id(entry.id.clone())
@@ -228,7 +238,8 @@ impl Viewer {
     summary = "Real-time signals (Server-Sent Events)",
     description = "A `text/event-stream` of the changes of the member's tenant they may see: \
                    `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, \
-                   `kind`, `actorId`), `notifications` (they have new ones), `ready` (the stream \
+                   `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a \
+                   dashboard changed: `dashboardId`, `kind`), `ready` (the stream \
                    is open; its id is where it starts), `resync` (signals were missed: read \
                    everything again). Signals carry no data: read it through the API. Send \
                    `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it \

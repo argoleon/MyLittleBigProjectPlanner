@@ -184,7 +184,7 @@ Un langage de requête unique, inspiré de JQL, sert à la recherche, aux filtre
 
 | Élément | Exemple |
 | --- | --- |
-| Comparaisons | `priority = high`, `points > 3`, `status IN (todo, in_progress)`, `assignee IS EMPTY` |
+| Comparaisons | `priority = high`, `points > 3`, `status IN (todo, in_progress)`, `statusCategory != done`, `assignee IS EMPTY` |
 | Logique | `AND`, `OR`, `NOT`, parenthèses |
 | Texte | `text ~ "panne"` |
 | Dates relatives | `created > -7d`, `due < endOfWeek()` |
@@ -195,6 +195,7 @@ Un langage de requête unique, inspiré de JQL, sert à la recherche, aux filtre
 
 - La requête est analysée, puis compilée en SQL paramétré : aucune injection possible. Les droits et la RLS s'appliquent toujours.
 - Elle s'appuie sur des identifiants stables (`in_progress`), jamais sur des libellés traduits.
+- `statusCategory` désigne la catégorie du statut (`todo`, `in_progress`, `done`) quel que soit le workflow, pour trouver les tickets non résolus de tous les projets.
 - L'interface propose un constructeur visuel qui génère la requête, et un éditeur avec autocomplétion.
 - Les filtres sont sauvegardables, personnels ou partagés.
 - Recherche plein texte : PostgreSQL (`tsvector`, racinisation française et anglaise, sans accents) sur le titre, la description et les commentaires (publics seulement pour le portail), derrière une abstraction qui permettra un moteur dédié plus tard. Les fautes de frappe sont corrigées d'après les mots déjà écrits dans le tenant, par distance d'édition (une inversion de deux lettres compte pour une modification) : rien sous 4 lettres, une modification jusqu'à 7, deux au-delà.

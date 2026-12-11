@@ -21,6 +21,7 @@ fn ticket(key: &str, project: Uuid) -> Signal {
         project_id: Some(project),
         actor_id: Some(new_id()),
         recipients: Vec::new(),
+        dashboard_id: None,
     }
 }
 
@@ -79,6 +80,7 @@ async fn a_reader_waits_for_the_next_signals() {
         project_id: None,
         actor_id: None,
         recipients: vec![new_id()],
+        dashboard_id: None,
     };
     let id = log.append(tenant, &notified).await.unwrap();
     let entries = tokio::time::timeout(Duration::from_secs(6), waiting)
