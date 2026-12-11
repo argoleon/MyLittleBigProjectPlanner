@@ -69,7 +69,7 @@ export class ExportPage {
     inject(Realtime)
       .events.pipe(takeUntilDestroyed())
       .subscribe((event) => {
-        if (event.type !== 'issue') reloadIfQueued();
+        if (event.type === 'notifications' || event.type === 'resync') reloadIfQueued();
       });
     const timer = setInterval(reloadIfQueued, EXPORT_POLL_MS);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));

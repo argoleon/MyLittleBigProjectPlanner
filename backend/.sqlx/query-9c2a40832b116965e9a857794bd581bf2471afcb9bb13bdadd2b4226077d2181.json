@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE dashboard_share SET role = $3 WHERE id = $2 AND dashboard_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c2a40832b116965e9a857794bd581bf2471afcb9bb13bdadd2b4226077d2181"
+}

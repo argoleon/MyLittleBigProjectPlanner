@@ -206,6 +206,14 @@ fn function_suggestions(completion: &Completion, field: &Field) -> Vec<Suggestio
     functions.into_iter().filter(|f| starts(&f.text, typed)).collect()
 }
 
+/// The labels of a status category, in French and English.
+fn category_labels(category: domain::workflows::Category) -> std::collections::BTreeMap<String, String> {
+    [("fr", category.label(true)), ("en", category.label(false))]
+        .into_iter()
+        .map(|(lang, label)| (lang.to_owned(), label.to_owned()))
+        .collect()
+}
+
 fn values_of(language: &Language, found: Vec<Suggested>) -> Vec<SuggestionView> {
     found
         .into_iter()
@@ -248,6 +256,15 @@ async fn value_suggestions(
             .map(|p| Suggested {
                 key: p.as_str().to_owned(),
                 labels: Default::default(),
+                detail: None,
+            })
+            .collect(),
+        Field::System(SystemField::StatusCategory) => domain::workflows::Category::ALL
+            .into_iter()
+            .filter(|c| starts(c.as_str(), typed))
+            .map(|c| Suggested {
+                key: c.as_str().to_owned(),
+                labels: category_labels(c),
                 detail: None,
             })
             .collect(),

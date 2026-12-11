@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT dashboard_id FROM dashboard_last_viewed WHERE account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dashboard_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dashboard_last_viewed",
+            "name": "dashboard_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a80402bc3217f94aaa117a70d1e703b336c487c04b7205cdd62ba488af012040"
+}

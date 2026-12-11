@@ -28,6 +28,7 @@ use crate::calendars;
 use crate::capacity;
 use crate::config_fields;
 use crate::configs;
+use crate::dashboards;
 use crate::day_capacity;
 use crate::events;
 use crate::forced_overloads;
@@ -135,6 +136,7 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
     let v1 = ticket_routes(v1);
     let v1 = planning_routes(v1);
     let v1 = portal_routes(v1);
+    let v1 = dashboard_routes(v1);
     let v1 = security_routes(v1);
     OpenApiRouter::with_openapi(openapi::base()).nest("/api/v1", v1)
 }
@@ -253,6 +255,7 @@ fn ticket_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(issues::form))
         .routes(routes!(issues::mine))
         .routes(routes!(search::search))
+        .routes(routes!(search::aggregate))
         .routes(routes!(gantt::gantt))
         .routes(routes!(bulk_actions::create))
         .routes(routes!(bulk_actions::options))
@@ -433,6 +436,18 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
             workflows::update_transition,
             workflows::delete_transition
         ))
+}
+
+/// Dashboards and their gadgets.
+fn dashboard_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
+    v1.routes(routes!(dashboards::list, dashboards::create))
+        .routes(routes!(dashboards::set_last_viewed))
+        .routes(routes!(dashboards::read, dashboards::update, dashboards::delete))
+        .routes(routes!(dashboards::add_gadget))
+        .routes(routes!(dashboards::update_gadget, dashboards::remove_gadget))
+        .routes(routes!(dashboards::share_candidates))
+        .routes(routes!(dashboards::add_share))
+        .routes(routes!(dashboards::update_share, dashboards::remove_share))
 }
 
 /// Two-step verification, identity providers, the platform and reference items.

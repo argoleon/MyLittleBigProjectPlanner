@@ -1,0 +1,108 @@
+<div class="header">
+  <div class="heading">
+    <h1 class="title">{{ 'nav.dashboards' | transloco }}</h1>
+    @if (sharing(); as line) {
+      <p class="sharing">{{ line }}</p>
+    }
+  </div>
+  <div class="actions">
+    @if (list.hasValue() && list.value().items.length > 0) {
+      <mat-form-field appearance="outline" class="selector" subscriptSizing="dynamic">
+        <mat-label>{{ 'dashboards.selector' | transloco }}</mat-label>
+        <mat-select [value]="selectedId()" (selectionChange)="open($event.value)">
+          @for (group of groups(); track group.labelKey) {
+            @if (group.labelKey; as labelKey) {
+              <mat-optgroup [label]="labelKey | transloco">
+                @for (item of group.items; track item.id) {
+                  <mat-option [value]="item.id">{{ item.name }}</mat-option>
+                }
+              </mat-optgroup>
+            } @else {
+              @for (item of group.items; track item.id) {
+                <mat-option [value]="item.id">{{ item.name }}</mat-option>
+              }
+            }
+          }
+        </mat-select>
+      </mat-form-field>
+    }
+    @if (saved()?.canShare) {
+      <button matButton="outlined" type="button" class="share" [disabled]="conflict()" (click)="share()">
+        <mat-icon aria-hidden="true">share</mat-icon>
+        {{ 'dashboards.share.action' | transloco }}
+      </button>
+    }
+    @if (editable()) {
+      <button matButton="filled" type="button" class="add-gadget" [disabled]="gadgets().length >= maxGadgets" (click)="addGadget()">
+        <mat-icon aria-hidden="true">add</mat-icon>
+        {{ 'dashboards.addGadget' | transloco }}
+      </button>
+    }
+    <button matIconButton type="button" class="dashboard-menu" [matMenuTriggerFor]="menu" [attr.aria-label]="'dashboards.actions' | transloco">
+      <mat-icon aria-hidden="true">more_vert</mat-icon>
+    </button>
+    <mat-menu #menu="matMenu">
+      <button mat-menu-item type="button" class="new-dashboard" (click)="create()">
+        <mat-icon aria-hidden="true">add</mat-icon>{{ 'dashboards.create.title' | transloco }}
+      </button>
+      @if (saved()?.canEdit) {
+        <button mat-menu-item type="button" class="rename" [disabled]="conflict()" (click)="rename()">
+          <mat-icon aria-hidden="true">edit</mat-icon>{{ 'dashboards.rename.title' | transloco }}
+        </button>
+      }
+      @if (saved()?.canDelete) {
+        <button mat-menu-item type="button" class="delete" [disabled]="conflict()" (click)="delete()">
+          <mat-icon aria-hidden="true">delete</mat-icon>{{ 'dashboards.delete.title' | transloco }}
+        </button>
+      }
+    </mat-menu>
+  </div>
+</div>
+
+@if (!id() && list.error()) {
+  <ui-error-state [error]="list.error()" (retry)="list.reload()" />
+} @else if (!id() && !list.hasValue()) {
+  <ui-loading-state [label]="'dashboards.loading' | transloco" />
+} @else if (!selectedId()) {
+  <ui-empty-state icon="dashboard" [title]="'dashboards.none.title' | transloco" [message]="'dashboards.none.message' | transloco">
+    <button matButton="filled" type="button" class="create-first" (click)="create()">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      {{ 'dashboards.create.title' | transloco }}
+    </button>
+  </ui-empty-state>
+} @else if (unavailable()) {
+  <ui-empty-state icon="visibility_off" [title]="'dashboards.unavailable.title' | transloco" [message]="'dashboards.unavailable.message' | transloco">
+    <button matButton="filled" type="button" class="open-first" (click)="openFirst()">
+      {{ 'dashboards.unavailable.action' | transloco }}
+    </button>
+  </ui-empty-state>
+} @else if (loaded.error()) {
+  <ui-error-state [error]="loaded.error()" (retry)="loaded.reload()" />
+} @else if (saved(); as dashboard) {
+  @if (conflict()) {
+    <div class="conflict" role="alert">
+      <mat-icon aria-hidden="true">sync_problem</mat-icon>
+      <p class="text">{{ 'dashboards.conflict' | transloco }}</p>
+      <button matButton="tonal" type="button" class="reload" (click)="reload()">{{ 'dashboards.reload' | transloco }}</button>
+    </div>
+  }
+  @if (notice(); as notice) {
+    <p class="notice" role="alert">{{ notice | transloco }}</p>
+  }
+  @if (gadgets().length === 0) {
+    <ui-empty-state icon="widgets" [title]="'dashboards.empty.title' | transloco" [message]="(dashboard.canEdit ? 'dashboards.empty.message' : 'dashboards.empty.readOnly') | transloco" />
+  } @else {
+    <app-dashboard-grid
+      [gadgets]="gadgets()"
+      [editable]="editable()"
+      [refresh]="refresh()"
+      [attr.aria-busy]="saving()"
+      (moved)="move($event)"
+      (resized)="resize($event)"
+      (remove)="removeGadget($event)"
+      (configure)="configure($event)"
+    />
+  }
+} @else {
+  <ui-loading-state [label]="'dashboards.loading' | transloco" />
+}

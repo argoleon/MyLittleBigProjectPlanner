@@ -514,7 +514,10 @@
       "unknown_variable": "Uses a variable this email does not offer.",
       "empty": "The file is empty.",
       "too_large": "The file is too large.",
-      "unsupported": "This type of file is not accepted."
+      "unsupported": "This type of file is not accepted.",
+      "not_groupable": "Tickets cannot be counted by this field.",
+      "not_scrum": "This board is not a Scrum board.",
+      "owner": "The owner already has every right on it."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -681,6 +684,11 @@
     },
     "request_type": {
       "limit": "This portal has the maximum number of request types (50)."
+    },
+    "dashboard": {
+      "limit": "You have the maximum number of dashboards (50).",
+      "gadget_limit": "This dashboard has the maximum number of gadgets (30).",
+      "share_limit": "This dashboard has the maximum number of shares (50)."
     },
     "portal_invitation": {
       "pending": "This email already has a pending invitation: send it again instead.",
@@ -2052,7 +2060,11 @@
       "updated": "Updated",
       "due": "Due",
       "start": "Start",
-      "parent": "Parent"
+      "parent": "Parent",
+      "statusCategory": "Status category",
+      "sprint": "Sprint",
+      "fixVersion": "Fix version",
+      "late": "Late"
     },
     "filters": {
       "title": "Saved filters",
@@ -2244,6 +2256,201 @@
       "openBacklog": "Open the backlog"
     },
     "unestimated": "{{ count }} not estimated"
+  },
+  "dashboards": {
+    "selector": "Dashboard",
+    "mine": "My dashboards",
+    "sharedWithMe": "Shared with me",
+    "actions": "Dashboard actions",
+    "addGadget": "Add a gadget",
+    "loading": "Loading the dashboards",
+    "none": {
+      "title": "No dashboard yet",
+      "message": "Create a dashboard and add the gadgets you need to see at a glance."
+    },
+    "empty": {
+      "title": "No gadget yet",
+      "message": "Add gadgets from the catalog, then move and resize them.",
+      "readOnly": "This dashboard has no gadget."
+    },
+    "fields": {
+      "name": "Name"
+    },
+    "create": {
+      "title": "New dashboard",
+      "submit": "Create"
+    },
+    "rename": {
+      "title": "Rename",
+      "submit": "Rename"
+    },
+    "delete": {
+      "title": "Delete",
+      "message": "Delete the dashboard “{{name}}” and its gadgets? This cannot be undone.",
+      "confirm": "Delete"
+    },
+    "removeGadget": {
+      "title": "Remove the gadget",
+      "message": "Remove the gadget “{{title}}” from this dashboard?",
+      "confirm": "Remove"
+    },
+    "conflict": "This dashboard was changed elsewhere, in another tab or window. Your last change was not saved: reload it to see its current state.",
+    "reload": "Reload",
+    "sharing": {
+      "organization": "everyone in the organization",
+      "team": "the {{name}} team",
+      "unknown": "someone",
+      "of": "Dashboard of {{owner}}",
+      "ofFormer": "Dashboard of a former member",
+      "readOnly": "read only",
+      "more": "{{names}} and {{count}} more",
+      "and": " and ",
+      "with": "shared with {{names}}"
+    },
+    "share": {
+      "action": "Share",
+      "title": "Share “{{name}}”",
+      "with": "Share with",
+      "withHint": "A member, a group, a team, or everyone in the organization",
+      "noMatch": "No member, group or team matches",
+      "role": "Role",
+      "roles": {
+        "viewer": "Can view",
+        "editor": "Can edit"
+      },
+      "add": "Share",
+      "current": "Shared with",
+      "none": "Not shared yet: only its owner sees it.",
+      "roleOf": "Role of {{name}}",
+      "revoke": "Stop sharing with {{name}}",
+      "kinds": {
+        "member": "Members",
+        "group": "Groups",
+        "team": "Teams"
+      }
+    },
+    "unavailable": {
+      "title": "This dashboard is no longer available",
+      "message": "It was deleted, or it is no longer shared with you.",
+      "action": "Open my dashboards"
+    },
+    "catalog": {
+      "title": "Add a gadget"
+    },
+    "gadget": {
+      "actions": "Actions of the gadget {{title}}",
+      "moveEarlier": "Move earlier",
+      "moveLater": "Move later",
+      "wider": "Wider",
+      "narrower": "Narrower",
+      "taller": "Taller",
+      "shorter": "Shorter",
+      "remove": "Remove",
+      "movedTo": "{{title}} moved to position {{position}} of {{total}}.",
+      "resizedTo": "{{title}} is now {{width}} columns wide and {{height}} rows high.",
+      "configure": "Settings",
+      "filterUnavailable": "The saved filter of this gadget was deleted or is no longer shared with you. Choose another source in its settings.",
+      "boardUnavailable": "The board of this gadget was deleted, is no longer a Scrum board or is no longer visible to you. Choose another one in its settings.",
+      "teamUnavailable": "The team of this gadget was deleted. Choose another one in its settings."
+    },
+    "kinds": {
+      "my_tickets": {
+        "title": "My tickets",
+        "description": "Unresolved tickets assigned to you, the most urgent first.",
+        "empty": "No unresolved ticket is assigned to you.",
+        "all": "See all in the search ({{count}})"
+      },
+      "filter_results": {
+        "title": "Filter results",
+        "description": "The tickets of a query or saved filter, in a table, a page at a time.",
+        "empty": "No ticket matches.",
+        "all": "Open in the search",
+        "range": "{{from}}–{{to}} of {{total}}",
+        "previous": "Previous page",
+        "next": "Next page"
+      },
+      "counter": {
+        "title": "Counter",
+        "description": "How many tickets a query or saved filter finds, opening them in the search.",
+        "open": "{{count}} tickets: open in the search"
+      },
+      "chart": {
+        "title": "Chart",
+        "description": "Tickets counted per value of a field, in bars or a ring, with a data table.",
+        "empty": "No ticket matches.",
+        "asTable": "Show as a table",
+        "tickets": "Tickets"
+      },
+      "burndown": {
+        "title": "Sprint burndown",
+        "description": "The burndown of a Scrum board's active sprint, in points or hours as the board counts.",
+        "none": "No active sprint on {{board}}.",
+        "openBoard": "Open the board",
+        "detail": "Detail",
+        "detailOf": "Detail: reports of {{board}}",
+        "sprint": "{{sprint}} · {{board}}",
+        "ofCommitted": "of {{committed}} committed · ends {{end}}",
+        "figure": "{{remaining}} remaining of {{committed}} committed in {{sprint}}, ending {{end}}",
+        "asTable": "Show as a table"
+      },
+      "workload_heatmap": {
+        "title": "Team workload",
+        "description": "A team's occupation rate per resource and week, from this week on, overloads highlighted.",
+        "empty": "{{team}} has no active resource.",
+        "full": "Full heatmap",
+        "fullOf": "Full heatmap of {{team}}",
+        "caption": "Workload of {{team}} by week, in percent of the capacity",
+        "thisWeek": "{{week}} · {{team}}",
+        "overloads": "{{count}} overloads over the period",
+        "noOverload": "No overload over the period",
+        "figure": "{{team}}: {{rate}} average occupation this week, {{overloads}}",
+        "asTable": "Show as a table"
+      },
+      "unknown": {
+        "title": "Gadget",
+        "description": "This gadget is not available."
+      }
+    },
+    "chart": {
+      "others": "Others",
+      "week": "Week of {{date}}",
+      "range": "{{from}} to {{to}}"
+    },
+    "settings": {
+      "title": "Settings: {{kind}}",
+      "gadgetTitle": "Title",
+      "gadgetTitleHint": "Leave empty to use the name of the gadget.",
+      "source": "Tickets",
+      "fromQuery": "Query",
+      "fromFilter": "Saved filter",
+      "filter": "Saved filter",
+      "filterHint": "The gadget follows the filter: its changes show here.",
+      "columns": "Columns",
+      "columnsHint": "Up to {{max}} columns.",
+      "pageSize": "Rows per page",
+      "chartType": "Chart type",
+      "bar": "Bars",
+      "pie": "Ring",
+      "groupBy": "Count by",
+      "period": "Per",
+      "periods": {
+        "day": "Day",
+        "week": "Week",
+        "month": "Month"
+      },
+      "width": "Range width",
+      "limit": "Values shown",
+      "limitHint": "From {{min}} to {{max}}; the others are put together.",
+      "save": "Save",
+      "board": "Scrum board",
+      "boardHint": "Its active sprint burns down here.",
+      "noBoard": "No Scrum board is visible to you.",
+      "team": "Team",
+      "noTeam": "No team yet.",
+      "weeks": "Weeks shown",
+      "weeksOption": "{{count}} weeks",
+      "weeksHint": "From this week on."
+    }
   },
   "exports": {
     "title": "Export",

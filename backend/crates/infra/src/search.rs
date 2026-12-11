@@ -41,6 +41,8 @@ use uuid::Uuid;
 use crate::full_text::{self, Audience, Scope, Texts};
 use crate::issues::Issue;
 
+pub mod counts;
+
 /// Who searches.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Context<'a> {
@@ -228,6 +230,23 @@ pub async fn search(
     })
 }
 
+/// Checks that `query` can run for the member of `context` (its custom
+/// fields exist and take its values), without running it.
+pub async fn check(conn: &mut PgConnection, query: &Query, context: &Context<'_>) -> Result<(), SearchError> {
+    let custom = custom_fields(conn, query).await?;
+    let (searched, ranked) = searched_texts(query);
+    let texts = full_text::prepare(conn, &searched).await?;
+    let compiler = Compiler {
+        context,
+        custom: &custom,
+        texts: &texts,
+    };
+    compiler.sort_keys(&query.order_by, &ranked)?;
+    let mut qb = QueryBuilder::new("");
+    compiler.push_filter(&mut qb, query.filter.as_ref())?;
+    Ok(())
+}
+
 /// A field of the configurations, as published under one key.
 #[derive(Debug, Clone)]
 struct CustomDef {
@@ -306,7 +325,14 @@ async fn custom_fields(
     conn: &mut PgConnection,
     query: &Query,
 ) -> Result<HashMap<String, Vec<CustomDef>>, sqlx::Error> {
-    let keys = custom_keys(query);
+    custom_defs(conn, custom_keys(query)).await
+}
+
+/// The published definitions of the custom fields `keys`, by key.
+async fn custom_defs(
+    conn: &mut PgConnection,
+    keys: Vec<String>,
+) -> Result<HashMap<String, Vec<CustomDef>>, sqlx::Error> {
     let mut defs: HashMap<String, Vec<CustomDef>> = HashMap::new();
     if keys.is_empty() {
         return Ok(defs);
@@ -568,14 +594,20 @@ fn values_of(condition: &Condition) -> &[Value] {
     }
 }
 
-/// Whether a condition keeps the tickets matching its values (`=`, `IN`)
-/// or those not matching them (`!=`, `NOT IN`).
 /// A recurring occurrence still open while its day has passed (L11-US05).
 const LATE_SQL: &str = "(i.late_since IS NOT NULL AND NOT EXISTS (\
      SELECT 1 FROM workflow_status ws \
      JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published' \
      WHERE ws.item_id = i.status_id AND ws.category = 'done'))";
 
+/// The rank of the ticket's status category in the published
+/// configuration: To do 1, In progress 2, Done 3 (L14-US01).
+const STATUS_CATEGORY_RANK_SQL: &str = "(SELECT CASE ws.category WHEN 'todo' THEN 1 WHEN 'in_progress' THEN 2 ELSE 3 END \
+     FROM workflow_status ws JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published' \
+     WHERE ws.item_id = i.status_id LIMIT 1)";
+
+/// Whether a condition keeps the tickets matching its values (`=`, `IN`)
+/// or those not matching them (`!=`, `NOT IN`).
 const fn negated(condition: &Condition) -> bool {
     matches!(
         condition,
@@ -835,6 +867,17 @@ impl Compiler<'_> {
                 qb.push("i.status_id IN (SELECT s.item_id FROM workflow_status s WHERE s.key = ANY(")
                     .push_bind(lower)
                     .push("))");
+            }
+            // The category of the status in the published configuration
+            // (L14-US01).
+            SystemField::StatusCategory => {
+                qb.push(
+                    "i.status_id IN (SELECT ws.item_id FROM workflow_status ws \
+                     JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published' \
+                     WHERE ws.category = ANY(",
+                )
+                .push_bind(lower)
+                .push("))");
             }
             SystemField::Priority => {
                 qb.push("i.priority = ANY(").push_bind(lower).push(")");
@@ -1185,6 +1228,7 @@ impl Compiler<'_> {
                         d,
                     ));
                 }
+                SystemField::StatusCategory => keys.push(key(STATUS_CATEGORY_RANK_SQL, "integer", d)),
                 SystemField::Priority => keys.push(key(PRIORITY_RANK_SQL, "integer", d)),
                 SystemField::Assignee => keys.push(key("lower(app_member_name(i.assignee_id))", "text", d)),
                 SystemField::Reporter => keys.push(key("lower(app_member_name(i.reporter_id))", "text", d)),

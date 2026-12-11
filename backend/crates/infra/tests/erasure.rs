@@ -567,3 +567,50 @@ async fn an_erased_members_private_filters_go_and_their_shared_ones_stay() {
         .unwrap();
     assert_eq!(left, ["Late"]);
 }
+
+#[tokio::test]
+async fn an_erased_members_dashboards_go_with_what_they_viewed_last() {
+    use infra::dashboards;
+
+    let db = TestDb::new().await;
+    let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
+    let other = db.add_member(&db.tenant_a, TenantRole::Member).await;
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let (mine, theirs) = (new_id(), new_id());
+    dashboards::insert(&mut tx, mine, member.account_id, "Mine")
+        .await
+        .unwrap();
+    dashboards::insert(&mut tx, theirs, other.account_id, "Theirs")
+        .await
+        .unwrap();
+    dashboards::set_last_viewed(&mut tx, member.account_id, mine)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    let steps: Vec<Box<dyn ErasureStep>> = erasure::steps()
+        .into_iter()
+        .filter(|step| step.name() == "dashboards")
+        .collect();
+    let erased = ErasedMember {
+        account_id: member.account_id,
+        pseudonym_number: 9,
+        purge_comments: false,
+    };
+    // A second run changes nothing.
+    for expected in [1, 0] {
+        let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+        let done = erasure::anonymize(&mut tx, &erased, &steps).await.unwrap();
+        tx.commit().await.unwrap();
+        assert_eq!(done, [("dashboards", expected)]);
+    }
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let left: Vec<String> = sqlx::query_scalar("SELECT name FROM dashboard ORDER BY name")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(left, ["Theirs"]);
+    assert_eq!(
+        dashboards::last_viewed(&mut tx, member.account_id).await.unwrap(),
+        None
+    );
+}

@@ -166,6 +166,70 @@ async fn my_open_tickets_come_sorted_with_the_fields_asked_for() {
 }
 
 #[tokio::test]
+async fn status_category_finds_and_sorts_tickets_whatever_their_status() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let me = api.session(a).member.account_id;
+    let plat = node(
+        &api,
+        a,
+        json!({"type": "project", "name": "Platform", "key": "PLAT"}),
+    )
+    .await;
+    // Statuses todo, in_progress, in_review, done in turn (n % 4): in_review
+    // is in the In progress category; mine when n is odd.
+    seed(&db, a, plat, "PLAT", 1, 8, &[me]).await;
+    let category = |n: usize| ["todo", "in_progress", "in_progress", "done"][n % 4];
+
+    let open = search(
+        &api,
+        a,
+        json!({"query": "assignee = currentUser() AND statusCategory != done ORDER BY key"}),
+    )
+    .await;
+    let expected: Vec<String> = (1..=8_usize)
+        .filter(|n| n % 2 == 1 && category(*n) != "done")
+        .map(|n| format!("PLAT-{n}"))
+        .collect();
+    assert_eq!(keys(&open), expected);
+
+    let doing = search(
+        &api,
+        a,
+        json!({"query": "statusCategory IN (IN_PROGRESS) ORDER BY key"}),
+    )
+    .await;
+    let expected: Vec<String> = (1..=8_usize)
+        .filter(|n| category(*n) == "in_progress")
+        .map(|n| format!("PLAT-{n}"))
+        .collect();
+    assert_eq!(keys(&doing), expected, "in_review counts as in progress");
+
+    // Done first, then In progress, then To do; by key within a category.
+    let sorted = search(&api, a, json!({"query": "ORDER BY statusCategory DESC, key"})).await;
+    let rank = |n: usize| match category(n) {
+        "todo" => 1,
+        "in_progress" => 2,
+        _ => 3,
+    };
+    let mut expected: Vec<usize> = (1..=8).collect();
+    expected.sort_by_key(|n| (std::cmp::Reverse(rank(*n)), *n));
+    let expected: Vec<String> = expected.into_iter().map(|n| format!("PLAT-{n}")).collect();
+    assert_eq!(keys(&sorted), expected);
+
+    let (status, problem) = send(search_request(
+        &api,
+        a,
+        &json!({"query": "statusCategory = closed"}),
+    ))
+    .await;
+    assert_eq!(status, 400, "{problem}");
+    assert_eq!(problem["code"], "query.invalid", "{problem}");
+    assert_eq!(problem["query"]["reason"], "value_not_allowed", "{problem}");
+}
+
+#[tokio::test]
 async fn a_query_that_cannot_run_answers_problem_details_with_its_position() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;

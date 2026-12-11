@@ -1,0 +1,151 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-height: 0;
+}
+
+.tools {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--app-space-2);
+  margin-top: calc(-1 * var(--app-space-2));
+}
+
+.full {
+  color: var(--mat-sys-primary);
+  font: var(--mat-sys-label-large);
+}
+
+.empty,
+.context,
+.week {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-medium);
+}
+
+.context.alert {
+  color: var(--mat-sys-error);
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-1);
+  margin: 0;
+}
+
+.value {
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-display-medium);
+}
+
+.scroll {
+  min-height: 0;
+  overflow: auto;
+}
+
+.heatmap {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: var(--app-space-1);
+  font: var(--mat-sys-body-small);
+}
+
+.week-head {
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-medium);
+  text-align: center;
+}
+
+.name {
+  max-width: 10rem;
+  overflow: hidden;
+  color: var(--mat-sys-on-surface);
+  font: var(--mat-sys-body-small);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.average .name {
+  font: var(--mat-sys-label-medium);
+}
+
+.cell {
+  min-width: 3.5rem;
+  padding: var(--app-space-1) var(--app-space-2);
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: var(--app-load-0);
+  color: var(--app-load-0-on);
+  text-align: center;
+  white-space: nowrap;
+
+  .text,
+  .sub {
+    display: block;
+  }
+
+  .sub {
+    font: var(--mat-sys-label-small);
+  }
+
+  &[data-level='absent'] {
+    background: var(--mat-sys-surface);
+    color: var(--mat-sys-on-surface-variant);
+  }
+
+  &[data-level='low'] {
+    background: var(--app-load-1);
+    color: var(--app-load-1-on);
+  }
+
+  &[data-level='medium'] {
+    background: var(--app-load-2);
+    color: var(--app-load-2-on);
+  }
+
+  &[data-level='high'] {
+    background: var(--app-load-3);
+    color: var(--app-load-3-on);
+  }
+
+  &[data-level='full'] {
+    background: var(--app-load-4);
+    color: var(--app-load-4-on);
+  }
+
+  &[data-level='over'] {
+    outline: 2px solid var(--app-load-over-outline);
+    outline-offset: -2px;
+    background: var(--app-load-over);
+    color: var(--app-load-over-on);
+  }
+
+  &[data-level='summary'] {
+    background: var(--mat-sys-surface-container);
+    color: var(--mat-sys-on-surface);
+    font: var(--mat-sys-label-medium);
+  }
+
+  // Busy time and provisional load: a hatched tag under the rate, the
+  // cell keeping the color of its level.
+  &.hidden .sub,
+  &.provisional .sub {
+    margin-top: 2px;
+    padding: 0 var(--app-space-1);
+    border-radius: var(--mat-sys-corner-extra-small);
+  }
+
+  &.hidden .sub {
+    background: repeating-linear-gradient(-45deg, var(--app-load-confidential-a) 0 3px, var(--app-load-confidential-b) 3px 6px);
+    color: var(--app-load-confidential-on);
+  }
+
+  &.provisional .sub {
+    background: repeating-linear-gradient(-45deg, var(--app-load-provisional-a) 0 3px, var(--app-load-provisional-b) 3px 6px);
+    color: var(--app-load-provisional-on);
+  }
+}
