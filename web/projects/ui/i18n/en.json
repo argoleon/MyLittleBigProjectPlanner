@@ -516,7 +516,8 @@
       "too_large": "The file is too large.",
       "unsupported": "This type of file is not accepted.",
       "not_groupable": "Tickets cannot be counted by this field.",
-      "not_scrum": "This board is not a Scrum board."
+      "not_scrum": "This board is not a Scrum board.",
+      "owner": "The owner already has every right on it."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -686,7 +687,8 @@
     },
     "dashboard": {
       "limit": "You have the maximum number of dashboards (50).",
-      "gadget_limit": "This dashboard has the maximum number of gadgets (30)."
+      "gadget_limit": "This dashboard has the maximum number of gadgets (30).",
+      "share_limit": "This dashboard has the maximum number of shares (50)."
     },
     "portal_invitation": {
       "pending": "This email already has a pending invitation: send it again instead.",
@@ -2257,6 +2259,8 @@
   },
   "dashboards": {
     "selector": "Dashboard",
+    "mine": "My dashboards",
+    "sharedWithMe": "Shared with me",
     "actions": "Dashboard actions",
     "addGadget": "Add a gadget",
     "loading": "Loading the dashboards",
@@ -2292,6 +2296,44 @@
     },
     "conflict": "This dashboard was changed elsewhere, in another tab or window. Your last change was not saved: reload it to see its current state.",
     "reload": "Reload",
+    "sharing": {
+      "organization": "everyone in the organization",
+      "team": "the {{name}} team",
+      "unknown": "someone",
+      "of": "Dashboard of {{owner}}",
+      "ofFormer": "Dashboard of a former member",
+      "readOnly": "read only",
+      "more": "{{names}} and {{count}} more",
+      "and": " and ",
+      "with": "shared with {{names}}"
+    },
+    "share": {
+      "action": "Share",
+      "title": "Share “{{name}}”",
+      "with": "Share with",
+      "withHint": "A member, a group, a team, or everyone in the organization",
+      "noMatch": "No member, group or team matches",
+      "role": "Role",
+      "roles": {
+        "viewer": "Can view",
+        "editor": "Can edit"
+      },
+      "add": "Share",
+      "current": "Shared with",
+      "none": "Not shared yet: only its owner sees it.",
+      "roleOf": "Role of {{name}}",
+      "revoke": "Stop sharing with {{name}}",
+      "kinds": {
+        "member": "Members",
+        "group": "Groups",
+        "team": "Teams"
+      }
+    },
+    "unavailable": {
+      "title": "This dashboard is no longer available",
+      "message": "It was deleted, or it is no longer shared with you.",
+      "action": "Open my dashboards"
+    },
     "catalog": {
       "title": "Add a gadget"
     },

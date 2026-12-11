@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.id, s.target, COALESCE(s.account_id, s.group_id, s.team_id) AS target_id, s.role,\n               CASE s.target WHEN 'member' THEN app_member_name(s.account_id) WHEN 'group' THEN g.name END AS name,\n               tm.name AS \"team_name?: Json<BTreeMap<String, String>>\"\n        FROM dashboard_share s\n        LEFT JOIN \"group\" g ON g.id = s.group_id\n        LEFT JOIN team tm ON tm.id = s.team_id\n        WHERE s.dashboard_id = $1\n        ORDER BY CASE s.target WHEN 'organization' THEN 0 WHEN 'team' THEN 1 WHEN 'group' THEN 2 ELSE 3 END,\n                 s.created_at, s.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dashboard_share",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "target",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dashboard_share",
+            "name": "target"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "target_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "role",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dashboard_share",
+            "name": "role"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 5,
+        "name": "team_name?: Json<BTreeMap<String, String>>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "team",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      null,
+      false
+    ]
+  },
+  "hash": "b8954f10eaabba4bcda940e03829be70e555fc5180f3e2a0b1dfabdc36b32356"
+}

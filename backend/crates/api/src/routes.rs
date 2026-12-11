@@ -445,6 +445,9 @@ fn dashboard_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(dashboards::read, dashboards::update, dashboards::delete))
         .routes(routes!(dashboards::add_gadget))
         .routes(routes!(dashboards::update_gadget, dashboards::remove_gadget))
+        .routes(routes!(dashboards::share_candidates))
+        .routes(routes!(dashboards::add_share))
+        .routes(routes!(dashboards::update_share, dashboards::remove_share))
 }
 
 /// Two-step verification, identity providers, the platform and reference items.

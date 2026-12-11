@@ -6,7 +6,9 @@
 //! browser that comes back resumes where it was, or is told to read
 //! everything again; no stream without a session. A Gantt (L12-US06)
 //! hears of its project's tickets rescheduled, and of a dependency added
-//! or its lag changed from either end, with the ticket's project.
+//! or its lag changed from either end, with the ticket's project. A
+//! dashboard changed (L14-US04) reaches the browsers of its tenant, by id
+//! only.
 
 #![allow(clippy::unwrap_used)]
 
@@ -424,4 +426,63 @@ async fn a_gantt_hears_of_its_projects_tickets_rescheduled_and_of_their_dependen
         None,
         "nothing of CRM-1, a project he does not see"
     );
+}
+
+#[tokio::test]
+async fn a_dashboard_changed_reaches_the_browsers_of_its_tenant_by_its_id_only() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let (_, lucas) = member(&db, &api, a).await;
+    let (_, camille) = member(&db, &api, a).await;
+    let (_, beta) = member(&db, &api, b).await;
+    let by = |session: &Session, method: Method, path: &str| {
+        api.anonymous(method, a, path)
+            .header("cookie", format!("mlbpp_session={}", session.0))
+            .header("x-csrf-token", &session.1)
+    };
+    let (status, board) =
+        send(by(&lucas, Method::POST, "/api/v1/dashboards").json(&json!({"name": "Cockpit"}))).await;
+    assert_eq!(status, 201, "{board}");
+    let id = board["id"].as_str().unwrap().to_owned();
+    run_jobs(&api, &db).await;
+
+    let mut follows = Follower::open(&api, a, &camille, None).await.1.unwrap();
+    assert_eq!(follows.expect().await.event, "ready");
+    let mut other = Follower::open(&api, b, &beta, None).await.1.unwrap();
+    assert_eq!(other.expect().await.event, "ready");
+
+    let (status, shared) = send(
+        by(&lucas, Method::POST, &format!("/api/v1/dashboards/{id}/shares"))
+            .header("if-match", "*")
+            .json(&json!({"target": "organization", "role": "viewer"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{shared}");
+    let (status, _) = send(
+        by(&lucas, Method::POST, &format!("/api/v1/dashboards/{id}/gadgets"))
+            .header("if-match", "*")
+            .json(&json!({"kind": "my_tickets"})),
+    )
+    .await;
+    assert_eq!(status, 201);
+    run_jobs(&api, &db).await;
+    // Published by the queue's jobs, in any order.
+    let mut kinds = Vec::new();
+    for _ in 0..2 {
+        let signal = follows.expect().await;
+        assert_eq!(signal.event, "dashboard");
+        assert_eq!(
+            (
+                &signal.data["dashboardId"],
+                &signal.data["actorId"],
+                &signal.data["issueId"]
+            ),
+            (&json!(id), &Value::Null, &Value::Null)
+        );
+        kinds.push(signal.data["kind"].as_str().unwrap().to_owned());
+    }
+    kinds.sort();
+    assert_eq!(kinds, ["dashboard.shared", "dashboard.updated"]);
+    assert_eq!(other.next(Duration::from_secs(1)).await, None, "another tenant");
 }

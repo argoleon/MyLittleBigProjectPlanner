@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM dashboard d\n        WHERE d.owner_id = $1\n          AND NOT EXISTS (SELECT 1 FROM dashboard_share s WHERE s.dashboard_id = d.id)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fb641f2c68f937a4a7d3df5fb69698cfe2e8d997524023454a9645499d8ae5fa"
+}

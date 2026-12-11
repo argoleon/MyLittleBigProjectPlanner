@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH theirs AS (\n            SELECT s.dashboard_id,\n                   CASE WHEN bool_or(s.role = 'editor') THEN 'editor' ELSE 'viewer' END AS role\n            FROM dashboard_share s\n            WHERE ($2::uuid IS NULL OR s.dashboard_id = $2)\n              AND (s.target = 'organization'\n                   OR s.account_id = $1\n                   OR s.group_id IN (SELECT gm.group_id FROM group_member gm WHERE gm.account_id = $1)\n                   OR s.team_id IN (\n                       SELECT tm.team_id FROM team_member tm\n                       JOIN resource r ON r.id = tm.resource_id\n                       WHERE r.account_id = $1 AND r.active))\n            GROUP BY s.dashboard_id\n        )\n        SELECT d.id, d.name, d.owner_id, app_member_name(d.owner_id) AS owner_name, d.version, d.created_at,\n               t.role AS \"role?\",\n               EXISTS (SELECT 1 FROM dashboard_share x WHERE x.dashboard_id = d.id) AS \"shared!\"\n        FROM dashboard d\n        LEFT JOIN theirs t ON t.dashboard_id = d.id\n        WHERE ($2::uuid IS NULL OR d.id = $2) AND (d.owner_id = $1 OR t.dashboard_id IS NOT NULL)\n        ORDER BY lower(d.name), d.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dashboard",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "dashboard",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dashboard",
+            "name": "owner_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_name",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "dashboard",
+            "name": "version"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "dashboard",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "role?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 7,
+        "name": "shared!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "6840ff1cb58586c5637ab15d7d8c376f6161a7a6ae10ed8e9072f92cdddb0659"
+}

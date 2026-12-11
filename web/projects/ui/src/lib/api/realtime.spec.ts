@@ -87,6 +87,14 @@ describe('Realtime', () => {
     expect(notified.map((e) => e.type)).toEqual(['notifications', 'resync']);
   });
 
+  it('hands which dashboard changed, and how', () => {
+    const { realtime, sources, seen } = setUp();
+    realtime.start();
+    sources[0].emit('dashboard', { topic: 'dashboard', kind: 'dashboard.shared', dashboardId: 'd1', actorId: null });
+    sources[0].emit('dashboard', { topic: 'dashboard', kind: 'dashboard.updated', dashboardId: null });
+    expect(seen).toEqual([{ type: 'dashboard', dashboardId: 'd1', kind: 'dashboard.shared' }]);
+  });
+
   it('lets the browser reconnect by itself, and opens a closed stream again later', () => {
     vi.useFakeTimers();
     const { realtime, sources, seen } = setUp();
