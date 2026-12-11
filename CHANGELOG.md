@@ -4,6 +4,52 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-11
+
+Work package **L14 Dashboards**: dashboards of gadgets on a grid, each member's own or shared with members, groups, teams or the whole organization; gadgets listing, counting and charting the tickets of a query or a saved filter, a sprint's burndown and a team's workload, refreshed in real time and always read with the reader's own rights.
+
+### Added
+
+- **Status category in the query language** (#382)
+  - `statusCategory` (`todo`, `in_progress`, `done`) with `=`, `!=`, `IN`, `NOT IN` and `ORDER BY`, in completion and help as well: `statusCategory != done` finds what is not finished, whatever the workflow calls its statuses.
+
+- **Personal dashboards** (#383)
+  - **Dashboards** in the navigation: each member creates, renames and deletes their dashboards (50 at most), picks one in a selector, and finds the last one viewed when coming back (`/dashboards`, or `/dashboards/{id}` to open one).
+  - Gadgets fill a 4-column grid, each 1 to 4 columns wide and 1 to 3 rows high (30 per dashboard). They are moved by dragging, and from the keyboard with each gadget's menu (earlier, later, wider, narrower, taller, shorter), the change announced to screen readers. On narrow screens the grid drops to 2 columns, then 1.
+  - Changes are saved at once and in order; a change made meanwhile in another tab or window stops the editing with a Reload banner, never overwritten.
+  - **My tickets**: the unresolved tickets assigned to the member, the most urgent first.
+  - `GET|POST /api/v1/dashboards`, `GET|PUT|DELETE /api/v1/dashboards/{id}`, `POST /api/v1/dashboards/{id}/gadgets`, `PUT|DELETE /api/v1/dashboards/{id}/gadgets/{gadgetId}`, `PUT /api/v1/dashboards/last-viewed` (`If-Match` on writes); error codes `dashboard.limit`, `dashboard.gadget_limit`.
+
+- **Gadgets fed by a query** (#386)
+  - **Filter results** (the columns and page size chosen), **Counter** (a figure linking to the search) and **Chart** (bars or a ring, with the same counts as a table a button away). Each runs a query of its own, checked on save, or follows a saved filter: edited, the gadget follows it; deleted or no longer shared, the gadget says the filter is unavailable.
+  - A chart counts tickets per value of any field that can be grouped: status, status category, type, priority, assignee, reporter, project, sprint, fix version, late, the dates (per day, week or month, in the member's time zone) and the custom fields (selects, cascading selects by their first level, users, groups, checkboxes, labels, dates, numbers by ranges of a chosen width), with a “None” bucket. It shows 5 to 20 values, the rest as “Others”.
+  - `POST /api/v1/search/aggregate`: how many tickets of a query fall in each value of a field, with the member's rights.
+  - Gadgets read their tickets again shortly after a ticket changes, without reloading the page.
+
+- **Sprint burndown and team workload gadgets** (#390)
+  - **Sprint burndown**: the active sprint of a Scrum board, in the board's points or hours, with its table of days and a link to the board's reports; without an active sprint, a link to the board.
+  - **Team workload**: a team's occupation rate per resource and week over 2 to 12 weeks from the current one, a data table described in full to screen readers, linking to the full heatmap.
+  - One column wide or one row high, they show their key figure instead: what remains of what was committed and the sprint's end; this week's average rate and how many resources are overloaded.
+  - A board no longer seen or no longer Scrum, or a team deleted, is shown as unavailable to that reader only.
+
+- **Shared dashboards** (#393)
+  - **Share**, for the owner and editors, shares a dashboard with members, groups, teams (the members linked to their active resources) or the whole organization, each as **Can view** or **Can edit**; the strongest role a member gets wins. Editors rename the dashboard, change its gadgets and manage its shares; only the owner deletes it, or a tenant admin once it is shared.
+  - The selector shows **My dashboards** and **Shared with me** apart; under the title, whose dashboard it is, read only for a viewer, and whom it is shared with. A viewer gets no edit control.
+  - A share gives the layout, never the data: each gadget shows the reader only the tickets, filters, boards and teams they may see.
+  - A dashboard changed elsewhere is read again on every page showing it; once a share is revoked, the dashboard is no longer available to that member, at once.
+  - `POST /api/v1/dashboards/{id}/shares`, `PUT|DELETE /api/v1/dashboards/{id}/shares/{shareId}`, `GET /api/v1/dashboards/share-candidates`; error code `dashboard.share_limit` (50 shares); real-time event `dashboard` (`dashboard.updated`, `renamed`, `shared`, `deleted`, carrying the dashboard's id only).
+  - A member leaving the organization, or erased, loses their dashboards shared with no one and the shares naming them; their shared dashboards stay, shown as a former member's.
+
+### Fixed
+
+- `lettre` 0.11.26 for RUSTSEC-2026-0665 to 0669 (SMTP command and header injection, file transport path traversal, quadratic line ending conversion, predictable MIME boundaries), and `serde` off a yanked version.
+
+### Upgrading from 0.13.0
+
+- **Migrations**: two, adding `dashboard`, `gadget`, `dashboard_last_viewed` and `dashboard_share`, all under row-level security. Nothing existing is converted.
+- **Configuration**: nothing new. Dashboard events go through the existing real-time channel (worker and Valkey).
+- **Dashboards** start empty: each member creates their own.
+
 ## [0.13.0] - 2026-12-09
 
 Work package **L13 Portal**: request portals on a project, public, authenticated, internal or by invitation; request types with forms built from the project configuration; requests sent and followed by requesters with an account (external accounts invited or signed up, sign-in links sent by email) or without one (an email, a self-hosted proof-of-work captcha, a tracking link); emails to requesters with each portal's own templates; each portal's brand color, logo and welcome text, and request quotas.
@@ -641,6 +687,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.14.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.14.0
 [0.13.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.13.0
 [0.12.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.12.0
 [0.11.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.11.0
