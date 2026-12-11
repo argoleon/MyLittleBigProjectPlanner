@@ -1,7 +1,9 @@
 //! Integration tests on a real PostgreSQL: dashboards and their gadgets
 //! (L14-US01) — row-level security, the owner's sight, gadgets in order
 //! through layouts and removals, versions, the cascade to gadgets, and the
-//! cleanup when a member leaves.
+//! cleanup when a member leaves; shares (L14-US04) through a team's active
+//! resources, the strongest role, and shared dashboards kept after their
+//! owner leaves.
 
 #![allow(clippy::unwrap_used)]
 
@@ -277,5 +279,130 @@ async fn a_member_leaving_the_tenant_takes_their_dashboards() {
         .await
         .unwrap();
     assert_eq!(records, 0);
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_team_shares_with_its_active_resources_members_and_the_strongest_role_wins() {
+    let db = TestDb::new().await;
+    let lucas = db.add_member(&db.tenant_a, TenantRole::Member).await.account_id;
+    let nathan = db.add_member(&db.tenant_a, TenantRole::Member).await.account_id;
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let (board, team, resource) = (new_id(), new_id(), new_id());
+    dashboards::insert(&mut tx, board, lucas, "Cockpit")
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO team (id, tenant_id, name) VALUES ($1, app_current_tenant(), '{\"en\": \"Platform\"}')",
+    )
+    .bind(team)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO resource (id, tenant_id, kind, display_name, account_id) \
+         VALUES ($1, app_current_tenant(), 'person', 'Nathan', $2)",
+    )
+    .bind(resource)
+    .bind(nathan)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO team_member (id, tenant_id, team_id, resource_id) VALUES ($1, app_current_tenant(), $2, $3)")
+        .bind(new_id())
+        .bind(team)
+        .bind(resource)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(dashboards::find(&mut tx, nathan, board).await.unwrap().is_none());
+    assert!(
+        dashboards::add_share(&mut tx, board, None, new_id(), "team", Some(team), "viewer")
+            .await
+            .unwrap()
+            .unwrap()
+    );
+    let seen = dashboards::find(&mut tx, nathan, board).await.unwrap().unwrap();
+    assert_eq!(
+        (seen.summary.role.as_deref(), seen.summary.shared),
+        (Some("viewer"), true)
+    );
+    // Shared again with him directly, as editor: the strongest role.
+    assert!(
+        dashboards::add_share(&mut tx, board, None, new_id(), "member", Some(nathan), "editor")
+            .await
+            .unwrap()
+            .unwrap()
+    );
+    assert!(
+        !dashboards::add_share(&mut tx, board, None, new_id(), "team", Some(team), "editor")
+            .await
+            .unwrap()
+            .unwrap(),
+        "already shared with the team"
+    );
+    let seen = dashboards::find(&mut tx, nathan, board).await.unwrap().unwrap();
+    assert_eq!(seen.summary.role.as_deref(), Some("editor"));
+    let shares = dashboards::shares(&mut tx, board).await.unwrap();
+    assert_eq!(
+        shares
+            .iter()
+            .map(|s| (s.target.as_str(), s.role.as_str()))
+            .collect::<Vec<_>>(),
+        [("team", "viewer"), ("member", "editor")]
+    );
+    assert_eq!(shares[0].team_name.as_ref().unwrap()["en"], "Platform");
+    let direct = shares[1].id;
+    dashboards::remove_share(&mut tx, board, None, direct)
+        .await
+        .unwrap()
+        .unwrap();
+    // His resource deactivated: the team no longer gives it to him.
+    sqlx::query("UPDATE resource SET active = false WHERE id = $1")
+        .bind(resource)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    assert!(dashboards::find(&mut tx, nathan, board).await.unwrap().is_none());
+    assert_eq!(
+        dashboards::list(&mut tx, lucas).await.unwrap()[0].role,
+        None,
+        "his own"
+    );
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_member_leaving_keeps_their_shared_dashboards_and_loses_the_shares_naming_them() {
+    let db = TestDb::new().await;
+    let lucas = db.add_member(&db.tenant_a, TenantRole::Member).await.account_id;
+    let ines = db.add_member(&db.tenant_a, TenantRole::Member).await.account_id;
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let (private, shared, hers) = (new_id(), new_id(), new_id());
+    dashboards::insert(&mut tx, private, lucas, "Private")
+        .await
+        .unwrap();
+    dashboards::insert(&mut tx, shared, lucas, "Shared")
+        .await
+        .unwrap();
+    dashboards::insert(&mut tx, hers, ines, "Hers").await.unwrap();
+    dashboards::add_share(&mut tx, shared, None, new_id(), "organization", None, "viewer")
+        .await
+        .unwrap()
+        .unwrap();
+    dashboards::add_share(&mut tx, hers, None, new_id(), "member", Some(lucas), "editor")
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(dashboards::delete_private_of(&mut tx, lucas).await.unwrap(), 1);
+    let left: Vec<String> = sqlx::query_scalar("SELECT name FROM dashboard ORDER BY name")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(left, ["Hers", "Shared"]);
+    assert!(
+        dashboards::shares(&mut tx, hers).await.unwrap().is_empty(),
+        "the share naming him went"
+    );
     tx.commit().await.unwrap();
 }

@@ -5,7 +5,10 @@
 //! by a query (L14-US02), their settings checked and the saved filter they
 //! follow; the burndown and workload mini-heatmap gadgets (L14-US03), the
 //! board or team they name, what the reader may see of them, and busy time
-//! for confidential load.
+//! for confidential load; shares (L14-US04) with members, groups, teams and
+//! the whole organization, viewers and editors, the strongest role, the
+//! reader's own rights on gadgets, revocation, real-time signals, and
+//! shared dashboards outliving their owner's departure.
 
 #![allow(clippy::unwrap_used)]
 
@@ -133,8 +136,11 @@ async fn a_member_creates_dashboards_and_opens_the_last_viewed_one_first() {
             "name": "Platform steering",
             "owner": {"accountId": me, "displayName": display_name},
             "mine": true,
+            "access": "owner",
             "canEdit": true,
+            "canShare": true,
             "canDelete": true,
+            "shares": [],
             "gadgets": [],
             "version": 1
         })
@@ -1288,4 +1294,738 @@ async fn the_mini_heatmap_shows_confidential_load_as_busy_time_without_detail() 
     let (status, theirs) = send(admin(&api, &db.tenant_b, Method::GET, &heatmap_path)).await;
     assert_eq!(status, 200, "{theirs}");
     assert_eq!(theirs["rows"], json!([]));
+}
+
+/// The share `body` added to `dashboard` by `session`.
+async fn share(
+    api: &TestApi,
+    tenant: &SeedTenant,
+    session: &(String, String),
+    dashboard: &Value,
+    body: Value,
+) -> (u16, Value) {
+    let path = format!("/api/v1/dashboards/{}/shares", id_of(dashboard));
+    write(api, tenant, session, Method::POST, &path, dashboard, Some(body)).await
+}
+
+/// The dashboard `id` as `session` reads it.
+async fn read_as(api: &TestApi, tenant: &SeedTenant, session: &(String, String), id: &str) -> (u16, Value) {
+    send(by(
+        api,
+        tenant,
+        session,
+        Method::GET,
+        &format!("/api/v1/dashboards/{id}"),
+    ))
+    .await
+}
+
+/// The names of the dashboards `session` lists, with their access.
+async fn listed(api: &TestApi, tenant: &SeedTenant, session: &(String, String)) -> Vec<(String, String)> {
+    let (status, list) = send(by(api, tenant, session, Method::GET, "/api/v1/dashboards")).await;
+    assert_eq!(status, 200, "{list}");
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|d| {
+            (
+                d["name"].as_str().unwrap().to_owned(),
+                d["access"].as_str().unwrap().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// `(access, canEdit, canShare, canDelete)` of a dashboard as read.
+fn rights(dashboard: &Value) -> (String, bool, bool, bool) {
+    (
+        dashboard["access"].as_str().unwrap().to_owned(),
+        dashboard["canEdit"].as_bool().unwrap(),
+        dashboard["canShare"].as_bool().unwrap(),
+        dashboard["canDelete"].as_bool().unwrap(),
+    )
+}
+
+fn r(access: &str, edit: bool, share: bool, delete: bool) -> (String, bool, bool, bool) {
+    (access.to_owned(), edit, share, delete)
+}
+
+/// The share of `dashboard` naming `target_id` (`null`: the organization).
+fn share_of<'a>(dashboard: &'a Value, target_id: &Value) -> &'a Value {
+    dashboard["shares"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| &s["targetId"] == target_id)
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_viewer_reads_a_shared_dashboard_and_an_editor_changes_it_for_everyone() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let (owner, lucas) = member(&db, &api, a).await;
+    let (camille_id, camille) = member(&db, &api, a).await;
+    let (ines_id, ines) = member(&db, &api, a).await;
+    let board = create(&api, a, &lucas, "Platform steering").await;
+    let (_, board) = add(&api, a, &lucas, &board, json!({"kind": "my_tickets"})).await;
+    let (_, board) = add(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"kind": "counter", "settings": {"query": "type = bug"}}),
+    )
+    .await;
+    let id = id_of(&board).to_owned();
+    let path = format!("/api/v1/dashboards/{id}");
+
+    // Shared with Camille, read only.
+    let (status, shared) = share(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"target": "member", "targetId": camille_id, "role": "viewer"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{shared}");
+    assert_eq!(
+        shared["version"],
+        json!(board["version"].as_i64().unwrap() + 1),
+        "a share bumps the version"
+    );
+    let camille_share = shared["shares"][0].clone();
+    assert_eq!(
+        shared["shares"],
+        json!([{"id": camille_share["id"], "target": "member", "targetId": camille_id, "name": "Test Member", "role": "viewer"}])
+    );
+    assert_eq!(rights(&shared), r("owner", true, true, true));
+    assert_eq!(
+        listed(&api, a, &camille).await,
+        [("Platform steering".to_owned(), "viewer".to_owned())]
+    );
+    let (status, seen) = read_as(&api, a, &camille, &id).await;
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(rights(&seen), r("viewer", false, false, false));
+    assert_eq!(
+        (seen["mine"].clone(), seen["owner"]["accountId"].clone()),
+        (json!(false), json!(owner))
+    );
+    assert_eq!(seen["gadgets"], shared["gadgets"], "the same gadgets");
+    assert_eq!(
+        seen["shares"], shared["shares"],
+        "a viewer sees whom it is shared with"
+    );
+    let (status, _) = send(
+        by(&api, a, &camille, Method::PUT, "/api/v1/dashboards/last-viewed")
+            .json(&json!({"dashboardId": id})),
+    )
+    .await;
+    assert_eq!(status, 204, "a shared dashboard opens first too");
+    let gadget = format!("{path}/gadgets/{}", gadget_ids(&shared)[0]);
+    let share_path = format!("{path}/shares/{}", camille_share["id"].as_str().unwrap());
+    for (method, target, body) in [
+        (
+            Method::PUT,
+            path.clone(),
+            Some(json!({"name": "Mine now", "gadgets": []})),
+        ),
+        (Method::DELETE, path.clone(), None),
+        (
+            Method::POST,
+            format!("{path}/gadgets"),
+            Some(json!({"kind": "my_tickets"})),
+        ),
+        (
+            Method::PUT,
+            gadget.clone(),
+            Some(json!({"width": 1, "height": 1})),
+        ),
+        (Method::DELETE, gadget.clone(), None),
+        (
+            Method::POST,
+            format!("{path}/shares"),
+            Some(json!({"target": "organization", "role": "viewer"})),
+        ),
+        (Method::PUT, share_path.clone(), Some(json!({"role": "editor"}))),
+        (Method::DELETE, share_path.clone(), None),
+    ] {
+        let (status, problem) = write(&api, a, &camille, method.clone(), &target, &shared, body).await;
+        assert_eq!(
+            (status, problem["code"].as_str()),
+            (403, Some("forbidden")),
+            "{method} {target}: {problem}"
+        );
+    }
+    // Not shared with Inès, nor with another tenant.
+    assert!(listed(&api, a, &ines).await.is_empty());
+    assert_eq!(read_as(&api, a, &ines, &id).await.0, 404);
+    assert_eq!(send(api.request(Method::GET, b, &path)).await.0, 404);
+
+    // Made an editor: Camille lays it out, renames it and shares it on.
+    let (status, promoted) = write(
+        &api,
+        a,
+        &lucas,
+        Method::PUT,
+        &share_path,
+        &shared,
+        Some(json!({"role": "editor"})),
+    )
+    .await;
+    assert_eq!(status, 200, "{promoted}");
+    assert_eq!(promoted["shares"][0]["role"], "editor");
+    let (_, seen) = read_as(&api, a, &camille, &id).await;
+    assert_eq!(rights(&seen), r("editor", true, true, false));
+    let ids = gadget_ids(&seen);
+    let (status, laid_out) = write(
+        &api,
+        a,
+        &camille,
+        Method::PUT,
+        &path,
+        &seen,
+        Some(json!({"name": "Platform cockpit", "gadgets": [
+            {"id": ids[1], "width": 4, "height": 1},
+            {"id": ids[0], "width": 2, "height": 2}
+        ]})),
+    )
+    .await;
+    assert_eq!(status, 200, "{laid_out}");
+    let (status, for_owner) = read_as(&api, a, &lucas, &id).await;
+    assert_eq!(status, 200);
+    assert_eq!(for_owner["name"], "Platform cockpit", "saved for everyone");
+    assert_eq!(gadget_ids(&for_owner), [ids[1], ids[0]]);
+    assert_eq!(for_owner["version"], laid_out["version"]);
+    let (status, more) = add(&api, a, &camille, &laid_out, json!({"kind": "my_tickets"})).await;
+    assert_eq!(status, 201, "{more}");
+    let (status, on) = share(
+        &api,
+        a,
+        &camille,
+        &more,
+        json!({"target": "organization", "role": "viewer"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{on}");
+    assert_eq!(
+        listed(&api, a, &ines).await,
+        [("Platform cockpit".to_owned(), "viewer".to_owned())]
+    );
+    // An editor does not delete it.
+    let (status, problem) = write(&api, a, &camille, Method::DELETE, &path, &on, None).await;
+    assert_eq!(status, 403, "{problem}");
+    // A stale ETag is refused, as for any write.
+    let (status, _) = share(
+        &api,
+        a,
+        &lucas,
+        &more,
+        json!({"target": "member", "targetId": ines_id, "role": "editor"}),
+    )
+    .await;
+    assert_eq!(status, 412);
+
+    // Refused shares say which field.
+    let unknown = Uuid::from_u128(42);
+    for (body, errors) in [
+        (
+            json!({"target": "everyone", "role": "owner"}),
+            json!([{"field": "target", "code": "not_allowed"}, {"field": "role", "code": "not_allowed"}]),
+        ),
+        (
+            json!({"target": "group", "role": "viewer"}),
+            json!([{"field": "targetId", "code": "required"}]),
+        ),
+        (
+            json!({"target": "organization", "targetId": unknown, "role": "viewer"}),
+            json!([{"field": "targetId", "code": "not_allowed"}]),
+        ),
+        (
+            json!({"target": "member", "targetId": owner, "role": "editor"}),
+            json!([{"field": "targetId", "code": "owner"}]),
+        ),
+        (
+            json!({"target": "group", "targetId": unknown, "role": "viewer"}),
+            json!([{"field": "targetId", "code": "not_found"}]),
+        ),
+        (
+            json!({"target": "team", "targetId": unknown, "role": "viewer"}),
+            json!([{"field": "targetId", "code": "not_found"}]),
+        ),
+        (
+            json!({"target": "member", "targetId": unknown, "role": "viewer"}),
+            json!([{"field": "targetId", "code": "not_found"}]),
+        ),
+        (
+            json!({"target": "organization", "role": "editor"}),
+            json!([{"field": "target", "code": "duplicate"}]),
+        ),
+        (
+            json!({"target": "member", "targetId": camille_id, "role": "viewer"}),
+            json!([{"field": "target", "code": "duplicate"}]),
+        ),
+    ] {
+        let (status, problem) = share(&api, a, &lucas, &on, body.clone()).await;
+        assert_eq!(status, 400, "{body}: {problem}");
+        assert_eq!(problem["errors"], errors, "{body}");
+    }
+    let (status, problem) = write(
+        &api,
+        a,
+        &lucas,
+        Method::PUT,
+        &share_path,
+        &on,
+        Some(json!({"role": "admin"})),
+    )
+    .await;
+    assert_eq!(
+        (status, problem["errors"].clone()),
+        (400, json!([{"field": "role", "code": "not_allowed"}]))
+    );
+    let missing = format!("{path}/shares/{unknown}");
+    let (status, _) = write(&api, a, &lucas, Method::DELETE, &missing, &on, None).await;
+    assert_eq!(status, 404);
+    // Nothing above changed it.
+    let (_, kept) = read_as(&api, a, &lucas, &id).await;
+    assert_eq!(kept["version"], on["version"]);
+
+    // Another tenant cannot share it, nor read its candidates' names.
+    let (status, _) = send(
+        api.request(Method::POST, b, &format!("{path}/shares"))
+            .header("if-match", "*")
+            .json(&json!({"target": "organization", "role": "viewer"})),
+    )
+    .await;
+    assert_eq!(status, 404);
+}
+
+#[tokio::test]
+async fn groups_teams_and_the_organization_share_with_the_strongest_role_until_revoked() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let (_, lucas) = member(&db, &api, a).await;
+    let (ines_id, ines) = member(&db, &api, a).await;
+    let (nathan_id, nathan) = member(&db, &api, a).await;
+    let (_, paul) = member(&db, &api, a).await;
+    let group = created(
+        &api,
+        a,
+        "/api/v1/tenant/groups",
+        json!({"name": "Steering committee"}),
+    )
+    .await;
+    let group_id = id_of(&group).to_owned();
+    let (status, _) = send(admin(
+        &api,
+        a,
+        Method::PUT,
+        &format!("/api/v1/tenant/groups/{group_id}/members/{ines_id}"),
+    ))
+    .await;
+    assert_eq!(status, 204);
+    let team = platform_team(&api, a).await;
+    let resource = created(
+        &api,
+        a,
+        "/api/v1/resources",
+        json!({"kind": "person", "displayName": "Nathan Roux", "accountId": nathan_id}),
+    )
+    .await;
+    let (status, _) = send(admin(
+        &api,
+        a,
+        Method::PUT,
+        &format!("/api/v1/teams/{team}/members/{}", id_of(&resource)),
+    ))
+    .await;
+    assert!(status == 200 || status == 204, "{status}");
+
+    // Candidates: members, then groups, then teams, by name.
+    let (status, found) = send(by(
+        &api,
+        a,
+        &paul,
+        Method::GET,
+        "/api/v1/dashboards/share-candidates?search=PLAT",
+    ))
+    .await;
+    assert_eq!(status, 200, "{found}");
+    assert_eq!(
+        found,
+        json!([{"target": "team", "id": team, "name": "Plateforme"}])
+    );
+    let (_, found) = send(
+        by(
+            &api,
+            a,
+            &paul,
+            Method::GET,
+            "/api/v1/dashboards/share-candidates?search=steer",
+        )
+        .header("accept-language", "en"),
+    )
+    .await;
+    assert_eq!(
+        found,
+        json!([{"target": "group", "id": group_id, "name": "Steering committee"}])
+    );
+    let (_, all) = send(by(
+        &api,
+        a,
+        &paul,
+        Method::GET,
+        "/api/v1/dashboards/share-candidates?limit=50",
+    ))
+    .await;
+    let targets: Vec<&str> = all
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|c| c["target"].as_str().unwrap())
+        .collect();
+    assert!(targets.iter().filter(|t| **t == "member").count() >= 4, "{all}");
+    assert_eq!(targets.last(), Some(&"team"), "{all}");
+    let (status, _) = send(by(
+        &api,
+        a,
+        &paul,
+        Method::GET,
+        "/api/v1/dashboards/share-candidates?limit=51",
+    ))
+    .await;
+    assert_eq!(status, 400);
+
+    let board = create(&api, a, &lucas, "Release cockpit").await;
+    let id = id_of(&board).to_owned();
+    let path = format!("/api/v1/dashboards/{id}");
+    let (status, board) = share(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"target": "group", "targetId": group_id, "role": "viewer"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{board}");
+    let (status, board) = share(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"target": "team", "targetId": team, "role": "editor"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{board}");
+    assert_eq!(
+        listed(&api, a, &ines).await,
+        [("Release cockpit".to_owned(), "viewer".to_owned())],
+        "through the group"
+    );
+    assert_eq!(
+        listed(&api, a, &nathan).await,
+        [("Release cockpit".to_owned(), "editor".to_owned())],
+        "through the team"
+    );
+    assert!(listed(&api, a, &paul).await.is_empty());
+    // The team's name in the reader's language.
+    let (_, in_english) = send(by(&api, a, &ines, Method::GET, &path).header("accept-language", "en")).await;
+    assert_eq!(share_of(&in_english, &json!(team))["name"], "Platform");
+    assert_eq!(
+        share_of(&in_english, &json!(group_id))["name"],
+        "Steering committee"
+    );
+
+    // The whole organization; Inès also directly, as editor: the strongest wins.
+    let (_, board) = share(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"target": "organization", "role": "viewer"}),
+    )
+    .await;
+    let (status, board) = share(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"target": "member", "targetId": ines_id, "role": "editor"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{board}");
+    let order: Vec<&str> = board["shares"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|s| s["target"].as_str().unwrap())
+        .collect();
+    assert_eq!(order, ["organization", "team", "group", "member"]);
+    assert_eq!(share_of(&board, &Value::Null)["name"], Value::Null);
+    assert_eq!(
+        listed(&api, a, &paul).await,
+        [("Release cockpit".to_owned(), "viewer".to_owned())]
+    );
+    assert_eq!(
+        rights(&read_as(&api, a, &ines, &id).await.1),
+        r("editor", true, true, false)
+    );
+
+    // Each change is signalled to the browsers, naming the dashboard only.
+    let signals: Vec<Value> = infra::sqlx::query_scalar(
+        "SELECT payload -> 'signals' -> 0 FROM job WHERE kind = 'events.publish' \
+         AND payload -> 'signals' -> 0 ->> 'dashboardId' = $1 ORDER BY created_at, id",
+    )
+    .bind(&id)
+    .fetch_all(&db.owner_pool)
+    .await
+    .unwrap();
+    assert_eq!(signals.len(), 4, "{signals:?}");
+    assert_eq!(signals[0]["topic"], "dashboard");
+    assert_eq!(signals[0]["kind"], "dashboard.shared");
+    assert_eq!(signals[0]["actorId"], Value::Null);
+
+    // Revoked: the organization's share goes, Paul no longer sees it.
+    let org_share = share_of(&board, &Value::Null)["id"].as_str().unwrap().to_owned();
+    let (status, board) = write(
+        &api,
+        a,
+        &lucas,
+        Method::DELETE,
+        &format!("{path}/shares/{org_share}"),
+        &board,
+        None,
+    )
+    .await;
+    assert_eq!(status, 200, "{board}");
+    assert!(listed(&api, a, &paul).await.is_empty());
+    assert_eq!(read_as(&api, a, &paul, &id).await.0, 404);
+    // Inès loses her direct share: still a viewer through the group.
+    let direct = share_of(&board, &json!(ines_id))["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let (_, board) = write(
+        &api,
+        a,
+        &lucas,
+        Method::DELETE,
+        &format!("{path}/shares/{direct}"),
+        &board,
+        None,
+    )
+    .await;
+    assert_eq!(
+        rights(&read_as(&api, a, &ines, &id).await.1),
+        r("viewer", false, false, false)
+    );
+    // Out of the group: gone.
+    let (status, _) = send(admin(
+        &api,
+        a,
+        Method::DELETE,
+        &format!("/api/v1/tenant/groups/{group_id}/members/{ines_id}"),
+    ))
+    .await;
+    assert_eq!(status, 204);
+    assert_eq!(read_as(&api, a, &ines, &id).await.0, 404);
+    // An editor revoking the share that gives them access gets 204.
+    let team_share = share_of(&board, &json!(team))["id"].as_str().unwrap().to_owned();
+    let (status, _) = write(
+        &api,
+        a,
+        &nathan,
+        Method::DELETE,
+        &format!("{path}/shares/{team_share}"),
+        &board,
+        None,
+    )
+    .await;
+    assert_eq!(status, 204);
+    assert_eq!(read_as(&api, a, &nathan, &id).await.0, 404);
+    let (_, kept) = read_as(&api, a, &lucas, &id).await;
+    assert_eq!(kept["shares"].as_array().unwrap().len(), 1, "the group's share");
+}
+
+#[tokio::test]
+async fn gadgets_of_a_shared_dashboard_show_what_the_reader_may_see() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let (lucas_id, lucas) = member(&db, &api, a).await;
+    let (camille_id, camille) = member(&db, &api, a).await;
+    let program = node(
+        &api,
+        a,
+        json!({"type": "project", "name": "Platform", "key": "PLAT"}),
+    )
+    .await;
+    let sprints = agile_board(&api, a, &program, "Platform sprints", "scrum").await;
+    let (status, filter) = send(
+        by(&api, a, &lucas, Method::POST, "/api/v1/saved-filters")
+            .json(&json!({"name": "My incidents", "icon": "bug_report", "query": "type = bug"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{filter}");
+    let board = create(&api, a, &lucas, "Platform").await;
+    let (_, board) = add(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"kind": "counter", "settings": {"filterId": filter["id"]}}),
+    )
+    .await;
+    // Lucas sees the board: granted on the project.
+    grant_reader(&api, a, &program, lucas_id).await;
+    let (status, board) = add(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"kind": "burndown", "settings": {"boardId": sprints}}),
+    )
+    .await;
+    assert_eq!(status, 201, "{board}");
+    let (status, board) = share(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"target": "member", "targetId": camille_id, "role": "viewer"}),
+    )
+    .await;
+    assert_eq!(status, 201, "{board}");
+    let (owner_view, reader_view) = (
+        &board["gadgets"],
+        &read_as(&api, a, &camille, id_of(&board)).await.1["gadgets"],
+    );
+    assert_eq!(
+        (
+            &owner_view[0]["filter"]["name"],
+            &owner_view[0]["filterUnavailable"],
+            &owner_view[0]["query"]
+        ),
+        (&json!("My incidents"), &json!(false), &json!("type = bug"))
+    );
+    assert_eq!(
+        (
+            &reader_view[0]["filter"],
+            &reader_view[0]["filterUnavailable"],
+            &reader_view[0]["query"]
+        ),
+        (&Value::Null, &json!(true), &Value::Null),
+        "Lucas's private filter is not Camille's"
+    );
+    assert_eq!(
+        (
+            &owner_view[1]["board"]["name"],
+            &owner_view[1]["boardUnavailable"]
+        ),
+        (&json!("Platform sprints"), &json!(false))
+    );
+    assert_eq!(
+        (&reader_view[1]["board"], &reader_view[1]["boardUnavailable"]),
+        (&Value::Null, &json!(true)),
+        "a board on a project Camille does not see"
+    );
+    // Once granted the project, she sees the burndown's board.
+    grant_reader(&api, a, &program, camille_id).await;
+    let (_, now) = read_as(&api, a, &camille, id_of(&board)).await;
+    assert_eq!(now["gadgets"][1]["board"]["name"], "Platform sprints");
+}
+
+#[tokio::test]
+async fn shared_dashboards_outlive_their_owner_and_a_tenant_admin_may_delete_them() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let (owner, lucas) = member(&db, &api, a).await;
+    let (camille_id, camille) = member(&db, &api, a).await;
+    let private = create(&api, a, &lucas, "Private").await;
+    let board = create(&api, a, &lucas, "Shared").await;
+    let (_, board) = share(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"target": "member", "targetId": camille_id, "role": "editor"}),
+    )
+    .await;
+    let (_, board) = share(
+        &api,
+        a,
+        &lucas,
+        &board,
+        json!({"target": "organization", "role": "viewer"}),
+    )
+    .await;
+    // A tenant admin who sees it (through the organization) may delete it,
+    // not another's private one.
+    let (_, as_admin) =
+        send(api.request(Method::GET, a, &format!("/api/v1/dashboards/{}", id_of(&board)))).await;
+    assert_eq!(rights(&as_admin), r("viewer", false, false, true));
+    assert_eq!(
+        send(api.request(Method::GET, a, &format!("/api/v1/dashboards/{}", id_of(&private))))
+            .await
+            .0,
+        404
+    );
+
+    // Lucas leaves: his private dashboard goes, the shared one stays.
+    let (status, _) = send(
+        api.request(Method::DELETE, a, &format!("/api/v1/tenant/members/{owner}"))
+            .header("if-match", "*"),
+    )
+    .await;
+    assert_eq!(status, 204);
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let names: Vec<String> = infra::sqlx::query_scalar("SELECT name FROM dashboard ORDER BY name")
+        .fetch_all(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(names, ["Shared"]);
+    let (status, kept) = read_as(&api, a, &camille, id_of(&board)).await;
+    assert_eq!(status, 200, "{kept}");
+    assert_eq!(
+        kept["owner"]["accountId"],
+        json!(owner),
+        "shown under his former name"
+    );
+    assert_eq!(rights(&kept), r("editor", true, true, false));
+    // Camille keeps editing it.
+    let (status, renamed) = write(
+        &api,
+        a,
+        &camille,
+        Method::PUT,
+        &format!("/api/v1/dashboards/{}", id_of(&kept)),
+        &kept,
+        Some(json!({"name": "Shared, kept", "gadgets": []})),
+    )
+    .await;
+    assert_eq!(status, 200, "{renamed}");
+    let signal: Value = infra::sqlx::query_scalar(
+        "SELECT payload -> 'signals' -> 0 FROM job WHERE kind = 'events.publish' \
+         AND payload -> 'signals' -> 0 ->> 'dashboardId' = $1 ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(id_of(&kept))
+    .fetch_one(&db.owner_pool)
+    .await
+    .unwrap();
+    assert_eq!(signal["kind"], "dashboard.renamed");
+    // The admin deletes it.
+    let (status, _) = send(
+        api.request(Method::DELETE, a, &format!("/api/v1/dashboards/{}", id_of(&kept)))
+            .header("if-match", "*"),
+    )
+    .await;
+    assert_eq!(status, 204);
+    assert_eq!(read_as(&api, a, &camille, id_of(&kept)).await.0, 404);
 }

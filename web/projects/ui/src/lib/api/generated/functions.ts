@@ -269,6 +269,8 @@ export type { CreateDashboard$Params as CreateDashboard$Params } from './fn/dash
 export { createDashboard as createDashboard } from './fn/dashboards/create-dashboard';
 export type { SetLastViewedDashboard$Params as SetLastViewedDashboard$Params } from './fn/dashboards/set-last-viewed-dashboard';
 export { setLastViewedDashboard as setLastViewedDashboard } from './fn/dashboards/set-last-viewed-dashboard';
+export type { ListDashboardShareCandidates$Params as ListDashboardShareCandidates$Params } from './fn/dashboards/list-dashboard-share-candidates';
+export { listDashboardShareCandidates as listDashboardShareCandidates } from './fn/dashboards/list-dashboard-share-candidates';
 export type { GetDashboard$Params as GetDashboard$Params } from './fn/dashboards/get-dashboard';
 export { getDashboard as getDashboard } from './fn/dashboards/get-dashboard';
 export type { UpdateDashboard$Params as UpdateDashboard$Params } from './fn/dashboards/update-dashboard';
@@ -281,6 +283,12 @@ export type { UpdateGadget$Params as UpdateGadget$Params } from './fn/dashboards
 export { updateGadget as updateGadget } from './fn/dashboards/update-gadget';
 export type { RemoveGadget$Params as RemoveGadget$Params } from './fn/dashboards/remove-gadget';
 export { removeGadget as removeGadget } from './fn/dashboards/remove-gadget';
+export type { AddDashboardShare$Params as AddDashboardShare$Params } from './fn/dashboards/add-dashboard-share';
+export { addDashboardShare as addDashboardShare } from './fn/dashboards/add-dashboard-share';
+export type { UpdateDashboardShare$Params as UpdateDashboardShare$Params } from './fn/dashboards/update-dashboard-share';
+export { updateDashboardShare as updateDashboardShare } from './fn/dashboards/update-dashboard-share';
+export type { RemoveDashboardShare$Params as RemoveDashboardShare$Params } from './fn/dashboards/remove-dashboard-share';
+export { removeDashboardShare as removeDashboardShare } from './fn/dashboards/remove-dashboard-share';
 export type { StreamEvents$Params as StreamEvents$Params } from './fn/events/stream-events';
 export { streamEvents as streamEvents } from './fn/events/stream-events';
 export type { ListMyExports$Params as ListMyExports$Params } from './fn/exports/list-my-exports';

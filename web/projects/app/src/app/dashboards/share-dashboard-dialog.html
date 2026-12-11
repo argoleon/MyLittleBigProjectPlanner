@@ -1,0 +1,91 @@
+<h2 mat-dialog-title>{{ 'dashboards.share.title' | transloco: { name: dashboard()?.name ?? '' } }}</h2>
+<mat-dialog-content>
+  @if (errorKey(); as errorKey) {
+    <p class="error" role="alert">{{ errorKey | transloco }}</p>
+  }
+  <form class="add" (submit)="$event.preventDefault(); add()" novalidate>
+    <mat-form-field appearance="outline" class="who">
+      <mat-label>{{ 'dashboards.share.with' | transloco }}</mat-label>
+      <input
+        #search
+        matInput
+        class="search"
+        [value]="chosenLabel()"
+        [matAutocomplete]="auto"
+        (input)="typed(search.value)"
+        (focus)="active.set(true)"
+      />
+      <mat-autocomplete #auto="matAutocomplete" (optionSelected)="choose($event)">
+        @if (offerOrganization()) {
+          <mat-option class="organization" [value]="organization">
+            <mat-icon aria-hidden="true">domain</mat-icon>{{ 'dashboards.sharing.organization' | transloco }}
+          </mat-option>
+        }
+        @for (group of found(); track group.target) {
+          <mat-optgroup [label]="group.labelKey | transloco">
+            @for (candidate of group.items; track candidate.id) {
+              <mat-option [value]="candidate">
+                <mat-icon aria-hidden="true">{{ icon(candidate.target) }}</mat-icon>{{ candidate.name }}
+              </mat-option>
+            }
+          </mat-optgroup>
+        } @empty {
+          @if (query().trim()) {
+            <mat-option disabled>{{ 'dashboards.share.noMatch' | transloco }}</mat-option>
+          }
+        }
+      </mat-autocomplete>
+      <mat-hint>{{ 'dashboards.share.withHint' | transloco }}</mat-hint>
+    </mat-form-field>
+    <mat-form-field appearance="outline" class="role">
+      <mat-label>{{ 'dashboards.share.role' | transloco }}</mat-label>
+      <mat-select [value]="role()" (selectionChange)="role.set($event.value)">
+        @for (option of roles; track option) {
+          <mat-option [value]="option">{{ 'dashboards.share.roles.' + option | transloco }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button matButton="filled" type="submit" class="share-submit" [disabled]="!chosen() || busy()">
+      {{ 'dashboards.share.add' | transloco }}
+    </button>
+  </form>
+
+  <h3 class="current">{{ 'dashboards.share.current' | transloco }}</h3>
+  @if (shares().length === 0) {
+    <p class="none">{{ 'dashboards.share.none' | transloco }}</p>
+  } @else {
+    <ul class="shares">
+      @for (share of shares(); track share.id) {
+        <li class="share">
+          <mat-icon aria-hidden="true">{{ icon(share.target) }}</mat-icon>
+          <span class="name">{{ label(share) }}</span>
+          <mat-form-field appearance="outline" class="share-role" subscriptSizing="dynamic">
+            <mat-select
+              [value]="share.role"
+              [aria-label]="'dashboards.share.roleOf' | transloco: { name: label(share) }"
+              [disabled]="busy()"
+              (selectionChange)="changeRole(share, $event.value)"
+            >
+              @for (option of roles; track option) {
+                <mat-option [value]="option">{{ 'dashboards.share.roles.' + option | transloco }}</mat-option>
+              }
+            </mat-select>
+          </mat-form-field>
+          <button
+            matIconButton
+            type="button"
+            class="revoke"
+            [disabled]="busy()"
+            [attr.aria-label]="'dashboards.share.revoke' | transloco: { name: label(share) }"
+            (click)="revoke(share)"
+          >
+            <mat-icon aria-hidden="true">close</mat-icon>
+          </button>
+        </li>
+      }
+    </ul>
+  }
+</mat-dialog-content>
+<mat-dialog-actions align="end">
+  <button matButton type="button" mat-dialog-close>{{ 'dialog.close' | transloco }}</button>
+</mat-dialog-actions>

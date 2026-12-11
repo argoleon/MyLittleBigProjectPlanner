@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO dashboard_share (id, tenant_id, dashboard_id, target, account_id, group_id, team_id, role)\n        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7)\n        ON CONFLICT (tenant_id, dashboard_id, target, account_id, group_id, team_id) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d97656e43726ee22749c0dcdfe53d4ca12a1d830370883b83b7b8300a1a02674"
+}

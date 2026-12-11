@@ -1,7 +1,10 @@
 //! Dashboards (specification §13, L14-US01): a member's page of gadgets.
 //!
-//! - A dashboard is personal: its owner alone sees, edits and deletes it
-//!   (sharing comes with L14-US04).
+//! - A dashboard belongs to its owner, who may share it (L14-US04) with
+//!   members, groups, teams or the whole organization, as viewer or as
+//!   editor ([`Access`]): the strongest role a reader gets wins. Editors
+//!   change it and its shares; only the owner deletes it (and a tenant
+//!   admin, once it is shared).
 //! - Its gadgets flow in a grid of [`COLUMNS`] columns, in order, each
 //!   1 to [`COLUMNS`] columns wide and 1 to [`MAX_HEIGHT`] rows high: moving
 //!   a gadget changes its place in the order, resizing it its spans.
@@ -29,6 +32,9 @@ pub const MAX_GADGETS: usize = 30;
 
 /// Most dashboards one member owns.
 pub const MAX_OWNED: usize = 50;
+
+/// Most shares on one dashboard.
+pub const MAX_SHARES: usize = 50;
 
 /// The kinds of gadget. "My tickets" comes first (L14-US01), then those
 /// fed by a query (L14-US02), then the agile and workload gadgets
@@ -387,15 +393,152 @@ pub fn validate_layout(current: &[u128], layout: &[Placement]) -> Result<(), Vec
     v.into_result()
 }
 
-/// Whether the reader may change a dashboard (its name, layout and
-/// gadgets): its owner.
-pub const fn can_edit(is_owner: bool) -> bool {
-    is_owner
+/// What a share gives.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum ShareRole {
+    /// Reads the dashboard.
+    Viewer,
+    /// Also renames it, changes its gadgets and its shares.
+    Editor,
 }
 
-/// Whether the reader may delete a dashboard: its owner.
-pub const fn can_delete(is_owner: bool) -> bool {
-    is_owner
+impl ShareRole {
+    pub const ALL: [Self; 2] = [Self::Viewer, Self::Editor];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Editor => "editor",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|r| r.as_str() == raw)
+    }
+}
+
+/// Whom a share names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShareTarget {
+    /// One member of the tenant.
+    Member,
+    /// The members of a group.
+    Group,
+    /// The members a team's resources are, as the team changes.
+    Team,
+    /// Every member of the tenant.
+    Organization,
+}
+
+impl ShareTarget {
+    pub const ALL: [Self; 4] = [Self::Member, Self::Group, Self::Team, Self::Organization];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Member => "member",
+            Self::Group => "group",
+            Self::Team => "team",
+            Self::Organization => "organization",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|t| t.as_str() == raw)
+    }
+
+    /// Whether the share names one of them by id (all but the organization).
+    pub const fn names_one(self) -> bool {
+        !matches!(self, Self::Organization)
+    }
+}
+
+/// What a reader may do with a dashboard, weakest first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Access {
+    Viewer,
+    Editor,
+    Owner,
+}
+
+impl Access {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Viewer => "viewer",
+            Self::Editor => "editor",
+            Self::Owner => "owner",
+        }
+    }
+}
+
+/// What the reader may do with a dashboard: its owner everything, else the
+/// strongest role their shares give; `None`: they do not see it.
+pub fn access(is_owner: bool, roles: &[ShareRole]) -> Option<Access> {
+    if is_owner {
+        return Some(Access::Owner);
+    }
+    roles.iter().max().map(|role| match role {
+        ShareRole::Viewer => Access::Viewer,
+        ShareRole::Editor => Access::Editor,
+    })
+}
+
+/// Whether the reader may change a dashboard (its name, layout and
+/// gadgets): its owner and its editors.
+pub const fn can_edit(access: Access) -> bool {
+    matches!(access, Access::Owner | Access::Editor)
+}
+
+/// Whether the reader may share a dashboard, change and revoke its shares:
+/// its owner and its editors.
+pub const fn can_share(access: Access) -> bool {
+    matches!(access, Access::Owner | Access::Editor)
+}
+
+/// Whether the reader may delete a dashboard: its owner, or a tenant admin
+/// who sees it once it is shared (its owner may have left).
+pub const fn can_delete(access: Access, tenant_admin: bool, shared: bool) -> bool {
+    matches!(access, Access::Owner) || (tenant_admin && shared)
+}
+
+/// A share as written: whom it names (`target` and its id), with what role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ShareFields<'a> {
+    pub target: &'a str,
+    pub target_id: Option<u128>,
+    pub role: &'a str,
+}
+
+/// Checks a share of a dashboard owned by `owner`: a known target, named
+/// by id unless it is the organization, never the owner themselves, and a
+/// known role.
+pub fn validate_share(
+    fields: &ShareFields<'_>,
+    owner: Option<u128>,
+) -> Result<(ShareTarget, ShareRole), Vec<FieldError>> {
+    let mut v = Violations::new();
+    let target = ShareTarget::parse(fields.target);
+    match target {
+        None => v.add("target", "not_allowed"),
+        Some(t) if t.names_one() && fields.target_id.is_none() => v.add("targetId", "required"),
+        Some(t) if !t.names_one() && fields.target_id.is_some() => v.add("targetId", "not_allowed"),
+        Some(ShareTarget::Member) if fields.target_id.is_some() && fields.target_id == owner => {
+            v.add("targetId", "owner");
+        }
+        Some(_) => {}
+    }
+    let role = ShareRole::parse(fields.role);
+    if role.is_none() {
+        v.add("role", "not_allowed");
+    }
+    v.into_result()?;
+    target
+        .zip(role)
+        .ok_or_else(|| vec![FieldError::new("target", "not_allowed")])
+}
+
+/// Checks a share's new role.
+pub fn validate_role(raw: &str) -> Result<ShareRole, Vec<FieldError>> {
+    ShareRole::parse(raw).ok_or_else(|| vec![FieldError::new("role", "not_allowed")])
 }
 
 /// The dashboard the dashboards page opens: the one viewed last when the
@@ -617,9 +760,94 @@ mod tests {
     }
 
     #[test]
-    fn the_owner_alone_edits_and_deletes() {
-        assert!(can_edit(true) && can_delete(true));
-        assert!(!can_edit(false) && !can_delete(false));
+    fn the_strongest_role_wins_and_the_owner_has_them_all() {
+        use ShareRole::{Editor, Viewer};
+        assert_eq!(access(true, &[]), Some(Access::Owner));
+        assert_eq!(access(true, &[Viewer]), Some(Access::Owner));
+        assert_eq!(access(false, &[]), None, "not shared with them");
+        assert_eq!(access(false, &[Viewer]), Some(Access::Viewer));
+        assert_eq!(access(false, &[Viewer, Editor, Viewer]), Some(Access::Editor));
+        assert_eq!(access(false, &[Editor, Viewer]), Some(Access::Editor));
+    }
+
+    #[test]
+    fn editors_change_and_share_but_only_the_owner_or_an_admin_deletes() {
+        assert!(can_edit(Access::Owner) && can_share(Access::Owner));
+        assert!(can_edit(Access::Editor) && can_share(Access::Editor));
+        assert!(!can_edit(Access::Viewer) && !can_share(Access::Viewer));
+        assert!(can_delete(Access::Owner, false, false));
+        assert!(can_delete(Access::Owner, false, true));
+        assert!(!can_delete(Access::Editor, false, true));
+        assert!(!can_delete(Access::Viewer, false, true));
+        assert!(
+            can_delete(Access::Viewer, true, true),
+            "an admin deletes a shared one"
+        );
+        assert!(can_delete(Access::Editor, true, true));
+    }
+
+    #[test]
+    fn a_share_names_a_known_target_with_a_known_role() {
+        let share = |target, target_id, role| ShareFields {
+            target,
+            target_id,
+            role,
+        };
+        assert_eq!(
+            validate_share(&share("member", Some(7), "viewer"), Some(1)),
+            Ok((ShareTarget::Member, ShareRole::Viewer))
+        );
+        assert_eq!(
+            validate_share(&share("group", Some(7), "editor"), Some(1)),
+            Ok((ShareTarget::Group, ShareRole::Editor))
+        );
+        assert_eq!(
+            validate_share(&share("team", Some(7), "viewer"), None),
+            Ok((ShareTarget::Team, ShareRole::Viewer))
+        );
+        assert_eq!(
+            validate_share(&share("organization", None, "viewer"), Some(1)),
+            Ok((ShareTarget::Organization, ShareRole::Viewer))
+        );
+        let errors = |fields| {
+            validate_share(&fields, Some(1))
+                .err()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|e| (e.field, e.code))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            errors(share("everyone", None, "owner")),
+            [
+                ("target".to_owned(), "not_allowed"),
+                ("role".to_owned(), "not_allowed")
+            ]
+        );
+        assert_eq!(
+            errors(share("group", None, "viewer")),
+            [("targetId".to_owned(), "required")]
+        );
+        assert_eq!(
+            errors(share("organization", Some(7), "viewer")),
+            [("targetId".to_owned(), "not_allowed")]
+        );
+        assert_eq!(
+            errors(share("member", Some(1), "editor")),
+            [("targetId".to_owned(), "owner")]
+        );
+        assert_eq!(
+            validate_share(&share("member", Some(1), "editor"), None).map(|s| s.0),
+            Ok(ShareTarget::Member)
+        );
+        assert_eq!(validate_role("editor"), Ok(ShareRole::Editor));
+        assert_eq!(validate_role("Editor").map_err(|e| e[0].code), Err("not_allowed"));
+        for role in ShareRole::ALL {
+            assert_eq!(ShareRole::parse(role.as_str()), Some(role));
+        }
+        for target in ShareTarget::ALL {
+            assert_eq!(ShareTarget::parse(target.as_str()), Some(target));
+        }
     }
 
     #[test]

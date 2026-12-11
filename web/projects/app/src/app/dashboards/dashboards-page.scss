@@ -11,9 +11,19 @@
   margin-bottom: var(--app-space-4);
 }
 
+.heading {
+  min-width: 0;
+}
+
 .title {
   margin: 0;
   font: var(--mat-sys-headline-medium);
+}
+
+.sharing {
+  margin: var(--app-space-1) 0 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
 }
 
 .actions {

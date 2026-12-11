@@ -10,6 +10,7 @@ import { Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
   Api,
+  ApiProblem,
   ConfirmDialog,
   ConfirmDialogData,
   Dashboard,
@@ -30,16 +31,20 @@ import {
   updateDashboard,
   updateGadget,
 } from 'ui';
-import { debounceTime, filter, firstValueFrom } from 'rxjs';
+import { Subject, debounceTime, filter, firstValueFrom } from 'rxjs';
 
 import { DashboardGrid, GadgetMove, GadgetResize } from './dashboard-grid';
 import { MAX_GADGETS, ifMatch, kindInfo, moved, placements, resized, sameLayout, shown } from './dashboard-layout';
 import { DashboardNameDialog, DashboardNameDialogData } from './dashboard-name-dialog';
+import { selectorGroups, sharingLine } from './dashboard-sharing';
 import { GadgetCatalogDialog } from './gadget-catalog-dialog';
 import { GadgetSettingsDialog, GadgetSettingsDialogData, GadgetSettingsResult } from './gadget-settings-dialog';
+import { ShareDashboardDialog, ShareDashboardDialogData } from './share-dashboard-dialog';
 
 /** Quiet time after a burst of ticket changes before the gadgets read them again. */
 export const REFRESH_DELAY_MS = 2000;
+/** Quiet time after a burst of changes to a dashboard (elsewhere) before it is read again. */
+export const RELOAD_DELAY_MS = 500;
 
 /**
  * The dashboards of the member (L14-US01, mockup 25). `/dashboards` opens
@@ -55,6 +60,14 @@ export const REFRESH_DELAY_MS = 2000;
  * Gadgets fed by a query (L14-US02) get their settings when added and from
  * their menu; when tickets change (real-time events), they read them again
  * once the burst of changes has ended, without reloading the page.
+ *
+ * A dashboard is shared (L14-US04) from the Share dialog by its owner and
+ * its editors; the selector lists those shared with the member apart, and
+ * the line under the title says whose it is and whom it is shared with. A
+ * viewer sees no edit control. When someone else changes the dashboard
+ * shown, the page reads it again (unless a change of its own is being
+ * saved: a conflict then says so); once it is no longer shared with the
+ * member, the page says it is no longer available.
  */
 @Component({
   selector: 'app-dashboards-page',
@@ -104,6 +117,18 @@ export class DashboardsPage {
     return saved ? shown(saved.gadgets, this.local()) : [];
   });
   protected readonly editable = computed(() => (this.saved()?.canEdit ?? false) && !this.conflict());
+  /** Their dashboards and those shared with them, apart. */
+  protected readonly groups = computed(() => (this.list.hasValue() ? selectorGroups(this.list.value().items) : []));
+  /** Whose dashboard it is and whom it is shared with. */
+  protected readonly sharing = computed(() => {
+    const saved = this.saved();
+    return saved ? sharingLine(saved, (key, params) => this.transloco.translate<string>(key, params)) : '';
+  });
+  /** The dashboard asked for is gone, or no longer shared with the member. */
+  protected readonly unavailable = computed(() => {
+    const error = this.loaded.error();
+    return isApiProblem(error) && error.status === 404;
+  });
 
   /** The dashboard changed elsewhere: writes stop until it is read again. */
   protected readonly conflict = signal(false);
@@ -115,15 +140,29 @@ export class DashboardsPage {
   protected readonly refresh = signal(0);
   private queue: Promise<unknown> = Promise.resolve();
   private recorded: string | null = null;
+  private readonly changedElsewhere = new Subject<void>();
+  private readonly listChanged = new Subject<void>();
 
   constructor() {
-    inject(Realtime)
-      .events.pipe(
-        filter((event) => event.type !== 'notifications'),
+    const realtime = inject(Realtime);
+    realtime.events
+      .pipe(
+        filter((event) => event.type === 'issue' || event.type === 'resync'),
         debounceTime(REFRESH_DELAY_MS),
         takeUntilDestroyed(),
       )
       .subscribe(() => this.refresh.update((n) => n + 1));
+    realtime.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event.type === 'resync') {
+        this.changedElsewhere.next();
+        this.listChanged.next();
+      } else if (event.type === 'dashboard') {
+        if (event.dashboardId === this.selectedId()) this.changedElsewhere.next();
+        if (event.kind !== 'dashboard.updated') this.listChanged.next();
+      }
+    });
+    this.changedElsewhere.pipe(debounceTime(RELOAD_DELAY_MS), takeUntilDestroyed()).subscribe(() => this.readAgain());
+    this.listChanged.pipe(debounceTime(RELOAD_DELAY_MS), takeUntilDestroyed()).subscribe(() => this.list.reload());
     // The dashboard opened is the one to open first next time.
     effect(() => {
       const id = this.saved()?.id;
@@ -136,6 +175,59 @@ export class DashboardsPage {
   /** Opens the dashboard `id`. */
   protected open(id: string): void {
     void this.router.navigate(['/dashboards', id]);
+  }
+
+  /**
+   * Reads the dashboard shown again, changed elsewhere; not while a change
+   * of the member's is being saved (it is then refused as a conflict).
+   */
+  private readAgain(): void {
+    if (this.pending() > 0 || this.local() || this.conflict()) return;
+    if (this.selectedId()) this.loaded.reload();
+  }
+
+  /** Opens the dashboards page on the dashboard to open first. */
+  protected openFirst(): void {
+    this.list.reload();
+    void this.router.navigate(['/dashboards']);
+  }
+
+  /** Shares the dashboard, changes and revokes its shares. */
+  protected share(): void {
+    const data: ShareDashboardDialogData = {
+      dashboard: this.saved,
+      write: (op) => this.shareWrite(op),
+    };
+    this.dialog.open<ShareDashboardDialog, ShareDashboardDialogData>(ShareDashboardDialog, {
+      data,
+      width: 'min(640px, 100vw)',
+      autoFocus: 'first-tabbable',
+    });
+  }
+
+  /**
+   * Runs a share write after the writes before it: the dashboard it
+   * leaves, or `null` once the member no longer sees it (the page then
+   * opens another). A refusal rejects (the dialog shows it); a conflict
+   * shows on the page too.
+   */
+  private async shareWrite(op: (saved: Dashboard) => Promise<Dashboard | null>): Promise<Dashboard | null> {
+    let left: Dashboard | null = null;
+    let gone = false;
+    const saved = await this.write(async (current) => {
+      left = await op(current);
+      if (left) return left;
+      gone = true;
+      return current;
+    }, true);
+    // Not run: the dashboard changed elsewhere, or is gone.
+    if (!saved) throw new ApiProblem(412, 'precondition_failed', 'Precondition Failed');
+    if (gone) {
+      this.openFirst();
+      return null;
+    }
+    this.list.reload();
+    return left;
   }
 
   /** Reads the dashboard again, after a conflict. */
