@@ -68,6 +68,24 @@ async function mockAccount(page: Page) {
     apiTokens = [];
     return route.fulfill({ status: 204 });
   });
+  // Applications authorized through OAuth (L15-US03).
+  await page.route('**/api/v1/me/oauth-grants', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7c01',
+          tenantId: 't1',
+          tenantSlug: 'acme',
+          tenantName: 'Acme Industrie',
+          clientName: 'Claude',
+          clientDynamic: true,
+          scopes: ['tickets:read', 'workload:read'],
+          grantedAt: '2026-12-10T08:00:00Z',
+          lastUsedAt: '2026-12-11T08:30:00Z',
+        },
+      ],
+    }),
+  );
   await page.route('**/api/v1/account/mfa', (route) =>
     route.fulfill({ json: { enabled: true, backupCodesLeft: 8, requiredByPolicy: false } }),
   );

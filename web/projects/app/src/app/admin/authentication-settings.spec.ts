@@ -279,8 +279,8 @@ describe('AuthenticationSettings', () => {
   it('lists the OAuth applications, those registered by themselves marked', async () => {
     const { root, text } = await open({ clients: [CLIENT, CLAUDE] });
     const card = root().querySelector('app-oauth-clients-card')!;
-    const rows = Array.from(card.querySelectorAll('.provider')).map((row) =>
-      ['.provider-name', '.provider-issuer', '.redirects']
+    const rows = Array.from(card.querySelectorAll('.client')).map((row) =>
+      ['.client-name', '.client-id', '.redirects']
         .map((selector) => row.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim())
         .concat(Array.from(row.querySelectorAll('.status')).map((label) => label.textContent?.trim()).join(', ')),
     );
