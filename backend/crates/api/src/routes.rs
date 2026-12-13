@@ -94,7 +94,9 @@ use crate::workload_heatmap;
 const SYSTEM_TAG: &str = "system";
 
 pub fn router(state: AppState) -> Router {
-    let (api, contract) = documented_routes().split_for_parts();
+    let (api, mut contract) = documented_routes().split_for_parts();
+    // As `openapi::contract()` gives it: the documentation of scopes added.
+    crate::scopes::document_access(&mut contract);
     // API tokens are checked against the scopes the contract declares.
     let state = state.with_scopes(crate::scopes::ScopeTable::from_contract(&contract));
     api.merge(openapi::docs(contract))
