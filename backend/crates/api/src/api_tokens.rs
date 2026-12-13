@@ -252,12 +252,12 @@ pub async fn options(mut tx: TenantTx) -> Result<ApiJson<OptionsView>, Problem> 
         .api_token_max_lifetime_days;
     let account = tx.account_id();
     let today = infra::time_entries::today_of(&mut tx, account).await?;
-    let role = tx.member().tenant_role;
+    let (account_type, role) = (tx.member().account_type, tx.member().tenant_role);
     tx.commit().await?;
     Ok(ApiJson(OptionsView {
         scopes: Scope::ALL
             .into_iter()
-            .filter(|scope| scope.entitled(role))
+            .filter(|scope| scope.entitled(account_type, role))
             .map(ScopeView::from)
             .collect(),
         max_lifetime_days,
@@ -304,6 +304,7 @@ pub async fn create(mut tx: TenantTx, ApiJson(body): ApiJson<CreateBody>) -> Res
             scopes: body.scopes.into_iter().map(Scope::from).collect(),
             expires_on,
         },
+        tx.member().account_type,
         tx.member().tenant_role,
         today,
         max_lifetime_days,

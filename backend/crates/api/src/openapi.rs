@@ -60,7 +60,8 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
                        - **Personal API token** (scripts, integrations): created in My account, sent as \
                        `Authorization: Bearer <value>`, on the host of its tenant only, without CSRF \
                        token. It acts with its owner's permissions, narrowed to its scopes: each \
-                       operation lists the scopes it needs under `bearer` (none listed: any token). A \
+                       operation lists the scopes it needs under `bearer` and at the end of its description \
+                       (none listed: any token). A \
                        write scope also gives the read scope of its family. Invalid, expired or revoked: \
                        401 `token.invalid`; a scope missing: 403 `insufficient_scope`; an operation \
                        without `bearer` is for the web front end only: 403 `session_required`.",
@@ -113,11 +114,13 @@ impl Modify for SecuritySchemes {
             ))),
         );
         let mut bearer = Http::new(HttpAuthScheme::Bearer);
-        bearer.description = Some(
+        bearer.description = Some(format!(
             "Personal API token (`mlbpp_pat_…`), created in My account. The scopes an operation \
-             lists are those the token needs."
-                .to_owned(),
-        );
+             lists are those the token needs, and its description repeats them. A token acts with \
+             its owner's permissions, narrowed to its scopes. Members with an external account \
+             (the request portal only) get no scope.\n\n**Scopes**\n\n{}",
+            crate::scopes::catalog()
+        ));
         components.add_security_scheme(crate::scopes::BEARER_SCHEME, SecurityScheme::Http(bearer));
     }
 }
@@ -129,7 +132,9 @@ pub(crate) fn base() -> Contract {
 
 /// The complete contract, as served and exported.
 pub fn contract() -> Contract {
-    crate::routes::documented_routes().split_for_parts().1
+    let mut contract = crate::routes::documented_routes().split_for_parts().1;
+    crate::scopes::document_access(&mut contract);
+    contract
 }
 
 /// The contract as pretty-printed JSON, ending with a newline (the format of
