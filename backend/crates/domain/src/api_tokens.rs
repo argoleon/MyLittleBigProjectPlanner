@@ -13,7 +13,7 @@
 //! - Its value, `mlbpp_pat_` then a lookup id then the secret, is shown once;
 //!   only a hash of the secret is stored ([`parse_token`]).
 
-use crate::account::TenantRole;
+use crate::account::{AccountType, TenantRole};
 use crate::dates::Date;
 use crate::validation::{FieldError, Violations};
 
@@ -112,7 +112,7 @@ impl Scope {
     }
 
     /// The read scope a write scope also gives, if any.
-    const fn implied(self) -> Option<Self> {
+    pub const fn implied(self) -> Option<Self> {
         match self {
             Self::TicketsWrite => Some(Self::TicketsRead),
             Self::ProjectsWrite => Some(Self::ProjectsRead),
@@ -130,11 +130,17 @@ impl Scope {
         self == required || self.implied() == Some(required)
     }
 
-    /// Whether a member with `role` in the tenant may put this scope on a
-    /// token. Administration needs a tenant or configuration admin; any
-    /// internal member may take the others, their permissions still
-    /// applying on every call.
-    pub fn entitled(self, role: TenantRole) -> bool {
+    /// Whether a member of `account_type` with `role` in the tenant may hold
+    /// this scope, whatever gives it (a personal token, later an OAuth
+    /// grant). Every scope opens the internal application's API and the
+    /// request portal has none, so an external member gets no scope at all,
+    /// whatever its role. Administration needs a tenant or configuration
+    /// admin; any internal member may take the others, their permissions
+    /// still applying on every call.
+    pub fn entitled(self, account_type: AccountType, role: TenantRole) -> bool {
+        if !account_type.reaches_internal_app() {
+            return false;
+        }
         match self {
             Self::Admin => matches!(role, TenantRole::TenantAdmin | TenantRole::ConfigurationAdmin),
             _ => true,
@@ -189,11 +195,12 @@ pub struct NewToken {
     pub expires_on: Date,
 }
 
-/// Checks a new token of a member with `role`, on `today` in their time
-/// zone, in a tenant allowing `max_lifetime_days`. Returns it with its name
-/// trimmed and its scopes sorted without duplicates.
+/// Checks a new token of a member of `account_type` with `role`, on `today`
+/// in their time zone, in a tenant allowing `max_lifetime_days`. Returns it
+/// with its name trimmed and its scopes sorted without duplicates.
 pub fn validate_new(
     token: NewToken,
+    account_type: AccountType,
     role: TenantRole,
     today: Date,
     max_lifetime_days: i32,
@@ -210,7 +217,7 @@ pub fn validate_new(
     scopes.dedup();
     if scopes.is_empty() {
         violations.add("scopes", "required");
-    } else if scopes.iter().any(|scope| !scope.entitled(role)) {
+    } else if scopes.iter().any(|scope| !scope.entitled(account_type, role)) {
         violations.add("scopes", "not_entitled");
     }
     if token.expires_on < today {
@@ -344,13 +351,41 @@ mod tests {
 
     #[test]
     fn administration_is_for_tenant_and_configuration_admins() {
-        assert!(Scope::Admin.entitled(TenantRole::TenantAdmin));
-        assert!(Scope::Admin.entitled(TenantRole::ConfigurationAdmin));
-        assert!(!Scope::Admin.entitled(TenantRole::ResourceManager));
-        assert!(!Scope::Admin.entitled(TenantRole::Member));
+        assert!(Scope::Admin.entitled(AccountType::Internal, TenantRole::TenantAdmin));
+        assert!(Scope::Admin.entitled(AccountType::Internal, TenantRole::ConfigurationAdmin));
+        assert!(!Scope::Admin.entitled(AccountType::Internal, TenantRole::ResourceManager));
+        assert!(!Scope::Admin.entitled(AccountType::Internal, TenantRole::Member));
         for scope in Scope::ALL.into_iter().filter(|s| *s != Scope::Admin) {
-            assert!(scope.entitled(TenantRole::Member), "{scope:?}");
+            assert!(
+                scope.entitled(AccountType::Internal, TenantRole::Member),
+                "{scope:?}"
+            );
         }
+    }
+
+    #[test]
+    fn an_external_member_gets_no_scope_whatever_its_role() {
+        for role in [
+            TenantRole::TenantAdmin,
+            TenantRole::ConfigurationAdmin,
+            TenantRole::ResourceManager,
+            TenantRole::Member,
+        ] {
+            for scope in Scope::ALL {
+                assert!(!scope.entitled(AccountType::External, role), "{scope:?} {role:?}");
+            }
+        }
+        let today = day(2026, 12, 11);
+        assert_eq!(
+            codes(validate_new(
+                new("Portal script", &[Scope::TicketsRead], today),
+                AccountType::External,
+                TenantRole::Member,
+                today,
+                365
+            )),
+            vec![("scopes".to_owned(), "not_entitled")]
+        );
     }
 
     #[test]
@@ -362,6 +397,7 @@ mod tests {
                 &[Scope::TimeWrite, Scope::TicketsRead, Scope::TimeWrite],
                 day(2027, 3, 31),
             ),
+            AccountType::Internal,
             TenantRole::Member,
             today,
             DEFAULT_MAX_LIFETIME_DAYS,
@@ -378,6 +414,7 @@ mod tests {
         assert_eq!(
             codes(validate_new(
                 new("  ", &[], today),
+                AccountType::Internal,
                 TenantRole::Member,
                 today,
                 365
@@ -388,6 +425,7 @@ mod tests {
         assert_eq!(
             codes(validate_new(
                 new(&long, &[Scope::TicketsRead], today),
+                AccountType::Internal,
                 TenantRole::Member,
                 today,
                 365
@@ -398,6 +436,7 @@ mod tests {
         assert!(
             validate_new(
                 new(&longest, &[Scope::TicketsRead], today),
+                AccountType::Internal,
                 TenantRole::Member,
                 today,
                 365
@@ -414,13 +453,23 @@ mod tests {
         assert_eq!(
             codes(validate_new(
                 asked.clone(),
+                AccountType::Internal,
                 TenantRole::ResourceManager,
                 today,
                 365
             )),
             vec![("scopes".to_owned(), "not_entitled")]
         );
-        assert!(validate_new(asked, TenantRole::ConfigurationAdmin, today, 365).is_ok());
+        assert!(
+            validate_new(
+                asked,
+                AccountType::Internal,
+                TenantRole::ConfigurationAdmin,
+                today,
+                365
+            )
+            .is_ok()
+        );
     }
 
     #[test]
@@ -429,6 +478,7 @@ mod tests {
         let check = |expires_on, max| {
             validate_new(
                 new("t", &[Scope::TicketsRead], expires_on),
+                AccountType::Internal,
                 TenantRole::Member,
                 today,
                 max,

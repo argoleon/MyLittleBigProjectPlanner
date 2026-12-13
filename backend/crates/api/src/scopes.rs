@@ -80,10 +80,107 @@ impl ScopeTable {
     }
 }
 
+/// Adds to the description of every operation what an API token needs to
+/// call it, read from its `security`: Swagger UI shows the scopes of OAuth2
+/// schemes only, not those of the `bearer` scheme.
+pub fn document_access(contract: &mut Contract) {
+    for item in contract.paths.paths.values_mut() {
+        let operations = [
+            &mut item.get,
+            &mut item.put,
+            &mut item.post,
+            &mut item.delete,
+            &mut item.options,
+            &mut item.head,
+            &mut item.patch,
+            &mut item.trace,
+            &mut item.query,
+        ];
+        for operation in operations.into_iter().flatten() {
+            let security = serde_json::to_value(&operation.security).unwrap_or(Value::Null);
+            let Some(note) = access_note(&security) else {
+                continue;
+            };
+            operation.description = Some(match operation.description.take() {
+                Some(description) if !description.is_empty() => format!("{description}\n\n{note}"),
+                _ => note,
+            });
+        }
+    }
+}
+
+/// What the documentation of an operation with `security` says about API
+/// tokens; nothing when it needs nobody signed in.
+fn access_note(security: &Value) -> Option<String> {
+    let alternatives = security.as_array()?;
+    if alternatives
+        .iter()
+        .any(|alternative| alternative.as_object().is_some_and(serde_json::Map::is_empty))
+    {
+        return None;
+    }
+    Some(match requirement_of_security(security) {
+        Requirement::SessionOnly => {
+            "**API token:** refused, web front end only (403 `session_required`).".to_owned()
+        }
+        Requirement::Scopes(scopes) if scopes.is_empty() => "**API token:** any scope.".to_owned(),
+        Requirement::Scopes(scopes) => {
+            let codes: Vec<String> = scopes.iter().map(|s| format!("`{}`", s.as_str())).collect();
+            let plural = if codes.len() > 1 { "s" } else { "" };
+            format!("**API token:** scope{plural} {}.", codes.join(" and "))
+        }
+    })
+}
+
+/// The catalog of scopes, in Markdown, for the description of the `bearer`
+/// scheme.
+pub fn catalog() -> String {
+    let lines: Vec<String> = Scope::ALL
+        .into_iter()
+        .map(|scope| format!("- `{}`: {}", scope.as_str(), covers(scope)))
+        .collect();
+    lines.join("\n")
+}
+
+/// What `scope` opens to a token, in the documentation.
+fn covers(scope: Scope) -> String {
+    let reads = match scope {
+        Scope::TicketsRead | Scope::TicketsWrite => {
+            "tickets, comments, attachments, links, history, search, saved filters, boards, sprints, \
+             versions, exports"
+        }
+        Scope::ProjectsRead | Scope::ProjectsWrite => "portfolios, programs, projects and their aggregates",
+        Scope::WorkloadRead | Scope::WorkloadWrite => {
+            "resources, teams, calendars, capacities, absences, assignments, load, recurring series, \
+             the Gantt chart"
+        }
+        Scope::TimeRead | Scope::TimeWrite => "time entries",
+        Scope::DashboardsRead | Scope::DashboardsWrite => "dashboards and their gadgets",
+        Scope::NotificationsRead | Scope::NotificationsWrite => {
+            "notifications, their preferences, watched tickets"
+        }
+        Scope::Admin => {
+            return "administers the tenant: members, groups, roles, access grants, project \
+                    configurations, portals, authentication policy. Tenant and configuration admins \
+                    only."
+                .to_owned();
+        }
+    };
+    match scope.implied() {
+        Some(read) => format!("reads and changes {reads}; gives `{}`.", read.as_str()),
+        None => format!("reads {reads}."),
+    }
+}
+
 /// The requirement an operation of the contract declares: the scopes of its
 /// `bearer` alternative; none (or a scope outside the catalog): session only.
 fn requirement_of(operation: &Value) -> Requirement {
-    let Some(alternatives) = operation.get("security").and_then(Value::as_array) else {
+    requirement_of_security(operation.get("security").unwrap_or(&Value::Null))
+}
+
+/// The requirement of an operation's `security`.
+fn requirement_of_security(security: &Value) -> Requirement {
+    let Some(alternatives) = security.as_array() else {
         return Requirement::SessionOnly;
     };
     let Some(codes) = alternatives
@@ -126,6 +223,60 @@ mod tests {
         ] {
             assert_eq!(requirement_of(&op), Requirement::SessionOnly, "{op}");
         }
+    }
+
+    #[test]
+    fn the_documentation_says_what_a_token_needs() {
+        let note = |security: Value| access_note(&security);
+        assert_eq!(
+            note(json!([{"session": []}, {"bearer": ["tickets:write"]}])).as_deref(),
+            Some("**API token:** scope `tickets:write`.")
+        );
+        assert_eq!(
+            note(json!([{"session": []}, {"bearer": ["tickets:read", "workload:read"]}])).as_deref(),
+            Some("**API token:** scopes `tickets:read` and `workload:read`.")
+        );
+        assert_eq!(
+            note(json!([{"session": []}, {"bearer": []}])).as_deref(),
+            Some("**API token:** any scope.")
+        );
+        assert_eq!(
+            note(json!([{"session": []}])).as_deref(),
+            Some("**API token:** refused, web front end only (403 `session_required`).")
+        );
+        // Nobody signed in (sign-in, the portal's anonymous requests).
+        assert_eq!(note(json!([{}])), None);
+        assert_eq!(note(json!([{}, {"session": []}])), None);
+    }
+
+    #[test]
+    fn every_documented_operation_carries_its_note() {
+        let contract = serde_json::to_value(crate::openapi::contract()).unwrap();
+        let op = |path: &str, method: &str| {
+            contract["paths"][path][method]["description"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned()
+        };
+        assert!(
+            op("/api/v1/projects/{key}/issues", "post").ends_with("**API token:** scope `tickets:write`.")
+        );
+        assert!(op("/api/v1/me/password", "post").ends_with("(403 `session_required`)."));
+        assert!(op("/api/v1/me", "get").ends_with("**API token:** any scope."));
+        assert!(!op("/api/v1/auth/sign-in", "post").contains("**API token:**"));
+    }
+
+    #[test]
+    fn the_catalog_lists_every_scope_and_what_it_gives() {
+        let catalog = catalog();
+        for scope in Scope::ALL {
+            assert!(
+                catalog.contains(&format!("- `{}`: ", scope.as_str())),
+                "{scope:?}"
+            );
+        }
+        assert!(catalog.contains("- `time:write`: reads and changes time entries; gives `time:read`."));
+        assert!(catalog.contains("- `time:read`: reads time entries."));
     }
 
     #[test]

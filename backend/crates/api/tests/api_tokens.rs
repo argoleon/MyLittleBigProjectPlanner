@@ -706,3 +706,251 @@ async fn the_owner_lists_and_revokes_their_tokens_of_every_tenant() {
         .unwrap();
     assert_eq!(res.status(), 403);
 }
+
+#[tokio::test]
+async fn an_external_member_never_gets_a_token() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let external = db
+        .add_member_with(t, TenantRole::Member, infra::accounts::AccountType::External)
+        .await;
+    let session = open_session(&api, t, external.account_id).await;
+    let body = json!({"name": "Portal script", "scopes": ["tickets:read"], "expiresOn": in_days(30)});
+    for (method, path, body) in [
+        (Method::GET, "/api/v1/me/api-tokens/options", Value::Null),
+        (Method::POST, "/api/v1/me/api-tokens", body),
+    ] {
+        let mut request = with_session(&api, t, &session, method.clone(), path);
+        if !body.is_null() {
+            request = request.json(&body);
+        }
+        let (status, problem) = send(request).await;
+        assert_eq!(
+            (status, problem["code"].as_str()),
+            (403, Some("forbidden")),
+            "{method} {path}: {problem}"
+        );
+    }
+
+    // An internal member's token stops working once the member is external.
+    let member = db.add_member(t, TenantRole::Member).await;
+    let session = open_session(&api, t, member.account_id).await;
+    let (_, value) = create(&api, t, &session, &["tickets:read"]).await;
+    let (status, _) =
+        send(with_token(&api, t, &value, Method::POST, "/api/v1/search").json(&json!({"query": ""}))).await;
+    assert_eq!(status, 200);
+    db.exec_as_owner(&format!(
+        "UPDATE membership SET account_type = 'external' WHERE account_id = '{}'",
+        member.account_id
+    ))
+    .await;
+    let (status, problem) =
+        send(with_token(&api, t, &value, Method::POST, "/api/v1/search").json(&json!({"query": ""}))).await;
+    assert_eq!(
+        (status, problem["code"].as_str()),
+        (403, Some("forbidden")),
+        "{problem}"
+    );
+}
+
+/// A family of the scope catalog: what reads it and what writes it, the
+/// write building a fresh body for each call (`n`).
+struct Family {
+    read_scope: &'static str,
+    write_scope: &'static str,
+    read: (Method, &'static str, Value),
+    write: fn(usize) -> (Method, String, Value),
+}
+
+fn families() -> Vec<Family> {
+    vec![
+        Family {
+            read_scope: "tickets:read",
+            write_scope: "tickets:write",
+            read: (Method::GET, "/api/v1/issues/PLAT-1", Value::Null),
+            write: |n| {
+                (
+                    Method::POST,
+                    "/api/v1/issues/PLAT-1/comments".to_owned(),
+                    json!({"content": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": format!("Comment {n}")}]}]}}),
+                )
+            },
+        },
+        Family {
+            read_scope: "projects:read",
+            write_scope: "projects:write",
+            read: (Method::GET, "/api/v1/hierarchy", Value::Null),
+            write: |n| {
+                (
+                    Method::POST,
+                    "/api/v1/nodes".to_owned(),
+                    json!({"type": "project", "name": format!("Scoped {n}"), "key": format!("SC{n}")}),
+                )
+            },
+        },
+        Family {
+            read_scope: "workload:read",
+            write_scope: "workload:write",
+            read: (Method::GET, "/api/v1/calendars", Value::Null),
+            write: |n| {
+                (
+                    Method::POST,
+                    "/api/v1/calendars".to_owned(),
+                    json!({"nameTranslations": {"fr": format!("Calendrier {n}")}, "holidaySet": "fr"}),
+                )
+            },
+        },
+        Family {
+            read_scope: "time:read",
+            write_scope: "time:write",
+            read: (Method::GET, "/api/v1/issues/PLAT-1/time-entries", Value::Null),
+            write: |n| {
+                (
+                    Method::POST,
+                    "/api/v1/issues/PLAT-1/time-entries".to_owned(),
+                    json!({"workDate": in_days(-1), "duration": "1h", "comment": format!("Entry {n}")}),
+                )
+            },
+        },
+        Family {
+            read_scope: "dashboards:read",
+            write_scope: "dashboards:write",
+            read: (Method::GET, "/api/v1/dashboards", Value::Null),
+            write: |n| {
+                (
+                    Method::POST,
+                    "/api/v1/dashboards".to_owned(),
+                    json!({"name": format!("Dashboard {n}")}),
+                )
+            },
+        },
+        Family {
+            read_scope: "notifications:read",
+            write_scope: "notifications:write",
+            read: (Method::GET, "/api/v1/me/notifications", Value::Null),
+            write: |_| {
+                (
+                    Method::POST,
+                    "/api/v1/me/notifications/read".to_owned(),
+                    json!({}),
+                )
+            },
+        },
+        Family {
+            read_scope: "admin",
+            write_scope: "admin",
+            read: (Method::GET, "/api/v1/tenant/groups", Value::Null),
+            write: |n| {
+                (
+                    Method::POST,
+                    "/api/v1/tenant/groups".to_owned(),
+                    json!({"name": format!("Group {n}")}),
+                )
+            },
+        },
+    ]
+}
+
+/// Sends `call` with the token `value`, or with the admin's session.
+async fn call(
+    api: &TestApi,
+    tenant: &SeedTenant,
+    credential: Result<&str, &Session>,
+    (method, path, body): (Method, &str, &Value),
+) -> (u16, Value) {
+    let request = match credential {
+        Ok(value) => with_token(api, tenant, value, method, path),
+        Err(session) => with_session(api, tenant, session, method, path),
+    };
+    send(if body.is_null() {
+        request
+    } else {
+        request.json(body)
+    })
+    .await
+}
+
+/// L15-US02: one route per family of the catalog, read and written, with
+/// tokens of each scope and with a session, which scopes never restrict.
+#[tokio::test]
+async fn every_family_of_the_catalog_is_enforced_on_its_routes() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let story = project(&api, t, "PLAT").await;
+    let session = admin(&api, t);
+    let (status, issue) = send(
+        with_session(&api, t, &session, Method::POST, "/api/v1/projects/PLAT/issues")
+            .json(&json!({"typeId": story, "summary": "Scoped"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{issue}");
+
+    let mut n = 0;
+    for family in families() {
+        let (method, path, body) = &family.read;
+        let read = (method.clone(), *path, body);
+        let fam = family.write_scope;
+        // Another family's scope: refused, read or written.
+        let other = if family.read_scope == "tickets:read" {
+            "dashboards:write"
+        } else {
+            "tickets:write"
+        };
+        let (_, other) = create(&api, t, &session, &[other]).await;
+        let (status, problem) = call(&api, t, Ok(&other), read.clone()).await;
+        assert_eq!(
+            (status, problem["code"].as_str()),
+            (403, Some("insufficient_scope")),
+            "{fam}: read"
+        );
+        n += 1;
+        let (method, path, body) = (family.write)(n);
+        let (status, problem) = call(&api, t, Ok(&other), (method, &path, &body)).await;
+        assert_eq!(
+            (status, problem["code"].as_str()),
+            (403, Some("insufficient_scope")),
+            "{fam}: write"
+        );
+
+        // The read scope reads, and writes only when it is the write scope.
+        let (_, reader) = create(&api, t, &session, &[family.read_scope]).await;
+        let (status, found) = call(&api, t, Ok(&reader), read.clone()).await;
+        assert_eq!(status, 200, "{fam}: read with {}: {found}", family.read_scope);
+        if family.read_scope != family.write_scope {
+            n += 1;
+            let (method, path, body) = (family.write)(n);
+            let (status, problem) = call(&api, t, Ok(&reader), (method, &path, &body)).await;
+            assert_eq!(
+                (status, problem["code"].as_str()),
+                (403, Some("insufficient_scope")),
+                "{fam}: write with {}",
+                family.read_scope
+            );
+        }
+
+        // The write scope reads and writes.
+        let (_, writer) = create(&api, t, &session, &[family.write_scope]).await;
+        let (status, found) = call(&api, t, Ok(&writer), read.clone()).await;
+        assert_eq!(status, 200, "{fam}: read with the write scope: {found}");
+        n += 1;
+        let (method, path, body) = (family.write)(n);
+        let (status, written) = call(&api, t, Ok(&writer), (method, &path, &body)).await;
+        assert!(
+            (200..300).contains(&status),
+            "{fam}: write {path}: {status} {written}"
+        );
+
+        // A session, without any scope: permissions alone apply.
+        let (status, found) = call(&api, t, Err(&session), read.clone()).await;
+        assert_eq!(status, 200, "{fam}: read with a session: {found}");
+        n += 1;
+        let (method, path, body) = (family.write)(n);
+        let (status, written) = call(&api, t, Err(&session), (method, &path, &body)).await;
+        assert!(
+            (200..300).contains(&status),
+            "{fam}: write {path} with a session: {status} {written}"
+        );
+    }
+}
