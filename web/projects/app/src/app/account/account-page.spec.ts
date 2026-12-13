@@ -8,7 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { AccountSession, ApiToken, ApiTokenOptions, Me, provideApi, provideMaterialDefaults } from 'ui';
+import { AccountSession, ApiToken, ApiTokenOptions, Me, OAuthGrant, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { AccountPage } from './account-page';
@@ -86,6 +86,18 @@ const IMPORT: ApiToken = {
   lastUsedAt: null,
 };
 
+const CLAUDE: OAuthGrant = {
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7c01',
+  tenantId: 't1',
+  tenantSlug: 'acme',
+  tenantName: 'Acme Industrie',
+  clientName: 'Claude',
+  clientDynamic: true,
+  scopes: ['tickets:read', 'workload:read'],
+  grantedAt: '2026-12-10T08:00:00Z',
+  lastUsedAt: '2026-12-11T08:30:00Z',
+};
+
 const OPTIONS: ApiTokenOptions = {
   scopes: ['tickets:read', 'tickets:write', 'time:write', 'admin'],
   maxLifetimeDays: 365,
@@ -102,6 +114,7 @@ async function open({
   sessions = [THIS, PHONE],
   myResource = null as object | null,
   tokens = [ERP, IMPORT] as ApiToken[],
+  grants = [CLAUDE] as OAuthGrant[],
 } = {}) {
   localStorage.clear();
   TestBed.configureTestingModule({
@@ -140,6 +153,7 @@ async function open({
   await reply(get('/api/v1/me/sessions'), sessions);
   await reply(get('/api/v1/me/memberships'), MEMBERSHIPS);
   await reply(get('/api/v1/me/api-tokens'), tokens);
+  await reply(get('/api/v1/me/oauth-grants'), grants);
   // Linked to a resource, or not (404).
   if (myResource) await reply(get('/api/v1/resources/mine'), myResource);
   else await reply(get('/api/v1/resources/mine'), problem(404, 'not_found'), 404);
@@ -355,6 +369,39 @@ describe('AccountPage', () => {
     await reply(get('/api/v1/me/api-tokens'), [ERP]);
     expect(text(card.querySelector('[role="status"]'))).toBe('The token is revoked.');
     expect(card.querySelectorAll('tr.mat-mdc-row').length).toBe(1);
+  });
+
+  it('lists the authorized applications, with their organization, scopes and last use', async () => {
+    const { page, text } = await open();
+    const card = page().querySelector('app-oauth-grants-card')!;
+    expect(text(card.querySelector('h2'))).toBe('Authorized applications');
+    const rows = Array.from(card.querySelectorAll('tr.mat-mdc-row')).map((row) =>
+      Array.from(row.querySelectorAll('th, td')).map((cell) =>
+        cell.querySelector('li') ? Array.from(cell.querySelectorAll('li')).map(text).join(' ') : text(cell),
+      ),
+    );
+    expect(rows).toEqual([
+      ['Claude', 'Acme Industrie', 'tickets:read workload:read', 'Dec 10, 2026', 'Dec 11, 2026, 9:30 AM', 'delete'],
+    ]);
+    expect(await axeViolations(card)).toEqual([]);
+  });
+
+  it('says when no application is authorized', async () => {
+    const { page, text } = await open({ grants: [] });
+    const card = page().querySelector('app-oauth-grants-card')!;
+    expect(text(card.querySelector('ui-empty-state'))).toContain('No authorized application');
+  });
+
+  it('revokes the access of an application once confirmed', async () => {
+    const { reply, get, page, text, click, dialog } = await open();
+    const card = page().querySelector('app-oauth-grants-card')!;
+    await click(card.querySelector('button[aria-label="Revoke the access of Claude (Acme Industrie)"]'));
+    expect(text(dialog().querySelector('h2'))).toBe('Revoke the access of “Claude”?');
+    await click(Array.from(dialog().querySelectorAll('button')).find((b) => text(b) === 'Revoke')!);
+    const revoked = await reply((url) => url === `/api/v1/me/oauth-grants/${CLAUDE.id}`, null, 204);
+    expect(revoked.request.method).toBe('DELETE');
+    await reply(get('/api/v1/me/oauth-grants'), []);
+    expect(text(card.querySelector('[role="status"]'))).toBe('The access is revoked.');
   });
 
   it('creates a token and shows its value once', async () => {

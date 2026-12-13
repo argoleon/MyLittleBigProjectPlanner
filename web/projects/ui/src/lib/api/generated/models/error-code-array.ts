@@ -140,6 +140,8 @@ export const ERROR_CODE: ErrorCode[] = [
   'request_type.limit',
   'dashboard.limit',
   'api_token.limit',
+  'oauth.invalid_client',
+  'oauth.invalid_redirect_uri',
   'dashboard.gadget_limit',
   'dashboard.share_limit',
   'portal_invitation.pending',

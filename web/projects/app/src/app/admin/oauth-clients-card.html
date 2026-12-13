@@ -1,0 +1,50 @@
+<section class="card" aria-labelledby="oauth-clients-title">
+  <div class="card-header">
+    <h2 class="card-title" id="oauth-clients-title">{{ 'admin.oauthClients.title' | transloco }}</h2>
+    <button matButton="tonal" type="button" class="register" (click)="register()">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      {{ 'admin.oauthClients.register' | transloco }}
+    </button>
+  </div>
+  <p class="hint">{{ 'admin.oauthClients.intro' | transloco }}</p>
+  @if (errorKey(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+  }
+  @if (clients.isLoading()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else if (clients.error()) {
+    <ui-error-state [error]="clients.error()" [headingLevel]="3" (retry)="clients.reload()" />
+  } @else if (clients.value()?.length === 0) {
+    <p class="empty">{{ 'admin.oauthClients.empty' | transloco }}</p>
+  } @else {
+    <ul class="providers">
+      @for (client of clients.value(); track client.id) {
+        <li class="provider">
+          <div class="provider-main">
+            <span class="provider-name">{{ client.name }}</span>
+            <span class="provider-issuer">{{ client.clientId }}</span>
+            <span class="labels">
+              <span class="status">{{ 'admin.oauthClients.kinds.' + client.kind | transloco }}</span>
+              @if (client.dynamic) {
+                <span class="status off">{{ 'admin.oauthClients.dynamic' | transloco }}</span>
+              }
+            </span>
+          </div>
+          <div class="provider-actions">
+            <button
+              matIconButton
+              type="button"
+              (click)="remove(client)"
+              [attr.aria-label]="'admin.oauthClients.deleteOf' | transloco: { name: client.name }"
+            >
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </div>
+          <p class="provider-issuer redirects">
+            {{ 'admin.oauthClients.details' | transloco: { date: (client.createdAt | instant: { dateStyle: 'medium' }), uris: client.redirectUris.join(', ') } }}
+          </p>
+        </li>
+      }
+    </ul>
+  }
+</section>

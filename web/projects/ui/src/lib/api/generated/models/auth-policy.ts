@@ -28,6 +28,13 @@ export interface AuthPolicy {
   localAccountsRequireMfa: boolean;
 
   /**
+   * Applications may register themselves as OAuth clients (RFC 7591), as
+   * MCP clients do; each access still needs a member's consent. On by
+   * default. Always returned; absent from an update: unchanged.
+   */
+  oauthDynamicRegistration?: (boolean | null);
+
+  /**
    * Request portal: sign-in with a link sent by email.
    */
   portalMagicLinkEnabled: boolean;

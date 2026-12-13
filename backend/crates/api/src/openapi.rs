@@ -91,6 +91,10 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
         (name = crate::resources::TAG, description = "Resources: persons, linked to a member or not, and generic roles that work is planned on; teams grouping them"),
         (name = configs::TAG, description = "Project configurations: types, fields, workflows, screens and notifications shared by projects"),
         (name = sso::TAG, description = "Authentication policy and OIDC providers of the tenant, for its admins"),
+        (name = crate::oauth_consent::TAG, description = "OAuth 2.1: the consent page, the applications a member \
+                                                          authorized, the clients registered by admins. The protocol \
+                                                          endpoints are described by \
+                                                          `/.well-known/oauth-authorization-server`"),
         (name = platform::TAG, description = "Platform administration, for the platform super admin"),
         (name = reference_items::TAG, description = "Reference resource showing every API convention; \
                                                      new endpoints copy it"),

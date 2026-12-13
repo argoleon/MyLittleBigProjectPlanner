@@ -1,0 +1,18 @@
+@use './authentication-settings';
+
+// The kind of a client is a fact, not a state: neutral labels.
+.status {
+  background: var(--mat-sys-secondary-container);
+  color: var(--mat-sys-on-secondary-container);
+}
+
+.labels {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-1);
+}
+
+.redirects {
+  flex-basis: 100%;
+  margin: 0;
+}

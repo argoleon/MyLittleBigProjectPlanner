@@ -1,0 +1,48 @@
+@use './admin-shared';
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
+
+.value {
+  font-family: var(--app-font-mono);
+}
+
+.hint {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.uri-errors {
+  margin: 0;
+  padding-left: var(--app-space-5);
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-error);
+  word-break: break-all;
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+}
+
+.choice-label {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.warning {
+  display: flex;
+  gap: var(--app-space-2);
+  align-items: flex-start;
+  margin: 0 0 var(--app-space-2);
+  padding: var(--app-space-3);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}

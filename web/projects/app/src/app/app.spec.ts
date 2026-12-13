@@ -381,6 +381,7 @@ describe('App', () => {
     await answer('/api/v1/me/sessions', []);
     await answer(MEMBERSHIPS_URL, [ACME]);
     await answer('/api/v1/me/api-tokens', []);
+    await answer('/api/v1/me/oauth-grants', []);
     await answer('/api/v1/resources/mine', { code: 'not_found', title: 'Not found', status: 404 }, 404);
     await fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/account');
