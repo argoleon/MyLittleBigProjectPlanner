@@ -170,6 +170,7 @@ async fn every_tenant_has_a_policy_that_its_admin_can_change() {
             portal_password_enabled: true,
             portal_magic_link_enabled: true,
             api_token_max_lifetime_days: 365,
+            oauth_dynamic_registration: true,
         },
         "the defaults"
     );
@@ -181,6 +182,7 @@ async fn every_tenant_has_a_policy_that_its_admin_can_change() {
         portal_password_enabled: true,
         portal_magic_link_enabled: false,
         api_token_max_lifetime_days: 90,
+        oauth_dynamic_registration: false,
     };
     let changed = auth_policy::set(&mut tx, &wanted, Some(&[policy.version]))
         .await

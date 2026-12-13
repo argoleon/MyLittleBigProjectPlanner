@@ -51,6 +51,8 @@ pub mod migrations;
 pub mod nodes;
 pub mod notification_rules;
 pub mod notifications;
+pub mod oauth;
+pub mod oauth_consent;
 pub mod openapi;
 pub mod pagination;
 pub mod permissions;
