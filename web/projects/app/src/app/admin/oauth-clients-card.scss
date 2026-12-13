@@ -1,5 +1,8 @@
 @use './authentication-settings';
 
+// Its classes are styled in authentication-settings.scss, named apart
+// from the identity providers' so that pages and tests tell them apart.
+
 // The kind of a client is a fact, not a state: neutral labels.
 .status {
   background: var(--mat-sys-secondary-container);

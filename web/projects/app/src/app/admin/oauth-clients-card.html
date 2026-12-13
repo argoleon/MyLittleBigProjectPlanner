@@ -17,12 +17,12 @@
   } @else if (clients.value()?.length === 0) {
     <p class="empty">{{ 'admin.oauthClients.empty' | transloco }}</p>
   } @else {
-    <ul class="providers">
+    <ul class="clients">
       @for (client of clients.value(); track client.id) {
-        <li class="provider">
-          <div class="provider-main">
-            <span class="provider-name">{{ client.name }}</span>
-            <span class="provider-issuer">{{ client.clientId }}</span>
+        <li class="client">
+          <div class="client-main">
+            <span class="client-name">{{ client.name }}</span>
+            <span class="client-id">{{ client.clientId }}</span>
             <span class="labels">
               <span class="status">{{ 'admin.oauthClients.kinds.' + client.kind | transloco }}</span>
               @if (client.dynamic) {
@@ -30,7 +30,7 @@
               }
             </span>
           </div>
-          <div class="provider-actions">
+          <div class="client-actions">
             <button
               matIconButton
               type="button"
@@ -40,7 +40,7 @@
               <mat-icon aria-hidden="true">delete</mat-icon>
             </button>
           </div>
-          <p class="provider-issuer redirects">
+          <p class="redirects">
             {{ 'admin.oauthClients.details' | transloco: { date: (client.createdAt | instant: { dateStyle: 'medium' }), uris: client.redirectUris.join(', ') } }}
           </p>
         </li>
