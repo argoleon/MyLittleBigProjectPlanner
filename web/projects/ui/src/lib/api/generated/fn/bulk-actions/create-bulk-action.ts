@@ -16,6 +16,11 @@ export interface CreateBulkAction$Params {
  * Language of the report
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Unique key of this bulk action, 1 to 255 visible ASCII characters
+ */
+  'Idempotency-Key'?: (string | null);
       body: NewBulkAction
 }
 
@@ -23,6 +28,7 @@ export function createBulkAction(http: HttpClient, rootUrl: string, params: Crea
   const rb = new RequestBuilder(rootUrl, createBulkAction.PATH, 'post');
   if (params) {
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.header('Idempotency-Key', params['Idempotency-Key'], {});
     rb.body(params.body, 'application/json');
   }
 

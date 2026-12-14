@@ -27,3 +27,8 @@
 .refused {
   color: var(--mat-sys-error);
 }
+
+.only-refused {
+  display: block;
+  margin: 0 0 var(--app-space-3);
+}

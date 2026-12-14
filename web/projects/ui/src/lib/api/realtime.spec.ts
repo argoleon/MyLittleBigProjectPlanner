@@ -1,7 +1,7 @@
 /**
  * Tests of the real-time service (L05-US08) with a fake EventSource: the
- * stream opened once, its signals handed per ticket and for notifications,
- * a resync; the browser's own reconnection left alone, a closed stream
+ * stream opened once, its signals handed per ticket, for notifications and
+ * per bulk action, a resync; the browser's own reconnection left alone, a closed stream
  * opened again after a growing delay with a resync; stopped on sign-out.
  */
 import { TestBed } from '@angular/core/testing';
@@ -93,6 +93,19 @@ describe('Realtime', () => {
     sources[0].emit('dashboard', { topic: 'dashboard', kind: 'dashboard.shared', dashboardId: 'd1', actorId: null });
     sources[0].emit('dashboard', { topic: 'dashboard', kind: 'dashboard.updated', dashboardId: null });
     expect(seen).toEqual([{ type: 'dashboard', dashboardId: 'd1', kind: 'dashboard.shared' }]);
+  });
+
+  it('hands how a bulk action moves on, to those following that one', () => {
+    const { realtime, sources, seen } = setUp();
+    realtime.start();
+    const followed: RealtimeEvent[] = [];
+    realtime.bulk('b1').subscribe((e) => followed.push(e));
+    sources[0].emit('bulk', { topic: 'bulk', kind: 'bulk.progressed', bulkId: 'b1' });
+    sources[0].emit('bulk', { topic: 'bulk', kind: 'bulk.progressed', bulkId: 'b2' });
+    sources[0].emit('bulk', { topic: 'bulk', kind: 'bulk.completed', bulkId: null });
+    sources[0].emit('resync', {});
+    expect(seen.map((e) => e.type)).toEqual(['bulk', 'bulk', 'resync']);
+    expect(followed).toEqual([{ type: 'bulk', bulkId: 'b1', kind: 'bulk.progressed' }, { type: 'resync' }]);
   });
 
   it('lets the browser reconnect by itself, and opens a closed stream again later', () => {

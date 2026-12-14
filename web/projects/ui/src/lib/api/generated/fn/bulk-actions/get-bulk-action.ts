@@ -8,6 +8,7 @@ import { StrictHttpResponse } from '../../strict-http-response';
 import { RequestBuilder } from '../../request-builder';
 
 import { BulkAction } from '../../models/bulk-action';
+import { BulkOutcome } from '../../models/bulk-outcome';
 
 export interface GetBulkAction$Params {
 
@@ -15,12 +16,19 @@ export interface GetBulkAction$Params {
  * Id of the bulk action
  */
   id: string;
+
+/**
+ * Only the tickets with this outcome (`refused`: the failures); the
+ * counts stay those of all.
+ */
+  outcome?: BulkOutcome;
 }
 
 export function getBulkAction(http: HttpClient, rootUrl: string, params: GetBulkAction$Params, context?: HttpContext): Observable<StrictHttpResponse<BulkAction>> {
   const rb = new RequestBuilder(rootUrl, getBulkAction.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('outcome', params.outcome, {});
   }
 
   return http.request(

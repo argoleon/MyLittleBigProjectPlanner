@@ -799,3 +799,122 @@ async fn a_configuration_migration_runs_batch_by_batch_and_resumes_after_a_dead_
     let config_now = infra::configs::find(&mut tx, config).await.unwrap().unwrap();
     assert_eq!(config_now.published.id, draft);
 }
+
+#[tokio::test]
+async fn a_background_bulk_action_is_run_once_by_two_workers_and_resumes_after_a_dead_one() {
+    use domain::audit::Origin;
+    use infra::accounts::TenantRole;
+    use infra::bulk_actions::{self, Action, ItemJob, ModifyParams, NewBulk, Selected};
+
+    let db = TestDb::new().await;
+    let t = db.tenant_a.id;
+    let lucas = db.add_member(&db.tenant_a, TenantRole::Member).await.account_id;
+    // Tickets gone since they were selected: each is refused at once, which
+    // is all the queue needs to show.
+    let selected: Vec<Selected> = (0..150)
+        .map(|i| Selected {
+            id: infra::id::new_id(),
+            key: format!("PLAT-{}", i + 1),
+        })
+        .collect();
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, t).await.unwrap();
+    let action = Action::Modify(ModifyParams {
+        priority: Some("high".to_owned()),
+        ..ModifyParams::default()
+    });
+    let (bulk, items) = bulk_actions::insert(
+        &mut tx,
+        &NewBulk {
+            id: infra::id::new_id(),
+            account: lucas,
+            action: &action,
+            language: "en",
+            origin: Origin::Api,
+            background: true,
+            selected: &selected,
+            expires_at: time::OffsetDateTime::now_utc() + time::Duration::days(7),
+        },
+    )
+    .await
+    .unwrap();
+    for item in &items {
+        let job = serde_json::to_value(ItemJob {
+            bulk_id: bulk.id,
+            item_id: item.id,
+        })
+        .unwrap();
+        infra::jobs::enqueue(&mut tx, bulk_actions::ITEM_JOB, &job)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+    // Only the tickets' jobs, for the dead worker to claim some of them.
+    db.exec_as_owner("DELETE FROM job WHERE kind <> 'bulk.item'")
+        .await;
+
+    // A worker claims some of the tickets, then dies.
+    let dead = infra::jobs::claim(&db.app_pool, "dead-worker", 10, Duration::from_secs(1))
+        .await
+        .unwrap();
+    assert_eq!(dead.len(), 10);
+    // Two others share the rest.
+    let jobs = jobs().await;
+    let drain = |runner: JobRunner| {
+        let jobs = &jobs;
+        async move { while runner.next_batch(jobs).await == Batch::Processed {} }
+    };
+    tokio::join!(
+        drain(JobRunner::new(db.app_pool.clone())),
+        drain(JobRunner::new(db.app_pool.clone()))
+    );
+    let remaining = || async {
+        let mut tx = infra::db::begin_tenant_tx(&db.app_pool, t).await.unwrap();
+        let bulk = bulk_actions::find(&mut tx, bulk.id).await.unwrap().unwrap();
+        tx.commit().await.unwrap();
+        bulk.remaining
+    };
+    assert_eq!(remaining().await, 10, "the dead worker's tickets wait");
+
+    // Its leases expire: the tickets are taken up again.
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    drain(JobRunner::new(db.app_pool.clone())).await;
+    assert_eq!(remaining().await, 0);
+
+    // Row-level security: read in the tenant's context.
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, t).await.unwrap();
+    let (done_items, recorded_once): (i64, bool) = sqlx::query_as(
+        "SELECT count(*), bool_and(done_at IS NOT NULL) FROM bulk_action_item WHERE bulk_id = $1 AND outcome = 'refused'",
+    )
+    .bind(bulk.id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!((done_items, recorded_once), (150, true), "every ticket, once");
+    let done_events: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM outbox_event WHERE kind = 'bulk.done' AND aggregate_id = $1",
+    )
+    .bind(bulk.id)
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(done_events, 1, "its requester told once");
+    let signalled: Option<time::OffsetDateTime> =
+        sqlx::query_scalar("SELECT signalled_at FROM bulk_action WHERE id = $1")
+            .bind(bulk.id)
+            .fetch_one(&mut *tx)
+            .await
+            .unwrap();
+    assert!(signalled.is_some(), "its progress signalled");
+    tx.commit().await.unwrap();
+    let left: i64 = sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'bulk.item'")
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+    assert_eq!(left, 0);
+    // The dead worker comes back: its leases are gone.
+    assert!(
+        !infra::jobs::complete(&db.app_pool, dead[0].id, "dead-worker")
+            .await
+            .unwrap()
+    );
+}

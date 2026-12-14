@@ -2715,7 +2715,9 @@
       "ticket": "Ticket",
       "outcome": "Outcome",
       "movedTo": "Moved: {{ key }}",
-      "running": "Still running: this page reads it again.",
+      "running": "Still running: this page follows it as it moves on.",
+      "progress": "{{ processed }} of {{ total }} tickets processed",
+      "onlyRefused": "Only the {{ count }} left unchanged",
       "gone": "This report has expired (reports are kept 7 days) or is not yours."
     },
     "status": {
