@@ -54,7 +54,7 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       target: api
     labels:
-      - traefik.http.routers.mlbpp-api.rule=(Host(`localhost`) || Host(`127.0.0.1`) || HostRegexp(`^[a-z0-9-]+[.]localhost$$`)) && PathPrefix(`/api`)
+      - traefik.http.routers.mlbpp-api.rule=(Host(`localhost`) || Host(`127.0.0.1`) || HostRegexp(`^[a-z0-9-]+[.]localhost$$`)) && (PathPrefix(`/api`) || PathPrefix(`/.well-known/oauth-`))
 
   worker:
     build:

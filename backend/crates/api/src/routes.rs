@@ -100,6 +100,8 @@ pub fn router(state: AppState) -> Router {
     // API tokens are checked against the scopes the contract declares.
     let state = state.with_scopes(crate::scopes::ScopeTable::from_contract(&contract));
     api.merge(openapi::docs(contract))
+        // OAuth 2.1 endpoints: standard protocols, outside the REST contract.
+        .merge(crate::oauth::routes())
         .route(infra::health::LIVE_PATH, get(live))
         .route(infra::health::READY_PATH, get(ready))
         .fallback(|| async { Problem::new(ErrorCode::NotFound) })
@@ -460,29 +462,40 @@ fn dashboard_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
 
 /// Two-step verification, identity providers, the platform and reference items.
 fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
-    v1.routes(routes!(mfa::status))
-        .routes(routes!(mfa::setup))
-        .routes(routes!(mfa::confirm))
-        .routes(routes!(mfa::disable))
-        .routes(routes!(sso::get_policy, sso::update_policy))
-        .routes(routes!(sso::list_providers, sso::create_provider))
-        .routes(routes!(
-            sso::read_provider,
-            sso::update_provider,
-            sso::delete_provider
-        ))
-        .routes(routes!(sso::test_provider))
-        .routes(routes!(sso::sign_in_providers))
-        .routes(routes!(sso::start))
-        .routes(routes!(sso::callback))
-        .routes(routes!(platform::list, platform::create))
-        .routes(routes!(platform::read, platform::update, platform::delete))
-        .routes(routes!(reference_items::list, reference_items::create))
-        .routes(routes!(
-            reference_items::read,
-            reference_items::update,
-            reference_items::delete
-        ))
+    v1.routes(routes!(
+        crate::oauth_consent::describe,
+        crate::oauth_consent::decide
+    ))
+    .routes(routes!(crate::oauth_consent::list_grants))
+    .routes(routes!(crate::oauth_consent::revoke_grant))
+    .routes(routes!(
+        crate::oauth_consent::list_clients,
+        crate::oauth_consent::create_client
+    ))
+    .routes(routes!(crate::oauth_consent::delete_client))
+    .routes(routes!(mfa::status))
+    .routes(routes!(mfa::setup))
+    .routes(routes!(mfa::confirm))
+    .routes(routes!(mfa::disable))
+    .routes(routes!(sso::get_policy, sso::update_policy))
+    .routes(routes!(sso::list_providers, sso::create_provider))
+    .routes(routes!(
+        sso::read_provider,
+        sso::update_provider,
+        sso::delete_provider
+    ))
+    .routes(routes!(sso::test_provider))
+    .routes(routes!(sso::sign_in_providers))
+    .routes(routes!(sso::start))
+    .routes(routes!(sso::callback))
+    .routes(routes!(platform::list, platform::create))
+    .routes(routes!(platform::read, platform::update, platform::delete))
+    .routes(routes!(reference_items::list, reference_items::create))
+    .routes(routes!(
+        reference_items::read,
+        reference_items::update,
+        reference_items::delete
+    ))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

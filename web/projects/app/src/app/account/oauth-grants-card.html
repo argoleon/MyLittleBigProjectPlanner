@@ -1,0 +1,82 @@
+<section class="card" aria-labelledby="oauth-grants-title">
+  <div class="header">
+    <div class="heading">
+      <h2 id="oauth-grants-title" class="card-title">{{ 'account.oauthGrants.title' | transloco }}</h2>
+      <p class="intro">{{ 'account.oauthGrants.intro' | transloco }}</p>
+    </div>
+  </div>
+  @if (notice(); as notice) {
+    <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+      {{ notice.messageKey | transloco }}
+    </p>
+  }
+  @if (grants.error()) {
+    <ui-error-state [error]="grants.error()" [headingLevel]="3" (retry)="grants.reload()" />
+  } @else if (!grants.hasValue()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else if (grants.value().length === 0) {
+    <ui-empty-state
+      icon="apps"
+      [headingLevel]="3"
+      [title]="'account.oauthGrants.empty' | transloco"
+      [message]="'account.oauthGrants.emptyHint' | transloco"
+    />
+  } @else {
+    <div class="table-wrap">
+      <table mat-table [dataSource]="grants.value()" class="table">
+        <caption class="cdk-visually-hidden">{{ 'account.oauthGrants.caption' | transloco }}</caption>
+        <ng-container matColumnDef="application">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.oauthGrants.columns.application' | transloco }}</th>
+          <th mat-cell *matCellDef="let grant" scope="row" class="name">{{ grant.clientName }}</th>
+        </ng-container>
+        <ng-container matColumnDef="organization">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.oauthGrants.columns.organization' | transloco }}</th>
+          <td mat-cell *matCellDef="let grant">{{ grant.tenantName }}</td>
+        </ng-container>
+        <ng-container matColumnDef="scopes">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.oauthGrants.columns.scopes' | transloco }}</th>
+          <td mat-cell *matCellDef="let grant">
+            <ul class="scopes">
+              @for (scope of grant.scopes; track scope) {
+                <li class="scope">{{ scope }}</li>
+              }
+            </ul>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="granted">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.oauthGrants.columns.granted' | transloco }}</th>
+          <td mat-cell *matCellDef="let grant">{{ grant.grantedAt | instant: { dateStyle: 'medium' } }}</td>
+        </ng-container>
+        <ng-container matColumnDef="lastUse">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'account.oauthGrants.columns.lastUse' | transloco }}</th>
+          <td mat-cell *matCellDef="let grant">
+            @if (grant.lastUsedAt) {
+              {{ grant.lastUsedAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}
+            } @else {
+              <span class="secondary">{{ 'account.oauthGrants.neverUsed' | transloco }}</span>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef scope="col">
+            <span class="cdk-visually-hidden">{{ 'account.oauthGrants.columns.actions' | transloco }}</span>
+          </th>
+          <td mat-cell *matCellDef="let grant" class="actions">
+            <button
+              matIconButton
+              type="button"
+              class="revoke"
+              [disabled]="revoking() === grant.id"
+              [attr.aria-label]="'account.oauthGrants.revokeOf' | transloco: { name: grant.clientName, organization: grant.tenantName }"
+              (click)="revoke(grant)"
+            >
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let grant; columns: columns"></tr>
+      </table>
+    </div>
+  }
+</section>

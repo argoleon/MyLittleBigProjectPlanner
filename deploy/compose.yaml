@@ -137,7 +137,7 @@ services:
       start_period: 10s
     labels:
       - traefik.enable=true
-      - traefik.http.routers.mlbpp-api.rule=${MLBPP_HOST_RULE:-(Host(`${MLBPP_DOMAIN}`) || HostRegexp(`^[a-z0-9-]+[.]${MLBPP_DOMAIN}$`))} && PathPrefix(`/api`)
+      - traefik.http.routers.mlbpp-api.rule=${MLBPP_HOST_RULE:-(Host(`${MLBPP_DOMAIN}`) || HostRegexp(`^[a-z0-9-]+[.]${MLBPP_DOMAIN}$`))} && (PathPrefix(`/api`) || PathPrefix(`/.well-known/oauth-`))
       - traefik.http.services.mlbpp-api.loadbalancer.server.port=8080
       # An instance that cannot reach its dependencies gets no traffic.
       - traefik.http.services.mlbpp-api.loadbalancer.healthcheck.path=/health/ready

@@ -180,6 +180,11 @@ pub enum ErrorCode {
     RequestTypeLimit,
     DashboardLimit,
     ApiTokenLimit,
+    /// OAuth: an authorization request of an unknown client.
+    OAuthInvalidClient,
+    /// OAuth: an authorization request naming a redirect URI its client did
+    /// not register; the user is not sent there.
+    OAuthInvalidRedirectUri,
     GadgetLimit,
     ShareLimit,
     PortalInvitationPending,
@@ -197,7 +202,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 146] = [
+    pub const ALL: [Self; 148] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -331,6 +336,8 @@ impl ErrorCode {
         Self::RequestTypeLimit,
         Self::DashboardLimit,
         Self::ApiTokenLimit,
+        Self::OAuthInvalidClient,
+        Self::OAuthInvalidRedirectUri,
         Self::GadgetLimit,
         Self::ShareLimit,
         Self::PortalInvitationPending,
@@ -478,6 +485,8 @@ impl ErrorCode {
             Self::RequestTypeLimit => "request_type.limit",
             Self::DashboardLimit => "dashboard.limit",
             Self::ApiTokenLimit => "api_token.limit",
+            Self::OAuthInvalidClient => "oauth.invalid_client",
+            Self::OAuthInvalidRedirectUri => "oauth.invalid_redirect_uri",
             Self::GadgetLimit => "dashboard.gadget_limit",
             Self::ShareLimit => "dashboard.share_limit",
             Self::PortalInvitationPending => "portal_invitation.pending",
@@ -514,6 +523,8 @@ impl ErrorCode {
             | Self::TenantConfirmationMismatch
             | Self::AuthOidcFailed
             | Self::AuthSwitchFailed
+            | Self::OAuthInvalidClient
+            | Self::OAuthInvalidRedirectUri
             | Self::InvitationInvalid => StatusCode::BAD_REQUEST,
             Self::Unauthenticated
             | Self::TokenInvalid
@@ -798,6 +809,10 @@ impl ErrorCode {
             Self::RequestTypeLimit => "This portal has the maximum number of request types",
             Self::DashboardLimit => "You have the maximum number of dashboards",
             Self::ApiTokenLimit => "You have the maximum number of active API tokens in this organization",
+            Self::OAuthInvalidClient => "This application is not registered in this organization",
+            Self::OAuthInvalidRedirectUri => {
+                "This application asked to return to an address it did not register"
+            }
             Self::GadgetLimit => "This dashboard has the maximum number of gadgets",
             Self::ShareLimit => "This dashboard has the maximum number of shares",
             Self::PortalInvitationPending => {
@@ -1246,7 +1261,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 139] = [
+        let expected: [(ErrorCode, u16); 141] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1368,6 +1383,8 @@ mod tests {
             (ErrorCode::RequestTypeLimit, 409),
             (ErrorCode::DashboardLimit, 409),
             (ErrorCode::ApiTokenLimit, 409),
+            (ErrorCode::OAuthInvalidClient, 400),
+            (ErrorCode::OAuthInvalidRedirectUri, 400),
             (ErrorCode::GadgetLimit, 409),
             (ErrorCode::ShareLimit, 409),
             (ErrorCode::PortalInvitationPending, 409),

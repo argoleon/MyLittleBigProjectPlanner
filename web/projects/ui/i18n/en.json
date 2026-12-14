@@ -193,6 +193,10 @@
         "portalMagicLinkEnabled": {
           "label": "Portal: sign-in with a link sent by email",
           "hint": "For the external accounts of the request portal."
+        },
+        "oauthDynamicRegistration": {
+          "label": "Applications may register themselves for OAuth",
+          "hint": "MCP clients such as Claude then connect without an admin registering them first. Members still authorize each one."
         }
       },
       "ssoWithoutProvider": "No identity provider is enabled: the rule applies once one is.",
@@ -387,6 +391,41 @@
       "resourceGone": "Deleted resource",
       "actorGone": "A former member",
       "more": "Show more"
+    },
+    "oauthClients": {
+      "title": "OAuth applications",
+      "intro": "Applications allowed to ask members for access to this organization. Deleting one stops every access given to it.",
+      "register": "Register an application",
+      "empty": "No application registered.",
+      "dynamic": "Registered itself",
+      "details": "Registered on {{ date }} · {{ uris }}",
+      "kinds": {
+        "public": "Public",
+        "confidential": "Confidential"
+      },
+      "kindHints": {
+        "public": "A desktop, mobile or browser application, or an MCP client: it cannot keep a secret, PKCE protects it.",
+        "confidential": "A server application: it gets a secret, shown once."
+      },
+      "kind": "Type",
+      "name": "Name",
+      "nameHint": "Shown to members when the application asks for access.",
+      "redirectUris": "Redirect URIs",
+      "redirectUrisHint": "One per line, at most {{ max }}: https, or http on 127.0.0.1 or localhost only.",
+      "tooManyUris": "At most {{ max }} redirect URIs.",
+      "uriError": "{{ uri }}: {{ message }}",
+      "createTitle": "Register an OAuth application",
+      "createdTitle": "Application registered",
+      "secretWarning": "Copy the secret now: it will not be shown again.",
+      "clientId": "Client ID",
+      "clientSecret": "Client secret",
+      "copySecret": "Copy the secret",
+      "copied": "Copied to the clipboard.",
+      "done": "Done",
+      "deleteOf": "Delete the application {{ name }}",
+      "deleteTitle": "Delete the application “{{ name }}”?",
+      "deleteMessage": "Every access members gave it stops at once. This cannot be undone.",
+      "delete": "Delete"
     }
   },
   "errors": {
@@ -524,7 +563,9 @@
       "owner": "The owner already has every right on it.",
       "not_entitled": "You may not choose this scope.",
       "in_past": "Choose today or a later date.",
-      "too_far": "Beyond the organization’s longest lifetime."
+      "too_far": "Beyond the organization’s longest lifetime.",
+      "fragment": "An address with a fragment (#) is not allowed.",
+      "insecure": "Only https, or http on 127.0.0.1 or localhost."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -712,6 +753,10 @@
     "session_required": "Only available from the web application, not with an API token.",
     "api_token": {
       "limit": "You have the maximum number of active tokens in this organization (50)."
+    },
+    "oauth": {
+      "invalid_client": "This application is unknown in this organization.",
+      "invalid_redirect_uri": "This application asked to send you to an address it did not register."
     }
   },
   "dialog": {
@@ -878,6 +923,27 @@
         "notifications:write": "Mark read, watch tickets, preferences",
         "admin": "Administer the organization: members, roles, configurations, portals"
       }
+    },
+    "oauthGrants": {
+      "title": "Authorized applications",
+      "intro": "Applications and MCP clients you allowed to act on your behalf, each in one organization, with your permissions narrowed to the scopes you granted.",
+      "caption": "Applications you authorized",
+      "empty": "No authorized application",
+      "emptyHint": "An application asks for your authorization when you connect it to this organization.",
+      "columns": {
+        "application": "Application",
+        "organization": "Organization",
+        "scopes": "Scopes",
+        "granted": "Authorized on",
+        "lastUse": "Last use",
+        "actions": "Actions"
+      },
+      "neverUsed": "Never",
+      "revokeOf": "Revoke the access of {{ name }} ({{ organization }})",
+      "revokeTitle": "Revoke the access of “{{ name }}”?",
+      "revokeMessage": "It will be refused in {{ organization }} from its next call, and will have to ask for your authorization again.",
+      "revoke": "Revoke",
+      "revoked": "The access is revoked."
     }
   },
   "hierarchy": {
@@ -4390,6 +4456,24 @@
       "submit": "Save the password",
       "done": "Your password has been changed. Sign in with the new one.",
       "again": "Ask for a new link"
+    }
+  },
+  "oauth": {
+    "consent": {
+      "pageTitle": "Authorize an application",
+      "title": "{{ client }} asks for access to your account",
+      "signedInAs": "Signed in as {{ name }}. {{ client }} will act on your behalf, with your permissions limited to what follows.",
+      "returnsTo": "You will then go back to {{ host }}.",
+      "selfRegistered": "This application registered itself: its name is its own claim. Only go on if you started this connection.",
+      "organization": "Organization",
+      "oneOrganization": "The access covers this organization only. To connect another one, start from its own address.",
+      "willBeAble": "{{ client }} will be able to:",
+      "notice": "You can revoke this access at any time in My account, under Authorized applications. It never gives more than what you can do yourself.",
+      "refuse": "Refuse",
+      "approve": "Authorize",
+      "redirecting": "Going back to the application…",
+      "invalidTitle": "This authorization request cannot be accepted",
+      "invalidHint": "Go back to the application and connect it again. If this persists, tell its publisher."
     }
   }
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT local_accounts_require_mfa, internal_accounts_require_sso,\n               portal_password_enabled, portal_magic_link_enabled, api_token_max_lifetime_days,\n               version\n        FROM tenant_auth_policy\n        ",
+  "query": "\n        SELECT local_accounts_require_mfa, internal_accounts_require_sso,\n               portal_password_enabled, portal_magic_link_enabled, api_token_max_lifetime_days,\n               oauth_dynamic_registration, version\n        FROM tenant_auth_policy\n        ",
   "describe": {
     "columns": [
       {
@@ -60,6 +60,17 @@
       },
       {
         "ordinal": 5,
+        "name": "oauth_dynamic_registration",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tenant_auth_policy",
+            "name": "oauth_dynamic_registration"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -79,8 +90,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "fe8cfc2ccc19eb2098321f2eeeffaa7907acd7cd879beb8604c0a046e451cc0e"
+  "hash": "c8b1ff3f3ec18da4809398cdbdba89c95fc21d1eddbf41414dc02d619c2bfc51"
 }

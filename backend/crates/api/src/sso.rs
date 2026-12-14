@@ -60,7 +60,8 @@ fn require_tenant_admin(tx: &TenantTx) -> Result<(), Problem> {
         "internalAccountsRequireSso": true,
         "portalPasswordEnabled": true,
         "portalMagicLinkEnabled": true,
-        "apiTokenMaxLifetimeDays": 365
+        "apiTokenMaxLifetimeDays": 365,
+        "oauthDynamicRegistration": true
     })
 )]
 pub struct PolicyBody {
@@ -81,6 +82,11 @@ pub struct PolicyBody {
     #[serde(default)]
     #[schema(minimum = 1, maximum = 365, example = 365)]
     api_token_max_lifetime_days: Option<i32>,
+    /// Applications may register themselves as OAuth clients (RFC 7591), as
+    /// MCP clients do; each access still needs a member's consent. On by
+    /// default. Always returned; absent from an update: unchanged.
+    #[serde(default)]
+    oauth_dynamic_registration: Option<bool>,
 }
 
 impl From<PolicySettings> for PolicyBody {
@@ -91,6 +97,7 @@ impl From<PolicySettings> for PolicyBody {
             portal_password_enabled: s.portal_password_enabled,
             portal_magic_link_enabled: s.portal_magic_link_enabled,
             api_token_max_lifetime_days: Some(s.api_token_max_lifetime_days),
+            oauth_dynamic_registration: Some(s.oauth_dynamic_registration),
         }
     }
 }
@@ -106,6 +113,9 @@ impl PolicyBody {
             api_token_max_lifetime_days: self
                 .api_token_max_lifetime_days
                 .unwrap_or(current.api_token_max_lifetime_days),
+            oauth_dynamic_registration: self
+                .oauth_dynamic_registration
+                .unwrap_or(current.oauth_dynamic_registration),
         }
     }
 }
@@ -149,7 +159,7 @@ pub async fn get_policy(mut tx: TenantTx) -> Result<Response, Problem> {
     operation_id = "updateAuthPolicy",
     summary = "Change the authentication policy of the tenant",
     description = "Tenant admins only. Every field is required, except `apiTokenMaxLifetimeDays` \
-                   (absent: unchanged).",
+                   and `oauthDynamicRegistration` (absent: unchanged).",
     params(("If-Match" = String, Header, description = "ETag of the version being replaced, or `*`")),
     request_body = PolicyBody,
     responses(
