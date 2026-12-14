@@ -31,11 +31,37 @@ async function mockAuthenticationSettings(page: Page) {
         localAccountsRequireMfa: true,
         portalPasswordEnabled: true,
         portalMagicLinkEnabled: false,
+        oauthDynamicRegistration: true,
       },
       headers: { ETag: '"1"' },
     }),
   );
   await page.route('**/api/v1/tenant/oidc-providers', (route) => route.fulfill({ json: [PROVIDER] }));
+  // OAuth applications (L15-US03): one registered by an admin, one by itself.
+  await page.route('**/api/v1/tenant/oauth-clients', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7d01',
+          clientId: 'mlbpp_client_abcdefghijklmnopqrstuv',
+          name: 'ERP connector',
+          redirectUris: ['https://erp.acme.example/oauth/callback'],
+          kind: 'confidential',
+          dynamic: false,
+          createdAt: '2026-12-10T09:00:00Z',
+        },
+        {
+          id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7d02',
+          clientId: 'mlbpp_client_bcdefghijklmnopqrstuvw',
+          name: 'Claude',
+          redirectUris: ['https://claude.ai/api/mcp/auth_callback'],
+          kind: 'public',
+          dynamic: true,
+          createdAt: '2026-12-11T09:00:00Z',
+        },
+      ],
+    }),
+  );
 }
 
 async function animationsDone(page: Page) {

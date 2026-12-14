@@ -22,6 +22,7 @@ import {
   updateAuthPolicy,
 } from 'ui';
 
+import { OAuthClientsCard } from './oauth-clients-card';
 import { ProviderDialog, ProviderDialogData } from './provider-dialog';
 
 /** The longest lifetime of an API token a tenant admin may set, in days (L15-US01). */
@@ -33,6 +34,7 @@ export const POLICY_TOGGLES: readonly (keyof AuthPolicy)[] = [
   'localAccountsRequireMfa',
   'portalPasswordEnabled',
   'portalMagicLinkEnabled',
+  'oauthDynamicRegistration',
 ];
 
 /** Outcome of a provider's connection test, by provider id. */
@@ -44,8 +46,9 @@ interface Check {
 
 /**
  * "Authentication" tab of the administration (mockup 09): the tenant's
- * policy (with the longest lifetime of personal API tokens, L15-US01), and
- * its OIDC providers. Tenant admins only; others see the API's
+ * policy (with the longest lifetime of personal API tokens, L15-US01, and
+ * whether applications may register themselves for OAuth, L15-US03), its
+ * OIDC providers and its OAuth clients. Tenant admins only; others see the API's
  * refusal.
  */
 @Component({
@@ -58,6 +61,7 @@ interface Check {
     MatInputModule,
     MatProgressBarModule,
     MatSlideToggleModule,
+    OAuthClientsCard,
     ReactiveFormsModule,
     TranslocoPipe,
   ],
@@ -75,6 +79,7 @@ export class AuthenticationSettings {
       this.form.setValue({
         ...response.body,
         apiTokenMaxLifetimeDays: response.body.apiTokenMaxLifetimeDays ?? MAX_TOKEN_LIFETIME_DAYS,
+        oauthDynamicRegistration: response.body.oauthDynamicRegistration ?? true,
       });
       this.form.markAsPristine();
       return { body: response.body, etag: response.headers.get('ETag') ?? '*' };
@@ -87,6 +92,7 @@ export class AuthenticationSettings {
     localAccountsRequireMfa: [false],
     portalPasswordEnabled: [true],
     portalMagicLinkEnabled: [true],
+    oauthDynamicRegistration: [true],
     apiTokenMaxLifetimeDays: [
       MAX_TOKEN_LIFETIME_DAYS,
       [Validators.required, Validators.min(1), Validators.max(MAX_TOKEN_LIFETIME_DAYS)],

@@ -230,6 +230,9 @@ enum Credential {
     Session { token: String, session: Session },
     /// A personal API token, with its scopes.
     ApiToken { id: Uuid, scopes: Vec<Scope> },
+    /// An OAuth access token of an application the member authorized
+    /// (L15-US03), with the scopes they granted it.
+    OAuth { scopes: Vec<Scope> },
 }
 
 /// A database transaction bound to the request's tenant, on behalf of a
@@ -273,7 +276,7 @@ impl TenantTx {
     pub fn author(&self) -> infra::audit::Author {
         let origin = match self.credential {
             Credential::Session { .. } => domain::audit::Origin::Interface,
-            Credential::ApiToken { .. } => domain::audit::Origin::Api,
+            Credential::ApiToken { .. } | Credential::OAuth { .. } => domain::audit::Origin::Api,
         };
         infra::audit::Author {
             actor_id: Some(self.member.account_id),
@@ -285,15 +288,15 @@ impl TenantTx {
     pub fn api_token(&self) -> Option<Uuid> {
         match self.credential {
             Credential::ApiToken { id, .. } => Some(id),
-            Credential::Session { .. } => None,
+            Credential::Session { .. } | Credential::OAuth { .. } => None,
         }
     }
 
-    /// The scopes of the request's API token; `None` for a session, which
-    /// scopes never restrict.
+    /// The scopes of the request's API or OAuth token; `None` for a session,
+    /// which scopes never restrict.
     pub fn scopes(&self) -> Option<&[Scope]> {
         match &self.credential {
-            Credential::ApiToken { scopes, .. } => Some(scopes),
+            Credential::ApiToken { scopes, .. } | Credential::OAuth { scopes, .. } => Some(scopes),
             Credential::Session { .. } => None,
         }
     }
@@ -303,7 +306,9 @@ impl TenantTx {
     pub(crate) fn session(&self) -> Result<&Session, Problem> {
         match &self.credential {
             Credential::Session { session, .. } => Ok(session),
-            Credential::ApiToken { .. } => Err(Problem::new(ErrorCode::SessionRequired)),
+            Credential::ApiToken { .. } | Credential::OAuth { .. } => {
+                Err(Problem::new(ErrorCode::SessionRequired))
+            }
         }
     }
 
@@ -311,7 +316,9 @@ impl TenantTx {
     pub(crate) fn session_token(&self) -> Result<&str, Problem> {
         match &self.credential {
             Credential::Session { token, .. } => Ok(token),
-            Credential::ApiToken { .. } => Err(Problem::new(ErrorCode::SessionRequired)),
+            Credential::ApiToken { .. } | Credential::OAuth { .. } => {
+                Err(Problem::new(ErrorCode::SessionRequired))
+            }
         }
     }
 
@@ -320,7 +327,7 @@ impl TenantTx {
     pub fn stage(&self) -> SessionStage {
         match &self.credential {
             Credential::Session { session, .. } => session.stage,
-            Credential::ApiToken { .. } => SessionStage::Complete,
+            Credential::ApiToken { .. } | Credential::OAuth { .. } => SessionStage::Complete,
         }
     }
 
@@ -349,6 +356,9 @@ impl TenantTx {
     /// The tenant and the active internal member owning the API token
     /// `value`, if the operation of the request accepts its scopes.
     async fn load_token(parts: &mut Parts, state: &AppState, value: &str) -> Result<Self, Problem> {
+        if value.starts_with(domain::oauth::ACCESS_TOKEN_PREFIX) {
+            return Self::load_oauth(parts, state, value).await;
+        }
         let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
         let invalid = || Problem::new(ErrorCode::TokenInvalid);
         let (lookup, secret) = parse_token(value).ok_or_else(invalid)?;
@@ -361,21 +371,7 @@ impl TenantTx {
             return Err(invalid());
         }
         let member = active_internal_member(&mut inner, token.account_id, ErrorCode::TokenInvalid).await?;
-        let path = parts
-            .extensions
-            .get::<MatchedPath>()
-            .map(MatchedPath::as_str)
-            .unwrap_or_default();
-        state
-            .scopes
-            .requirement(&parts.method, path)
-            .check(&token.scopes)
-            .map_err(|refusal| {
-                Problem::new(match refusal {
-                    Refusal::SessionOnly => ErrorCode::SessionRequired,
-                    Refusal::InsufficientScope => ErrorCode::InsufficientScope,
-                })
-            })?;
+        check_scopes(parts, state, &token.scopes)?;
         if records_use(
             token.last_used_at.map(time::OffsetDateTime::unix_timestamp),
             now.unix_timestamp(),
@@ -392,6 +388,52 @@ impl TenantTx {
             member,
         })
     }
+
+    /// The tenant and the active internal member who authorized the
+    /// application of the OAuth access token `value` (L15-US03), if the
+    /// operation of the request accepts the scopes they granted.
+    async fn load_oauth(parts: &mut Parts, state: &AppState, value: &str) -> Result<Self, Problem> {
+        let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
+        let now = time::OffsetDateTime::now_utc();
+        // Row-level security: a token of another tenant is not found.
+        let token = infra::oauth::find_access_token(&mut inner, value, now)
+            .await?
+            .ok_or(Problem::new(ErrorCode::TokenInvalid))?;
+        let member = active_internal_member(&mut inner, token.account_id, ErrorCode::TokenInvalid).await?;
+        check_scopes(parts, state, &token.scopes)?;
+        if records_use(
+            token.grant_last_used_at.map(time::OffsetDateTime::unix_timestamp),
+            now.unix_timestamp(),
+        ) {
+            record_grant_use(state, inner.tenant_id, token.grant_id);
+        }
+        tracing::Span::current().record("oauth_grant", tracing::field::display(token.grant_id));
+        Ok(Self {
+            inner,
+            credential: Credential::OAuth { scopes: token.scopes },
+            member,
+        })
+    }
+}
+
+/// Whether a token holding `granted` may call the operation of the request,
+/// as the contract declares it ([`crate::scopes`]).
+fn check_scopes(parts: &Parts, state: &AppState, granted: &[Scope]) -> Result<(), Problem> {
+    let path = parts
+        .extensions
+        .get::<MatchedPath>()
+        .map(MatchedPath::as_str)
+        .unwrap_or_default();
+    state
+        .scopes
+        .requirement(&parts.method, path)
+        .check(granted)
+        .map_err(|refusal| {
+            Problem::new(match refusal {
+                Refusal::SessionOnly => ErrorCode::SessionRequired,
+                Refusal::InsufficientScope => ErrorCode::InsufficientScope,
+            })
+        })
 }
 
 /// The active internal member `account` of the transaction's tenant, set as
@@ -428,6 +470,23 @@ fn record_use(state: &AppState, tenant_id: Uuid, id: Uuid) {
         .await;
         if let Err(error) = result {
             tracing::warn!(%error, api_token = %id, "cannot record the use of an API token");
+        }
+    });
+}
+
+/// Writes the last use of the OAuth grant `id` of `tenant_id`, apart from
+/// the request, as [`record_use`].
+fn record_grant_use(state: &AppState, tenant_id: Uuid, id: Uuid) {
+    let pool = state.pool.clone();
+    tokio::spawn(async move {
+        let result = async {
+            let mut tx = infra::db::begin_tenant_tx(&pool, tenant_id).await?;
+            infra::oauth::record_grant_use(&mut tx, id).await?;
+            tx.commit().await
+        }
+        .await;
+        if let Err(error) = result {
+            tracing::warn!(%error, oauth_grant = %id, "cannot record the use of an OAuth grant");
         }
     });
 }

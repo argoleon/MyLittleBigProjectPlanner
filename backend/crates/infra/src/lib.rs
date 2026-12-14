@@ -59,6 +59,7 @@ pub mod missed;
 pub mod nodes;
 pub mod notification_rules;
 pub mod notifications;
+pub mod oauth;
 pub mod occurrences;
 pub mod oidc;
 pub mod oidc_providers;

@@ -193,6 +193,10 @@
         "portalMagicLinkEnabled": {
           "label": "Portail : connexion par lien envoyé par e-mail",
           "hint": "Pour les comptes externes du portail de demandes."
+        },
+        "oauthDynamicRegistration": {
+          "label": "Les applications peuvent s’enregistrer seules pour OAuth",
+          "hint": "Les clients MCP comme Claude se connectent alors sans qu’un administrateur les enregistre d’abord. Chaque membre autorise toujours chacun d’eux."
         }
       },
       "ssoWithoutProvider": "Aucun fournisseur d’identité n’est activé : la règle s’appliquera dès qu’il y en aura un.",
@@ -387,6 +391,41 @@
       "resourceGone": "Ressource supprimée",
       "actorGone": "Un ancien membre",
       "more": "Afficher plus"
+    },
+    "oauthClients": {
+      "title": "Applications OAuth",
+      "intro": "Les applications autorisées à demander aux membres un accès à cette organisation. En supprimer une arrête tous les accès qui lui ont été donnés.",
+      "register": "Enregistrer une application",
+      "empty": "Aucune application enregistrée.",
+      "dynamic": "Enregistrée d’elle-même",
+      "details": "Enregistrée le {{ date }} · {{ uris }}",
+      "kinds": {
+        "public": "Publique",
+        "confidential": "Confidentielle"
+      },
+      "kindHints": {
+        "public": "Une application de bureau, mobile ou web, ou un client MCP : elle ne peut garder de secret, PKCE la protège.",
+        "confidential": "Une application serveur : elle reçoit un secret, affiché une seule fois."
+      },
+      "kind": "Type",
+      "name": "Nom",
+      "nameHint": "Affiché aux membres quand l’application demande un accès.",
+      "redirectUris": "URI de redirection",
+      "redirectUrisHint": "Une par ligne, {{ max }} au plus : https, ou http sur 127.0.0.1 ou localhost uniquement.",
+      "tooManyUris": "{{ max }} URI de redirection au plus.",
+      "uriError": "{{ uri }} : {{ message }}",
+      "createTitle": "Enregistrer une application OAuth",
+      "createdTitle": "Application enregistrée",
+      "secretWarning": "Copiez le secret maintenant : il ne sera plus affiché.",
+      "clientId": "Identifiant client",
+      "clientSecret": "Secret client",
+      "copySecret": "Copier le secret",
+      "copied": "Copié dans le presse-papiers.",
+      "done": "Terminé",
+      "deleteOf": "Supprimer l’application {{ name }}",
+      "deleteTitle": "Supprimer l’application « {{ name }} » ?",
+      "deleteMessage": "Tous les accès que les membres lui ont donnés s’arrêtent aussitôt. Cette action est définitive.",
+      "delete": "Supprimer"
     }
   },
   "errors": {
@@ -524,7 +563,9 @@
       "owner": "Son propriétaire a déjà tous les droits.",
       "not_entitled": "Vous ne pouvez pas choisir ce scope.",
       "in_past": "Choisissez aujourd’hui ou une date future.",
-      "too_far": "Plus loin que la durée maximale de l’organisation."
+      "too_far": "Plus loin que la durée maximale de l’organisation.",
+      "fragment": "Une adresse avec un fragment (#) n’est pas acceptée.",
+      "insecure": "Uniquement https, ou http sur 127.0.0.1 ou localhost."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -712,6 +753,10 @@
     "session_required": "Disponible uniquement depuis l’application web, pas avec un token d’API.",
     "api_token": {
       "limit": "Vous avez atteint le nombre maximal de tokens actifs dans cette organisation (50)."
+    },
+    "oauth": {
+      "invalid_client": "Cette application est inconnue dans cette organisation.",
+      "invalid_redirect_uri": "Cette application a demandé à vous renvoyer vers une adresse qu’elle n’a pas enregistrée."
     }
   },
   "dialog": {
@@ -878,6 +923,27 @@
         "notifications:write": "Marquer lues, suivre des tickets, préférences",
         "admin": "Administrer l’organisation : membres, rôles, configurations, portails"
       }
+    },
+    "oauthGrants": {
+      "title": "Applications autorisées",
+      "intro": "Les applications et clients MCP que vous avez autorisés à agir en votre nom, chacun dans une organisation, avec vos permissions restreintes aux scopes accordés.",
+      "caption": "Applications que vous avez autorisées",
+      "empty": "Aucune application autorisée",
+      "emptyHint": "Une application vous demande votre autorisation quand vous la connectez à cette organisation.",
+      "columns": {
+        "application": "Application",
+        "organization": "Organisation",
+        "scopes": "Scopes",
+        "granted": "Autorisée le",
+        "lastUse": "Dernière utilisation",
+        "actions": "Actions"
+      },
+      "neverUsed": "Jamais",
+      "revokeOf": "Révoquer l’accès de {{ name }} ({{ organization }})",
+      "revokeTitle": "Révoquer l’accès de « {{ name }} » ?",
+      "revokeMessage": "Elle sera refusée dans {{ organization }} dès son prochain appel et devra vous redemander votre autorisation.",
+      "revoke": "Révoquer",
+      "revoked": "L’accès est révoqué."
     }
   },
   "hierarchy": {
@@ -4390,6 +4456,24 @@
       "submit": "Enregistrer le mot de passe",
       "done": "Votre mot de passe a été changé. Connectez-vous avec le nouveau.",
       "again": "Demander un nouveau lien"
+    }
+  },
+  "oauth": {
+    "consent": {
+      "pageTitle": "Autoriser une application",
+      "title": "{{ client }} demande l’accès à votre compte",
+      "signedInAs": "Connecté en tant que {{ name }}. {{ client }} agira en votre nom, avec vos permissions limitées à ce qui suit.",
+      "returnsTo": "Vous reviendrez ensuite sur {{ host }}.",
+      "selfRegistered": "Cette application s’est enregistrée d’elle-même : son nom n’engage qu’elle. Ne continuez que si vous êtes à l’origine de cette connexion.",
+      "organization": "Organisation",
+      "oneOrganization": "L’accès ne couvre que cette organisation. Pour en connecter une autre, partez de sa propre adresse.",
+      "willBeAble": "{{ client }} pourra :",
+      "notice": "Vous pouvez révoquer cet accès à tout moment dans Mon compte, rubrique Applications autorisées. Il ne donne jamais plus que ce que vous pouvez faire vous-même.",
+      "refuse": "Refuser",
+      "approve": "Autoriser",
+      "redirecting": "Retour vers l’application…",
+      "invalidTitle": "Cette demande d’autorisation ne peut être acceptée",
+      "invalidHint": "Revenez à l’application et connectez-la à nouveau. Si cela persiste, prévenez son éditeur."
     }
   }
 }

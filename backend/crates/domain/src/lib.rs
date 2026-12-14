@@ -46,6 +46,7 @@ pub mod migration;
 pub mod missed;
 pub mod notifications;
 pub mod notify;
+pub mod oauth;
 pub mod oidc;
 pub mod overload;
 pub mod permissions;

@@ -118,6 +118,7 @@ fn request_span(request: &Request<Body>) -> Span {
         client_ip = tracing::field::Empty,
         tenant = tracing::field::Empty,
         api_token = tracing::field::Empty,
+        oauth_grant = tracing::field::Empty,
         otel.name = %format!("{} {route}", request.method()),
         otel.kind = "server",
     );
