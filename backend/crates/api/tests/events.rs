@@ -8,7 +8,8 @@
 //! hears of its project's tickets rescheduled, and of a dependency added
 //! or its lag changed from either end, with the ticket's project. A
 //! dashboard changed (L14-US04) reaches the browsers of its tenant, by id
-//! only.
+//! only. A background bulk action moving on (L15-US05) reaches its
+//! requester's browsers only.
 
 #![allow(clippy::unwrap_used)]
 
@@ -485,4 +486,48 @@ async fn a_dashboard_changed_reaches_the_browsers_of_its_tenant_by_its_id_only()
     kinds.sort();
     assert_eq!(kinds, ["dashboard.shared", "dashboard.updated"]);
     assert_eq!(other.next(Duration::from_secs(1)).await, None, "another tenant");
+}
+
+#[tokio::test]
+async fn a_bulk_action_moving_on_reaches_its_requester_only() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let (lucas_id, lucas) = member(&db, &api, a).await;
+    let (_, camille) = member(&db, &api, a).await;
+    let mut requester = Follower::open(&api, a, &lucas, None).await.1.unwrap();
+    assert_eq!(requester.expect().await.event, "ready");
+    let mut other = Follower::open(&api, a, &camille, None).await.1.unwrap();
+    assert_eq!(other.expect().await.event, "ready");
+
+    // As the worker publishes it (`infra::bulk_actions`).
+    let bulk = infra::id::new_id();
+    let log = infra::events::EventLog::new(api.valkey.clone(), api.key_prefix.clone());
+    for kind in ["bulk.progressed", "bulk.completed"] {
+        let signal = infra::events::Signal {
+            topic: infra::events::Topic::Bulk,
+            kind: Some(kind.to_owned()),
+            issue_id: None,
+            issue_key: None,
+            project_id: None,
+            actor_id: Some(lucas_id),
+            recipients: vec![lucas_id],
+            dashboard_id: None,
+            bulk_id: Some(bulk),
+        };
+        log.append(a.id, &signal).await.unwrap();
+    }
+    for kind in ["bulk.progressed", "bulk.completed"] {
+        let signal = requester.expect().await;
+        assert_eq!(signal.event, "bulk");
+        assert_eq!(
+            (&signal.data["bulkId"], &signal.data["kind"]),
+            (&json!(bulk), &json!(kind))
+        );
+    }
+    assert_eq!(
+        other.next(Duration::from_secs(1)).await,
+        None,
+        "another member's bulk action"
+    );
 }

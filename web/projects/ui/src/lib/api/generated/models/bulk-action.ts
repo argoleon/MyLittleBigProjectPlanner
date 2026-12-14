@@ -11,6 +11,10 @@ import { BulkStatus } from '../models/bulk-status';
 export interface BulkAction {
   background: boolean;
   completedAt?: (string | null);
+
+  /**
+   * Of all its tickets, whichever `items` lists.
+   */
   counts: BulkCounts;
   createdAt: string;
 
@@ -19,6 +23,10 @@ export interface BulkAction {
    */
   expiresAt: string;
   id: string;
+
+  /**
+   * Its tickets in their order; only those of an `outcome` asked for.
+   */
   items: Array<BulkItem>;
 
   /**

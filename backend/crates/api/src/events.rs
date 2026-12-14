@@ -7,7 +7,8 @@
 //! connection, which keeps those its member may see: tickets of projects
 //! they see (tenant admins: all), their own new notifications, and the
 //! dashboards that changed (L14-US04: only their id, so that a page showing
-//! one reads it again, and finds out if it is no longer shared). A browser
+//! one reads it again, and finds out if it is no longer shared), and how
+//! their own background bulk actions move on (L15-US05). A browser
 //! that reconnects sends `Last-Event-ID` and gets exactly what it missed;
 //! if the log no longer holds it, a `resync` event tells it to read
 //! everything again. Signals carry no data: the browser reads it through
@@ -125,13 +126,14 @@ async fn read(realtime: Arc<Realtime>, tenant: Uuid, sender: broadcast::Sender<E
     EventLog::close(&reader).await;
 }
 
-/// What a browser receives: which ticket changed, or that the member has
-/// new notifications.
+/// What a browser receives: which ticket changed, that the member has new
+/// notifications, which dashboard changed, or that one of their bulk
+/// actions moved on.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = RealtimeSignal)]
 pub struct SignalView {
-    /// `issue`, `notifications` or `dashboard`.
+    /// `issue`, `notifications`, `dashboard` or `bulk`.
     topic: String,
     /// `issue.updated`, `comment.created`…
     #[schema(required = true)]
@@ -152,6 +154,10 @@ pub struct SignalView {
     /// `dashboard.deleted`).
     #[schema(required = true)]
     dashboard_id: Option<Uuid>,
+    /// The member's bulk action that moved on (`bulk`): `kind` is
+    /// `bulk.progressed`, or `bulk.completed` once every ticket is done.
+    #[schema(required = true)]
+    bulk_id: Option<Uuid>,
 }
 
 /// Who a connection is for.
@@ -211,6 +217,13 @@ impl Viewer {
             }
             // Its id only: the page reads it again with the member's rights.
             Topic::Dashboard => "dashboard",
+            // Its requester's only.
+            Topic::Bulk => {
+                if !signal.recipients.contains(&self.account) {
+                    return None;
+                }
+                "bulk"
+            }
         };
         let view = SignalView {
             topic: topic.to_owned(),
@@ -220,6 +233,7 @@ impl Viewer {
             project_id: signal.project_id,
             actor_id: signal.actor_id,
             dashboard_id: signal.dashboard_id,
+            bulk_id: signal.bulk_id,
         };
         Event::default()
             .id(entry.id.clone())
@@ -240,7 +254,8 @@ impl Viewer {
     description = "A `text/event-stream` of the changes of the member's tenant they may see: \
                    `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, \
                    `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a \
-                   dashboard changed: `dashboardId`, `kind`), `ready` (the stream \
+                   dashboard changed: `dashboardId`, `kind`), `bulk` (a background bulk action \
+                   of theirs moved on: `bulkId`, `kind`), `ready` (the stream \
                    is open; its id is where it starts), `resync` (signals were missed: read \
                    everything again). Signals carry no data: read it through the API. Send \
                    `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it \

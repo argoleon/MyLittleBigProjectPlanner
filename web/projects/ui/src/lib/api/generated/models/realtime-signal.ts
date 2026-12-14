@@ -3,8 +3,9 @@
 
 
 /**
- * What a browser receives: which ticket changed, or that the member has
- * new notifications.
+ * What a browser receives: which ticket changed, that the member has new
+ * notifications, which dashboard changed, or that one of their bulk
+ * actions moved on.
  */
 export interface RealtimeSignal {
 
@@ -12,6 +13,12 @@ export interface RealtimeSignal {
    * Who changed it; the member's own changes come back too.
    */
   actorId: (string | null);
+
+  /**
+   * The member's bulk action that moved on (`bulk`): `kind` is
+   * `bulk.progressed`, or `bulk.completed` once every ticket is done.
+   */
+  bulkId: (string | null);
 
   /**
    * The dashboard that changed (`dashboard`): `kind` says how
@@ -34,7 +41,7 @@ export interface RealtimeSignal {
   projectId: (string | null);
 
   /**
-   * `issue`, `notifications` or `dashboard`.
+   * `issue`, `notifications`, `dashboard` or `bulk`.
    */
   topic: string;
 }
