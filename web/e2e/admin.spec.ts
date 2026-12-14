@@ -324,6 +324,8 @@ for (const theme of ['light', 'dark'] as const) {
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'tokens dialog').toEqual([]);
         await page.keyboard.press('Escape');
+        // Closed, its leaving animation included, before the next one opens.
+        await expect(page.getByRole('dialog')).toHaveCount(0);
 
         await page.locator('button.invite').click();
         await expect(page.getByRole('dialog')).toBeVisible();
