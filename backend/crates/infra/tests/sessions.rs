@@ -311,3 +311,71 @@ async fn other_sessions_end_and_the_kept_one_stays() {
     assert!(store.get(&foreign.token).await.unwrap().is_some());
     assert_eq!(store.list(account).await.unwrap().len(), 1);
 }
+
+// --- Sliding windows of the API's quotas (L15-US06) ---------------------------
+
+fn total(count: &domain::api_quota::Count) -> u32 {
+    // Robust to a minute ending during the test: the count moves to the
+    // previous window, the sum stays.
+    count.previous + count.current
+}
+
+#[tokio::test]
+async fn a_request_counts_in_every_sliding_window_or_in_none() {
+    let (valkey, prefix) = testkit::valkey().await;
+    let limiter = RateLimiter::new(valkey, prefix);
+    let counters = [("api:token:a".to_owned(), 3), ("api:tenant:t".to_owned(), 10)];
+    for n in 1..=3 {
+        let slide = limiter.slide(&counters).await.unwrap();
+        assert!(slide.allowed, "request {n}");
+        assert_eq!(slide.counts.iter().map(total).collect::<Vec<_>>(), [n, n]);
+        assert!(slide.elapsed_ms < domain::api_quota::WINDOW_MS);
+    }
+    // The token is full: refused, and the tenant does not count it.
+    let refused = limiter.slide(&counters).await.unwrap();
+    assert!(!refused.allowed);
+    assert_eq!(refused.counts.iter().map(total).collect::<Vec<_>>(), [3, 3]);
+    assert_eq!(refused.counts[0].limit, 3);
+    // Another token of the tenant still goes through.
+    let other = [("api:token:b".to_owned(), 3), ("api:tenant:t".to_owned(), 10)];
+    let slide = limiter.slide(&other).await.unwrap();
+    assert!(slide.allowed);
+    assert_eq!(slide.counts.iter().map(total).collect::<Vec<_>>(), [1, 4]);
+}
+
+#[tokio::test]
+async fn two_instances_share_the_same_sliding_windows() {
+    let (first, prefix) = testkit::valkey().await;
+    let (second, _) = testkit::valkey().await;
+    let (one, two) = (
+        RateLimiter::new(first, prefix.clone()),
+        RateLimiter::new(second, prefix),
+    );
+    let counters = [("api:user:u".to_owned(), 2)];
+    assert!(one.slide(&counters).await.unwrap().allowed);
+    assert!(two.slide(&counters).await.unwrap().allowed);
+    assert!(!one.slide(&counters).await.unwrap().allowed);
+    assert!(!two.slide(&counters).await.unwrap().allowed);
+    assert!(one.is_connected());
+}
+
+#[tokio::test]
+async fn a_window_is_kept_two_minutes_at_most() {
+    let (valkey, prefix) = testkit::valkey().await;
+    let limiter = RateLimiter::new(valkey.clone(), prefix.clone());
+    limiter
+        .slide(&[("api:address:192.0.2.1".to_owned(), 5)])
+        .await
+        .unwrap();
+    let keys: Vec<String> = fred::prelude::LuaInterface::eval(
+        &valkey,
+        "return redis.call('KEYS', ARGV[1])",
+        Vec::<String>::new(),
+        vec![format!("{prefix}rate:api:address:*")],
+    )
+    .await
+    .unwrap();
+    assert_eq!(keys.len(), 1, "{keys:?}");
+    let ttl: i64 = valkey.pttl(&keys[0]).await.unwrap();
+    assert!(ttl > 0 && ttl <= 121_000, "{ttl}");
+}

@@ -387,6 +387,14 @@ pub struct ApiConfig {
     /// requests a minute to one portal unless it sets its own limit, and to
     /// all the portals of a tenant together (L13-US07).
     pub portal_quota: domain::portal_branding::QuotaDefaults,
+    /// `API_TOKEN_RATE_LIMIT_PER_MINUTE` (default 600),
+    /// `API_USER_RATE_LIMIT_PER_MINUTE` (1200),
+    /// `API_ADDRESS_RATE_LIMIT_PER_MINUTE` (300) and
+    /// `API_TENANT_RATE_LIMIT_PER_MINUTE` (6000), 1 to 1,000,000: requests a
+    /// minute of one API token or OAuth application, of one person's web
+    /// sessions, without a valid credential from one address, and of all
+    /// the tokens of a tenant that sets no quota (L15-US06).
+    pub api_limits: domain::api_quota::ApiLimits,
 }
 
 /// Public address of the front end, used to build the links of emails:
@@ -496,6 +504,18 @@ impl ApiConfig {
                 return Err(invalid(name, "must be between 1 and 100000"));
             }
         }
+        let mut api_limits = domain::api_quota::ApiLimits::default();
+        for (name, limit) in [
+            ("API_TOKEN_RATE_LIMIT_PER_MINUTE", &mut api_limits.token),
+            ("API_USER_RATE_LIMIT_PER_MINUTE", &mut api_limits.user),
+            ("API_ADDRESS_RATE_LIMIT_PER_MINUTE", &mut api_limits.address),
+            ("API_TENANT_RATE_LIMIT_PER_MINUTE", &mut api_limits.tenant),
+        ] {
+            *limit = env.optional(name, *limit)?;
+            if !domain::api_quota::valid_limit(*limit) {
+                return Err(invalid(name, "must be between 1 and 1000000"));
+            }
+        }
         Ok(Self {
             common: CommonConfig::from_env(env)?,
             bind_addr: env.required("API_BIND_ADDR")?,
@@ -515,6 +535,7 @@ impl ApiConfig {
             storage: StorageConfig::from_env(env)?,
             portal_anonymous_hourly_limit,
             portal_quota,
+            api_limits,
         })
     }
 }
@@ -822,6 +843,43 @@ mod tests {
                 tenant: 1000
             }
         );
+    }
+
+    #[test]
+    fn the_api_rate_limits_default_and_are_between_1_and_1000000() {
+        let with = |name: &'static str, value: &'static str| {
+            Env::from_pairs(api_required([
+                ("API_BIND_ADDR", "0.0.0.0:8080"),
+                ("DATABASE_URL", DB_URL),
+                (name, value),
+            ]))
+        };
+        let cfg = ApiConfig::from_env(&with("API_TOKEN_RATE_LIMIT_PER_MINUTE", "50")).unwrap();
+        assert_eq!(
+            cfg.api_limits,
+            domain::api_quota::ApiLimits {
+                token: 50,
+                ..domain::api_quota::ApiLimits::default()
+            }
+        );
+        let cfg = ApiConfig::from_env(&with("API_TENANT_RATE_LIMIT_PER_MINUTE", "1000000")).unwrap();
+        assert_eq!(cfg.api_limits.tenant, 1_000_000);
+        assert_eq!(cfg.api_limits.user, 1_200);
+        assert_eq!(cfg.api_limits.address, 300);
+        for name in [
+            "API_TOKEN_RATE_LIMIT_PER_MINUTE",
+            "API_USER_RATE_LIMIT_PER_MINUTE",
+            "API_ADDRESS_RATE_LIMIT_PER_MINUTE",
+            "API_TENANT_RATE_LIMIT_PER_MINUTE",
+        ] {
+            for value in ["0", "1000001", "many"] {
+                let err = ApiConfig::from_env(&with(name, value)).unwrap_err();
+                assert!(
+                    matches!(&err, ConfigError::Invalid { name: n, .. } if n == name),
+                    "{name}={value}: {err:?}"
+                );
+            }
+        }
     }
 
     #[test]

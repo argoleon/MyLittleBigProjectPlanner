@@ -235,8 +235,12 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
 }
 
 fn client_ip(parts: &Parts) -> String {
-    let forwarded = parts
-        .headers
+    client_ip_of(&parts.headers, &parts.extensions)
+}
+
+/// [`ClientIp`] of a request's headers and extensions.
+pub(crate) fn client_ip_of(headers: &HeaderMap, extensions: &axum::http::Extensions) -> String {
+    let forwarded = headers
         .get_all("x-forwarded-for")
         .iter()
         .filter_map(|value| value.to_str().ok())
@@ -246,8 +250,7 @@ fn client_ip(parts: &Parts) -> String {
     if let Some(ip) = forwarded {
         return ip.to_owned();
     }
-    parts
-        .extensions
+    extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map_or_else(|| "unknown".to_owned(), |info| info.0.ip().to_string())
 }
