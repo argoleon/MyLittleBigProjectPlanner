@@ -1,4 +1,5 @@
-import { Component, input } from '@angular/core';
+import { Component, computed, input, signal } from '@angular/core';
+import { MatSlideToggle } from '@angular/material/slide-toggle';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 import { BulkAction } from 'ui';
@@ -8,11 +9,11 @@ import { reasonKey } from './bulk-flow';
 /**
  * The report of a bulk action (L06-US08): how many tickets changed, were
  * already so, or were refused, then what became of each, with the reason
- * or its new key.
+ * or its new key; the refused ones alone on demand (L15-US05).
  */
 @Component({
   selector: 'app-bulk-report',
-  imports: [RouterLink, TranslocoPipe],
+  imports: [MatSlideToggle, RouterLink, TranslocoPipe],
   template: `
     @let r = report();
     <p class="counts" role="status">
@@ -21,6 +22,11 @@ import { reasonKey } from './bulk-flow';
         · {{ 'bulk.report.waiting' | transloco: { count: r.counts.waiting } }}
       }
     </p>
+    @if (r.counts.refused > 0 && r.counts.refused < r.items.length) {
+      <mat-slide-toggle class="only-refused" [checked]="onlyRefused()" (change)="onlyRefused.set($event.checked)">
+        {{ 'bulk.report.onlyRefused' | transloco: { count: r.counts.refused } }}
+      </mat-slide-toggle>
+    }
     <table class="items">
       <caption class="cdk-visually-hidden">{{ 'bulk.report.caption' | transloco }}</caption>
       <thead>
@@ -30,7 +36,7 @@ import { reasonKey } from './bulk-flow';
         </tr>
       </thead>
       <tbody>
-        @for (item of r.items; track item.issueId) {
+        @for (item of items(); track item.issueId) {
           <tr [attr.data-outcome]="item.outcome ?? 'waiting'">
             <td class="key">
               <a [routerLink]="['/issues', item.newKey ?? item.key]">{{ item.key }}</a>
@@ -71,6 +77,14 @@ import { reasonKey } from './bulk-flow';
 })
 export class BulkReport {
   readonly report = input.required<BulkAction>();
+
+  /** Whether only the refused tickets are listed. */
+  protected readonly onlyRefused = signal(false);
+  /** The tickets listed. */
+  protected readonly items = computed(() => {
+    const items = this.report().items;
+    return this.onlyRefused() ? items.filter((i) => i.outcome === 'refused') : items;
+  });
 
   protected readonly reasonKey = reasonKey;
 

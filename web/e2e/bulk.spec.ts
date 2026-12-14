@@ -4,8 +4,9 @@ import { TENANT, accessibilityViolations, expect, test } from './fixtures';
 
 /**
  * Bulk actions on a search result in the browser, the API mocked
- * (L06-US08): tickets ticked, their status changed, the report shown; all
- * the results of a query changed in the background, followed on its page;
+ * (L06-US08): tickets ticked, their status changed, the report shown (the
+ * refused ones alone on demand, L15-US05); all the results of a query
+ * changed in the background, followed on its page with a progress bar;
  * its notification leads there; no axe-core violation in either theme or
  * language.
  */
@@ -38,7 +39,16 @@ function bulkAction(id: string, status: 'done' | 'running') {
     status,
     background: !done || id !== 'b1',
     total: done ? 2 : 250,
-    counts: { changed: done ? 1 : 0, unchanged: 0, refused: done ? 1 : 0, withParent: 0, waiting: done ? 0 : 250 },
+    counts: {
+      changed: done ? 1 : 0,
+      unchanged: 0,
+      refused: done ? 1 : 0,
+      withParent: 0,
+      waiting: done ? 0 : 250,
+      processed: done ? 2 : 0,
+      succeeded: done ? 1 : 0,
+      failed: done ? 1 : 0,
+    },
     items: done
       ? [
           { issueId: result(1).id, key: 'PLAT-1', outcome: 'changed', errors: [] },
@@ -110,6 +120,9 @@ test('ticked tickets change status, the report listing each', async ({ page }) =
   const report = page.getByRole('dialog', { name: 'Bulk status change' });
   await expect(report.getByRole('status')).toHaveText('1 changed, 0 already so, 1 left unchanged');
   await expect(report.getByRole('row', { name: /PLAT-2/ })).toContainText('You may not run the transition');
+  await report.getByRole('switch', { name: 'Only the 1 left unchanged' }).click();
+  await expect(report.getByRole('row', { name: /PLAT-1/ })).toHaveCount(0);
+  await expect(report.getByRole('row', { name: /PLAT-2/ })).toBeVisible();
   expect(asked).toEqual([
     { selection: { issueIds: [result(1).id, result(2).id] }, action: { kind: 'transition', statusKey: 'done' } },
   ]);
@@ -130,7 +143,10 @@ test('all the results of a query change in the background, followed on its page'
   expect(asked).toEqual([{ selection: { query: 'project = PLAT' }, action: { kind: 'transition', statusKey: 'in_progress' } }]);
   await page.getByRole('link', { name: 'Follow it' }).click();
   await expect(page).toHaveURL(/\/bulk-actions\/b2$/);
-  await expect(page.getByText('Still running: this page reads it again.')).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Still running' })).toHaveText(
+    '0 of 250 tickets processed · Still running: this page follows it as it moves on.',
+  );
+  await expect(page.getByRole('progressbar', { name: '0 of 250 tickets processed' })).toBeVisible();
   // Read again a few seconds later: done.
   await expect(page.getByText('1 changed, 0 already so, 1 left unchanged')).toBeVisible({ timeout: 10_000 });
 });

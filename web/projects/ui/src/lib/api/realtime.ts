@@ -6,12 +6,14 @@ import { RealtimeSignal } from './generated/models/realtime-signal';
 /**
  * What the stream says: a ticket changed, new notifications, a dashboard
  * changed (`kind`: `dashboard.updated`, `.renamed`, `.shared`, `.deleted`),
- * or "read everything again".
+ * one of the member's bulk actions moved on (`kind`: progressed, or
+ * completed once every ticket is done), or "read everything again".
  */
 export type RealtimeEvent =
   | { readonly type: 'issue'; readonly signal: RealtimeSignal }
   | { readonly type: 'notifications' }
   | { readonly type: 'dashboard'; readonly dashboardId: string; readonly kind: string }
+  | { readonly type: 'bulk'; readonly bulkId: string; readonly kind: string }
   | { readonly type: 'resync' };
 
 /** The part of `EventSource` the service uses (tests provide a fake one). */
@@ -43,7 +45,8 @@ const CLOSED = 2;
 /**
  * Real-time signals of the member's tenant (L05-US08), over Server-Sent
  * Events: which ticket changed, new notifications, which dashboard changed
- * (L14-US04). Signals carry no data:
+ * (L14-US04), how the member's bulk actions move on (L15-US05). Signals
+ * carry no data:
  * views read it again through the API. The browser reconnects by itself
  * after a cut and resumes where it was (`Last-Event-ID`); when it gives up
  * (the server answered an error), the service opens the stream again after
@@ -66,6 +69,11 @@ export class Realtime implements OnDestroy {
   /** The changes of the ticket `issueId`, and the resyncs. */
   issue(issueId: string): Observable<RealtimeEvent> {
     return this.events.pipe(filter((e) => e.type === 'resync' || (e.type === 'issue' && e.signal.issueId === issueId)));
+  }
+
+  /** How the bulk action `bulkId` moves on, and the resyncs. */
+  bulk(bulkId: string): Observable<RealtimeEvent> {
+    return this.events.pipe(filter((e) => e.type === 'resync' || (e.type === 'bulk' && e.bulkId === bulkId)));
   }
 
   /** New notifications, and the resyncs. */
@@ -99,6 +107,14 @@ export class Realtime implements OnDestroy {
       try {
         const signal = JSON.parse(event.data) as RealtimeSignal;
         if (signal.dashboardId) this.eventsSubject.next({ type: 'dashboard', dashboardId: signal.dashboardId, kind: signal.kind ?? '' });
+      } catch {
+        // Not a signal: ignored.
+      }
+    });
+    source.addEventListener('bulk', (event) => {
+      try {
+        const signal = JSON.parse(event.data) as RealtimeSignal;
+        if (signal.bulkId) this.eventsSubject.next({ type: 'bulk', bulkId: signal.bulkId, kind: signal.kind ?? '' });
       } catch {
         // Not a signal: ignored.
       }

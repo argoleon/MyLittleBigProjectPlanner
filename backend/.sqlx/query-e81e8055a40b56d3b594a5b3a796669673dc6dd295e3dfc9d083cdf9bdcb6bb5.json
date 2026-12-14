@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE bulk_action SET remaining = remaining - 1,\n               completed_at = CASE WHEN remaining = 1 THEN now() END, version = version + 1\n        WHERE id = $1\n        RETURNING remaining,\n                  (extract(epoch FROM clock_timestamp() - signalled_at) * 1000)::bigint AS since_signal_ms\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "remaining",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "bulk_action",
+            "name": "remaining"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "since_signal_ms",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "e81e8055a40b56d3b594a5b3a796669673dc6dd295e3dfc9d083cdf9bdcb6bb5"
+}

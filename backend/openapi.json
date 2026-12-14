@@ -2948,13 +2948,25 @@
           "bulk-actions"
         ],
         "summary": "Change several tickets at once",
-        "description": "Any member, on the tickets they see. Each ticket is checked and changed on its own, in its own transaction, as its own edit, transition or move would be: `edit` on its project (and `create_ticket` on the target of a move), its project active, its version locked. A refused ticket is reported, never changed, and never undoes the others. Up to 100 tickets: changed within the request, the report answered (`200`). Beyond (up to 10,000): changed in the background (`202`), the member notified when done.\n\n**API token:** scope `tickets:write`.",
+        "description": "Any member, on the tickets they see. Each ticket is checked and changed on its own, in its own transaction, as its own edit, transition or move would be: `edit` on its project (and `create_ticket` on the target of a move), its project active, its version locked. A refused ticket is reported, never changed, and never undoes the others; its history records the change as made from the interface or the API. Up to 100 tickets: changed within the request, the report answered (`200`). Beyond (up to 10,000): changed in the background (`202`, `Location` of the action to poll), the member notified when done. Sent again with the same `Idempotency-Key` (by the same member), the request starts nothing more and answers the action started first, as it stands now (`Idempotent-Replayed: true`).\n\n**API token:** scope `tickets:write`.",
         "operationId": "createBulkAction",
         "parameters": [
           {
             "name": "Accept-Language",
             "in": "header",
             "description": "Language of the report",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique key of this bulk action, 1 to 255 visible ASCII characters",
             "required": false,
             "schema": {
               "type": [
@@ -2977,6 +2989,14 @@
         "responses": {
           "200": {
             "description": "Done: the report",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL of the bulk action"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2987,6 +3007,14 @@
           },
           "202": {
             "description": "Running in the background",
+            "headers": {
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL of the bulk action, to follow its progress"
+              }
+            },
             "content": {
               "application/json": {
                 "schema": {
@@ -2996,7 +3024,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: `selection` (`required`: nothing selected or visible), `action` (`required`: nothing to modify), `action.statusKey`, `projectKey` (`not_found`); or `query.invalid`",
+            "description": "`validation_failed`: `selection` (`required`: nothing selected or visible), `action` (`required`: nothing to modify), `action.statusKey`, `projectKey` (`not_found`); `query.invalid`; or `idempotency_key.invalid`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3025,8 +3053,18 @@
               }
             }
           },
+          "409": {
+            "description": "`idempotency_key.in_flight`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "422": {
-            "description": "`bulk.too_many`: more than 10,000 tickets",
+            "description": "`bulk.too_many`: more than 10,000 tickets; or `idempotency_key.reused`: the key already used for another request",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3246,7 +3284,7 @@
           "bulk-actions"
         ],
         "summary": "A bulk action and its report",
-        "description": "Its requester only, for 7 days: what became of each ticket, so far.\n\n**API token:** scope `tickets:read`.",
+        "description": "Its requester only, for 7 days: what became of each ticket, so far, and the counts (processed, succeeded, failed). Poll it until `status` is `done`; a browser is also told on `/api/v1/events` (`bulk`) as it moves on.\n\n**API token:** scope `tickets:read`.",
         "operationId": "getBulkAction",
         "parameters": [
           {
@@ -3258,6 +3296,15 @@
               "type": "string",
               "format": "uuid"
             }
+          },
+          {
+            "name": "outcome",
+            "in": "query",
+            "description": "Only the tickets with this outcome (`refused`: the failures); the\ncounts stay those of all.",
+            "required": false,
+            "schema": {
+              "$ref": "#/components/schemas/BulkOutcome"
+            }
           }
         ],
         "responses": {
@@ -3267,6 +3314,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/BulkAction"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: unknown `outcome`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -5824,7 +5881,7 @@
           "events"
         ],
         "summary": "Real-time signals (Server-Sent Events)",
-        "description": "A `text/event-stream` of the changes of the member's tenant they may see: `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a dashboard changed: `dashboardId`, `kind`), `ready` (the stream is open; its id is where it starts), `resync` (signals were missed: read everything again). Signals carry no data: read it through the API. Send `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it ends after 10 minutes, and the browser reconnects.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "A `text/event-stream` of the changes of the member's tenant they may see: `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a dashboard changed: `dashboardId`, `kind`), `bulk` (a background bulk action of theirs moved on: `bulkId`, `kind`), `ready` (the stream is open; its id is where it starts), `resync` (signals were missed: read everything again). Signals carry no data: read it through the API. Send `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it ends after 10 minutes, and the browser reconnects.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "streamEvents",
         "parameters": [
           {
@@ -39817,7 +39874,8 @@
             "format": "date-time"
           },
           "counts": {
-            "$ref": "#/components/schemas/BulkCounts"
+            "$ref": "#/components/schemas/BulkCounts",
+            "description": "Of all its tickets, whichever `items` lists."
           },
           "createdAt": {
             "type": "string",
@@ -39836,7 +39894,8 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BulkItem"
-            }
+            },
+            "description": "Its tickets in their order; only those of an `outcome` asked for."
           },
           "kind": {
             "type": "string",
@@ -39964,33 +40023,59 @@
       },
       "BulkCounts": {
         "type": "object",
-        "description": "The counts of a bulk action's outcomes.",
+        "description": "The counts of a bulk action's outcomes: in detail, and as processed,\nsucceeded (changed, unchanged or moved with its parent) and failed\n(refused).",
         "required": [
           "changed",
           "unchanged",
           "refused",
           "withParent",
-          "waiting"
+          "waiting",
+          "processed",
+          "succeeded",
+          "failed"
         ],
         "properties": {
           "changed": {
             "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "failed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Left as they were, each with its reason.",
+            "minimum": 0
+          },
+          "processed": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Done with, whatever became of them.",
             "minimum": 0
           },
           "refused": {
             "type": "integer",
+            "format": "int32",
+            "minimum": 0
+          },
+          "succeeded": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Ended as asked.",
             "minimum": 0
           },
           "unchanged": {
             "type": "integer",
+            "format": "int32",
             "minimum": 0
           },
           "waiting": {
             "type": "integer",
+            "format": "int32",
             "minimum": 0
           },
           "withParent": {
             "type": "integer",
+            "format": "int32",
             "minimum": 0
           }
         }
@@ -50938,7 +51023,7 @@
       },
       "RealtimeSignal": {
         "type": "object",
-        "description": "What a browser receives: which ticket changed, or that the member has\nnew notifications.",
+        "description": "What a browser receives: which ticket changed, that the member has new\nnotifications, which dashboard changed, or that one of their bulk\nactions moved on.",
         "required": [
           "topic",
           "kind",
@@ -50946,7 +51031,8 @@
           "issueKey",
           "projectId",
           "actorId",
-          "dashboardId"
+          "dashboardId",
+          "bulkId"
         ],
         "properties": {
           "actorId": {
@@ -50956,6 +51042,14 @@
             ],
             "format": "uuid",
             "description": "Who changed it; the member's own changes come back too."
+          },
+          "bulkId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The member's bulk action that moved on (`bulk`): `kind` is\n`bulk.progressed`, or `bulk.completed` once every ticket is done."
           },
           "dashboardId": {
             "type": [
@@ -50995,7 +51089,7 @@
           },
           "topic": {
             "type": "string",
-            "description": "`issue`, `notifications` or `dashboard`."
+            "description": "`issue`, `notifications`, `dashboard` or `bulk`."
           }
         }
       },
