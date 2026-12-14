@@ -5,7 +5,7 @@ import { MatButtonModule } from '@angular/material/button';
 import { MatCheckboxModule } from '@angular/material/checkbox';
 import { provideNativeDateAdapter } from '@angular/material/core';
 import { MatDatepickerModule } from '@angular/material/datepicker';
-import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
+import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
@@ -20,10 +20,12 @@ import {
   ErrorState,
   LocalDatePipe,
   createMyApiToken,
+  createServiceAccountToken,
   errorTranslationKey,
   fieldErrorTranslationKey,
   fromLocalDate,
   getMyApiTokenOptions,
+  getServiceAccountTokenOptions,
   isApiProblem,
   toLocalDate,
 } from 'ui';
@@ -48,10 +50,16 @@ export function defaultExpiry(options: Pick<ApiTokenOptions, 'today' | 'latestEx
   return proposed < options.latestExpiry ? proposed : options.latestExpiry;
 }
 
+/** The service account a token is created for; none: a personal token. */
+export interface ApiTokenDialogData {
+  readonly serviceAccount?: { readonly id: string; readonly name: string };
+}
+
 /**
  * Creates a personal API token in the current organization (mockup 10,
- * L15-US01): its name, the scopes the member may choose, and its last day,
- * from today to the organization's maximum. Once created, its value is
+ * L15-US01), or a token of a service account (`data`, L15-US04): its name,
+ * the scopes the member, or the service account, may hold, and its last
+ * day, from today to the organization's maximum. Once created, its value is
  * shown this once, with a button to copy it. Closes with the token created,
  * or nothing when cancelled.
  */
@@ -79,6 +87,8 @@ export class ApiTokenDialog {
   private readonly api = inject(Api);
   private readonly clipboard = inject(Clipboard);
   private readonly dialogRef = inject<MatDialogRef<ApiTokenDialog, ApiToken>>(MatDialogRef);
+  /** The service account the token is for; `undefined`: a personal token. */
+  protected readonly serviceAccount = inject<ApiTokenDialogData | null>(MAT_DIALOG_DATA, { optional: true })?.serviceAccount;
   protected readonly nameMax = NAME_MAX;
 
   protected readonly form = new FormGroup({
@@ -87,7 +97,9 @@ export class ApiTokenDialog {
   });
   protected readonly options = resource({
     loader: async () => {
-      const options = await this.api.invoke(getMyApiTokenOptions);
+      const options = this.serviceAccount
+        ? await this.api.invoke(getServiceAccountTokenOptions, { id: this.serviceAccount.id })
+        : await this.api.invoke(getMyApiTokenOptions);
       if (!this.form.controls.expiresOn.value) this.form.controls.expiresOn.setValue(fromLocalDate(defaultExpiry(options)));
       return options;
     },
@@ -135,9 +147,10 @@ export class ApiTokenDialog {
     this.saving.set(true);
     this.errorKey.set(null);
     try {
-      const created = await this.api.invoke(createMyApiToken, {
-        body: { name: name.trim(), scopes, expiresOn: toLocalDate(expiresOn) },
-      });
+      const body = { name: name.trim(), scopes, expiresOn: toLocalDate(expiresOn) };
+      const created = this.serviceAccount
+        ? await this.api.invoke(createServiceAccountToken, { id: this.serviceAccount.id, body })
+        : await this.api.invoke(createMyApiToken, { body });
       this.created.set(created);
     } catch (error) {
       this.showError(error);

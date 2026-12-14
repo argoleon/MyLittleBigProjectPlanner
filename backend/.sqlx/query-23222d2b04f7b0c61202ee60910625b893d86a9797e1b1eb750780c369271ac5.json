@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO service_account (id, tenant_id, name, description, tenant_role, created_by)\n        VALUES ($1, app_current_tenant(), $2, $3, $4, $5)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "23222d2b04f7b0c61202ee60910625b893d86a9797e1b1eb750780c369271ac5"
+}

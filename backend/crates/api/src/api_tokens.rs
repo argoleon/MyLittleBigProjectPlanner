@@ -9,9 +9,10 @@
 
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use domain::account::{AccountType, TenantRole};
 use domain::api_tokens::{MAX_ACTIVE_TOKENS, NewToken, Scope, validate_new};
 use domain::validation::FieldError;
-use infra::api_tokens::MyToken;
+use infra::api_tokens::{MyToken, Owner};
 use infra::capacity::local_date;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
@@ -139,7 +140,7 @@ pub struct TokenView {
 }
 
 impl TokenView {
-    fn new(token: MyToken, now: OffsetDateTime) -> Self {
+    pub(crate) fn new(token: MyToken, now: OffsetDateTime) -> Self {
         Self {
             id: token.id,
             tenant_id: token.tenant_id,
@@ -246,15 +247,28 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<Vec<TokenView>>, Problem> 
     )
 )]
 pub async fn options(mut tx: TenantTx) -> Result<ApiJson<OptionsView>, Problem> {
-    let max_lifetime_days = infra::auth_policy::get(&mut tx)
+    let (account_type, role) = (tx.member().account_type, tx.member().tenant_role);
+    let owner = Owner::Account(tx.account_id());
+    let options = options_of(&mut tx, owner, account_type, role).await?;
+    tx.commit().await?;
+    Ok(ApiJson(options))
+}
+
+/// What a new token of `owner`, of this type and role, may carry in the
+/// tenant of `tx`.
+pub(crate) async fn options_of(
+    tx: &mut TenantTx,
+    owner: Owner,
+    account_type: AccountType,
+    role: TenantRole,
+) -> Result<OptionsView, Problem> {
+    let max_lifetime_days = infra::auth_policy::get(tx)
         .await?
         .settings
         .api_token_max_lifetime_days;
-    let account = tx.account_id();
-    let today = infra::time_entries::today_of(&mut tx, account).await?;
-    let (account_type, role) = (tx.member().account_type, tx.member().tenant_role);
-    tx.commit().await?;
-    Ok(ApiJson(OptionsView {
+    // A service account has no time zone: the tenant's.
+    let today = infra::time_entries::today_of(tx, owner.id()).await?;
+    Ok(OptionsView {
         scopes: Scope::ALL
             .into_iter()
             .filter(|scope| scope.entitled(account_type, role))
@@ -263,7 +277,7 @@ pub async fn options(mut tx: TenantTx) -> Result<ApiJson<OptionsView>, Problem> 
         max_lifetime_days,
         today,
         latest_expiry: today.saturating_add(time::Duration::days(i64::from(max_lifetime_days))),
-    }))
+    })
 }
 
 /// `POST /api/v1/me/api-tokens`.
@@ -288,13 +302,27 @@ pub async fn options(mut tx: TenantTx) -> Result<ApiJson<OptionsView>, Problem> 
         (status = 409, description = "`api_token.limit`: 50 active tokens in this tenant", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
-pub async fn create(mut tx: TenantTx, ApiJson(body): ApiJson<CreateBody>) -> Result<Response, Problem> {
-    let account = tx.account_id();
+pub async fn create(tx: TenantTx, ApiJson(body): ApiJson<CreateBody>) -> Result<Response, Problem> {
+    let (account_type, role) = (tx.member().account_type, tx.member().tenant_role);
+    let owner = Owner::Account(tx.account_id());
+    create_token(tx, owner, account_type, role, body).await
+}
+
+/// Creates the token `body` of `owner`, of this type and role, in the
+/// tenant of `tx`, and commits: 201 with its value, never cached.
+pub(crate) async fn create_token(
+    mut tx: TenantTx,
+    owner: Owner,
+    account_type: AccountType,
+    role: TenantRole,
+    body: CreateBody,
+) -> Result<Response, Problem> {
+    let actor = tx.account_id();
     let max_lifetime_days = infra::auth_policy::get(&mut tx)
         .await?
         .settings
         .api_token_max_lifetime_days;
-    let today = infra::time_entries::today_of(&mut tx, account).await?;
+    let today = infra::time_entries::today_of(&mut tx, owner.id()).await?;
     let (Some(today), Some(expires_on)) = (local_date(today), local_date(body.expires_on)) else {
         return Err(Problem::validation(vec![FieldError::new("expiresOn", "in_past")]));
     };
@@ -304,20 +332,28 @@ pub async fn create(mut tx: TenantTx, ApiJson(body): ApiJson<CreateBody>) -> Res
             scopes: body.scopes.into_iter().map(Scope::from).collect(),
             expires_on,
         },
-        tx.member().account_type,
-        tx.member().tenant_role,
+        account_type,
+        role,
         today,
         max_lifetime_days,
     )
     .map_err(Problem::validation)?;
-    infra::api_tokens::lock_owner(&mut tx, account).await?;
-    let active = infra::api_tokens::count_active(&mut tx, account).await?;
+    infra::api_tokens::lock_owner(&mut tx, owner).await?;
+    let active = infra::api_tokens::count_active(&mut tx, owner).await?;
     if usize::try_from(active).unwrap_or(usize::MAX) >= MAX_ACTIVE_TOKENS {
         return Err(Problem::new(ErrorCode::ApiTokenLimit));
     }
-    let (created, value) = infra::api_tokens::create(&mut tx, account, &token).await?;
+    let (created, value) = infra::api_tokens::create(&mut tx, owner, &token).await?;
     tx.commit().await?;
-    tracing::info!(account = %account, api_token = %created.id, "API token created");
+    match owner {
+        Owner::Account(account) => {
+            tracing::info!(account = %account, api_token = %created.id, "API token created");
+        }
+        Owner::ServiceAccount(service_account) => tracing::info!(
+            target: "audit", actor = %actor, service_account = %service_account,
+            api_token = %created.id, "service account token created"
+        ),
+    }
     let mut response = (
         StatusCode::CREATED,
         ApiJson(CreatedView {

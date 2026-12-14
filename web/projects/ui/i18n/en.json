@@ -168,6 +168,7 @@
       "workload": "Workload",
       "members": "Members",
       "groups": "Groups",
+      "serviceAccounts": "Service accounts",
       "roles": "Roles",
       "configurations": "Project configurations",
       "forcedOverloads": "Forced overloads"
@@ -426,6 +427,55 @@
       "deleteTitle": "Delete the application “{{ name }}”?",
       "deleteMessage": "Every access members gave it stops at once. This cannot be undone.",
       "delete": "Delete"
+    },
+    "serviceAccounts": {
+      "intro": "Automations act as a service account: give it a tenant role, roles on nodes like a member, and API tokens. It never signs in to the application, and what it does shows under its name.",
+      "add": "New service account",
+      "empty": "No service account yet",
+      "emptyHint": "Create one for each automation (ERP import, CI pipeline…) rather than using a personal token.",
+      "caption": "Service accounts of the organization",
+      "columns": {
+        "name": "Name",
+        "role": "Role in the organization",
+        "status": "Status",
+        "tokens": "Active tokens",
+        "lastUse": "Last use"
+      },
+      "manageTokens": "Tokens",
+      "editOf": "Edit {{ name }}",
+      "disableOf": "Disable {{ name }}",
+      "enableOf": "Enable {{ name }}",
+      "createTitle": "New service account",
+      "editTitle": "Edit the service account",
+      "createIntro": "It has no password and never signs in. Grant it roles on the nodes it works on from their Access card, then create its tokens.",
+      "name": "Name",
+      "nameHint": "What the automation is, as it shows in the history.",
+      "description": "Description",
+      "role": "Role in the organization",
+      "roleHint": "As for a member: it limits the scopes of its tokens.",
+      "save": "Save",
+      "create": "Create",
+      "saved": "{{ name }} saved.",
+      "created": "{{ name }} created. Create its first token.",
+      "disabled": "{{ name }} disabled: its tokens are refused.",
+      "enabled": "{{ name }} enabled: its tokens work again.",
+      "disableTitle": "Disable this service account?",
+      "disableMessage": "The tokens of {{ name }} are refused from their next call. You can enable it again later; it stays the author of what it did.",
+      "disable": "Disable",
+      "tokens": {
+        "title": "Tokens of {{ name }}",
+        "intro": "Each token acts as the service account, within its roles and the scopes chosen, until its last day. Its value is shown once.",
+        "create": "New token",
+        "disabled": "This service account is disabled: its tokens are refused and no new one can be created.",
+        "empty": "No token",
+        "emptyHint": "Create a token for the automation to call the API.",
+        "caption": "Tokens of {{ name }}",
+        "revokeTitle": "Revoke this token?",
+        "revokeMessage": "The token {{ name }} of {{ account }} is refused from its next call. This cannot be undone.",
+        "revokeOf": "Revoke the token {{ name }}",
+        "createTitle": "New token for {{ name }}",
+        "createIntro": "The token acts as the service account, with its roles narrowed to the scopes you choose."
+      }
     }
   },
   "errors": {
@@ -757,6 +807,11 @@
     "oauth": {
       "invalid_client": "This application is unknown in this organization.",
       "invalid_redirect_uri": "This application asked to send you to an address it did not register."
+    },
+    "service_account": {
+      "not_allowed": "A service account cannot do this: it is for people only.",
+      "name_taken": "Another service account already has this name.",
+      "disabled": "This service account is disabled: enable it first."
     }
   },
   "dialog": {
@@ -1054,7 +1109,8 @@
       "roleLabel": "Role:",
       "kind": {
         "member": "Member",
-        "group": "Group"
+        "group": "Group",
+        "service_account": "Service account"
       },
       "empty": "Nobody has a role here yet. Organization admins see every node.",
       "note": "Access is the union of the direct roles and of the roles inherited from every parent.",
@@ -4474,6 +4530,12 @@
       "redirecting": "Going back to the application…",
       "invalidTitle": "This authorization request cannot be accepted",
       "invalidHint": "Go back to the application and connect it again. If this persists, tell its publisher."
+    }
+  },
+  "serviceAccount": {
+    "status": {
+      "enabled": "Enabled",
+      "disabled": "Disabled"
     }
   }
 }

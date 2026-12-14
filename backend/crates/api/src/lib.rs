@@ -78,6 +78,7 @@ pub mod saved_filters;
 pub mod scopes;
 pub mod screens;
 pub mod search;
+pub mod service_accounts;
 pub mod sprints;
 pub mod sso;
 pub mod teams;

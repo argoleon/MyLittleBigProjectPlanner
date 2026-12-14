@@ -66,6 +66,7 @@ pub mod rich_text;
 pub mod saved_filters;
 pub mod screens;
 pub mod series_edit;
+pub mod service_accounts;
 pub mod sprints;
 pub mod teams;
 pub mod tenancy;

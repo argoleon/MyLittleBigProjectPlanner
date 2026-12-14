@@ -3,18 +3,24 @@
 
 
 /**
- * A role to grant on a node, to a member or to a group.
+ * A role to grant on a node, to a member, a group or a service account.
  */
 export interface NewNodeGrant {
 
   /**
-   * The member who receives the role; either this or `groupId`.
+   * The member who receives the role; one of this, `groupId` and
+   * `serviceAccountId`.
    */
   accountId?: (string | null);
 
   /**
-   * The group that receives the role; either this or `accountId`.
+   * The group that receives the role.
    */
   groupId?: (string | null);
   roleId: string;
+
+  /**
+   * The service account that receives the role (L15-US04).
+   */
+  serviceAccountId?: (string | null);
 }

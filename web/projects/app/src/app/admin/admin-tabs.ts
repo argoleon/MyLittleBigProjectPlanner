@@ -16,6 +16,7 @@ export interface AdminTab {
 export const ADMIN_TABS: readonly AdminTab[] = [
   { path: 'members', labelKey: 'admin.tabs.members', roles: ['tenant_admin'] },
   { path: 'groups', labelKey: 'admin.tabs.groups', roles: ['tenant_admin'] },
+  { path: 'service-accounts', labelKey: 'admin.tabs.serviceAccounts', roles: ['tenant_admin'] },
   { path: 'roles', labelKey: 'admin.tabs.roles', roles: ['tenant_admin'] },
   { path: 'authentication', labelKey: 'admin.tabs.authentication', roles: ['tenant_admin'] },
   { path: 'workload', labelKey: 'admin.tabs.workload', roles: ['tenant_admin'] },

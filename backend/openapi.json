@@ -4519,7 +4519,7 @@
             }
           },
           "403": {
-            "description": "`csrf.invalid`",
+            "description": "`csrf.invalid`; `service_account.not_allowed`: a service account's token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -4594,7 +4594,7 @@
             }
           },
           "403": {
-            "description": "`csrf.invalid`",
+            "description": "`csrf.invalid`; `service_account.not_allowed`: a service account's token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -5983,7 +5983,7 @@
             }
           },
           "403": {
-            "description": "`csrf.invalid`",
+            "description": "`csrf.invalid`; `service_account.not_allowed`: a service account's token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9408,7 +9408,7 @@
             }
           },
           "403": {
-            "description": "`permission.denied`, or `csrf.invalid`",
+            "description": "`permission.denied`, `csrf.invalid`; `service_account.not_allowed`: a service account's token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9729,7 +9729,7 @@
             }
           },
           "403": {
-            "description": "`csrf.invalid`",
+            "description": "`csrf.invalid`; `service_account.not_allowed`: a service account's token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9800,7 +9800,7 @@
             }
           },
           "403": {
-            "description": "`csrf.invalid`",
+            "description": "`csrf.invalid`; `service_account.not_allowed`: a service account's token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10672,7 +10672,7 @@
             }
           },
           "403": {
-            "description": "`csrf.invalid`",
+            "description": "`csrf.invalid`; `service_account.not_allowed`: a service account's token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -12784,7 +12784,7 @@
         "tags": [
           "hierarchy"
         ],
-        "summary": "Grant a role on a node to a member or a group",
+        "summary": "Grant a role on a node to a member, a group or a service account",
         "description": "The role applies on the node and on its descendants, from the next request. Tenant admins, and the members with `manage_members` on the node, for roles within their own permissions there.\n\n**API token:** scope `admin`.",
         "operationId": "grantNodeRole",
         "parameters": [
@@ -12821,7 +12821,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed`: `roleId` `not_found`; `accountId` (`required`, `unknown_member`); `groupId` (`not_found`, `not_allowed` with `accountId`)",
+            "description": "`validation_failed`: `roleId` `not_found`; `accountId` (`required`, `unknown_member`); `groupId` `not_found`; `serviceAccountId` `not_found`; `groupId` or `serviceAccountId` `not_allowed` beside another grantee",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -29512,7 +29512,7 @@
             }
           },
           "403": {
-            "description": "`csrf.invalid`",
+            "description": "`csrf.invalid`; `service_account.not_allowed`: a service account's token",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -35194,6 +35194,725 @@
         ]
       }
     },
+    "/api/v1/tenant/service-accounts": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "List the service accounts of the tenant",
+        "description": "Tenant admins only. Enabled ones first, each by name.\n\n**API token:** scope `admin`.",
+        "operationId": "listServiceAccounts",
+        "responses": {
+          "200": {
+            "description": "The service accounts",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ServiceAccount"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Create a service account",
+        "description": "Tenant admins only. Enabled, without node roles nor tokens: grant it roles on nodes like a member, then create its tokens.\n\n**API token:** scope `admin`.",
+        "operationId": "createServiceAccount",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Unique key of this creation, 1 to 255 visible ASCII characters",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NewServiceAccount"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the service account"
+              },
+              "Location": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "URL of the service account"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `name` `required` or `too_long`; `description` `too_long`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`service_account.name_taken`, or `idempotency_key.in_flight`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "`Idempotency-Key` already used for another request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/tenant/service-accounts/{id}": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Read a service account",
+        "description": "Tenant admins only.\n\n**API token:** scope `admin`.",
+        "operationId": "getServiceAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the service account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-None-Match",
+            "in": "header",
+            "description": "ETag already held: 304 if still current",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The service account",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Version of the service account"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceAccount"
+                }
+              }
+            }
+          },
+          "304": {
+            "description": "Not modified since the `If-None-Match` ETag"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such service account in this tenant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Change, disable or enable a service account",
+        "description": "Tenant admins only. Disabled, its tokens are refused from the next call; enabled again, those not revoked nor expired work again. It stays the author of what it did. A service account is never deleted.\n\n**API token:** scope `admin`.",
+        "operationId": "updateServiceAccount",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the service account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the version being replaced, or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ServiceAccountFields"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The service account",
+            "headers": {
+              "ETag": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "New version of the service account"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such service account in this tenant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`service_account.name_taken`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The service account changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/tenant/service-accounts/{id}/tokens": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "The API tokens of a service account",
+        "description": "Tenant admins only. Newest first; revoked tokens are left out, expired ones stay until revoked. Values are never returned.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "operationId": "listServiceAccountTokens",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the service account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The tokens",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApiToken"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin; `session_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such service account in this tenant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Create an API token of a service account",
+        "description": "Tenant admins only. Returns the token's value this once: only a hash of it is kept. The token acts as the service account, with its roles narrowed to the token's scopes, until the end of its last day in the tenant's time zone. Not idempotent: replaying creates another token.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "operationId": "createServiceAccountToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the service account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiTokenInput"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created, with its value",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedApiToken"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `name` required or too long; `scopes` required or `not_entitled` (beyond its tenant role); `expiresOn` `in_past` or `too_far`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin; `csrf.invalid`; `session_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such service account in this tenant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`service_account.disabled`; `api_token.limit`: 50 active tokens",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tenant/service-accounts/{id}/tokens/options": {
+      "get": {
+        "tags": [
+          "members"
+        ],
+        "summary": "What a new API token of a service account may carry",
+        "description": "Tenant admins only. The scopes its tenant role allows, and the range of expiry dates, in the tenant's time zone.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "operationId": "getServiceAccountTokenOptions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the service account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiTokenOptions"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin; `session_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such service account in this tenant",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tenant/service-accounts/{id}/tokens/{tokenId}": {
+      "delete": {
+        "tags": [
+          "members"
+        ],
+        "summary": "Revoke an API token of a service account",
+        "description": "Tenant admins only. The token is refused from its next call on.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "operationId": "revokeServiceAccountToken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the service account",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "tokenId",
+            "in": "path",
+            "description": "The token",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Revoked"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a tenant admin; `csrf.invalid`; `session_required`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such token of this service account, or already revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/tenant/workload-settings": {
       "get": {
         "tags": [
@@ -36879,7 +37598,7 @@
       },
       "AccessHolder": {
         "type": "object",
-        "description": "Who holds a role: a member or a group.",
+        "description": "Who holds a role: a member, a group or a service account.",
         "required": [
           "kind",
           "id",
@@ -36889,7 +37608,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Account of the member, or id of the group."
+            "description": "Account of the member, or id of the group or of the service account."
           },
           "kind": {
             "$ref": "#/components/schemas/HolderKind"
@@ -41130,7 +41849,7 @@
       },
       "ErrorCode": {
         "type": "string",
-        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `token.invalid` | 401 | Invalid, expired or revoked API token |\n| `insufficient_scope` | 403 | The API token lacks the scope this operation requires |\n| `session_required` | 403 | Only available from the web application, not with an API token |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `issue_link.cycle` | 409 | This dependency would close a cycle: a ticket would wait for itself |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n| `portal.slug_taken` | 409 | Another portal of the organization has this address |\n| `portal.slug_locked` | 409 | The address of a published portal does not change: unpublish it first |\n| `portal.published` | 409 | A published portal cannot be deleted: unpublish it first |\n| `portal.logo_not_scanned` | 409 | The logo is still being uploaded or checked by the antivirus |\n| `portal.option_not_allowed` | 400 | An option the portal's visibility does not allow is on: see errors |\n| `portal.sign_in_required` | 401 | Sign in to open this portal |\n| `portal.access_denied` | 403 | Your account does not give access to this portal |\n| `portal.project_locked` | 409 | The project of a portal with request types cannot change |\n| `request_type.limit` | 409 | This portal has the maximum number of request types |\n| `dashboard.limit` | 409 | You have the maximum number of dashboards |\n| `api_token.limit` | 409 | You have the maximum number of active API tokens in this organization |\n| `oauth.invalid_client` | 400 | This application is not registered in this organization |\n| `oauth.invalid_redirect_uri` | 400 | This application asked to return to an address it did not register |\n| `dashboard.gadget_limit` | 409 | This dashboard has the maximum number of gadgets |\n| `dashboard.share_limit` | 409 | This dashboard has the maximum number of shares |\n| `portal_invitation.pending` | 409 | This email has an open invitation to the portal: send it again instead |\n| `portal_invitation.accepted` | 409 | This email accepted an invitation to the portal already |\n| `portal_invitation.closed` | 409 | This invitation is accepted or revoked: it cannot be sent again |\n| `portal.invitations_not_allowed` | 409 | An internal portal takes no invitations |\n| `portal.link_invalid` | 400 | This link is invalid, expired or already used |\n| `portal.sign_up_disabled` | 403 | This portal does not take sign-ups |\n| `portal.organization_sign_in` | 403 | Sign in with your organization account |\n| `portal.anonymous_disabled` | 403 | This portal does not take requests without an account |\n| `portal.submission_rejected` | 400 | This request was rejected |\n| `captcha.invalid` | 400 | The anti-spam check failed or expired: try again |\n| `portal.tracking_link_invalid` | 403 | This tracking link is invalid or no longer works |\n",
+        "description": "Stable error code of a Problem Details response. Clients translate it; it never changes once published.\n\n| Code | Status | Title |\n| --- | --- | --- |\n| `bad_request` | 400 | The request is malformed |\n| `validation_failed` | 400 | The request contains invalid fields |\n| `invalid_json` | 400 | The request body is not valid JSON for this operation |\n| `invalid_query` | 400 | The query string is invalid |\n| `not_found` | 404 | Resource not found |\n| `method_not_allowed` | 405 | Method not allowed on this resource |\n| `request_timeout` | 408 | The request took too long |\n| `conflict` | 409 | The request conflicts with the current state |\n| `precondition_failed` | 412 | The resource was modified in the meantime |\n| `payload_too_large` | 413 | The request body is too large |\n| `unsupported_media_type` | 415 | Unsupported content type; send application/json |\n| `precondition_required` | 428 | This request needs an If-Match header |\n| `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |\n| `internal` | 500 | Internal server error |\n| `unauthenticated` | 401 | Sign-in required, or the session has ended |\n| `forbidden` | 403 | You are not allowed to do this |\n| `csrf.invalid` | 403 | Missing or invalid X-CSRF-Token header |\n| `token.invalid` | 401 | Invalid, expired or revoked API token |\n| `insufficient_scope` | 403 | The API token lacks the scope this operation requires |\n| `session_required` | 403 | Only available from the web application, not with an API token |\n| `auth.invalid_credentials` | 401 | Incorrect email or password |\n| `auth.reset_token_invalid` | 400 | This password reset link is invalid, expired or already used |\n| `auth.invalid_code` | 401 | Incorrect or already used verification code |\n| `mfa.already_enabled` | 409 | Two-step verification is already enabled |\n| `mfa.not_started` | 409 | Start two-step verification setup first |\n| `mfa.required_by_policy` | 409 | The organization requires two-step verification |\n| `auth.sso_required` | 403 | This organization signs its members in through its identity provider |\n| `auth.oidc_failed` | 400 | Sign-in through the identity provider failed; try again |\n| `auth.oidc_no_member` | 403 | No member of this organization has this account's email |\n| `auth.oidc_email_unverified` | 403 | The identity provider does not vouch for this account's email |\n| `auth.switch_failed` | 400 | This switch link is invalid, expired or already used; sign in again |\n| `oidc_provider.duplicate` | 409 | This identity provider is already configured |\n| `oidc_provider.unreachable` | 502 | The identity provider cannot be reached or answered badly |\n| `idempotency_key.invalid` | 400 | The Idempotency-Key header is invalid |\n| `idempotency_key.reused` | 422 | This Idempotency-Key was used for a different request |\n| `idempotency_key.in_flight` | 409 | A request with this Idempotency-Key is still in progress |\n| `tenant.not_found` | 404 | Tenant not found |\n| `tenant.slug_taken` | 409 | Another tenant already has this slug |\n| `tenant.confirmation_mismatch` | 400 | Type the tenant's slug in `confirm` to delete it |\n| `tenant.delete_current` | 409 | The tenant you are signed in to cannot be deleted |\n| `reference_item.code_taken` | 409 | Another reference item already has this code |\n| `invitation.invalid` | 400 | This invitation link is invalid, expired or already used |\n| `invitation.pending` | 409 | This email already has an open invitation; send it again instead |\n| `invitation.already_member` | 409 | This email already belongs to a member of the tenant |\n| `invitation.closed` | 409 | This invitation was already accepted or revoked |\n| `member.last_admin` | 409 | The tenant needs at least one active tenant admin |\n| `group.name_taken` | 409 | Another group already has this name |\n| `saved_filter.name_taken` | 409 | You already have a saved filter with this name |\n| `resource.account_taken` | 409 | This member is already linked to another resource |\n| `team.name_taken` | 409 | Another team already has this name |\n| `capacity_pattern.date_taken` | 409 | The resource already has a capacity period starting that day |\n| `calendar_exception.day_taken` | 409 | There is already an exception that day |\n| `absence.overlap` | 409 | Another absence of the resource takes a same half day |\n| `assignment.resource_taken` | 409 | The resource is already assigned to this ticket |\n| `assignment.segments_overlap` | 409 | Two segments of the assignment take a same day |\n| `assignment.outside_issue_dates` | 409 | Segments must stay within the ticket's dates |\n| `workload.overload` | 409 | The assignment exceeds the resource's capacity |\n| `time_slot.conflict` | 409 | A time slot overlaps another booking of the resource |\n| `calendar.tenant` | 409 | The tenant calendar is never deleted and keeps a holiday set |\n| `calendar.name_taken` | 409 | Another calendar already has this name |\n| `board.name_taken` | 409 | This node already has a board with this name |\n| `board.no_transition` | 409 | No transition of the workflow leads to this column |\n| `board.not_scrum` | 409 | Only a Scrum board has a backlog and sprints |\n| `sprint.closed` | 409 | The sprint is closed |\n| `sprint.not_future` | 409 | Only a sprint not started yet can be deleted |\n| `sprint.foreign` | 409 | The ticket is planned in a sprint of another board |\n| `sprint.subtask` | 409 | A sub-task follows its parent into sprints |\n| `sprint.not_active` | 409 | The sprint is not active |\n| `sprint.active_exists` | 409 | Another sprint of this board is active |\n| `sprint.not_started` | 409 | The sprint has not started yet |\n| `version.name_taken` | 409 | This project already has a version with this name |\n| `version.not_unreleased` | 409 | The version is released or archived already |\n| `version.not_released` | 409 | The version is not released |\n| `export.too_large` | 422 | The query finds more tickets than an export holds |\n| `export.not_ready` | 409 | The export is not ready |\n| `bulk.too_many` | 422 | More tickets than a bulk action takes |\n| `permission.denied` | 403 | You do not have the permission this needs |\n| `role.label_taken` | 409 | Another role already has this label |\n| `role.in_use` | 409 | Grants use this role: remove them first |\n| `account.no_password` | 409 | This account signs in through its organization: it has no password |\n| `session.current` | 409 | This is the session of the request: sign out instead |\n| `account.reauthentication_required` | 403 | Sign in again through your organization, then erase your account within 10 minutes |\n| `account.platform_admin` | 409 | A platform super admin cannot be erased: another one removes the role first |\n| `export.pending` | 409 | The export is not ready yet |\n| `node.key_taken` | 409 | Another project of the organization has this key |\n| `node.cycle` | 409 | This link would make the node its own ancestor |\n| `node.parent_not_allowed` | 409 | This type of node cannot be attached under that parent |\n| `node.grant_exists` | 409 | They already have this role on this node |\n| `node.confidential_lockout` | 409 | You would lose your own access: get a role granted on the project itself first |\n| `node.archived` | 409 | This project is archived: it is read-only until it is restored |\n| `node.active_children` | 409 | This project still has active sub-projects: archive or detach them first |\n| `node.parent_archived` | 409 | This project is under an archived project: restore that one first |\n| `config.name_taken` | 409 | Another project configuration already has this name |\n| `config.no_draft` | 409 | This configuration has no draft: nothing to publish or discard |\n| `config.default` | 409 | The default configuration stays: new projects get it |\n| `config.in_use` | 409 | Projects use this configuration: move them to another one first |\n| `issue_type.key_taken` | 409 | Another type of this configuration already has this identifier |\n| `issue_type.cycle` | 409 | A type cannot be its own ancestor |\n| `issue_type.subtask_parent` | 409 | A sub-task type cannot be the parent of another type |\n| `issue_type.last_type` | 409 | A configuration keeps at least one type that is not a sub-task |\n| `issue_type.orphan_subtask` | 409 | A sub-task type would have no parent type left: change it first |\n| `workflow.key_taken` | 409 | Another workflow of this configuration, or status of this workflow, already has this identifier |\n| `workflow.in_use` | 409 | Issue types follow this workflow: move them to another one first |\n| `workflow.last` | 409 | A configuration keeps at least one workflow |\n| `workflow.invalid` | 409 | Workflows of the draft cannot be published as they are: see errors |\n| `config_field.key_taken` | 409 | Another field of this configuration already has this identifier |\n| `config_field.system` | 409 | A system field keeps its label and options and cannot be removed; only its types and rules change |\n| `screen.exists` | 409 | This type, or the configuration, already has a screen of this kind |\n| `screen.general` | 409 | The general creation and view screens of a configuration stay |\n| `screen.in_use` | 409 | Transitions show this screen: give them another one first |\n| `mapping_incomplete` | 400 | Every removed status and type must be mapped to one the draft keeps: see errors |\n| `config.migration_running` | 409 | A migration of this configuration is already under way |\n| `config.migration_required` | 409 | Tickets use statuses or types the draft removes: map them through a migration first |\n| `issue.subtask_moves_with_parent` | 409 | A sub-task moves with its parent: move the parent instead |\n| `issue_link.exists` | 409 | The two tickets already have this link |\n| `issue_link.cycle` | 409 | This dependency would close a cycle: a ticket would wait for itself |\n| `attachment.too_large` | 413 | The file is larger than the maximum allowed |\n| `attachment.quota_exceeded` | 413 | The organization's storage quota would be exceeded |\n| `attachment.not_uploaded` | 409 | The file was not uploaded, or not whole |\n| `attachment.not_scanned` | 409 | The file is not available: not scanned yet, or refused by the antivirus |\n| `storage.unavailable` | 503 | The file storage is not available |\n| `query.invalid` | 400 | The query cannot be run |\n| `portal.slug_taken` | 409 | Another portal of the organization has this address |\n| `portal.slug_locked` | 409 | The address of a published portal does not change: unpublish it first |\n| `portal.published` | 409 | A published portal cannot be deleted: unpublish it first |\n| `portal.logo_not_scanned` | 409 | The logo is still being uploaded or checked by the antivirus |\n| `portal.option_not_allowed` | 400 | An option the portal's visibility does not allow is on: see errors |\n| `portal.sign_in_required` | 401 | Sign in to open this portal |\n| `portal.access_denied` | 403 | Your account does not give access to this portal |\n| `portal.project_locked` | 409 | The project of a portal with request types cannot change |\n| `request_type.limit` | 409 | This portal has the maximum number of request types |\n| `dashboard.limit` | 409 | You have the maximum number of dashboards |\n| `api_token.limit` | 409 | You have the maximum number of active API tokens in this organization |\n| `service_account.not_allowed` | 403 | A service account cannot do this: it is for people only |\n| `service_account.name_taken` | 409 | Another service account already has this name |\n| `service_account.disabled` | 409 | This service account is disabled |\n| `oauth.invalid_client` | 400 | This application is not registered in this organization |\n| `oauth.invalid_redirect_uri` | 400 | This application asked to return to an address it did not register |\n| `dashboard.gadget_limit` | 409 | This dashboard has the maximum number of gadgets |\n| `dashboard.share_limit` | 409 | This dashboard has the maximum number of shares |\n| `portal_invitation.pending` | 409 | This email has an open invitation to the portal: send it again instead |\n| `portal_invitation.accepted` | 409 | This email accepted an invitation to the portal already |\n| `portal_invitation.closed` | 409 | This invitation is accepted or revoked: it cannot be sent again |\n| `portal.invitations_not_allowed` | 409 | An internal portal takes no invitations |\n| `portal.link_invalid` | 400 | This link is invalid, expired or already used |\n| `portal.sign_up_disabled` | 403 | This portal does not take sign-ups |\n| `portal.organization_sign_in` | 403 | Sign in with your organization account |\n| `portal.anonymous_disabled` | 403 | This portal does not take requests without an account |\n| `portal.submission_rejected` | 400 | This request was rejected |\n| `captcha.invalid` | 400 | The anti-spam check failed or expired: try again |\n| `portal.tracking_link_invalid` | 403 | This tracking link is invalid or no longer works |\n",
         "enum": [
           "bad_request",
           "validation_failed",
@@ -41265,6 +41984,9 @@
           "request_type.limit",
           "dashboard.limit",
           "api_token.limit",
+          "service_account.not_allowed",
+          "service_account.name_taken",
+          "service_account.disabled",
           "oauth.invalid_client",
           "oauth.invalid_redirect_uri",
           "dashboard.gadget_limit",
@@ -42287,7 +43009,7 @@
       },
       "GrantCandidate": {
         "type": "object",
-        "description": "A member or a group a role can be granted to.",
+        "description": "A member, a group or a service account a role can be granted to.",
         "required": [
           "kind",
           "id",
@@ -42304,7 +43026,7 @@
           "id": {
             "type": "string",
             "format": "uuid",
-            "description": "Account of the member, or id of the group."
+            "description": "Account of the member, or id of the group or of the service account."
           },
           "kind": {
             "$ref": "#/components/schemas/HolderKind"
@@ -42946,10 +43668,11 @@
       },
       "HolderKind": {
         "type": "string",
-        "description": "Whether a role is held by a member or by a group.",
+        "description": "Whether a role is held by a member, a group or a service account.",
         "enum": [
           "member",
-          "group"
+          "group",
+          "service_account"
         ]
       },
       "HolidaySet": {
@@ -46287,7 +47010,7 @@
       },
       "NewNodeGrant": {
         "type": "object",
-        "description": "A role to grant on a node, to a member or to a group.",
+        "description": "A role to grant on a node, to a member, a group or a service account.",
         "required": [
           "roleId"
         ],
@@ -46298,7 +47021,7 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The member who receives the role; either this or `groupId`."
+            "description": "The member who receives the role; one of this, `groupId` and\n`serviceAccountId`."
           },
           "groupId": {
             "type": [
@@ -46306,11 +47029,19 @@
               "null"
             ],
             "format": "uuid",
-            "description": "The group that receives the role; either this or `accountId`."
+            "description": "The group that receives the role."
           },
           "roleId": {
             "type": "string",
             "format": "uuid"
+          },
+          "serviceAccountId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The service account that receives the role (L15-US04)."
           }
         },
         "additionalProperties": false,
@@ -46428,6 +47159,43 @@
           "fields": {},
           "requestTypeId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a",
           "summary": "I cannot open my mailbox"
+        }
+      },
+      "NewServiceAccount": {
+        "type": "object",
+        "description": "`POST /tenant/service-accounts` body.",
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Up to 500 characters."
+          },
+          "name": {
+            "type": "string",
+            "description": "1 to 100 characters, unique in the tenant whatever the case."
+          },
+          "tenantRole": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TenantRole",
+                "description": "`member` when left out."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "description": "Nightly import of the ERP orders",
+          "name": "ERP sync",
+          "tenantRole": "member"
         }
       },
       "NewTenant": {
@@ -53151,6 +53919,115 @@
           "sa",
           "su"
         ]
+      },
+      "ServiceAccount": {
+        "type": "object",
+        "description": "A service account of the tenant.",
+        "required": [
+          "id",
+          "name",
+          "tenantRole",
+          "disabled",
+          "activeTokens",
+          "createdAt",
+          "version"
+        ],
+        "properties": {
+          "activeTokens": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Its tokens that still work.",
+            "example": 1
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdByName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Who created it, as they show now; `null` once gone.",
+            "example": "Claire Martin"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Nightly import of the ERP orders"
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Disabled: its tokens are refused."
+          },
+          "disabledAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastUsedAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Its last call with one of its tokens, to the minute; `null`: never."
+          },
+          "name": {
+            "type": "string",
+            "example": "ERP sync"
+          },
+          "tenantRole": {
+            "$ref": "#/components/schemas/TenantRole"
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "example": 1
+          }
+        }
+      },
+      "ServiceAccountFields": {
+        "type": "object",
+        "description": "`PUT /tenant/service-accounts/{id}` body.",
+        "required": [
+          "name",
+          "tenantRole",
+          "disabled"
+        ],
+        "properties": {
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "disabled": {
+            "type": "boolean",
+            "description": "Disabled: its tokens are refused until it is enabled again."
+          },
+          "name": {
+            "type": "string"
+          },
+          "tenantRole": {
+            "$ref": "#/components/schemas/TenantRole"
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "description": "Nightly import of the ERP orders",
+          "disabled": true,
+          "name": "ERP sync",
+          "tenantRole": "member"
+        }
       },
       "Session": {
         "type": "object",

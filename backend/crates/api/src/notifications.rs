@@ -459,13 +459,14 @@ pub async fn preferences(mut tx: TenantTx) -> Result<ApiJson<PreferencesView>, P
         (status = 200, description = "The preferences", body = PreferencesView),
         (status = 400, description = "`validation_failed`: `events[i]` `duplicate`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn set_preferences(
     mut tx: TenantTx,
     ApiJson(body): ApiJson<PreferencesView>,
 ) -> Result<ApiJson<PreferencesView>, Problem> {
+    let account = tx.person()?;
     let mut seen = std::collections::BTreeSet::new();
     let mut errors = Vec::new();
     for (i, choice) in body.events.iter().enumerate() {
@@ -479,7 +480,6 @@ pub async fn set_preferences(
     if !errors.is_empty() {
         return Err(Problem::validation(errors));
     }
-    let account = tx.account_id();
     let current = infra::notifications::my_preferences(&mut tx, account).await?;
     let chosen = current.choices().into_iter().chain(body.events.iter().map(|c| {
         (
@@ -553,7 +553,7 @@ pub async fn watchers(
     responses(
         (status = 200, description = "The watchers", body = WatchersView),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -562,8 +562,8 @@ pub async fn watch(
     mut tx: TenantTx,
     ApiPath(id_or_key): ApiPath<String>,
 ) -> Result<ApiJson<WatchersView>, Problem> {
+    let account = tx.person()?;
     let (issue, _) = visible_issue(&state, &mut tx, &id_or_key).await?;
-    let account = tx.account_id();
     infra::watchers::watch(&mut tx, issue.id, account).await?;
     let view = watchers_view(&mut tx, issue.id).await?;
     tx.commit().await?;
@@ -582,7 +582,7 @@ pub async fn watch(
     responses(
         (status = 200, description = "The watchers", body = WatchersView),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -591,8 +591,8 @@ pub async fn unwatch(
     mut tx: TenantTx,
     ApiPath(id_or_key): ApiPath<String>,
 ) -> Result<ApiJson<WatchersView>, Problem> {
+    let account = tx.person()?;
     let (issue, _) = visible_issue(&state, &mut tx, &id_or_key).await?;
-    let account = tx.account_id();
     infra::watchers::unwatch(&mut tx, issue.id, account).await?;
     let view = watchers_view(&mut tx, issue.id).await?;
     tx.commit().await?;

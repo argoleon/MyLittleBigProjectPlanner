@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT i.id, i.portal_id, i.email, i.status, i.expires_at,\n               inviter.display_name AS \"invited_by_name?\", invitee.display_name AS \"account_name?\",\n               i.accepted_at, i.version, i.created_at\n        FROM portal_invitation i\n        LEFT JOIN account inviter ON inviter.id = i.invited_by\n        LEFT JOIN account invitee ON invitee.id = i.account_id\n        WHERE i.portal_id = $1 AND i.id = $2\n        ",
+  "query": "\n        SELECT i.id, i.portal_id, i.email, i.status, i.expires_at,\n               app_member_name(i.invited_by) AS \"invited_by_name?\", invitee.display_name AS \"account_name?\",\n               i.accepted_at, i.version, i.created_at\n        FROM portal_invitation i\n        LEFT JOIN account invitee ON invitee.id = i.account_id\n        WHERE i.portal_id = $1 AND i.id = $2\n        ",
   "describe": {
     "columns": [
       {
@@ -62,12 +62,7 @@
         "ordinal": 5,
         "name": "invited_by_name?",
         "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "account",
-            "name": "display_name"
-          }
-        }
+        "origin": "Expression"
       },
       {
         "ordinal": 6,
@@ -126,12 +121,12 @@
       false,
       false,
       false,
-      true,
+      null,
       true,
       true,
       false,
       false
     ]
   },
-  "hash": "a961a5129b64350eed7ede592cabb6e67bc5eb34a60c15262d1d1b9d46099bae"
+  "hash": "e95afc037f4f1349665edb615c7e99209976d1bb974b3da856c6dec8f9403d6d"
 }

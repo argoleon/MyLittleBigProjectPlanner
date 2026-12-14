@@ -471,9 +471,13 @@ impl Context {
     /// The context of `bulk`'s member running it.
     pub async fn of(conn: &mut PgConnection, bulk: &BulkAction) -> Result<Self, sqlx::Error> {
         let account = bulk.account_id;
-        let admin = crate::accounts::find(conn, account)
-            .await?
-            .is_some_and(|m| m.tenant_role == crate::accounts::TenantRole::TenantAdmin);
+        // A member, or a service account (L15-US04) with its own tenant role.
+        let admin = match crate::accounts::find(conn, account).await? {
+            Some(member) => member.tenant_role == crate::accounts::TenantRole::TenantAdmin,
+            None => crate::service_accounts::find(conn, account)
+                .await?
+                .is_some_and(|s| s.enabled() && s.tenant_role == crate::accounts::TenantRole::TenantAdmin),
+        };
         let sight = if admin {
             None
         } else {

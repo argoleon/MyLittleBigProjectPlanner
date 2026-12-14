@@ -15,6 +15,7 @@ import {
   Api,
   GrantCandidate,
   LocaleService,
+  NewNodeGrant,
   NodeAccess,
   errorTranslationKey,
   fieldErrorTranslationKey,
@@ -39,14 +40,27 @@ function chosen(value: HolderValue): GrantCandidate | null {
   return typeof value === 'string' ? null : value;
 }
 
-/** A member or a group must be chosen in the list, not only typed. */
+/** The body granting `roleId` to `holder`, by its kind. */
+export function grantBody(holder: GrantCandidate, roleId: string): NewNodeGrant {
+  switch (holder.kind) {
+    case 'group':
+      return { roleId, groupId: holder.id };
+    case 'service_account':
+      return { roleId, serviceAccountId: holder.id };
+    default:
+      return { roleId, accountId: holder.id };
+  }
+}
+
+/** A member, a group or a service account must be chosen in the list, not only typed. */
 function holderChosen(control: AbstractControl<HolderValue>): ValidationErrors | null {
   return chosen(control.value) ? null : { choose: true };
 }
 
 /**
- * Grants a role on a node to a member or a group (mockup 14, "Add"): a
- * search among the tenant's groups and members, and the roles the user may
+ * Grants a role on a node to a member, a group or a service account
+ * (mockup 14, "Add"): a search among the tenant's groups, members and
+ * service accounts (L15-US04), and the roles the user may
  * grant there. Closes with the grant made.
  */
 @Component({
@@ -115,7 +129,7 @@ export class GrantDialog {
     try {
       const granted = await this.api.invoke(grantNodeRole, {
         id: this.data.node.id,
-        body: holder.kind === 'group' ? { roleId, groupId: holder.id } : { roleId, accountId: holder.id },
+        body: grantBody(holder, roleId),
       });
       this.dialogRef.close(granted);
     } catch (error) {
