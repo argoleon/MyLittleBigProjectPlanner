@@ -31,22 +31,23 @@ use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::roles::Language;
 use crate::tenant::{AppState, TenantTx};
 
-/// Whether a role is held by a member or by a group.
+/// Whether a role is held by a member, a group or a service account.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = HolderKind)]
 pub enum HolderKindView {
     Member,
     Group,
+    ServiceAccount,
 }
 
-/// Who holds a role: a member or a group.
+/// Who holds a role: a member, a group or a service account.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = AccessHolder)]
 pub struct HolderView {
     kind: HolderKindView,
-    /// Account of the member, or id of the group.
+    /// Account of the member, or id of the group or of the service account.
     id: Uuid,
     #[schema(example = "Managers")]
     name: String,
@@ -65,6 +66,11 @@ impl From<Holder> for HolderView {
             },
             Holder::Group { id, name } => Self {
                 kind: HolderKindView::Group,
+                id,
+                name,
+            },
+            Holder::ServiceAccount { id, name } => Self {
+                kind: HolderKindView::ServiceAccount,
                 id,
                 name,
             },
@@ -117,7 +123,7 @@ fn access_view(access: Access, language: &Language, sight: &Sight) -> AccessView
     }
 }
 
-/// A role to grant on a node, to a member or to a group.
+/// A role to grant on a node, to a member, a group or a service account.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(
@@ -126,21 +132,25 @@ fn access_view(access: Access, language: &Language, sight: &Sight) -> AccessView
 )]
 pub struct GrantBody {
     role_id: Uuid,
-    /// The member who receives the role; either this or `groupId`.
+    /// The member who receives the role; one of this, `groupId` and
+    /// `serviceAccountId`.
     #[serde(default)]
     account_id: Option<Uuid>,
-    /// The group that receives the role; either this or `accountId`.
+    /// The group that receives the role.
     #[serde(default)]
     group_id: Option<Uuid>,
+    /// The service account that receives the role (L15-US04).
+    #[serde(default)]
+    service_account_id: Option<Uuid>,
 }
 
-/// A member or a group a role can be granted to.
+/// A member, a group or a service account a role can be granted to.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = GrantCandidate)]
 pub struct CandidateView {
     kind: HolderKindView,
-    /// Account of the member, or id of the group.
+    /// Account of the member, or id of the group or of the service account.
     id: Uuid,
     name: String,
     /// Members only.
@@ -162,6 +172,12 @@ impl From<Candidate> for CandidateView {
             },
             Candidate::Group { id, name } => Self {
                 kind: HolderKindView::Group,
+                id,
+                name,
+                email: None,
+            },
+            Candidate::ServiceAccount { id, name } => Self {
+                kind: HolderKindView::ServiceAccount,
                 id,
                 name,
                 email: None,
@@ -217,6 +233,28 @@ fn beyond_own_permissions() -> Problem {
     Problem::new(ErrorCode::Forbidden).with_detail("this role holds permissions you do not have on this node")
 }
 
+/// Who receives the role of `body`: exactly one of a member, a group and a
+/// service account.
+fn grantee_of(body: &GrantBody) -> Result<Grantee, Problem> {
+    match (body.account_id, body.group_id, body.service_account_id) {
+        (Some(account), None, None) => Ok(Grantee::Member(account)),
+        (None, Some(group), None) => Ok(Grantee::Group(group)),
+        (None, None, Some(service_account)) => Ok(Grantee::ServiceAccount(service_account)),
+        (None, None, None) => Err(Problem::validation(vec![FieldError::new(
+            "accountId",
+            "required",
+        )])),
+        (_, Some(_), _) => Err(Problem::validation(vec![FieldError::new(
+            "groupId",
+            "not_allowed",
+        )])),
+        (Some(_), None, Some(_)) => Err(Problem::validation(vec![FieldError::new(
+            "serviceAccountId",
+            "not_allowed",
+        )])),
+    }
+}
+
 fn grant_problem(conflict: GrantConflict) -> Problem {
     let field =
         |name: &'static str, code: &'static str| Problem::validation(vec![FieldError::new(name, code)]);
@@ -225,6 +263,7 @@ fn grant_problem(conflict: GrantConflict) -> Problem {
         GrantConflict::RoleNotFound => field("roleId", "not_found"),
         GrantConflict::UnknownMember => field("accountId", "unknown_member"),
         GrantConflict::GroupNotFound => field("groupId", "not_found"),
+        GrantConflict::ServiceAccountNotFound => field("serviceAccountId", "not_found"),
         GrantConflict::Exists => Problem::new(ErrorCode::NodeGrantExists),
     }
 }
@@ -279,7 +318,7 @@ pub async fn access(
     tag = TAG,
     security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "grantNodeRole",
-    summary = "Grant a role on a node to a member or a group",
+    summary = "Grant a role on a node to a member, a group or a service account",
     description = "The role applies on the node and on its descendants, from the next request. \
                    Tenant admins, and the members with `manage_members` on the node, for roles \
                    within their own permissions there.",
@@ -288,7 +327,8 @@ pub async fn access(
     responses(
         (status = 201, description = "Granted", body = AccessView),
         (status = 400, description = "`validation_failed`: `roleId` `not_found`; `accountId` (`required`, \
-                                      `unknown_member`); `groupId` (`not_found`, `not_allowed` with `accountId`)", body = ProblemBody, content_type = PROBLEM_JSON),
+                                      `unknown_member`); `groupId` `not_found`; `serviceAccountId` `not_found`; \
+                                      `groupId` or `serviceAccountId` `not_allowed` beside another grantee", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied`: `manage_members` is missing on this node; \
                                       `forbidden`: the role is beyond the member's own permissions; \
@@ -305,22 +345,7 @@ pub async fn grant(
     ApiJson(body): ApiJson<GrantBody>,
 ) -> Result<Response, Problem> {
     let manager = manager(&state, &mut tx, id).await?;
-    let grantee = match (body.account_id, body.group_id) {
-        (Some(account), None) => Grantee::Member(account),
-        (None, Some(group)) => Grantee::Group(group),
-        (None, None) => {
-            return Err(Problem::validation(vec![FieldError::new(
-                "accountId",
-                "required",
-            )]));
-        }
-        (Some(_), Some(_)) => {
-            return Err(Problem::validation(vec![FieldError::new(
-                "groupId",
-                "not_allowed",
-            )]));
-        }
-    };
+    let grantee = grantee_of(&body)?;
     let Some(role) = infra::roles::find(&mut tx, body.role_id).await? else {
         return Err(grant_problem(GrantConflict::RoleNotFound));
     };
@@ -536,12 +561,41 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_grant_goes_to_exactly_one_member_group_or_service_account() {
+        let id = Uuid::from_u128(7);
+        let body = |account, group, service_account| GrantBody {
+            role_id: Uuid::from_u128(1),
+            account_id: account,
+            group_id: group,
+            service_account_id: service_account,
+        };
+        assert_eq!(
+            grantee_of(&body(Some(id), None, None)).unwrap(),
+            Grantee::Member(id)
+        );
+        assert_eq!(
+            grantee_of(&body(None, Some(id), None)).unwrap(),
+            Grantee::Group(id)
+        );
+        assert_eq!(
+            grantee_of(&body(None, None, Some(id))).unwrap(),
+            Grantee::ServiceAccount(id)
+        );
+        let field_of = |body: GrantBody| grantee_of(&body).unwrap_err().errors[0].field.clone();
+        assert_eq!(field_of(body(None, None, None)), "accountId");
+        assert_eq!(field_of(body(Some(id), Some(id), None)), "groupId");
+        assert_eq!(field_of(body(None, Some(id), Some(id))), "groupId");
+        assert_eq!(field_of(body(Some(id), None, Some(id))), "serviceAccountId");
+    }
+
+    #[test]
     fn conflicts_become_stable_problems() {
         let cases = [
             (GrantConflict::NodeNotFound, 404, "not_found"),
             (GrantConflict::RoleNotFound, 400, "validation_failed"),
             (GrantConflict::UnknownMember, 400, "validation_failed"),
             (GrantConflict::GroupNotFound, 400, "validation_failed"),
+            (GrantConflict::ServiceAccountNotFound, 400, "validation_failed"),
             (GrantConflict::Exists, 409, "node.grant_exists"),
         ];
         for (conflict, status, code) in cases {

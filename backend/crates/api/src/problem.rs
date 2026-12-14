@@ -180,6 +180,13 @@ pub enum ErrorCode {
     RequestTypeLimit,
     DashboardLimit,
     ApiTokenLimit,
+    /// A service account (L15-US04) calls what only a person has: watching,
+    /// notification preferences, saved filters, dashboards, exports, time
+    /// entries.
+    ServiceAccountNotAllowed,
+    ServiceAccountNameTaken,
+    /// A token asked for a disabled service account.
+    ServiceAccountDisabled,
     /// OAuth: an authorization request of an unknown client.
     OAuthInvalidClient,
     /// OAuth: an authorization request naming a redirect URI its client did
@@ -202,7 +209,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 148] = [
+    pub const ALL: [Self; 151] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -336,6 +343,9 @@ impl ErrorCode {
         Self::RequestTypeLimit,
         Self::DashboardLimit,
         Self::ApiTokenLimit,
+        Self::ServiceAccountNotAllowed,
+        Self::ServiceAccountNameTaken,
+        Self::ServiceAccountDisabled,
         Self::OAuthInvalidClient,
         Self::OAuthInvalidRedirectUri,
         Self::GadgetLimit,
@@ -485,6 +495,9 @@ impl ErrorCode {
             Self::RequestTypeLimit => "request_type.limit",
             Self::DashboardLimit => "dashboard.limit",
             Self::ApiTokenLimit => "api_token.limit",
+            Self::ServiceAccountNotAllowed => "service_account.not_allowed",
+            Self::ServiceAccountNameTaken => "service_account.name_taken",
+            Self::ServiceAccountDisabled => "service_account.disabled",
             Self::OAuthInvalidClient => "oauth.invalid_client",
             Self::OAuthInvalidRedirectUri => "oauth.invalid_redirect_uri",
             Self::GadgetLimit => "dashboard.gadget_limit",
@@ -544,7 +557,8 @@ impl ErrorCode {
             | Self::PortalSignUpDisabled
             | Self::PortalOrganizationSignIn
             | Self::PortalAnonymousDisabled
-            | Self::PortalTrackingLinkInvalid => StatusCode::FORBIDDEN,
+            | Self::PortalTrackingLinkInvalid
+            | Self::ServiceAccountNotAllowed => StatusCode::FORBIDDEN,
             Self::OidcProviderUnreachable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
@@ -638,6 +652,8 @@ impl ErrorCode {
             | Self::RequestTypeLimit
             | Self::DashboardLimit
             | Self::ApiTokenLimit
+            | Self::ServiceAccountNameTaken
+            | Self::ServiceAccountDisabled
             | Self::GadgetLimit
             | Self::ShareLimit
             | Self::PortalInvitationPending
@@ -809,6 +825,9 @@ impl ErrorCode {
             Self::RequestTypeLimit => "This portal has the maximum number of request types",
             Self::DashboardLimit => "You have the maximum number of dashboards",
             Self::ApiTokenLimit => "You have the maximum number of active API tokens in this organization",
+            Self::ServiceAccountNotAllowed => "A service account cannot do this: it is for people only",
+            Self::ServiceAccountNameTaken => "Another service account already has this name",
+            Self::ServiceAccountDisabled => "This service account is disabled",
             Self::OAuthInvalidClient => "This application is not registered in this organization",
             Self::OAuthInvalidRedirectUri => {
                 "This application asked to return to an address it did not register"
@@ -1261,7 +1280,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 141] = [
+        let expected: [(ErrorCode, u16); 144] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1383,6 +1402,9 @@ mod tests {
             (ErrorCode::RequestTypeLimit, 409),
             (ErrorCode::DashboardLimit, 409),
             (ErrorCode::ApiTokenLimit, 409),
+            (ErrorCode::ServiceAccountNotAllowed, 403),
+            (ErrorCode::ServiceAccountNameTaken, 409),
+            (ErrorCode::ServiceAccountDisabled, 409),
             (ErrorCode::OAuthInvalidClient, 400),
             (ErrorCode::OAuthInvalidRedirectUri, 400),
             (ErrorCode::GadgetLimit, 409),

@@ -4,6 +4,7 @@ import { HolderKind, NodeAccess, NodeType } from 'ui';
 export const HOLDER_ICONS: Record<HolderKind, string> = {
   member: 'person',
   group: 'group',
+  service_account: 'smart_toy',
 };
 
 /** A translation key with its parameters. */

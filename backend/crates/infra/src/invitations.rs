@@ -138,9 +138,8 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Invitation
         Row,
         r#"
         SELECT i.id, i.email, i.account_type, i.tenant_role, i.status, i.expires_at,
-               a.display_name AS "invited_by_name?", i.version, i.created_at
+               app_member_name(i.invited_by) AS "invited_by_name?", i.version, i.created_at
         FROM invitation i
-        LEFT JOIN account a ON a.id = i.invited_by
         WHERE i.id = $1
         "#,
         id
@@ -172,9 +171,8 @@ pub async fn list_open(
         Row,
         r#"
         SELECT i.id, i.email, i.account_type, i.tenant_role, i.status, i.expires_at,
-               a.display_name AS "invited_by_name?", i.version, i.created_at
+               app_member_name(i.invited_by) AS "invited_by_name?", i.version, i.created_at
         FROM invitation i
-        LEFT JOIN account a ON a.id = i.invited_by
         WHERE i.status = 'pending'
           AND ($1::text IS NULL OR i.email LIKE $1)
           AND ($2::text IS NULL OR i.account_type = $2)
@@ -273,9 +271,8 @@ pub async fn find_by_token(
         Row,
         r#"
         SELECT i.id, i.email, i.account_type, i.tenant_role, i.status, i.expires_at,
-               a.display_name AS "invited_by_name?", i.version, i.created_at
+               app_member_name(i.invited_by) AS "invited_by_name?", i.version, i.created_at
         FROM invitation i
-        LEFT JOIN account a ON a.id = i.invited_by
         WHERE i.token_hash = $1 AND i.status = 'pending' AND i.expires_at > now()
         "#,
         token_hash

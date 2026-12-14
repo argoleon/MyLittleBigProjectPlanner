@@ -405,7 +405,7 @@ pub async fn list(
         )),
         (status = 400, description = "`validation_failed`: `duration` or `minutes` (`required`, `invalid`, `out_of_range`: not more than nothing and at most 24 h, `day_limit`: the member's day past 24 h, `not_allowed`: both given), `workDate` (`in_future`), `comment` (`too_long`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`permission.denied`, `csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -416,6 +416,7 @@ pub async fn create(
     ApiPath(id_or_key): ApiPath<String>,
     ApiJson(body): ApiJson<TimeEntryBody>,
 ) -> Result<Response, Problem> {
+    let account = tx.person()?;
     let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
     let acting = acting(&state, &mut tx, project.id).await?;
     if !rules::can_log(&acting) {
@@ -423,7 +424,6 @@ pub async fn create(
     }
     ensure_changeable(&project)?;
     let remaining = remaining_work::asked(body.remaining.as_deref(), body.remaining_minutes)?;
-    let account = tx.account_id();
     let (minutes, comment) = checked(&mut tx, &body, account, None).await?;
     let author = tx.author();
     let resource = infra::resources::find_by_account(&mut tx, account)

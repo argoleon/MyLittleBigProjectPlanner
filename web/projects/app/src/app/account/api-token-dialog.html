@@ -21,10 +21,14 @@
     <button matButton="filled" type="button" class="done" (click)="done()">{{ 'account.apiTokens.done' | transloco }}</button>
   </mat-dialog-actions>
 } @else {
-  <h2 mat-dialog-title>{{ 'account.apiTokens.createTitle' | transloco }}</h2>
+  @if (serviceAccount; as account) {
+    <h2 mat-dialog-title>{{ 'admin.serviceAccounts.tokens.createTitle' | transloco: { name: account.name } }}</h2>
+  } @else {
+    <h2 mat-dialog-title>{{ 'account.apiTokens.createTitle' | transloco }}</h2>
+  }
   <form [formGroup]="form" (ngSubmit)="save()" novalidate>
     <mat-dialog-content class="fields">
-      <p class="intro">{{ 'account.apiTokens.createIntro' | transloco }}</p>
+      <p class="intro">{{ (serviceAccount ? 'admin.serviceAccounts.tokens.createIntro' : 'account.apiTokens.createIntro') | transloco }}</p>
       @if (errorKey(); as errorKey) {
         <p class="message error" role="alert">{{ errorKey | transloco }}</p>
       }

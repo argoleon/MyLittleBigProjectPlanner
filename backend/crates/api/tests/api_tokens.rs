@@ -609,7 +609,9 @@ async fn a_member_holds_fifty_active_tokens_per_tenant_at_most() {
         expires_on: domain::dates::Date::from_ymd(2099, 1, 1).unwrap(),
     };
     for _ in 0..domain::api_tokens::MAX_ACTIVE_TOKENS {
-        infra::api_tokens::create(&mut tx, account, &new).await.unwrap();
+        infra::api_tokens::create(&mut tx, infra::api_tokens::Owner::Account(account), &new)
+            .await
+            .unwrap();
     }
     tx.commit().await.unwrap();
 

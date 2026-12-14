@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT g.node_id, g.role_id, g.account_id, g.group_id\n        FROM node_role_grant g\n        JOIN node_closure c ON c.ancestor_id = g.node_id AND c.descendant_id = $1\n        WHERE g.account_id = $2\n           OR g.group_id IN (SELECT gm.group_id FROM group_member gm WHERE gm.account_id = $2)\n        ",
+  "query": "\n        SELECT g.node_id, g.role_id, g.account_id, g.group_id\n        FROM node_role_grant g\n        JOIN node_closure c ON c.ancestor_id = g.node_id AND c.descendant_id = $1\n        WHERE g.account_id = $2\n           OR g.service_account_id = $2\n           OR g.group_id IN (SELECT gm.group_id FROM group_member gm WHERE gm.account_id = $2)\n        ",
   "describe": {
     "columns": [
       {
@@ -61,5 +61,5 @@
       true
     ]
   },
-  "hash": "e9bab96185a9329b10476e2fa468d8381d04f62ffeb772cea1ee0d6331f040b8"
+  "hash": "f933d3c6538cb7d01a27e8376d264f10c3555ea68752786aee615f0789f80325"
 }

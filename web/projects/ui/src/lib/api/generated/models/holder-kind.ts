@@ -3,7 +3,7 @@
 
 
 /**
- * Whether a role is held by a member or by a group.
+ * Whether a role is held by a member, a group or a service account.
  */
-export type HolderKind = 'member' | 'group';
+export type HolderKind = 'member' | 'group' | 'service_account';
 
