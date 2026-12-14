@@ -242,6 +242,8 @@ async fn role_holders(
             crate::grants::Holder::Group { id, .. } => {
                 holders.extend(group_members(conn, id).await?);
             }
+            // Never notified (L15-US04).
+            crate::grants::Holder::ServiceAccount { .. } => {}
         }
     }
     Ok(holders)

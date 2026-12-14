@@ -28,7 +28,7 @@ describe('originLabel', () => {
 });
 
 describe('HOLDER_ICONS', () => {
-  it('tells members from groups', () => {
-    expect(HOLDER_ICONS).toEqual({ member: 'person', group: 'group' });
+  it('tells members, groups and service accounts apart', () => {
+    expect(HOLDER_ICONS).toEqual({ member: 'person', group: 'group', service_account: 'smart_toy' });
   });
 });

@@ -524,7 +524,7 @@ async fn the_access_of_a_node_tells_direct_grants_from_inherited_ones() {
         .map(|a| {
             let holder = match &a.holder {
                 Holder::Member { .. } => "member",
-                Holder::Group { name, .. } => name.as_str(),
+                Holder::Group { name, .. } | Holder::ServiceAccount { name, .. } => name.as_str(),
             };
             (
                 a.direct,
@@ -708,7 +708,7 @@ async fn grants_never_leak_between_tenants() {
     let found = grants::candidates(&mut b, None, 50).await.unwrap();
     assert!(found.iter().all(|c| match c {
         Candidate::Member { account_id, .. } => *account_id != lucas && *account_id != admin_a,
-        Candidate::Group { id, .. } => *id != team_a,
+        Candidate::Group { id, .. } | Candidate::ServiceAccount { id, .. } => *id != team_a,
     }));
     assert!(
         found

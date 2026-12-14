@@ -25,6 +25,9 @@ const TENANT_ID_EXEMPT: &[&str] = &[
     // Notification preferences belong to the account, for every tenant
     // (L05-US07); row-level security keys them on the signed-in account.
     "notification_settings",
+    // Every account and service account under its own id (L15-US04): what
+    // a tenant reads of it follows the row-level security of both.
+    "principal",
 ];
 
 /// Pool for the runtime role. Connections open lazily, so the service starts

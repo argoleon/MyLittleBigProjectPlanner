@@ -332,6 +332,11 @@ export const routes: Routes = [
             loadComponent: () => import('./admin/groups-tab').then((m) => m.GroupsTab),
           },
           {
+            path: 'service-accounts',
+            title: 'admin.tabs.serviceAccounts',
+            loadComponent: () => import('./admin/service-accounts-tab').then((m) => m.ServiceAccountsTab),
+          },
+          {
             path: 'roles',
             title: 'admin.tabs.roles',
             loadComponent: () => import('./admin/roles-tab').then((m) => m.RolesTab),

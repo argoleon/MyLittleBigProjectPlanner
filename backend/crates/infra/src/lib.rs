@@ -87,6 +87,7 @@ pub mod screens;
 pub mod search;
 pub mod series_edits;
 pub mod series_load;
+pub mod service_accounts;
 pub mod sessions;
 pub mod shutdown;
 pub mod sprints;

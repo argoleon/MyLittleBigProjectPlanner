@@ -179,7 +179,7 @@ fn default_name() -> String {
         (status = 400, description = "`query.invalid`; `validation_failed`: `columns` (`required`, \
                                       `too_many`), `columns.{i}` (`unknown_field`, `duplicate`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`export.too_large`: more than 100,000 tickets", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 503, description = "`storage.unavailable`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -190,10 +190,10 @@ pub async fn create(
     accept: AcceptLanguage,
     ApiJson(body): ApiJson<ExportBody>,
 ) -> Result<Response, Problem> {
+    let account = tx.person()?;
     let columns = domain::export::columns(&body.columns).map_err(|e| Problem::validation(vec![e]))?;
     let query = domain::query::parse(&body.query).map_err(|e| query_problem(&e))?;
     let storage = storage_of(&state)?;
-    let account = tx.account_id();
     let total = repo::count(&mut tx, account, &query)
         .await
         .map_err(produce_problem)?;

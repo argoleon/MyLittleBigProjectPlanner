@@ -6,7 +6,9 @@
 //! in the tenant of the request, so a token of another tenant is never
 //! found. Its owner lists and revokes their tokens of every tenant with
 //! [`list_mine`] and [`revoke_mine`] (owner-defined functions answering for
-//! `app.account_id` only).
+//! `app.account_id` only). Tenant admins manage the tokens of the tenant's
+//! service accounts (L15-US04) with [`list_of_service_account`] and
+//! [`revoke_of_service_account`].
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -36,11 +38,35 @@ pub struct MyToken {
     pub created_at: OffsetDateTime,
 }
 
+/// Who a token acts as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Owner {
+    /// A member: one of their personal tokens.
+    Account(Uuid),
+    /// A service account of the tenant (L15-US04).
+    ServiceAccount(Uuid),
+}
+
+impl Owner {
+    pub const fn id(self) -> Uuid {
+        match self {
+            Self::Account(id) | Self::ServiceAccount(id) => id,
+        }
+    }
+
+    const fn columns(self) -> (Option<Uuid>, Option<Uuid>) {
+        match self {
+            Self::Account(id) => (Some(id), None),
+            Self::ServiceAccount(id) => (None, Some(id)),
+        }
+    }
+}
+
 /// A token found by its lookup id, to authenticate a request.
 #[derive(Debug, Clone)]
 pub struct StoredToken {
     pub id: Uuid,
-    pub account_id: Uuid,
+    pub owner: Owner,
     pub scopes: Vec<Scope>,
     pub expires_at: OffsetDateTime,
     pub revoked_at: Option<OffsetDateTime>,
@@ -75,42 +101,47 @@ fn new_lookup() -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-/// How many tokens `account` holds in the current tenant that still work.
-pub async fn count_active(conn: &mut PgConnection, account: Uuid) -> Result<i64, sqlx::Error> {
+/// How many tokens `owner` (a member or a service account) holds in the
+/// current tenant that still work.
+pub async fn count_active(conn: &mut PgConnection, owner: Owner) -> Result<i64, sqlx::Error> {
+    let (account, service_account) = owner.columns();
     sqlx::query_scalar!(
         r#"
         SELECT count(*) AS "count!"
         FROM api_token
-        WHERE account_id = $1 AND revoked_at IS NULL AND expires_at > now()
+        WHERE (account_id = $1 OR service_account_id = $2) AND revoked_at IS NULL AND expires_at > now()
         "#,
-        account
+        account,
+        service_account
     )
     .fetch_one(conn)
     .await
 }
 
-/// Serializes, until the transaction ends, the creations of `account`'s
+/// Serializes, until the transaction ends, the creations of `owner`'s
 /// tokens in the current tenant, so that two at once cannot both pass the
 /// limit.
-pub async fn lock_owner(conn: &mut PgConnection, account: Uuid) -> Result<(), sqlx::Error> {
+pub async fn lock_owner(conn: &mut PgConnection, owner: Owner) -> Result<(), sqlx::Error> {
     sqlx::query!(
         "SELECT pg_advisory_xact_lock(hashtextextended('api_token:' || app_current_tenant()::text || ':' || $1::uuid::text, 0))",
-        account
+        owner.id()
     )
     .execute(conn)
     .await?;
     Ok(())
 }
 
-/// Creates a token of `account` in the current tenant, checked by
+/// Creates a token of `owner` in the current tenant, checked by
 /// `domain::api_tokens::validate_new`. It works until the end of its last
-/// day in the owner's time zone (else the tenant's). Returns it with its
-/// value, which is never stored nor shown again.
+/// day in the member's time zone (else the tenant's, as for a service
+/// account). Returns it with its value, which is never stored nor shown
+/// again.
 pub async fn create(
     conn: &mut PgConnection,
-    account: Uuid,
+    owner: Owner,
     token: &NewToken,
 ) -> Result<(MyToken, String), sqlx::Error> {
+    let (account, service_account) = owner.columns();
     let lookup = new_lookup();
     let secret = random_token();
     let expires_on = sql_date(token.expires_on)
@@ -121,9 +152,9 @@ pub async fn create(
             SELECT coalesce((SELECT a.time_zone FROM account a WHERE a.id = $2), t.time_zone) AS name
             FROM tenant t WHERE t.id = app_current_tenant()
         )
-        INSERT INTO api_token (id, tenant_id, account_id, name, lookup, secret_hash, scopes,
-                               expires_on, expires_at)
-        SELECT $1, app_current_tenant(), $2, $3, $4, $5, $6, $7,
+        INSERT INTO api_token (id, tenant_id, account_id, service_account_id, name, lookup, secret_hash,
+                               scopes, expires_on, expires_at)
+        SELECT $1, app_current_tenant(), $2, $8, $3, $4, $5, $6, $7,
                (($7::date + 1)::timestamp AT TIME ZONE zone.name)
         FROM zone
         RETURNING id, tenant_id, name, scopes, expires_on, expires_at, last_used_at, created_at,
@@ -137,6 +168,7 @@ pub async fn create(
         token_hash(&secret),
         &codes_of(&token.scopes),
         expires_on,
+        service_account,
     )
     .fetch_one(conn)
     .await?;
@@ -163,7 +195,7 @@ pub async fn find_by_lookup(
 ) -> Result<Option<StoredToken>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
-        SELECT id, account_id, scopes, expires_at, revoked_at, last_used_at, secret_hash
+        SELECT id, account_id, service_account_id, scopes, expires_at, revoked_at, last_used_at, secret_hash
         FROM api_token
         WHERE lookup = $1
         "#,
@@ -171,14 +203,22 @@ pub async fn find_by_lookup(
     )
     .fetch_optional(conn)
     .await?;
-    Ok(row.map(|row| StoredToken {
-        id: row.id,
-        account_id: row.account_id,
-        scopes: scopes_of(&row.scopes),
-        expires_at: row.expires_at,
-        revoked_at: row.revoked_at,
-        last_used_at: row.last_used_at,
-        secret_hash: row.secret_hash,
+    Ok(row.and_then(|row| {
+        // The table's check gives it exactly one owner.
+        let owner = match (row.account_id, row.service_account_id) {
+            (Some(account), _) => Owner::Account(account),
+            (None, Some(service_account)) => Owner::ServiceAccount(service_account),
+            (None, None) => return None,
+        };
+        Some(StoredToken {
+            id: row.id,
+            owner,
+            scopes: scopes_of(&row.scopes),
+            expires_at: row.expires_at,
+            revoked_at: row.revoked_at,
+            last_used_at: row.last_used_at,
+            secret_hash: row.secret_hash,
+        })
     }))
 }
 
@@ -227,4 +267,62 @@ pub async fn revoke_mine(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx
     sqlx::query_scalar!(r#"SELECT app_revoke_my_api_token($1) AS "revoked!""#, id)
         .fetch_one(conn)
         .await
+}
+
+/// The tokens of the service account `service_account` of the current
+/// tenant, newest first, revoked ones left out.
+pub async fn list_of_service_account(
+    conn: &mut PgConnection,
+    service_account: Uuid,
+) -> Result<Vec<MyToken>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT k.id, k.tenant_id, t.slug, t.name AS tenant_name, k.name, k.scopes, k.expires_on, k.expires_at,
+               k.last_used_at, k.created_at
+        FROM api_token k
+        JOIN tenant t ON t.id = k.tenant_id
+        WHERE k.service_account_id = $1 AND k.revoked_at IS NULL
+        ORDER BY k.created_at DESC, k.id DESC
+        "#,
+        service_account
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| MyToken {
+            id: row.id,
+            tenant_id: row.tenant_id,
+            tenant_slug: row.slug,
+            tenant_name: row.tenant_name,
+            name: row.name,
+            scopes: scopes_of(&row.scopes),
+            expires_on: row.expires_on,
+            expires_at: row.expires_at,
+            last_used_at: row.last_used_at,
+            created_at: row.created_at,
+        })
+        .collect())
+}
+
+/// Revokes the token `id` of the service account `service_account` of the
+/// current tenant. False when it has no such token, or it was already
+/// revoked.
+pub async fn revoke_of_service_account(
+    conn: &mut PgConnection,
+    service_account: Uuid,
+    id: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let revoked = sqlx::query_scalar!(
+        r#"
+        UPDATE api_token SET revoked_at = now()
+        WHERE id = $1 AND service_account_id = $2 AND revoked_at IS NULL
+        RETURNING id
+        "#,
+        id,
+        service_account
+    )
+    .fetch_optional(conn)
+    .await?;
+    Ok(revoked.is_some())
 }

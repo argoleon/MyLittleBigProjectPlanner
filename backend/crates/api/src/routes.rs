@@ -77,6 +77,7 @@ use crate::roles;
 use crate::saved_filters;
 use crate::screens;
 use crate::search;
+use crate::service_accounts;
 use crate::sprints;
 use crate::sso;
 use crate::teams;
@@ -185,6 +186,14 @@ fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(groups::list, groups::create))
         .routes(routes!(groups::read, groups::update, groups::delete))
         .routes(routes!(groups::add_member, groups::remove_member))
+        .routes(routes!(service_accounts::list, service_accounts::create))
+        .routes(routes!(service_accounts::read, service_accounts::update))
+        .routes(routes!(
+            service_accounts::tokens,
+            service_accounts::create_service_token
+        ))
+        .routes(routes!(service_accounts::token_options))
+        .routes(routes!(service_accounts::revoke_service_token))
         .routes(routes!(roles::list, roles::create))
 }
 
