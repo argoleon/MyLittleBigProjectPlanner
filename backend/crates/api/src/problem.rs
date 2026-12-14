@@ -689,7 +689,9 @@ impl ErrorCode {
             Self::PayloadTooLarge => "The request body is too large",
             Self::UnsupportedMediaType => "Unsupported content type; send application/json",
             Self::PreconditionRequired => "This request needs an If-Match header",
-            Self::TooManyRequests => "Too many attempts; retry after the delay in Retry-After",
+            Self::TooManyRequests => {
+                "Too many attempts, or a rate limit of the API reached; retry after the delay in Retry-After"
+            }
             Self::Internal => "Internal server error",
             Self::Unauthenticated => "Sign-in required, or the session has ended",
             Self::Forbidden => "You are not allowed to do this",

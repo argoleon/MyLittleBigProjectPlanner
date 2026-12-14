@@ -357,6 +357,11 @@ export const routes: Routes = [
             loadComponent: () => import('./admin/forced-overloads-tab').then((m) => m.ForcedOverloadsTab),
           },
           {
+            path: 'quotas',
+            title: 'admin.tabs.quotas',
+            loadComponent: () => import('./admin/quotas-tab').then((m) => m.QuotasTab),
+          },
+          {
             path: 'configurations',
             title: 'admin.tabs.configurations',
             loadComponent: () => import('./configuration/configurations-tab').then((m) => m.ConfigurationsTab),

@@ -70,6 +70,8 @@ pub struct AppState {
     pub(crate) portal_quota: domain::portal_branding::QuotaDefaults,
     /// The limits portals set, as last read.
     pub(crate) portal_limits: Arc<crate::portal_quota::LimitCache>,
+    /// Requests a minute to the API (`crate::api_quota`).
+    pub(crate) api_limits: domain::api_quota::ApiLimits,
     /// What API tokens need to call each operation, read from the contract
     /// by the router; empty (every token refused) until then.
     pub(crate) scopes: Arc<ScopeTable>,
@@ -94,6 +96,7 @@ impl AppState {
             captcha_difficulty: domain::captcha::DEFAULT_DIFFICULTY,
             portal_quota: domain::portal_branding::QuotaDefaults::default(),
             portal_limits: Arc::default(),
+            api_limits: domain::api_quota::ApiLimits::default(),
             scopes: Arc::default(),
         }
     }
@@ -111,6 +114,14 @@ impl AppState {
     #[must_use]
     pub fn with_portal_quota(mut self, defaults: domain::portal_branding::QuotaDefaults) -> Self {
         self.portal_quota = defaults;
+        self
+    }
+
+    /// Takes the requests a minute to the API of `limits`
+    /// (`API_*_RATE_LIMIT_PER_MINUTE`).
+    #[must_use]
+    pub fn with_api_limits(mut self, limits: domain::api_quota::ApiLimits) -> Self {
+        self.api_limits = limits;
         self
     }
 
@@ -161,6 +172,8 @@ pub struct PublicTenantTx {
     tenant_id: Uuid,
     slug: String,
     default_locale: String,
+    /// The tenant's quota of API requests a minute, if it sets one.
+    api_quota: Option<i32>,
     tx: Transaction<'static, Postgres>,
 }
 
@@ -219,6 +232,7 @@ impl FromRequestParts<AppState> for PublicTenantTx {
             tenant_id: tenant.id,
             slug,
             default_locale: tenant.default_locale,
+            api_quota: tenant.quotas.api_requests_per_minute,
             tx,
         })
     }
@@ -265,6 +279,11 @@ impl TenantTx {
     /// The tenant's identifier in host names and links.
     pub fn slug(&self) -> &str {
         &self.inner.slug
+    }
+
+    /// The tenant's quota of API requests a minute, if it sets one.
+    pub(crate) const fn api_quota(&self) -> Option<i32> {
+        self.inner.api_quota
     }
 
     /// The signed-in member; for a service account (L15-US04), its name and
@@ -374,6 +393,12 @@ impl TenantTx {
         let (session_token, session) = state.auth.session_of(parts, inner.tenant_id).await?;
         let member =
             active_internal_member(&mut inner, session.account_id, ErrorCode::Unauthenticated).await?;
+        crate::api_quota::count(
+            parts,
+            state,
+            &[crate::api_quota::Counter::User(member.account_id)],
+        )
+        .await?;
         Ok(Self {
             inner,
             credential: Credential::Session {
@@ -407,6 +432,15 @@ impl TenantTx {
             }
             Owner::ServiceAccount(id) => enabled_service_account(&mut inner, id).await?,
         };
+        crate::api_quota::count(
+            parts,
+            state,
+            &[
+                crate::api_quota::Counter::Token(token.id),
+                crate::api_quota::Counter::Tenant(inner.tenant_id, inner.api_quota),
+            ],
+        )
+        .await?;
         check_scopes(parts, state, &token.scopes)?;
         if records_use(
             token.last_used_at.map(time::OffsetDateTime::unix_timestamp),
@@ -437,6 +471,15 @@ impl TenantTx {
             .await?
             .ok_or(Problem::new(ErrorCode::TokenInvalid))?;
         let member = active_internal_member(&mut inner, token.account_id, ErrorCode::TokenInvalid).await?;
+        crate::api_quota::count(
+            parts,
+            state,
+            &[
+                crate::api_quota::Counter::Grant(token.grant_id),
+                crate::api_quota::Counter::Tenant(inner.tenant_id, inner.api_quota),
+            ],
+        )
+        .await?;
         check_scopes(parts, state, &token.scopes)?;
         if records_use(
             token.grant_last_used_at.map(time::OffsetDateTime::unix_timestamp),

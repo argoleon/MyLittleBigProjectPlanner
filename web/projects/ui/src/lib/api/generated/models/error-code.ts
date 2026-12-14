@@ -19,7 +19,7 @@
  * | `payload_too_large` | 413 | The request body is too large |
  * | `unsupported_media_type` | 415 | Unsupported content type; send application/json |
  * | `precondition_required` | 428 | This request needs an If-Match header |
- * | `too_many_requests` | 429 | Too many attempts; retry after the delay in Retry-After |
+ * | `too_many_requests` | 429 | Too many attempts, or a rate limit of the API reached; retry after the delay in Retry-After |
  * | `internal` | 500 | Internal server error |
  * | `unauthenticated` | 401 | Sign-in required, or the session has ended |
  * | `forbidden` | 403 | You are not allowed to do this |

@@ -1,0 +1,41 @@
+<p class="intro">{{ 'admin.quotas.intro' | transloco }}</p>
+@if (quotas.error()) {
+  <ui-error-state [error]="quotas.error()" [headingLevel]="2" (retry)="quotas.reload()" />
+} @else if (view(); as view) {
+  <section class="block" aria-labelledby="quotas-api">
+    <h2 class="block-title" id="quotas-api">{{ 'admin.quotas.api' | transloco }}</h2>
+    <p class="hint">{{ 'admin.quotas.apiHint' | transloco }}</p>
+    <dl class="limits">
+      @for (limit of limits(); track limit.key) {
+        <div class="limit" [attr.data-limit]="limit.key">
+          <dt>
+            {{ 'admin.quotas.limits.' + limit.key | transloco }}
+            @if (limit.key === 'tenant') {
+              <span class="source">{{ 'admin.quotas.sources.' + view.api.tenantSource | transloco }}</span>
+            }
+          </dt>
+          <dd>{{ 'admin.quotas.perMinute' | transloco: { count: limit.perMinute } }}</dd>
+        </div>
+      }
+    </dl>
+  </section>
+
+  @if (storage(); as storage) {
+    <section class="block" aria-labelledby="quotas-storage">
+      <h2 class="block-title" id="quotas-storage">{{ 'admin.quotas.storage' | transloco }}</h2>
+      @if (storage.quota !== null) {
+        <p class="usage">{{ 'admin.quotas.used' | transloco: { used: storage.used, quota: storage.quota } }}</p>
+        <mat-progress-bar
+          mode="determinate"
+          [value]="storage.percent"
+          [attr.aria-label]="'admin.quotas.usedLabel' | transloco: { percent: storage.percent }"
+        />
+      } @else {
+        <p class="usage">{{ 'admin.quotas.usedUnlimited' | transloco: { used: storage.used } }}</p>
+      }
+    </section>
+  }
+  <p class="hint">{{ 'admin.quotas.changeHint' | transloco }}</p>
+} @else {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'admin.quotas.loading' | transloco" />
+}
