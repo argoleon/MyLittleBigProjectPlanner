@@ -48,7 +48,7 @@ function report(overrides: Partial<BulkAction> = {}): BulkAction {
     status: 'done',
     background: false,
     total: 3,
-    counts: { changed: 1, unchanged: 1, refused: 1, withParent: 0, waiting: 0 },
+    counts: { changed: 1, unchanged: 1, refused: 1, withParent: 0, waiting: 0, processed: 3, succeeded: 2, failed: 1 },
     items: [
       { issueId: 'i1', key: 'PLAT-1', outcome: 'changed', errors: [] },
       { issueId: 'i2', key: 'PLAT-2', outcome: 'unchanged', errors: [] },
@@ -189,7 +189,7 @@ describe('the report of a bulk action', () => {
       'report',
       report({
         kind: 'move',
-        counts: { changed: 1, unchanged: 0, refused: 1, withParent: 1, waiting: 1 },
+        counts: { changed: 1, unchanged: 0, refused: 1, withParent: 1, waiting: 1, processed: 3, succeeded: 2, failed: 1 },
         items: [
           { issueId: 'i1', key: 'PLAT-1', newKey: 'CRM-1', outcome: 'changed', errors: [] },
           { issueId: 'i2', key: 'PLAT-2', outcome: 'with_parent', errors: [] },
@@ -216,5 +216,23 @@ describe('the report of a bulk action', () => {
       '2 changed, 0 already so, 1 left unchanged · 1 waiting',
     );
     expect(await axeViolations(root)).toEqual([]);
+
+    // The refused ones alone (L15-US05).
+    expect(root.querySelector('.only-refused')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Only the 1 left unchanged');
+    const toggle = root.querySelector<HTMLButtonElement>('.only-refused button[role="switch"]');
+    toggle?.click();
+    await fixture.whenStable();
+    expect(Array.from(root.querySelectorAll('tbody tr td.key')).map((cell) => cell.textContent?.trim())).toEqual(['PLAT-4']);
+    toggle?.click();
+    await fixture.whenStable();
+    expect(root.querySelectorAll('tbody tr').length).toBe(4);
+  });
+
+  it('offers the refused ones alone only when some are, among others', async () => {
+    TestBed.configureTestingModule({ providers: [provideRouter([]), provideI18nTesting()] });
+    const fixture = TestBed.createComponent(BulkReport);
+    fixture.componentRef.setInput('report', report({ counts: { ...report().counts, refused: 0, failed: 0 } }));
+    await fixture.whenStable();
+    expect((fixture.nativeElement as HTMLElement).querySelector('.only-refused')).toBeNull();
   });
 });

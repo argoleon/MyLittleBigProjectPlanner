@@ -2715,7 +2715,9 @@
       "ticket": "Ticket",
       "outcome": "Résultat",
       "movedTo": "Déplacé : {{ key }}",
-      "running": "Toujours en cours : cette page le relit.",
+      "running": "Toujours en cours : cette page le suit au fil de l’avancement.",
+      "progress": "{{ processed }} tickets traités sur {{ total }}",
+      "onlyRefused": "Seulement les {{ count }} laissés tels quels",
       "gone": "Ce rapport a expiré (les rapports sont gardés 7 jours) ou n’est pas le vôtre."
     },
     "status": {

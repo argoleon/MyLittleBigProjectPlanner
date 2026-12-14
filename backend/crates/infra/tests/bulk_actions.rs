@@ -2,9 +2,12 @@
 //! row-level security keeps each tenant's actions and items to itself,
 //! an item's outcome is recorded once, the action counts down and, run in
 //! the background, tells its requester when done; a member reads their own.
+//! A background action signals its progress to its requester's browsers at
+//! most about once a second, and at its end (L15-US05).
 
 #![allow(clippy::unwrap_used)]
 
+use domain::audit::Origin;
 use domain::bulk::Outcome;
 use infra::accounts::TenantRole;
 use infra::bulk_actions::{self, Action, Done, ModifyParams, NewBulk, Selected};
@@ -40,6 +43,20 @@ fn done(outcome: Outcome) -> Done {
     }
 }
 
+/// The `bulk` signals queued for publication, in order.
+async fn bulk_signals(tx: &mut sqlx::PgConnection) -> Vec<serde_json::Value> {
+    let payloads: Vec<serde_json::Value> =
+        sqlx::query_scalar("SELECT payload FROM job WHERE kind = 'events.publish' ORDER BY created_at, id")
+            .fetch_all(tx)
+            .await
+            .unwrap();
+    payloads
+        .into_iter()
+        .flat_map(|p| p["signals"].as_array().cloned().unwrap_or_default())
+        .filter(|s| s["topic"] == "bulk")
+        .collect()
+}
+
 async fn done_events(tx: &mut sqlx::PgConnection) -> Vec<serde_json::Value> {
     sqlx::query_scalar("SELECT payload FROM outbox_event WHERE kind = 'bulk.done' ORDER BY created_at")
         .fetch_all(tx)
@@ -61,6 +78,7 @@ async fn a_background_action_counts_down_and_tells_its_requester_once_done() {
             account: lucas,
             action: &modify(),
             language: "en",
+            origin: Origin::Interface,
             background: true,
             selected: &selection(3),
             expires_at: expires,
@@ -141,6 +159,7 @@ async fn an_action_run_within_the_request_tells_nobody() {
             account: lucas,
             action: &modify(),
             language: "en",
+            origin: Origin::Interface,
             background: false,
             selected: &selection(1),
             expires_at: expires,
@@ -155,6 +174,82 @@ async fn an_action_run_within_the_request_tells_nobody() {
         Some(0)
     );
     assert!(done_events(&mut tx).await.is_empty());
+    assert!(
+        bulk_signals(&mut tx).await.is_empty(),
+        "the response is the report"
+    );
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_background_action_signals_its_progress_at_most_every_second_and_at_its_end() {
+    let db = TestDb::new().await;
+    let a = &db.tenant_a;
+    let lucas = db.add_member(a, TenantRole::Member).await.account_id;
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let (bulk, items) = bulk_actions::insert(
+        &mut tx,
+        &NewBulk {
+            id: new_id(),
+            account: lucas,
+            action: &modify(),
+            language: "en",
+            origin: Origin::Api,
+            background: true,
+            selected: &selection(4),
+            expires_at: OffsetDateTime::now_utc() + Duration::days(7),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(bulk.origin, Origin::Api, "kept for each ticket's history");
+    let read = bulk_actions::find(&mut tx, bulk.id).await.unwrap().unwrap();
+    assert_eq!(read.origin, Origin::Api);
+
+    // The first ticket done is told at once…
+    bulk_actions::record(&mut tx, &bulk, items[0].id, &done(Outcome::Changed))
+        .await
+        .unwrap();
+    let signals = bulk_signals(&mut tx).await;
+    assert_eq!(
+        signals,
+        [serde_json::json!({
+            "topic": "bulk",
+            "kind": "bulk.progressed",
+            "issueId": null,
+            "issueKey": null,
+            "projectId": null,
+            "actorId": lucas,
+            "recipients": [lucas],
+            "dashboardId": null,
+            "bulkId": bulk.id,
+        })]
+    );
+    // …the next ones within the second are not…
+    bulk_actions::record(&mut tx, &bulk, items[1].id, &done(Outcome::Changed))
+        .await
+        .unwrap();
+    assert_eq!(bulk_signals(&mut tx).await.len(), 1);
+    // …unless a second went by…
+    sqlx::query("UPDATE bulk_action SET signalled_at = now() - interval '2 seconds' WHERE id = $1")
+        .bind(bulk.id)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    bulk_actions::record(&mut tx, &bulk, items[2].id, &done(Outcome::Unchanged))
+        .await
+        .unwrap();
+    assert_eq!(bulk_signals(&mut tx).await.len(), 2);
+    // …and the last one always is, however soon.
+    bulk_actions::record(&mut tx, &bulk, items[3].id, &done(Outcome::Changed))
+        .await
+        .unwrap();
+    let signals = bulk_signals(&mut tx).await;
+    assert_eq!(signals.len(), 3);
+    assert_eq!(
+        signals.last().map(|s| (s["kind"].clone(), s["bulkId"].clone())),
+        Some((serde_json::json!("bulk.completed"), serde_json::json!(bulk.id)))
+    );
     tx.commit().await.unwrap();
 }
 
@@ -173,6 +268,7 @@ async fn bulk_actions_stay_in_their_tenant_and_with_their_member() {
             account: lucas,
             action: &modify(),
             language: "en",
+            origin: Origin::Interface,
             background: false,
             selected: &selection(2),
             expires_at: expires,
@@ -187,6 +283,7 @@ async fn bulk_actions_stay_in_their_tenant_and_with_their_member() {
             account: lucas,
             action: &modify(),
             language: "en",
+            origin: Origin::Interface,
             background: false,
             selected: &selection(1),
             expires_at: OffsetDateTime::now_utc() - Duration::seconds(1),

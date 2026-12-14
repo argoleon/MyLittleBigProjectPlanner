@@ -390,6 +390,7 @@ pub async fn dispatch(
                     actor_id: pending.actor_id,
                     recipients: Vec::new(),
                     dashboard_id: None,
+                    bulk_id: None,
                 });
             }
         }
@@ -404,6 +405,7 @@ pub async fn dispatch(
             actor_id: None,
             recipients: dispatched.in_app.clone(),
             dashboard_id: None,
+            bulk_id: None,
         });
     }
     if !signals.is_empty() {
