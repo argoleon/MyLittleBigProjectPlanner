@@ -78,7 +78,8 @@ pub async fn ancestry(conn: &mut PgConnection, node: Uuid) -> Result<Vec<Ancestr
         .collect())
 }
 
-/// The roles that reach `account_id` on `node`: granted to them or to one of
+/// The roles that reach `account_id` (a member, or a service account, whose
+/// own grants count like a member's) on `node`: granted to them or to one of
 /// their groups, there or above, as far as inheritance goes.
 pub async fn roles_reaching(
     conn: &mut PgConnection,
@@ -92,6 +93,7 @@ pub async fn roles_reaching(
         FROM node_role_grant g
         JOIN node_closure c ON c.ancestor_id = g.node_id AND c.descendant_id = $1
         WHERE g.account_id = $2
+           OR g.service_account_id = $2
            OR g.group_id IN (SELECT gm.group_id FROM group_member gm WHERE gm.account_id = $2)
         "#,
         node,
@@ -152,6 +154,7 @@ pub async fn sight(conn: &mut PgConnection, account_id: Uuid) -> Result<Sight, s
             JOIN role r ON r.id = g.role_id
             WHERE 'view' = ANY (r.permissions)
               AND (g.account_id = $1
+                   OR g.service_account_id = $1
                    OR g.group_id IN (SELECT gm.group_id FROM group_member gm WHERE gm.account_id = $1))
             UNION
             SELECT e.child_id
@@ -190,6 +193,7 @@ pub async fn sight(conn: &mut PgConnection, account_id: Uuid) -> Result<Sight, s
 pub enum Grantee {
     Member(Uuid),
     Group(Uuid),
+    ServiceAccount(Uuid),
 }
 
 /// Who holds a grant, with their name.
@@ -197,6 +201,7 @@ pub enum Grantee {
 pub enum Holder {
     Member { account_id: Uuid, display_name: String },
     Group { id: Uuid, name: String },
+    ServiceAccount { id: Uuid, name: String },
 }
 
 /// A grant that applies on a node: who, which role, and the node it was
@@ -221,14 +226,16 @@ pub async fn access(conn: &mut PgConnection, node: Uuid) -> Result<Vec<Access>, 
         SELECT g.id, g.role_id, r.label AS "label: Json<BTreeMap<String, String>>",
                g.node_id, o.node_type, o.name AS node_name,
                g.account_id, a.display_name AS "display_name?",
-               g.group_id, gr.name AS "group_name?"
+               g.group_id, gr.name AS "group_name?",
+               g.service_account_id, sa.name AS "service_account_name?"
         FROM node_role_grant g
         JOIN node_closure c ON c.ancestor_id = g.node_id AND c.descendant_id = $1
         JOIN node o ON o.id = g.node_id
         JOIN role r ON r.id = g.role_id
         LEFT JOIN account a ON a.id = g.account_id
         LEFT JOIN "group" gr ON gr.id = g.group_id
-        ORDER BY (g.node_id <> $1), lower(COALESCE(a.display_name, gr.name)), g.id
+        LEFT JOIN service_account sa ON sa.id = g.service_account_id
+        ORDER BY (g.node_id <> $1), lower(COALESCE(a.display_name, gr.name, sa.name)), g.id
         "#,
         node
     )
@@ -243,17 +250,21 @@ pub async fn access(conn: &mut PgConnection, node: Uuid) -> Result<Vec<Access>, 
         .into_iter()
         .filter(|row| sources.contains(&row.node_id.as_u128()))
         .filter_map(|row| {
-            let holder = match (row.account_id, row.group_id) {
-                (Some(account_id), _) => Holder::Member {
+            let holder = match (row.account_id, row.group_id, row.service_account_id) {
+                (Some(account_id), _, _) => Holder::Member {
                     account_id,
                     display_name: row.display_name.unwrap_or_default(),
                 },
-                (None, Some(id)) => Holder::Group {
+                (None, Some(id), _) => Holder::Group {
                     id,
                     name: row.group_name.unwrap_or_default(),
                 },
+                (None, None, Some(id)) => Holder::ServiceAccount {
+                    id,
+                    name: row.service_account_name.unwrap_or_default(),
+                },
                 // The table's check excludes it.
-                (None, None) => return None,
+                (None, None, None) => return None,
             };
             Some(Access {
                 grant_id: row.id,
@@ -289,6 +300,7 @@ pub enum GrantConflict {
     /// The grantee is no member of the tenant.
     UnknownMember,
     GroupNotFound,
+    ServiceAccountNotFound,
     /// The grantee already has this role on this node.
     Exists,
 }
@@ -299,20 +311,23 @@ pub async fn insert(
     conn: &mut PgConnection,
     new: &NewGrant,
 ) -> Result<Result<(), GrantConflict>, sqlx::Error> {
-    let (account_id, group_id) = match new.grantee {
-        Grantee::Member(id) => (Some(id), None),
-        Grantee::Group(id) => (None, Some(id)),
+    let (account_id, group_id, service_account_id) = match new.grantee {
+        Grantee::Member(id) => (Some(id), None, None),
+        Grantee::Group(id) => (None, Some(id), None),
+        Grantee::ServiceAccount(id) => (None, None, Some(id)),
     };
     let inserted = sqlx::query!(
         r#"
-        INSERT INTO node_role_grant (id, tenant_id, node_id, role_id, account_id, group_id, created_by)
-        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6)
+        INSERT INTO node_role_grant (id, tenant_id, node_id, role_id, account_id, group_id, service_account_id,
+                                     created_by)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7)
         "#,
         new.id,
         new.node,
         new.role,
         account_id,
         group_id,
+        service_account_id,
         new.created_by
     )
     .execute(conn)
@@ -324,9 +339,12 @@ pub async fn insert(
             Some("node_role_grant_role_fkey") => Ok(Err(GrantConflict::RoleNotFound)),
             Some("node_role_grant_member_fkey") => Ok(Err(GrantConflict::UnknownMember)),
             Some("node_role_grant_group_fkey") => Ok(Err(GrantConflict::GroupNotFound)),
-            Some("node_role_grant_member_idx" | "node_role_grant_group_idx") => {
-                Ok(Err(GrantConflict::Exists))
-            }
+            Some("node_role_grant_service_account_fkey") => Ok(Err(GrantConflict::ServiceAccountNotFound)),
+            Some(
+                "node_role_grant_member_idx"
+                | "node_role_grant_group_idx"
+                | "node_role_grant_service_account_idx",
+            ) => Ok(Err(GrantConflict::Exists)),
             _ => Err(sqlx::Error::Database(err)),
         },
         Err(err) => Err(err),
@@ -372,10 +390,15 @@ pub enum Candidate {
         id: Uuid,
         name: String,
     },
+    ServiceAccount {
+        id: Uuid,
+        name: String,
+    },
 }
 
-/// Up to `limit` groups, then up to `limit` active members, whose name (or
-/// email) holds `search` (all if `None`), each by name.
+/// Up to `limit` groups, then up to `limit` active members, then up to
+/// `limit` enabled service accounts, whose name (or email) holds `search`
+/// (all if `None`), each by name.
 pub async fn candidates(
     conn: &mut PgConnection,
     search: Option<&str>,
@@ -410,6 +433,18 @@ pub async fn candidates(
     )
     .fetch_all(&mut *conn)
     .await?;
+    let service_accounts = sqlx::query!(
+        r#"
+        SELECT id, name FROM service_account
+        WHERE disabled_at IS NULL AND ($1::text IS NULL OR lower(name) LIKE $1)
+        ORDER BY lower(name), id
+        LIMIT $2
+        "#,
+        pattern,
+        limit
+    )
+    .fetch_all(&mut *conn)
+    .await?;
     let groups = groups.into_iter().map(|row| Candidate::Group {
         id: row.id,
         name: row.name,
@@ -419,5 +454,9 @@ pub async fn candidates(
         display_name: row.display_name,
         email: row.email,
     });
-    Ok(groups.chain(members).collect())
+    let service_accounts = service_accounts.into_iter().map(|row| Candidate::ServiceAccount {
+        id: row.id,
+        name: row.name,
+    });
+    Ok(groups.chain(members).chain(service_accounts).collect())
 }

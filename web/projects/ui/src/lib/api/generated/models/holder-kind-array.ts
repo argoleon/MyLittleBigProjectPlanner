@@ -8,5 +8,6 @@ import { HolderKind } from './holder-kind';
  */
 export const HOLDER_KIND: HolderKind[] = [
   'member',
-  'group'
+  'group',
+  'service_account'
 ];

@@ -1000,7 +1000,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<DashboardList>, Problem> {
         )),
         (status = 400, description = "`validation_failed`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`dashboard.limit`, or `idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`Idempotency-Key` already used for another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -1010,12 +1010,12 @@ pub async fn create(
     headers: HeaderMap,
     ApiJson(body): ApiJson<NewDashboardBody>,
 ) -> Result<Response, Problem> {
+    let owner = tx.person()?;
     let key = match idempotency::start(&mut tx, &headers, &format!("POST {PATH}"), &body).await? {
         Start::Proceed(key) => key,
         Start::Replay(response) => return Ok(response),
     };
     rules::validate_name(&body.name).map_err(Problem::validation)?;
-    let owner = tx.account_id();
     if usize::try_from(repo::count_owned(&mut tx, owner).await?).unwrap_or(usize::MAX) >= MAX_OWNED {
         return Err(Problem::new(ErrorCode::DashboardLimit));
     }
@@ -1376,7 +1376,7 @@ pub async fn remove_gadget(
     responses(
         (status = 204, description = "Recorded"),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -1384,8 +1384,8 @@ pub async fn set_last_viewed(
     mut tx: TenantTx,
     ApiJson(body): ApiJson<LastViewedBody>,
 ) -> Result<StatusCode, Problem> {
+    let reader = tx.person()?;
     visible(&mut tx, body.dashboard_id).await?;
-    let reader = tx.account_id();
     repo::set_last_viewed(&mut tx, reader, body.dashboard_id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)

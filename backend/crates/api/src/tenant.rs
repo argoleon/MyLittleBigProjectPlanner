@@ -34,6 +34,7 @@ use axum::http::request::Parts;
 use domain::api_tokens::{Refusal, Scope, parse_token, records_use};
 use domain::tenancy::{Tenancy, tenant_slug_from_host};
 use infra::accounts::Member;
+use infra::api_tokens::Owner;
 use infra::grants::NodeGrants;
 use infra::health::Dependency;
 use infra::permissions::GrantSource;
@@ -228,8 +229,13 @@ impl FromRequestParts<AppState> for PublicTenantTx {
 enum Credential {
     /// The session cookie of the web front end.
     Session { token: String, session: Session },
-    /// A personal API token, with its scopes.
-    ApiToken { id: Uuid, scopes: Vec<Scope> },
+    /// An API token, with its scopes: a member's personal token, or a token
+    /// of a service account of the tenant (L15-US04).
+    ApiToken {
+        id: Uuid,
+        scopes: Vec<Scope>,
+        service_account: bool,
+    },
     /// An OAuth access token of an application the member authorized
     /// (L15-US03), with the scopes they granted it.
     OAuth { scopes: Vec<Scope> },
@@ -261,17 +267,42 @@ impl TenantTx {
         &self.inner.slug
     }
 
-    /// The signed-in member.
+    /// The signed-in member; for a service account (L15-US04), its name and
+    /// tenant role under its own id, internal, with no email.
     pub fn member(&self) -> &Member {
         &self.member
+    }
+
+    /// Whether the request comes from a service account (L15-US04), with one
+    /// of its tokens.
+    pub const fn is_service_account(&self) -> bool {
+        matches!(
+            self.credential,
+            Credential::ApiToken {
+                service_account: true,
+                ..
+            }
+        )
+    }
+
+    /// The account of the person making the request, for what only a person
+    /// has (watching, notification preferences, saved filters, dashboards,
+    /// exports, time entries); 403 `service_account.not_allowed` for a
+    /// service account.
+    pub fn person(&self) -> Result<Uuid, Problem> {
+        if self.is_service_account() {
+            return Err(Problem::new(ErrorCode::ServiceAccountNotAllowed));
+        }
+        Ok(self.member.account_id)
     }
 
     pub fn account_id(&self) -> Uuid {
         self.member.account_id
     }
 
-    /// Who writes, and from where, for the history of tickets: the member,
-    /// from the interface (a session cookie) or the API (a token). The MCP
+    /// Who writes, and from where, for the history of tickets: the member or
+    /// the service account, from the interface (a session cookie) or the API
+    /// (a token). The MCP
     /// server (L16) will set its own origin here.
     pub fn author(&self) -> infra::audit::Author {
         let origin = match self.credential {
@@ -370,7 +401,12 @@ impl TenantTx {
         if !token.secret_matches(secret) || !token.is_active(now) {
             return Err(invalid());
         }
-        let member = active_internal_member(&mut inner, token.account_id, ErrorCode::TokenInvalid).await?;
+        let member = match token.owner {
+            Owner::Account(account) => {
+                active_internal_member(&mut inner, account, ErrorCode::TokenInvalid).await?
+            }
+            Owner::ServiceAccount(id) => enabled_service_account(&mut inner, id).await?,
+        };
         check_scopes(parts, state, &token.scopes)?;
         if records_use(
             token.last_used_at.map(time::OffsetDateTime::unix_timestamp),
@@ -384,6 +420,7 @@ impl TenantTx {
             credential: Credential::ApiToken {
                 id: token.id,
                 scopes: token.scopes,
+                service_account: matches!(token.owner, Owner::ServiceAccount(_)),
             },
             member,
         })
@@ -455,6 +492,34 @@ async fn active_internal_member(
     // `app_my_memberships()` answers for this account only.
     infra::db::set_account(inner, member.account_id).await?;
     Ok(member)
+}
+
+/// The enabled service account `id` of the transaction's tenant, as the
+/// member the request acts as, set as the account of the transaction; 401
+/// `token_invalid` once disabled (L15-US04).
+async fn enabled_service_account(inner: &mut PublicTenantTx, id: Uuid) -> Result<Member, Problem> {
+    let account = infra::service_accounts::find(inner, id)
+        .await?
+        .filter(infra::service_accounts::ServiceAccount::enabled)
+        .ok_or(Problem::new(ErrorCode::TokenInvalid))?;
+    infra::db::set_account(inner, account.id).await?;
+    Ok(service_account_member(account))
+}
+
+/// A service account as the member a request acts as: its name, its tenant
+/// role, internal and active; no email, no preferences, no password.
+fn service_account_member(account: infra::service_accounts::ServiceAccount) -> Member {
+    Member {
+        account_id: account.id,
+        email: String::new(),
+        display_name: account.name,
+        locale: None,
+        time_zone: None,
+        account_type: domain::account::AccountType::Internal,
+        tenant_role: account.tenant_role,
+        active: true,
+        local_account: false,
+    }
 }
 
 /// Writes the last use of the token `id` of `tenant_id`, apart from the
@@ -650,5 +715,41 @@ impl FromRequestParts<AppState> for PortalTx {
             session_token,
             member,
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_service_account_acts_as_an_internal_member_under_its_own_name_and_role() {
+        let now = time::OffsetDateTime::now_utc();
+        let account = infra::service_accounts::ServiceAccount {
+            id: Uuid::from_u128(7),
+            name: "ERP sync".to_owned(),
+            description: None,
+            tenant_role: domain::account::TenantRole::ConfigurationAdmin,
+            disabled_at: None,
+            created_by: Some(Uuid::from_u128(1)),
+            created_by_name: Some("Claire Martin".to_owned()),
+            active_tokens: 1,
+            last_used_at: None,
+            created_at: now,
+            version: 1,
+        };
+        let member = service_account_member(account);
+        assert_eq!(member.account_id, Uuid::from_u128(7));
+        assert_eq!(member.display_name, "ERP sync");
+        assert_eq!(
+            member.tenant_role,
+            domain::account::TenantRole::ConfigurationAdmin
+        );
+        assert_eq!(member.account_type, domain::account::AccountType::Internal);
+        assert!(member.active);
+        // Nothing of a person: no email, no preferences, no local password.
+        assert!(member.email.is_empty());
+        assert_eq!((member.locale, member.time_zone), (None, None));
+        assert!(!member.local_account);
     }
 }

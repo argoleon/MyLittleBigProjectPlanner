@@ -273,7 +273,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<SavedFilterList>, Problem>
         (status = 400, description = "`validation_failed` (`sharing.groupIds`: `unknown_group` for a group not \
                                       of the tenant), or `query.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`saved_filter.name_taken`, or `idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`Idempotency-Key` already used for another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -283,12 +283,12 @@ pub async fn create(
     headers: HeaderMap,
     ApiJson(body): ApiJson<SavedFilterBody>,
 ) -> Result<Response, Problem> {
+    let owner = tx.person()?;
     let key = match idempotency::start(&mut tx, &headers, &format!("POST {PATH}"), &body).await? {
         Start::Proceed(key) => key,
         Start::Replay(response) => return Ok(response),
     };
     let input = checked(&body)?;
-    let owner = tx.account_id();
     let filter = repo::insert(&mut tx, infra::id::new_id(), owner, &input)
         .await?
         .map_err(conflict_problem)?;

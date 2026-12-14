@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT count(*) AS \"count!\"\n        FROM api_token\n        WHERE account_id = $1 AND revoked_at IS NULL AND expires_at > now()\n        ",
+  "query": "\n        SELECT count(*) AS \"count!\"\n        FROM api_token\n        WHERE (account_id = $1 OR service_account_id = $2) AND revoked_at IS NULL AND expires_at > now()\n        ",
   "describe": {
     "columns": [
       {
@@ -12,6 +12,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -19,5 +20,5 @@
       null
     ]
   },
-  "hash": "e3fb60981bb1fc87fd49eb32fc2683632d0d7b6ff629c2ff98da417fd2c20716"
+  "hash": "5fb148eb06f88b0cffbb5e3fe6a8e5c3c91736c57de7c671152c4a985e91d0a3"
 }

@@ -8,7 +8,7 @@
 use domain::api_tokens::{NewToken, Scope, parse_token};
 use domain::dates::Date;
 use infra::accounts::{self, AccountType, NewMember, TenantRole};
-use infra::api_tokens::{self, create, find_by_lookup, list_mine, revoke_mine};
+use infra::api_tokens::{self, Owner, create, find_by_lookup, list_mine, revoke_mine};
 use infra::db::{begin_tenant_tx, set_account};
 use infra::uuid::Uuid;
 use testkit::{SeedTenant, TestDb};
@@ -24,7 +24,7 @@ fn token(name: &str, scopes: &[Scope]) -> NewToken {
 /// Creates a token of `account` in `tenant`; returns its id and value.
 async fn issue(db: &TestDb, tenant: &SeedTenant, account: Uuid, new: &NewToken) -> (Uuid, String) {
     let mut tx = begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
-    let (created, value) = create(&mut tx, account, new).await.unwrap();
+    let (created, value) = create(&mut tx, Owner::Account(account), new).await.unwrap();
     tx.commit().await.unwrap();
     (created.id, value)
 }
@@ -64,7 +64,7 @@ async fn a_token_is_found_by_its_lookup_id_in_its_tenant_only() {
     let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
     let found = find_by_lookup(&mut tx, lookup).await.unwrap().unwrap();
     assert_eq!(found.id, id);
-    assert_eq!(found.account_id, member.account_id);
+    assert_eq!(found.owner, Owner::Account(member.account_id));
     assert_eq!(found.scopes, vec![Scope::TicketsRead]);
     assert!(found.secret_matches(secret));
     let mut wrong = secret.to_owned();
@@ -203,7 +203,7 @@ async fn expired_and_revoked_tokens_no_longer_work_nor_count() {
         assert!(!found.is_active(now));
     }
     assert_eq!(
-        api_tokens::count_active(&mut tx, member.account_id)
+        api_tokens::count_active(&mut tx, Owner::Account(member.account_id))
             .await
             .unwrap(),
         1

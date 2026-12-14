@@ -168,6 +168,7 @@
       "workload": "Charge",
       "members": "Membres",
       "groups": "Groupes",
+      "serviceAccounts": "Comptes de service",
       "roles": "Rôles",
       "configurations": "Configurations de projet",
       "forcedOverloads": "Surcharges forcées"
@@ -426,6 +427,55 @@
       "deleteTitle": "Supprimer l’application « {{ name }} » ?",
       "deleteMessage": "Tous les accès que les membres lui ont donnés s’arrêtent aussitôt. Cette action est définitive.",
       "delete": "Supprimer"
+    },
+    "serviceAccounts": {
+      "intro": "Les automatisations agissent en tant que compte de service : donnez-lui un rôle dans l’organisation, des rôles sur les nœuds comme à un membre, et des jetons d’API. Il ne se connecte jamais à l’application, et ce qu’il fait apparaît sous son nom.",
+      "add": "Nouveau compte de service",
+      "empty": "Aucun compte de service",
+      "emptyHint": "Créez-en un par automatisation (import ERP, chaîne d’intégration…) plutôt que d’utiliser un jeton personnel.",
+      "caption": "Comptes de service de l’organisation",
+      "columns": {
+        "name": "Nom",
+        "role": "Rôle dans l’organisation",
+        "status": "Statut",
+        "tokens": "Jetons actifs",
+        "lastUse": "Dernière utilisation"
+      },
+      "manageTokens": "Jetons",
+      "editOf": "Modifier {{ name }}",
+      "disableOf": "Désactiver {{ name }}",
+      "enableOf": "Réactiver {{ name }}",
+      "createTitle": "Nouveau compte de service",
+      "editTitle": "Modifier le compte de service",
+      "createIntro": "Il n’a pas de mot de passe et ne se connecte jamais. Donnez-lui des rôles sur les nœuds où il travaille depuis leur carte Accès, puis créez ses jetons.",
+      "name": "Nom",
+      "nameHint": "Ce qu’est l’automatisation, tel qu’affiché dans l’historique.",
+      "description": "Description",
+      "role": "Rôle dans l’organisation",
+      "roleHint": "Comme pour un membre : il limite les portées de ses jetons.",
+      "save": "Enregistrer",
+      "create": "Créer",
+      "saved": "{{ name }} enregistré.",
+      "created": "{{ name }} créé. Créez son premier jeton.",
+      "disabled": "{{ name }} désactivé : ses jetons sont refusés.",
+      "enabled": "{{ name }} réactivé : ses jetons fonctionnent de nouveau.",
+      "disableTitle": "Désactiver ce compte de service ?",
+      "disableMessage": "Les jetons de {{ name }} sont refusés dès leur prochain appel. Vous pourrez le réactiver ; il reste l’auteur de ce qu’il a fait.",
+      "disable": "Désactiver",
+      "tokens": {
+        "title": "Jetons de {{ name }}",
+        "intro": "Chaque jeton agit en tant que compte de service, dans ses rôles et les portées choisies, jusqu’à son dernier jour. Sa valeur n’est affichée qu’une fois.",
+        "create": "Nouveau jeton",
+        "disabled": "Ce compte de service est désactivé : ses jetons sont refusés et aucun nouveau ne peut être créé.",
+        "empty": "Aucun jeton",
+        "emptyHint": "Créez un jeton pour que l’automatisation appelle l’API.",
+        "caption": "Jetons de {{ name }}",
+        "revokeTitle": "Révoquer ce jeton ?",
+        "revokeMessage": "Le jeton {{ name }} de {{ account }} est refusé dès son prochain appel. Cette action est définitive.",
+        "revokeOf": "Révoquer le jeton {{ name }}",
+        "createTitle": "Nouveau jeton pour {{ name }}",
+        "createIntro": "Le jeton agit en tant que compte de service, avec ses rôles restreints aux portées choisies."
+      }
     }
   },
   "errors": {
@@ -757,6 +807,11 @@
     "oauth": {
       "invalid_client": "Cette application est inconnue dans cette organisation.",
       "invalid_redirect_uri": "Cette application a demandé à vous renvoyer vers une adresse qu’elle n’a pas enregistrée."
+    },
+    "service_account": {
+      "not_allowed": "Un compte de service ne peut pas faire cela : c’est réservé aux personnes.",
+      "name_taken": "Un autre compte de service porte déjà ce nom.",
+      "disabled": "Ce compte de service est désactivé : réactivez-le d’abord."
     }
   },
   "dialog": {
@@ -1054,7 +1109,8 @@
       "roleLabel": "Rôle :",
       "kind": {
         "member": "Membre",
-        "group": "Groupe"
+        "group": "Groupe",
+        "service_account": "Compte de service"
       },
       "empty": "Personne n’a encore de rôle ici. Les administrateurs de l’organisation voient tous les nœuds.",
       "note": "Les droits sont l’union des rôles directs et des rôles hérités de chaque parent.",
@@ -4474,6 +4530,12 @@
       "redirecting": "Retour vers l’application…",
       "invalidTitle": "Cette demande d’autorisation ne peut être acceptée",
       "invalidHint": "Revenez à l’application et connectez-la à nouveau. Si cela persiste, prévenez son éditeur."
+    }
+  },
+  "serviceAccount": {
+    "status": {
+      "enabled": "Actif",
+      "disabled": "Désactivé"
     }
   }
 }

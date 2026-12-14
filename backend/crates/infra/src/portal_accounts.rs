@@ -156,10 +156,9 @@ pub async fn find(
         Row,
         r#"
         SELECT i.id, i.portal_id, i.email, i.status, i.expires_at,
-               inviter.display_name AS "invited_by_name?", invitee.display_name AS "account_name?",
+               app_member_name(i.invited_by) AS "invited_by_name?", invitee.display_name AS "account_name?",
                i.accepted_at, i.version, i.created_at
         FROM portal_invitation i
-        LEFT JOIN account inviter ON inviter.id = i.invited_by
         LEFT JOIN account invitee ON invitee.id = i.account_id
         WHERE i.portal_id = $1 AND i.id = $2
         "#,
@@ -186,10 +185,9 @@ pub async fn list(
         Row,
         r#"
         SELECT i.id, i.portal_id, i.email, i.status, i.expires_at,
-               inviter.display_name AS "invited_by_name?", invitee.display_name AS "account_name?",
+               app_member_name(i.invited_by) AS "invited_by_name?", invitee.display_name AS "account_name?",
                i.accepted_at, i.version, i.created_at
         FROM portal_invitation i
-        LEFT JOIN account inviter ON inviter.id = i.invited_by
         LEFT JOIN account invitee ON invitee.id = i.account_id
         WHERE i.portal_id = $1
           AND ($2::text IS NULL OR i.email LIKE $2)
@@ -302,10 +300,9 @@ pub async fn find_by_token(
         Row,
         r#"
         SELECT i.id, i.portal_id, i.email, i.status, i.expires_at,
-               inviter.display_name AS "invited_by_name?", NULL::text AS "account_name?",
+               app_member_name(i.invited_by) AS "invited_by_name?", NULL::text AS "account_name?",
                i.accepted_at, i.version, i.created_at
         FROM portal_invitation i
-        LEFT JOIN account inviter ON inviter.id = i.invited_by
         WHERE i.token_hash = $1 AND i.status = 'pending' AND i.expires_at > now()
         "#,
         token_hash
