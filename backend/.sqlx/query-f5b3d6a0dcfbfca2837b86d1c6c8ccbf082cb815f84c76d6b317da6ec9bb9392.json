@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE oauth_access_token a SET revoked_at = now()\n        FROM oauth_grant g\n        WHERE a.token_hash = $1 AND g.id = a.grant_id AND g.client_id = $2 AND a.revoked_at IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Bytea",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5b3d6a0dcfbfca2837b86d1c6c8ccbf082cb815f84c76d6b317da6ec9bb9392"
+}

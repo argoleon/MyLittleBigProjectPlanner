@@ -8,6 +8,13 @@
 export interface AuthPolicy {
 
   /**
+   * The longest lifetime of a personal API token, 1 to 365 days (365 by
+   * default). Tokens already created keep their expiry. Always returned;
+   * absent from an update: unchanged.
+   */
+  apiTokenMaxLifetimeDays?: (number | null);
+
+  /**
    * Internal members sign in through an enabled OIDC provider of the
    * tenant, except the members marked as local accounts. Without an
    * enabled provider, nobody is held to it.
@@ -19,6 +26,13 @@ export interface AuthPolicy {
    * those without it enroll at their next sign-in.
    */
   localAccountsRequireMfa: boolean;
+
+  /**
+   * Applications may register themselves as OAuth clients (RFC 7591), as
+   * MCP clients do; each access still needs a member's consent. On by
+   * default. Always returned; absent from an update: unchanged.
+   */
+  oauthDynamicRegistration?: (boolean | null);
 
   /**
    * Request portal: sign-in with a link sent by email.

@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { Session } from '../../models/session';
 
 export interface GetSession$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `account,csrfToken`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getSession(http: HttpClient, rootUrl: string, params?: GetSession$Params, context?: HttpContext): Observable<StrictHttpResponse<Session>> {
   const rb = new RequestBuilder(rootUrl, getSession.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

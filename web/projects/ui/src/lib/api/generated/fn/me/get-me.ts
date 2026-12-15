@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { Me } from '../../models/me';
 
 export interface GetMe$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `accountType,displayName`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getMe(http: HttpClient, rootUrl: string, params?: GetMe$Params, context?: HttpContext): Observable<StrictHttpResponse<Me>> {
   const rb = new RequestBuilder(rootUrl, getMe.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

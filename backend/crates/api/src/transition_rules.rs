@@ -408,6 +408,7 @@ const MAX_ROLES: usize = 200;
     get,
     path = "/project-configs/transition-roles",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listTransitionRoles",
     summary = "List the roles a transition can be restricted to",
     description = "Tenant admins and configuration admins. Every role of the tenant, from the \
@@ -438,6 +439,7 @@ pub async fn roles(mut tx: TenantTx, accept: AcceptLanguage) -> Result<Response,
     get,
     path = "/project-configs/transition-candidates",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listTransitionCandidates",
     summary = "Search the groups and members transition rules can name",
     description = "Tenant admins and configuration admins. The groups, then the active members of \

@@ -94,7 +94,7 @@ pub struct MappingBody {
 /// The mapping of every removed status and type.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = NewMigration)]
+#[schema(as = NewMigration, example = json!({"statusMappings": [{"fromId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "toId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72"}], "typeMappings": []}))]
 pub struct StartBody {
     #[serde(default)]
     status_mappings: Vec<MappingBody>,
@@ -371,6 +371,7 @@ async fn with_draft(tx: &mut TenantTx, id: Uuid) -> Result<(configs_repo::Config
     get,
     path = "/project-configs/{id}/migration-plan",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getMigrationPlan",
     summary = "List what publishing the draft removes, to map",
     description = "Tenant admins and configuration admins. Each status and type the draft removes, \
@@ -415,6 +416,7 @@ pub async fn plan_of(
     post,
     path = "/project-configs/{id}/migrations",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "startMigration",
     summary = "Map what the draft removes and migrate its tickets, then publish",
     description = "Tenant admins and configuration admins. Every removed status and type of the \
@@ -522,6 +524,7 @@ pub async fn start(
     get,
     path = "/project-configs/{id}/migrations/{migrationId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getMigration",
     summary = "Follow a migration",
     description = "Tenant admins and configuration admins. Its state and the tickets moved so far.",

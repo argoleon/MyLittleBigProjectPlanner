@@ -30,6 +30,11 @@ export interface ListIssueActivity$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `action,actor`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listIssueActivity(http: HttpClient, rootUrl: string, params: ListIssueActivity$Params, context?: HttpContext): Observable<StrictHttpResponse<ActivityPage>> {
@@ -39,6 +44,7 @@ export function listIssueActivity(http: HttpClient, rootUrl: string, params: Lis
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -144,7 +144,9 @@ pub struct SettingsBody {
     /// Storage quota in bytes; `null` or absent: unlimited.
     #[schema(minimum = 1)]
     storage_quota_bytes: Option<i64>,
-    /// API requests per minute; `null` or absent: unlimited.
+    /// API requests a minute of all the tokens of the tenant together;
+    /// `null` or absent: the platform's default
+    /// (`API_TENANT_RATE_LIMIT_PER_MINUTE`, see `GET /api/v1/tenant/quotas`).
     #[schema(minimum = 1, maximum = 1_000_000)]
     api_rate_limit_per_minute: Option<i64>,
 }
@@ -212,7 +214,8 @@ pub struct NewTenantBody {
     /// `null` or absent: unlimited.
     #[schema(minimum = 1)]
     storage_quota_bytes: Option<i64>,
-    /// `null` or absent: unlimited.
+    /// API requests a minute of all the tokens of the tenant; `null` or
+    /// absent: the platform's default (`API_TENANT_RATE_LIMIT_PER_MINUTE`).
     #[schema(minimum = 1, maximum = 1_000_000)]
     api_rate_limit_per_minute: Option<i64>,
 }
@@ -268,7 +271,8 @@ pub struct TenantView {
     /// `null`: unlimited.
     #[schema(required = true)]
     storage_quota_bytes: Option<i64>,
-    /// `null`: unlimited.
+    /// API requests a minute of all the tokens of the tenant; `null`: the
+    /// platform's default (`API_TENANT_RATE_LIMIT_PER_MINUTE`).
     #[schema(required = true)]
     api_rate_limit_per_minute: Option<i32>,
     status: TenantStatusView,
@@ -395,6 +399,7 @@ fn to_json(view: &TenantView) -> Result<serde_json::Value, Problem> {
     get,
     path = "/platform/tenants",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "listTenants",
     summary = "List every tenant",
     description = "Platform super admin only. In creation order; follow `nextCursor` until it is `null`.",
@@ -437,6 +442,7 @@ pub async fn list(
     post,
     path = "/platform/tenants",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "createTenant",
     summary = "Create a tenant",
     description = "Platform super admin only. The tenant is reachable at once, at its `url`. \
@@ -511,6 +517,7 @@ pub async fn create(
     get,
     path = "/platform/tenants/{id}",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "getTenant",
     summary = "Read a tenant",
     description = "Platform super admin only.",
@@ -552,6 +559,7 @@ pub async fn read(
     put,
     path = "/platform/tenants/{id}",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "updateTenant",
     summary = "Change the settings and quotas of a tenant",
     description = "Platform super admin only. The slug cannot change.",
@@ -601,6 +609,7 @@ pub async fn update(
     delete,
     path = "/platform/tenants/{id}",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "deleteTenant",
     summary = "Delete a tenant and all its data",
     description = "Platform super admin only, confirmed by typing the tenant's slug in `confirm`. \

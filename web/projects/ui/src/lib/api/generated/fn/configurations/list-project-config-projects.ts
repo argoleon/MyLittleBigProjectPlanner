@@ -15,12 +15,18 @@ export interface ListProjectConfigProjects$Params {
  * Id of the configuration
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `archived,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listProjectConfigProjects(http: HttpClient, rootUrl: string, params: ListProjectConfigProjects$Params, context?: HttpContext): Observable<StrictHttpResponse<ConfigProjectList>> {
   const rb = new RequestBuilder(rootUrl, listProjectConfigProjects.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

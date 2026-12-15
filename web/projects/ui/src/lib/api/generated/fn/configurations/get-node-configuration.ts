@@ -20,6 +20,11 @@ export interface GetNodeConfiguration$Params {
  * Language of `name`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `id,isDefault`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getNodeConfiguration(http: HttpClient, rootUrl: string, params: GetNodeConfiguration$Params, context?: HttpContext): Observable<StrictHttpResponse<NodeConfiguration>> {
@@ -27,6 +32,7 @@ export function getNodeConfiguration(http: HttpClient, rootUrl: string, params: 
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -5,12 +5,16 @@
 use sqlx::postgres::PgConnection;
 use uuid::Uuid;
 
-/// `account` watches `issue`; nothing if it does already.
+/// `account` watches `issue`; nothing if it does already, or if it is a
+/// service account (L15-US04), which is never notified: the reporter or the
+/// author of a comment may be one.
 pub async fn watch(conn: &mut PgConnection, issue: Uuid, account: Uuid) -> Result<(), sqlx::Error> {
     sqlx::query!(
         r#"
         INSERT INTO issue_watcher (tenant_id, issue_id, account_id)
-        VALUES (app_current_tenant(), $1, $2)
+        SELECT app_current_tenant(), $1, p.id
+        FROM principal p
+        WHERE p.id = $2 AND p.kind = 'account'
         ON CONFLICT DO NOTHING
         "#,
         issue,

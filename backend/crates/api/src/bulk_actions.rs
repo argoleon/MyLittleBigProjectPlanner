@@ -9,27 +9,35 @@
 //! ticket is checked on its own: visible, editable by the member, its
 //! project active, its version locked; a refused one is reported, never
 //! changed, and never undoes the others.
+//!
+//! From the API (L15-US05): `Idempotency-Key` makes a replayed request
+//! answer the action already started (as it stands now) instead of starting
+//! another; each ticket's history records the request's origin; a script
+//! polls the action (`?outcome=refused` for the failures only), a browser
+//! also gets a `bulk` signal on `/api/v1/events` as it moves on.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::extract::State;
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use domain::bulk::{LIFETIME_DAYS, MAX, Outcome, Run, follows_parent, run_of, shared};
+use domain::bulk::{Counts, LIFETIME_DAYS, MAX, Outcome, Run, follows_parent, run_of, shared};
 use domain::fields::Step;
 use domain::issues::Priority;
 use domain::validation::FieldError;
 use infra::bulk_actions::{self as repo, Action, BulkAction, Context, Item, Mapping, ModifyParams, Selected};
 use infra::full_text::Audience;
+use infra::idempotency::{Claim, StoredResponse};
 use infra::issues::Issue;
 use infra::search::Context as SearchContext;
 use infra::tickets::moves::Prepared;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use time::{Date, Duration, OffsetDateTime};
-use utoipa::ToSchema;
+use utoipa::{IntoParams, ToSchema};
 
-use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
+use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
+use crate::idempotency;
 use crate::issue_changes::{
     DroppedFieldView, MappingBody, ProblemView, StatusNeedView, StatusTargetView, TypeNeedView,
     TypeTargetView, mappings, present,
@@ -42,12 +50,13 @@ use crate::search::{query_problem, search_problem};
 use crate::tenant::{AppState, TenantTx};
 
 pub const TAG: &str = "bulk-actions";
+const PATH: &str = "/api/v1/bulk-actions";
 
 /// The tickets a bulk action takes: those ticked, or all the results of a
 /// query.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = BulkSelection)]
+#[schema(as = BulkSelection, example = json!({"query": "project = PLAT AND assignee is EMPTY"}))]
 pub struct SelectionBody {
     /// The tickets ticked (up to 10,000).
     #[serde(default)]
@@ -112,7 +121,7 @@ pub struct BulkBody {
 /// A selection to plan a move for.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = BulkMovePlanFields)]
+#[schema(as = BulkMovePlanFields, example = json!({"selection": {"query": "project = PLAT AND status = \"To do\""}, "projectKey": "CRM", "statusMappings": [{"fromId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "toId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72"}], "typeMappings": []}))]
 pub struct MovePlanBody {
     selection: SelectionBody,
     project_key: String,
@@ -191,7 +200,7 @@ pub enum StatusView {
 }
 
 /// What became of a ticket.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 #[schema(as = BulkOutcome)]
 pub enum OutcomeView {
@@ -200,6 +209,17 @@ pub enum OutcomeView {
     Refused,
     /// Moved with its parent, selected too.
     WithParent,
+}
+
+impl From<OutcomeView> for Outcome {
+    fn from(outcome: OutcomeView) -> Self {
+        match outcome {
+            OutcomeView::Changed => Self::Changed,
+            OutcomeView::Unchanged => Self::Unchanged,
+            OutcomeView::Refused => Self::Refused,
+            OutcomeView::WithParent => Self::WithParent,
+        }
+    }
 }
 
 impl From<Outcome> for OutcomeView {
@@ -242,16 +262,39 @@ pub struct ItemView {
     errors: Vec<ItemErrorView>,
 }
 
-/// The counts of a bulk action's outcomes.
-#[derive(Debug, Default, Serialize, ToSchema)]
+/// The counts of a bulk action's outcomes: in detail, and as processed,
+/// succeeded (changed, unchanged or moved with its parent) and failed
+/// (refused).
+#[derive(Debug, Default, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = BulkCounts)]
 pub struct CountsView {
-    changed: usize,
-    unchanged: usize,
-    refused: usize,
-    with_parent: usize,
-    waiting: usize,
+    changed: u32,
+    unchanged: u32,
+    refused: u32,
+    with_parent: u32,
+    waiting: u32,
+    /// Done with, whatever became of them.
+    processed: u32,
+    /// Ended as asked.
+    succeeded: u32,
+    /// Left as they were, each with its reason.
+    failed: u32,
+}
+
+impl From<Counts> for CountsView {
+    fn from(counts: Counts) -> Self {
+        Self {
+            changed: counts.changed,
+            unchanged: counts.unchanged,
+            refused: counts.refused,
+            with_parent: counts.with_parent,
+            waiting: counts.waiting,
+            processed: counts.processed(),
+            succeeded: counts.succeeded(),
+            failed: counts.failed(),
+        }
+    }
 }
 
 /// A bulk action and its report.
@@ -266,7 +309,9 @@ pub struct BulkView {
     status: StatusView,
     background: bool,
     total: i32,
+    /// Of all its tickets, whichever `items` lists.
     counts: CountsView,
+    /// Its tickets in their order; only those of an `outcome` asked for.
     items: Vec<ItemView>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
@@ -278,16 +323,17 @@ pub struct BulkView {
 }
 
 fn bulk_view(bulk: &BulkAction, items: Vec<Item>) -> BulkView {
-    let mut counts = CountsView::default();
-    for item in &items {
-        match item.outcome {
-            Some(Outcome::Changed) => counts.changed += 1,
-            Some(Outcome::Unchanged) => counts.unchanged += 1,
-            Some(Outcome::Refused) => counts.refused += 1,
-            Some(Outcome::WithParent) => counts.with_parent += 1,
-            None => counts.waiting += 1,
-        }
-    }
+    bulk_view_of(bulk, items, None)
+}
+
+/// `bulk`'s view, its items only those whose outcome is `only` (if given);
+/// the counts always of all of them.
+fn bulk_view_of(bulk: &BulkAction, items: Vec<Item>, only: Option<Outcome>) -> BulkView {
+    let counts = Counts::of(items.iter().map(|i| i.outcome)).into();
+    let items: Vec<Item> = match only {
+        Some(only) => items.into_iter().filter(|i| i.outcome == Some(only)).collect(),
+        None => items,
+    };
     BulkView {
         id: bulk.id,
         kind: bulk.action.kind().as_str().to_owned(),
@@ -377,6 +423,7 @@ fn too_many(count: usize) -> Problem {
     post,
     path = "/bulk-actions/options",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getBulkOptions",
     summary = "What a bulk action can do on a selection",
     description = "The tickets selected that the member sees, whether they change in the request \
@@ -508,6 +555,7 @@ pub async fn options(
     post,
     path = "/bulk-actions/move-plan",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "planBulkMove",
     summary = "What moving a selection to a project takes",
     description = "The types and statuses of the selected tickets (and their sub-tasks) the target \
@@ -758,32 +806,59 @@ fn action_of(body: &ActionBody) -> Result<Action, Problem> {
     post,
     path = "/bulk-actions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createBulkAction",
     summary = "Change several tickets at once",
     description = "Any member, on the tickets they see. Each ticket is checked and changed on its \
                    own, in its own transaction, as its own edit, transition or move would be: \
                    `edit` on its project (and `create_ticket` on the target of a move), its project \
                    active, its version locked. A refused ticket is reported, never changed, and \
-                   never undoes the others. Up to 100 tickets: changed within the request, the \
+                   never undoes the others; its history records the change as made from the \
+                   interface or the API. Up to 100 tickets: changed within the request, the \
                    report answered (`200`). Beyond (up to 10,000): changed in the background \
-                   (`202`), the member notified when done.",
-    params(("Accept-Language" = Option<String>, Header, description = "Language of the report")),
+                   (`202`, `Location` of the action to poll), the member notified when done. \
+                   Sent again with the same `Idempotency-Key` (by the same member), the request \
+                   starts nothing more and answers the action started first, as it stands now \
+                   (`Idempotent-Replayed: true`).",
+    params(
+        ("Accept-Language" = Option<String>, Header, description = "Language of the report"),
+        ("Idempotency-Key" = Option<String>, Header, description = "Unique key of this bulk action, 1 to 255 visible ASCII characters"),
+    ),
     request_body = BulkBody,
     responses(
-        (status = 200, description = "Done: the report", body = BulkView),
-        (status = 202, description = "Running in the background", body = BulkView),
-        (status = 400, description = "`validation_failed`: `selection` (`required`: nothing selected or visible), `action` (`required`: nothing to modify), `action.statusKey`, `projectKey` (`not_found`); or `query.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 200, description = "Done: the report", body = BulkView, headers(
+            ("Location" = String, description = "URL of the bulk action"),
+        )),
+        (status = 202, description = "Running in the background", body = BulkView, headers(
+            ("Location" = String, description = "URL of the bulk action, to follow its progress"),
+        )),
+        (status = 400, description = "`validation_failed`: `selection` (`required`: nothing selected or visible), `action` (`required`: nothing to modify), `action.statusKey`, `projectKey` (`not_found`); `query.invalid`; or `idempotency_key.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 422, description = "`bulk.too_many`: more than 10,000 tickets", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 422, description = "`bulk.too_many`: more than 10,000 tickets; or `idempotency_key.reused`: the key already used for another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn create(
     State(state): State<AppState>,
     mut tx: TenantTx,
     accept: AcceptLanguage,
+    headers: HeaderMap,
     ApiJson(body): ApiJson<BulkBody>,
 ) -> Result<Response, Problem> {
+    let account = tx.account_id();
+    // The key is the member's: another member's request with the same key
+    // and body is another request.
+    let key = idempotency::key(&headers)?;
+    if let Some(key) = &key {
+        let hash = idempotency::request_hash(&format!("POST {PATH} {account}"), &body)?;
+        match infra::idempotency::claim(&mut tx, key, &hash).await? {
+            Claim::New => {}
+            Claim::Replay(stored) => return replay(tx, &accept, stored).await,
+            Claim::Mismatch => return Err(Problem::new(ErrorCode::IdempotencyKeyReused)),
+            Claim::InFlight => return Err(Problem::new(ErrorCode::IdempotencyKeyInFlight)),
+        }
+    }
     let action = action_of(&body.action)?;
     if let Action::Move { project_key, .. } = &action
         && infra::nodes::project_of_key(&mut tx, project_key)
@@ -814,8 +889,8 @@ pub async fn create(
             key: i.key.clone(),
         })
         .collect();
-    let account = tx.account_id();
     let tenant = tx.tenant_id();
+    let origin = tx.author().origin;
     let language = Language::of(&tx, &accept);
     let expires_at = OffsetDateTime::now_utc() + Duration::days(LIFETIME_DAYS);
     let (bulk, items) = repo::insert(
@@ -825,6 +900,7 @@ pub async fn create(
             account,
             action: &action,
             language: language.locale(),
+            origin,
             background,
             selected: &selected,
             expires_at,
@@ -845,11 +921,28 @@ pub async fn create(
             infra::jobs::enqueue(&mut tx, repo::ITEM_JOB, &job).await?;
         }
     }
-    tracing::info!(target: "audit", actor = %account, bulk = %bulk.id, kind = bulk.action.kind().as_str(), total = bulk.total, background, "bulk action asked");
+    let status = if background {
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::OK
+    };
+    let location = format!("{PATH}/{}", bulk.id);
+    if let Some(key) = &key {
+        // A replay answers the action as it stands then: the id is enough.
+        let stored = StoredResponse {
+            status: status.as_u16(),
+            body: serde_json::json!({"id": bulk.id}),
+            location: Some(location.clone()),
+            etag: None,
+        };
+        infra::idempotency::complete(&mut tx, key, &stored).await?;
+    }
+    tracing::info!(target: "audit", actor = %account, bulk = %bulk.id, kind = bulk.action.kind().as_str(), total = bulk.total, background, origin = origin.as_str(), "bulk action asked");
     tx.commit().await?;
     if background {
         let mut response = (StatusCode::ACCEPTED, ApiJson(bulk_view(&bulk, items))).into_response();
         language.headers(&mut response);
+        with_location(&mut response, &location);
         return Ok(response);
     }
 
@@ -870,7 +963,59 @@ pub async fn create(
     read.commit().await?;
     let mut response = ApiJson(bulk_view(&bulk, items)).into_response();
     language.headers(&mut response);
+    with_location(&mut response, &location);
     Ok(response)
+}
+
+fn with_location(response: &mut Response, location: &str) {
+    if let Ok(value) = HeaderValue::from_str(location) {
+        response.headers_mut().insert(header::LOCATION, value);
+    }
+}
+
+/// The answer to a request replayed with its `Idempotency-Key`: the bulk
+/// action it started, as it stands now, with the status first answered.
+/// Once the action expired, what was stored.
+async fn replay(
+    mut tx: TenantTx,
+    accept: &AcceptLanguage,
+    stored: StoredResponse,
+) -> Result<Response, Problem> {
+    let id = stored
+        .body
+        .get("id")
+        .and_then(|id| id.as_str())
+        .and_then(|id| id.parse::<Uuid>().ok());
+    let account = tx.account_id();
+    let found = match id {
+        Some(id) => repo::find_of(&mut tx, account, id).await?,
+        None => None,
+    };
+    let Some(bulk) = found else {
+        tx.commit().await?;
+        return Ok(idempotency::replay(stored));
+    };
+    let items = repo::items_of(&mut tx, bulk.id).await?;
+    let language = Language::of(&tx, accept);
+    tx.commit().await?;
+    let status = StatusCode::from_u16(stored.status).unwrap_or(StatusCode::OK);
+    let mut response = (status, ApiJson(bulk_view(&bulk, items))).into_response();
+    language.headers(&mut response);
+    with_location(&mut response, &format!("{PATH}/{}", bulk.id));
+    response
+        .headers_mut()
+        .insert(idempotency::REPLAYED_HEADER, HeaderValue::from_static("true"));
+    Ok(response)
+}
+
+/// Query of `GET /api/v1/bulk-actions/{id}`.
+#[derive(Debug, Default, Deserialize, IntoParams)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[into_params(parameter_in = Query)]
+pub struct ReadParams {
+    /// Only the tickets with this outcome (`refused`: the failures); the
+    /// counts stay those of all.
+    outcome: Option<OutcomeView>,
 }
 
 /// `GET /api/v1/bulk-actions/{id}`.
@@ -878,24 +1023,36 @@ pub async fn create(
     get,
     path = "/bulk-actions/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getBulkAction",
     summary = "A bulk action and its report",
-    description = "Its requester only, for 7 days: what became of each ticket, so far.",
-    params(("id" = Uuid, Path, description = "Id of the bulk action")),
+    description = "Its requester only, for 7 days: what became of each ticket, so far, and the \
+                   counts (processed, succeeded, failed). Poll it until `status` is `done`; a \
+                   browser is also told on `/api/v1/events` (`bulk`) as it moves on.",
+    params(("id" = Uuid, Path, description = "Id of the bulk action"), ReadParams),
     responses(
         (status = 200, description = "The bulk action", body = BulkView),
+        (status = 400, description = "`invalid_query`: unknown `outcome`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such bulk action of the member, or expired", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
-pub async fn read(mut tx: TenantTx, ApiPath(id): ApiPath<Uuid>) -> Result<ApiJson<BulkView>, Problem> {
+pub async fn read(
+    mut tx: TenantTx,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiQuery(params): ApiQuery<ReadParams>,
+) -> Result<ApiJson<BulkView>, Problem> {
     let account = tx.account_id();
     let bulk = repo::find_of(&mut tx, account, id)
         .await?
         .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no such bulk action"))?;
     let items = repo::items_of(&mut tx, id).await?;
     tx.commit().await?;
-    Ok(ApiJson(bulk_view(&bulk, items)))
+    Ok(ApiJson(bulk_view_of(
+        &bulk,
+        items,
+        params.outcome.map(Into::into),
+    )))
 }
 
 #[cfg(test)]

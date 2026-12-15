@@ -235,8 +235,12 @@ impl<S: Send + Sync> FromRequestParts<S> for ClientIp {
 }
 
 fn client_ip(parts: &Parts) -> String {
-    let forwarded = parts
-        .headers
+    client_ip_of(&parts.headers, &parts.extensions)
+}
+
+/// [`ClientIp`] of a request's headers and extensions.
+pub(crate) fn client_ip_of(headers: &HeaderMap, extensions: &axum::http::Extensions) -> String {
+    let forwarded = headers
         .get_all("x-forwarded-for")
         .iter()
         .filter_map(|value| value.to_str().ok())
@@ -246,8 +250,7 @@ fn client_ip(parts: &Parts) -> String {
     if let Some(ip) = forwarded {
         return ip.to_owned();
     }
-    parts
-        .extensions
+    extensions
         .get::<ConnectInfo<SocketAddr>>()
         .map_or_else(|| "unknown".to_owned(), |info| info.0.ip().to_string())
 }
@@ -511,11 +514,11 @@ async fn totp_step(
 /// Replaces the request's session with a complete one: a new token, so the
 /// one that waited for the second factor is worthless.
 pub(crate) async fn complete_session(auth: &Auth, tx: &StagedTenantTx) -> Result<(String, Session), Problem> {
-    auth.sessions.delete(tx.session_token()).await?;
+    auth.sessions.delete(tx.session_token()?).await?;
     // The code proved the second factor.
     let proof = infra::sessions::Proof {
         second_factor: true,
-        sso: tx.session().sso,
+        sso: tx.session()?.sso,
     };
     let opened = auth
         .sessions
@@ -629,6 +632,7 @@ pub async fn sign_in(
     post,
     path = "/auth/sign-out",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "signOut",
     summary = "Sign out",
     description = "Ends the session: its cookie no longer works, even if replayed.",
@@ -639,7 +643,7 @@ pub async fn sign_in(
     )
 )]
 pub async fn sign_out(State(state): State<AppState>, tx: StagedTenantTx) -> Result<Response, Problem> {
-    state.auth.sessions.delete(tx.session_token()).await?;
+    state.auth.sessions.delete(tx.session_token()?).await?;
     tracing::info!(account = %tx.account_id(), "signed out");
     Ok((
         StatusCode::NO_CONTENT,
@@ -653,6 +657,7 @@ pub async fn sign_out(State(state): State<AppState>, tx: StagedTenantTx) -> Resu
     get,
     path = "/auth/session",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "getSession",
     summary = "The current session",
     description = "The signed-in member, the CSRF token and the session's `stage` (a session \
@@ -662,8 +667,8 @@ pub async fn sign_out(State(state): State<AppState>, tx: StagedTenantTx) -> Resu
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
-pub async fn current_session(tx: StagedTenantTx) -> ApiJson<SessionView> {
-    ApiJson(SessionView::new(tx.member(), tx.session()))
+pub async fn current_session(tx: StagedTenantTx) -> Result<ApiJson<SessionView>, Problem> {
+    Ok(ApiJson(SessionView::new(tx.member(), tx.session()?)))
 }
 
 /// Sends a password reset link.
@@ -801,6 +806,7 @@ pub async fn confirm_password_reset(
     post,
     path = "/auth/sign-in/verify",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "verifySignIn",
     summary = "Complete sign-in with a two-step verification code",
     description = "For a session at the `mfa_challenge` stage: a code from the authenticator app, \

@@ -159,7 +159,7 @@ pub struct NewScreenBody {
 /// What a screen is made of; its kind and type stay.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = ConfigScreenSettings)]
+#[schema(as = ConfigScreenSettings, example = json!({"nameTranslations": {"en": "Bug creation", "fr": "Création de bogue"}, "fieldIds": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72"]}))]
 pub struct ScreenBody {
     /// One name per language (`fr`, `en`), at least one; 60 characters at
     /// most.
@@ -344,6 +344,7 @@ async fn screen_view(
     get,
     path = "/project-configs/{id}/screens",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listScreens",
     summary = "List the screens of a configuration",
     description = "Tenant admins and configuration admins. Creation screens (the general one, then \
@@ -386,6 +387,7 @@ pub async fn list(
     post,
     path = "/project-configs/{id}/screens",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createScreen",
     summary = "Add a screen to the draft of a configuration",
     description = "Tenant admins and configuration admins. A creation or view screen for a type, \
@@ -479,6 +481,7 @@ pub async fn create(
     put,
     path = "/project-configs/{id}/screens/{screenId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateScreen",
     summary = "Change a screen in the draft of a configuration",
     description = "Tenant admins and configuration admins. Its name and its fields in their order; \
@@ -540,6 +543,7 @@ pub async fn update(
     delete,
     path = "/project-configs/{id}/screens/{screenId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteScreen",
     summary = "Remove a screen from the draft of a configuration",
     description = "Tenant admins and configuration admins. The general creation and view screens \
@@ -604,6 +608,7 @@ pub async fn delete(
     get,
     path = "/project-configs/{id}/resolved-screen",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "resolveScreen",
     summary = "Resolve the screen of a type at a step",
     description = "Tenant admins and configuration admins; from the draft if the configuration has \

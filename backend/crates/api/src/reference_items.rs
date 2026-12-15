@@ -242,6 +242,7 @@ fn conflict_problem(conflict: WriteConflict) -> Problem {
     post,
     path = "/reference-items",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createReferenceItem",
     summary = "Create a reference item",
     description = "Replaying the same request with the same `Idempotency-Key` within 24 hours \
@@ -325,6 +326,7 @@ pub async fn create(
     get,
     path = "/reference-items/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getReferenceItem",
     summary = "Read a reference item",
     params(
@@ -376,6 +378,7 @@ pub async fn read(
     get,
     path = "/reference-items",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listReferenceItems",
     summary = "List reference items",
     description = "In creation order. Follow `nextCursor` until it is `null`.",
@@ -431,6 +434,7 @@ pub async fn list(
     put,
     path = "/reference-items/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateReferenceItem",
     summary = "Replace a reference item",
     params(
@@ -485,6 +489,7 @@ pub async fn update(
     delete,
     path = "/reference-items/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteReferenceItem",
     summary = "Delete a reference item",
     params(

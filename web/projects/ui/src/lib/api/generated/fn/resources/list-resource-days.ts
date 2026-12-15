@@ -25,6 +25,11 @@ export interface ListResourceDays$Params {
  * Last day, included.
  */
   to: string;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `absence,day`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listResourceDays(http: HttpClient, rootUrl: string, params: ListResourceDays$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ResourceDay>>> {
@@ -33,6 +38,7 @@ export function listResourceDays(http: HttpClient, rootUrl: string, params: List
     rb.path('id', params.id, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

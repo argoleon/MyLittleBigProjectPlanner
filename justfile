@@ -140,6 +140,48 @@ openapi:
 generate-client: openapi web-deps
     {{fe}} npx ng-openapi-gen --config ng-openapi-gen.json
 
+# (`base` and `revision` are paths from backend/; `base` defaults to the
+# backend/openapi.json of the last vX.Y.Z tag. A removal passes when that
+# release marked it `deprecated` with an `x-sunset` date now past, or when
+# contract/accepted-breaks.txt lists it for the next release; a value added
+# to an enum of a response is not a break. See backend/contract/README.md.)
+# Fail if the OpenAPI contract breaks the last released one (oasdiff)
+contract-check base="" revision="openapi.json":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    base="{{base}}"
+    if [ -z "$base" ]; then
+        tag=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | sort -V | tail -n 1)
+        if [ -z "$tag" ]; then
+            echo "No release tag: nothing to compare with." >&2
+            exit 0
+        fi
+        git rev-parse --quiet --verify "refs/tags/$tag" > /dev/null \
+            || git fetch --quiet --depth=1 origin "refs/tags/$tag:refs/tags/$tag"
+        mkdir -p backend/target/contract
+        git show "$tag:backend/openapi.json" > backend/target/contract/released.json
+        base=target/contract/released.json
+        echo "Comparing backend/{{revision}} with the contract of $tag"
+    fi
+    {{compose}} run --rm --no-deps --user $DEV_UID:$DEV_GID backend \
+        oasdiff breaking --fail-on ERR --severity-levels contract/oasdiff-levels.txt \
+        --err-ignore contract/accepted-breaks.txt "$base" "{{revision}}"
+
+# The contract check on its fixtures: a removed field or operation fails; an addition, or removing what was deprecated, passes
+contract-check-selftest:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for case in removed-field removed-operation; do
+        if just contract-check contract/fixtures/base.json "contract/fixtures/$case.json" > /dev/null 2>&1; then
+            echo "contract-check let $case through" >&2
+            exit 1
+        fi
+    done
+    for case in additive deprecated-removed; do
+        just contract-check contract/fixtures/base.json "contract/fixtures/$case.json" > /dev/null
+    done
+    echo "contract-check: fixtures OK"
+
 # (CI job "web", without Rust: the unit test committed_contract_is_up_to_date of the
 # api crate ties backend/openapi.json to the code, in the backend job)
 # Fail, showing the diff, if the generated client is out of date with backend/openapi.json
@@ -341,8 +383,8 @@ ci-builder:
             || docker buildx create --name mlbpp-ci --driver docker-container --bootstrap
     fi
 
-# CI job "backend": quality gates and dependency policy of the Rust code
-ci-backend: check deny
+# CI job "backend": quality gates, dependency policy and contract compatibility of the Rust code
+ci-backend: check deny contract-check-selftest contract-check
 
 # CI job "web": quality gates, vulnerabilities and accessibility of the front end
 ci-web: web-check web-audit gantt-bench

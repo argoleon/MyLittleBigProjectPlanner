@@ -145,6 +145,7 @@ pub struct ConflictPage {
     get,
     path = "/workload/conflicts",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listWorkloadConflicts",
     summary = "List the absence conflicts",
     description = "The conflicts of the tickets the member sees, newest first: per assignment and \

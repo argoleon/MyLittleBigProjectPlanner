@@ -188,7 +188,7 @@ pub struct NewWorkflowBody {
 /// The label of a workflow.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = WorkflowFields)]
+#[schema(as = WorkflowFields, example = json!({"labelTranslations": {"en": "Software workflow", "fr": "Workflow logiciel"}}))]
 pub struct WorkflowBody {
     label_translations: Labels,
 }
@@ -221,7 +221,7 @@ pub struct NewStatusBody {
 /// place of the former initial status.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = WorkflowStatusFields)]
+#[schema(as = WorkflowStatusFields, example = json!({"labelTranslations": {"en": "In review", "fr": "En revue"}, "category": "in_progress", "isInitial": false, "portalLabelTranslations": {"en": "Being checked", "fr": "En vérification"}}))]
 pub struct StatusBody {
     label_translations: Labels,
     #[serde(default)]
@@ -472,6 +472,7 @@ fn path(config: Uuid) -> String {
     get,
     path = "/project-configs/{id}/workflows",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listWorkflows",
     summary = "List the workflows of a configuration",
     description = "Tenant admins and configuration admins. In their order, with their statuses, \
@@ -528,6 +529,7 @@ pub async fn list(
     post,
     path = "/project-configs/{id}/workflows",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createWorkflow",
     summary = "Add a workflow to the draft of a configuration",
     description = "Tenant admins and configuration admins. Empty, or with `copyOf` a copy of the \
@@ -596,6 +598,7 @@ pub async fn create(
     put,
     path = "/project-configs/{id}/workflows/{workflowId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateWorkflow",
     summary = "Rename a workflow in the draft of a configuration",
     description = "Tenant admins and configuration admins. Its `key` stays.",
@@ -651,6 +654,7 @@ pub async fn update(
     delete,
     path = "/project-configs/{id}/workflows/{workflowId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteWorkflow",
     summary = "Remove a workflow from the draft of a configuration",
     description = "Tenant admins and configuration admins. With its statuses and transitions; refused \
@@ -705,6 +709,7 @@ pub async fn delete(
     post,
     path = "/project-configs/{id}/workflows/{workflowId}/statuses",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createWorkflowStatus",
     summary = "Add a status to a workflow in the draft of a configuration",
     description = "Tenant admins and configuration admins. It goes last; made initial, it takes the \
@@ -785,6 +790,7 @@ pub async fn create_status(
     put,
     path = "/project-configs/{id}/workflow-statuses/{statusId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateWorkflowStatus",
     summary = "Change a status in the draft of a configuration",
     description = "Tenant admins and configuration admins. Its `key` stays; made initial, it takes the \
@@ -849,6 +855,7 @@ pub async fn update_status(
     delete,
     path = "/project-configs/{id}/workflow-statuses/{statusId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteWorkflowStatus",
     summary = "Remove a status from the draft of a configuration",
     description = "Tenant admins and configuration admins. With the transitions from and to it. If \
@@ -892,6 +899,7 @@ pub async fn delete_status(
     post,
     path = "/project-configs/{id}/workflows/{workflowId}/transitions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createWorkflowTransition",
     summary = "Add a transition to a workflow in the draft of a configuration",
     description = "Tenant admins and configuration admins. From a status of the workflow, or from any \
@@ -968,6 +976,7 @@ pub async fn create_transition(
     put,
     path = "/project-configs/{id}/workflow-transitions/{transitionId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateWorkflowTransition",
     summary = "Change a transition in the draft of a configuration",
     description = "Tenant admins and configuration admins.",
@@ -1034,6 +1043,7 @@ pub async fn update_transition(
     delete,
     path = "/project-configs/{id}/workflow-transitions/{transitionId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteWorkflowTransition",
     summary = "Remove a transition from the draft of a configuration",
     description = "Tenant admins and configuration admins.",

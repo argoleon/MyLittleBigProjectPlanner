@@ -25,6 +25,11 @@ export interface GetReleaseNotes$Params {
  * Language of the labels when `language` is left out
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `groups,language`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getReleaseNotes(http: HttpClient, rootUrl: string, params: GetReleaseNotes$Params, context?: HttpContext): Observable<StrictHttpResponse<ReleaseNotes>> {
@@ -33,6 +38,7 @@ export function getReleaseNotes(http: HttpClient, rootUrl: string, params: GetRe
     rb.path('id', params.id, {});
     rb.query('language', params.language, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

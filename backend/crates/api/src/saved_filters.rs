@@ -233,6 +233,7 @@ async fn visible(tx: &mut TenantTx, id: Uuid) -> Result<SavedFilter, Problem> {
     get,
     path = "/saved-filters",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listSavedFilters",
     summary = "List the saved filters the member sees",
     description = "Theirs, those shared with the whole tenant, and those shared with one of their \
@@ -255,6 +256,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<SavedFilterList>, Problem>
     post,
     path = "/saved-filters",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createSavedFilter",
     summary = "Save a filter",
     description = "Any member, as its owner. The query is checked as `POST /search/parse` does; \
@@ -271,7 +273,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<SavedFilterList>, Problem>
         (status = 400, description = "`validation_failed` (`sharing.groupIds`: `unknown_group` for a group not \
                                       of the tenant), or `query.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`saved_filter.name_taken`, or `idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`Idempotency-Key` already used for another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -281,12 +283,12 @@ pub async fn create(
     headers: HeaderMap,
     ApiJson(body): ApiJson<SavedFilterBody>,
 ) -> Result<Response, Problem> {
+    let owner = tx.person()?;
     let key = match idempotency::start(&mut tx, &headers, &format!("POST {PATH}"), &body).await? {
         Start::Proceed(key) => key,
         Start::Replay(response) => return Ok(response),
     };
     let input = checked(&body)?;
-    let owner = tx.account_id();
     let filter = repo::insert(&mut tx, infra::id::new_id(), owner, &input)
         .await?
         .map_err(conflict_problem)?;
@@ -304,6 +306,7 @@ pub async fn create(
     get,
     path = "/saved-filters/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getSavedFilter",
     summary = "Read a saved filter",
     description = "One the member sees: theirs, or shared with them.",
@@ -340,6 +343,7 @@ pub async fn read(
     put,
     path = "/saved-filters/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "updateSavedFilter",
     summary = "Change a saved filter",
     description = "Its owner only: its name, icon, query and sharing, all replaced.",
@@ -389,6 +393,7 @@ pub async fn update(
     delete,
     path = "/saved-filters/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "deleteSavedFilter",
     summary = "Delete a saved filter",
     description = "Its owner; or a tenant admin, once it is shared.",
@@ -431,6 +436,7 @@ pub async fn delete(
     get,
     path = "/saved-filters/share-groups",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listSavedFilterShareGroups",
     summary = "Search the groups a filter can be shared with",
     description = "The groups of the tenant whose name holds `search`, by name. Any member.",

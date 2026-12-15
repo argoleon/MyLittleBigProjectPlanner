@@ -15,12 +15,18 @@ export interface ListBoards$Params {
  * Only the boards of this node.
  */
   nodeId?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `canManage,canPlan`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listBoards(http: HttpClient, rootUrl: string, params?: ListBoards$Params, context?: HttpContext): Observable<StrictHttpResponse<BoardList>> {
   const rb = new RequestBuilder(rootUrl, listBoards.PATH, 'get');
   if (params) {
     rb.query('nodeId', params.nodeId, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

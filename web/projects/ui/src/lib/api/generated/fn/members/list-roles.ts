@@ -25,6 +25,11 @@ export interface ListRoles$Params {
  * Language of `label`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `grantCount,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listRoles(http: HttpClient, rootUrl: string, params?: ListRoles$Params, context?: HttpContext): Observable<StrictHttpResponse<RolePage>> {
@@ -33,6 +38,7 @@ export function listRoles(http: HttpClient, rootUrl: string, params?: ListRoles$
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

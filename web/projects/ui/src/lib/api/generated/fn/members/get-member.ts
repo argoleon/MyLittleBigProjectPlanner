@@ -20,6 +20,11 @@ export interface GetMember$Params {
  * ETag already held: 304 if still current
  */
   'If-None-Match'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `accountId,accountType`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getMember(http: HttpClient, rootUrl: string, params: GetMember$Params, context?: HttpContext): Observable<StrictHttpResponse<Member>> {
@@ -27,6 +32,7 @@ export function getMember(http: HttpClient, rootUrl: string, params: GetMember$P
   if (params) {
     rb.path('accountId', params.accountId, {});
     rb.header('If-None-Match', params['If-None-Match'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

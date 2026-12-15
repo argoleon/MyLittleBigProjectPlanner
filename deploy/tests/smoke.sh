@@ -49,6 +49,14 @@ grep -q '"status":"ok"' <<< "$body" || fail "/api/v1/ping: $body"
 pass "/api/v1/ping reaches the api"
 expect_status 200 "the OpenAPI contract is published" https://localhost/api/v1/openapi.json
 expect_status 200 "the API documentation is published" https://localhost/api/v1/docs/
+# OAuth discovery documents are answered by the api, not the web fallback.
+oauth="$(curl_edge https://localhost/.well-known/oauth-authorization-server)"
+grep -q "\"token_endpoint\":\"https://localhost${MLBPP_PUBLIC_PORT}/api/oauth/token\"" <<< "$oauth" \
+    || fail "the OAuth metadata is not served by the api: $oauth"
+pass "the OAuth metadata is served by the api"
+prm="$(curl_edge https://localhost/.well-known/oauth-protected-resource/mcp)"
+grep -q "\"resource\":\"https://localhost${MLBPP_PUBLIC_PORT}/mcp\"" <<< "$prm" || fail "the MCP resource metadata is not served: $prm"
+pass "the MCP resource metadata is served by the api"
 # The mcp service answers /mcp itself (404 until L16), not the web fallback.
 mcp="$(curl_edge --include https://localhost/mcp)"
 if ! grep -q '^HTTP/[0-9.]* 404' <<< "$mcp" || grep -q '<app-root>' <<< "$mcp"; then

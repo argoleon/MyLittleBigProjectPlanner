@@ -25,6 +25,11 @@ export interface GetTeam$Params {
  * Language of `name`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `description,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getTeam(http: HttpClient, rootUrl: string, params: GetTeam$Params, context?: HttpContext): Observable<StrictHttpResponse<Team>> {
@@ -33,6 +38,7 @@ export function getTeam(http: HttpClient, rootUrl: string, params: GetTeam$Param
     rb.path('id', params.id, {});
     rb.header('If-None-Match', params['If-None-Match'], {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -137,7 +137,7 @@ pub struct TemplatesView {
 /// A template to save or preview.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PortalEmailTemplateBody)]
+#[schema(as = PortalEmailTemplateBody, example = json!({"format": "text", "subjectTranslations": {"en": "Your request {{key}}", "fr": "Votre demande {{key}}"}, "bodyTranslations": {"en": "Hello, we received {{summary}}.", "fr": "Bonjour, nous avons bien reçu {{summary}}."}}))]
 pub struct TemplateBody {
     format: FormatView,
     /// One line each, in French and English.
@@ -165,7 +165,7 @@ impl TemplateBody {
 /// A template to preview, in one language.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PortalEmailPreviewBody)]
+#[schema(as = PortalEmailPreviewBody, example = json!({"format": "text", "subjectTranslations": {"en": "Your request {{key}}", "fr": "Votre demande {{key}}"}, "bodyTranslations": {"en": "Hello, we received {{summary}}.", "fr": "Bonjour, nous avons bien reçu {{summary}}."}, "locale": "en"}))]
 pub struct PreviewBody {
     format: FormatView,
     subject_translations: Labels,
@@ -211,6 +211,7 @@ async fn managed_portal(tx: &mut TenantTx, id: Uuid) -> Result<Portal, Problem> 
     get,
     path = "/portals/{id}/email-templates",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listPortalEmailTemplates",
     summary = "The templates of a portal's emails to requesters",
     description = "Tenant admins only. One per email: the acknowledgment of a request (`received`), a change \
@@ -246,6 +247,7 @@ const INVALID: &str = "`validation_failed`: a subject and a body in French and E
     put,
     path = "/portals/{id}/email-templates/{notice}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updatePortalEmailTemplate",
     summary = "Write a portal's own template of an email",
     description = "Tenant admins only. Replaces the template the portal uses for this email: plain text, \
@@ -290,6 +292,7 @@ pub async fn update(
     delete,
     path = "/portals/{id}/email-templates/{notice}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "resetPortalEmailTemplate",
     summary = "Go back to the default template of an email",
     description = "Tenant admins only. Deletes the portal's own template of this email, if any.",
@@ -328,6 +331,7 @@ pub async fn reset(
     post,
     path = "/portals/{id}/email-templates/{notice}/preview",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "previewPortalEmailTemplate",
     summary = "Preview a template of an email",
     description = "Tenant admins only. Renders a template, saved or not, in one language with made-up \

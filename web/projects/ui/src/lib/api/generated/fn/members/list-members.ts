@@ -31,6 +31,11 @@ export interface ListMembers$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `accountId,accountType`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listMembers(http: HttpClient, rootUrl: string, params?: ListMembers$Params, context?: HttpContext): Observable<StrictHttpResponse<MemberPage>> {
@@ -40,6 +45,7 @@ export function listMembers(http: HttpClient, rootUrl: string, params?: ListMemb
     rb.query('accountType', params.accountType, {});
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

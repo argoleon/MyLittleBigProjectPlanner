@@ -119,6 +119,10 @@ services:
       PORTAL_ANONYMOUS_HOURLY_LIMIT: ${PORTAL_ANONYMOUS_HOURLY_LIMIT:-5}
       PORTAL_RATE_LIMIT_PER_MINUTE: ${PORTAL_RATE_LIMIT_PER_MINUTE:-300}
       PORTAL_TENANT_RATE_LIMIT_PER_MINUTE: ${PORTAL_TENANT_RATE_LIMIT_PER_MINUTE:-1000}
+      API_TOKEN_RATE_LIMIT_PER_MINUTE: ${API_TOKEN_RATE_LIMIT_PER_MINUTE:-600}
+      API_USER_RATE_LIMIT_PER_MINUTE: ${API_USER_RATE_LIMIT_PER_MINUTE:-1200}
+      API_ADDRESS_RATE_LIMIT_PER_MINUTE: ${API_ADDRESS_RATE_LIMIT_PER_MINUTE:-300}
+      API_TENANT_RATE_LIMIT_PER_MINUTE: ${API_TENANT_RATE_LIMIT_PER_MINUTE:-6000}
     secrets: [database_url, valkey_url, data_encryption_key, s3_access_key, s3_secret_key]
     networks: [edge, backend]
     depends_on:
@@ -137,7 +141,7 @@ services:
       start_period: 10s
     labels:
       - traefik.enable=true
-      - traefik.http.routers.mlbpp-api.rule=${MLBPP_HOST_RULE:-(Host(`${MLBPP_DOMAIN}`) || HostRegexp(`^[a-z0-9-]+[.]${MLBPP_DOMAIN}$`))} && PathPrefix(`/api`)
+      - traefik.http.routers.mlbpp-api.rule=${MLBPP_HOST_RULE:-(Host(`${MLBPP_DOMAIN}`) || HostRegexp(`^[a-z0-9-]+[.]${MLBPP_DOMAIN}$`))} && (PathPrefix(`/api`) || PathPrefix(`/.well-known/oauth-`))
       - traefik.http.services.mlbpp-api.loadbalancer.server.port=8080
       # An instance that cannot reach its dependencies gets no traffic.
       - traefik.http.services.mlbpp-api.loadbalancer.healthcheck.path=/health/ready

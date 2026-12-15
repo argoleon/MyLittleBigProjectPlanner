@@ -15,12 +15,18 @@ export interface ListTeams$Params {
  * Language of `name`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `description,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listTeams(http: HttpClient, rootUrl: string, params?: ListTeams$Params, context?: HttpContext): Observable<StrictHttpResponse<TeamList>> {
   const rb = new RequestBuilder(rootUrl, listTeams.PATH, 'get');
   if (params) {
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

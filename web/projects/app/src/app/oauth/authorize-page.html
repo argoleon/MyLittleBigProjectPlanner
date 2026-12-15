@@ -1,0 +1,68 @@
+<ui-auth-layout>
+  @if (authorization.error()) {
+    <h1 class="title">{{ 'oauth.consent.invalidTitle' | transloco }}</h1>
+    <ui-error-state [error]="authorization.error()" [retryable]="false" [headingLevel]="2" />
+    <p class="hint">{{ 'oauth.consent.invalidHint' | transloco }}</p>
+  } @else if (!authorization.hasValue() || authorization.value().redirectTo) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else {
+    @let found = authorization.value();
+    @let client = found.client!;
+    @let tenant = found.tenant!;
+    <div class="logos" aria-hidden="true">
+      <span class="logo app"><mat-icon>smart_toy</mat-icon></span>
+      <mat-icon class="between">sync_alt</mat-icon>
+      <span class="logo product"><mat-icon>deployed_code</mat-icon></span>
+    </div>
+    <h1 class="title">{{ 'oauth.consent.title' | transloco: { client: client.name } }}</h1>
+    <p class="subtitle">
+      {{ 'oauth.consent.signedInAs' | transloco: { name: memberName(), client: client.name } }}
+    </p>
+    <p class="returns">
+      {{ 'oauth.consent.returnsTo' | transloco: { host: client.returnsTo } }}
+      @if (client.dynamic) {
+        <span class="self-registered">{{ 'oauth.consent.selfRegistered' | transloco }}</span>
+      }
+    </p>
+
+    <h2 class="section">{{ 'oauth.consent.organization' | transloco }}</h2>
+    <div class="organization">
+      <span class="organization-name">{{ tenant.name }}</span>
+      <span class="organization-url">{{ tenant.url }}</span>
+    </div>
+    <p class="hint">{{ 'oauth.consent.oneOrganization' | transloco }}</p>
+
+    <h2 class="section">{{ 'oauth.consent.willBeAble' | transloco: { client: client.name } }}</h2>
+    <ul class="scopes">
+      @for (scope of found.scopes; track scope) {
+        <li class="scope">
+          <mat-icon class="scope-icon" aria-hidden="true">{{ scopeIcon(scope) }}</mat-icon>
+          <span class="scope-text">
+            <span class="scope-label">{{ 'account.apiTokens.scope.' + scope | transloco }}</span>
+            <code class="scope-code">{{ scope }}</code>
+          </span>
+        </li>
+      }
+    </ul>
+
+    <div class="notice">
+      <mat-icon aria-hidden="true">shield</mat-icon>
+      <p>{{ 'oauth.consent.notice' | transloco }}</p>
+    </div>
+
+    @if (errorKey(); as key) {
+      <p class="message error" role="alert">{{ key | transloco }}</p>
+    }
+    <div class="actions">
+      <button matButton type="button" class="refuse" [disabled]="deciding() !== null" (click)="decide(false)">
+        {{ 'oauth.consent.refuse' | transloco }}
+      </button>
+      <button matButton="filled" type="button" class="approve" [disabled]="deciding() !== null" (click)="decide(true)">
+        {{ 'oauth.consent.approve' | transloco }}
+      </button>
+    </div>
+    @if (deciding()) {
+      <p class="message info" role="status">{{ 'oauth.consent.redirecting' | transloco }}</p>
+    }
+  }
+</ui-auth-layout>

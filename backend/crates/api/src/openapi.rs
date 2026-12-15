@@ -14,7 +14,7 @@ use axum::Router;
 use axum::http::{HeaderValue, header};
 use tower_http::set_header::SetResponseHeaderLayer;
 use utoipa::openapi::OpenApi as Contract;
-use utoipa::openapi::security::{ApiKey, ApiKeyValue, SecurityScheme};
+use utoipa::openapi::security::{ApiKey, ApiKeyValue, Http, HttpAuthScheme, SecurityScheme};
 use utoipa::{Modify, OpenApi};
 use utoipa_swagger_ui::{Config, SwaggerUi};
 
@@ -51,11 +51,27 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
                        - `?fields=` selects the returned fields.\n\
                        - Translated labels follow `Accept-Language`, then the tenant's default language.\n\n\
                        **Authentication**\n\n\
-                       Endpoints need a session unless stated otherwise: sign in with \
-                       `POST /api/v1/auth/sign-in`, which sets the `mlbpp_session` cookie. Every \
-                       state-changing request (POST, PUT, PATCH, DELETE) must also send the session's \
-                       CSRF token in the `X-CSRF-Token` header (403 `csrf.invalid` otherwise); it is in \
-                       the `mlbpp_csrf` cookie and in `GET /api/v1/auth/session`.",
+                       Endpoints need a session or an API token unless stated otherwise.\n\n\
+                       - **Session** (the web front end): sign in with `POST /api/v1/auth/sign-in`, \
+                       which sets the `mlbpp_session` cookie. Every state-changing request (POST, PUT, \
+                       PATCH, DELETE) must also send the session's CSRF token in the `X-CSRF-Token` \
+                       header (403 `csrf.invalid` otherwise); it is in the `mlbpp_csrf` cookie and in \
+                       `GET /api/v1/auth/session`. Scopes never restrict a session.\n\
+                       - **Personal API token** (scripts, integrations): created in My account, sent as \
+                       `Authorization: Bearer <value>`, on the host of its tenant only, without CSRF \
+                       token. It acts with its owner's permissions, narrowed to its scopes: each \
+                       operation lists the scopes it needs under `bearer` and at the end of its description \
+                       (none listed: any token). A \
+                       write scope also gives the read scope of its family. Invalid, expired or revoked: \
+                       401 `token.invalid`; a scope missing: 403 `insufficient_scope`; an operation \
+                       without `bearer` is for the web front end only: 403 `session_required`.\n\n\
+                       **Rate limits**\n\n\
+                       Requests are counted per minute (sliding window), on every instance together: \
+                       each API token or OAuth application, and all the tokens of a tenant together \
+                       (its quota); each person's web sessions; requests without a valid credential, \
+                       per address. Counted answers carry `RateLimit-Limit`, `RateLimit-Remaining` \
+                       and `RateLimit-Reset` (seconds); beyond a limit: 429 `too_many_requests` with \
+                       `Retry-After`. `GET /api/v1/tenant/quotas` gives the limits in force.",
         license(name = "MIT", identifier = "MIT"),
     ),
     components(schemas(ErrorCode, ProblemBody)),
@@ -82,6 +98,11 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
         (name = crate::resources::TAG, description = "Resources: persons, linked to a member or not, and generic roles that work is planned on; teams grouping them"),
         (name = configs::TAG, description = "Project configurations: types, fields, workflows, screens and notifications shared by projects"),
         (name = sso::TAG, description = "Authentication policy and OIDC providers of the tenant, for its admins"),
+        (name = crate::oauth_consent::TAG, description = "OAuth 2.1: the consent page, the applications a member \
+                                                          authorized, the clients registered by admins. The protocol \
+                                                          endpoints are described by \
+                                                          `/.well-known/oauth-authorization-server`"),
+        (name = crate::api_quota::TAG, description = "Quotas of the tenant: rate limits of the API and storage, for its admins"),
         (name = platform::TAG, description = "Platform administration, for the platform super admin"),
         (name = reference_items::TAG, description = "Reference resource showing every API convention; \
                                                      new endpoints copy it"),
@@ -89,7 +110,8 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
 )]
 struct ApiDoc;
 
-/// The `session` cookie scheme required by default.
+/// The `session` cookie scheme required by default, and the `bearer`
+/// scheme of API tokens (`crate::scopes`).
 struct SecuritySchemes;
 
 impl Modify for SecuritySchemes {
@@ -103,6 +125,15 @@ impl Modify for SecuritySchemes {
                  need the `X-CSRF-Token` header.",
             ))),
         );
+        let mut bearer = Http::new(HttpAuthScheme::Bearer);
+        bearer.description = Some(format!(
+            "Personal API token (`mlbpp_pat_…`), created in My account. The scopes an operation \
+             lists are those the token needs, and its description repeats them. A token acts with \
+             its owner's permissions, narrowed to its scopes. Members with an external account \
+             (the request portal only) get no scope.\n\n**Scopes**\n\n{}",
+            crate::scopes::catalog()
+        ));
+        components.add_security_scheme(crate::scopes::BEARER_SCHEME, SecurityScheme::Http(bearer));
     }
 }
 
@@ -113,7 +144,10 @@ pub(crate) fn base() -> Contract {
 
 /// The complete contract, as served and exported.
 pub fn contract() -> Contract {
-    crate::routes::documented_routes().split_for_parts().1
+    let mut contract = crate::routes::documented_routes().split_for_parts().1;
+    crate::scopes::document_access(&mut contract);
+    crate::fields::document_selection(&mut contract);
+    contract
 }
 
 /// The contract as pretty-printed JSON, ending with a newline (the format of
@@ -259,6 +293,87 @@ mod tests {
         }
     }
 
+    /// L15-US01/US02: every operation says what calls it (a scope, any
+    /// token, the web front end only, or nobody signed in), in its own
+    /// `security`, never by falling back to the contract's default.
+    #[test]
+    fn every_operation_declares_its_security() {
+        let contract = contract_value();
+        let known: Vec<&str> = domain::api_tokens::Scope::ALL
+            .iter()
+            .map(|s| s.as_str())
+            .collect();
+        let mut undeclared = Vec::new();
+        for (path, item) in contract["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                let Some(alternatives) = operation["security"].as_array() else {
+                    undeclared.push(format!("{method} {path}"));
+                    continue;
+                };
+                assert!(!alternatives.is_empty(), "{method} {path}: empty security");
+                for alternative in alternatives {
+                    for (scheme, scopes) in alternative.as_object().unwrap() {
+                        assert!(
+                            scheme == crate::scopes::SESSION_SCHEME || scheme == crate::scopes::BEARER_SCHEME,
+                            "{method} {path}: unknown scheme {scheme}"
+                        );
+                        for scope in scopes.as_array().unwrap() {
+                            let scope = scope.as_str().unwrap();
+                            assert!(
+                                scheme == crate::scopes::BEARER_SCHEME && known.contains(&scope),
+                                "{method} {path}: unknown scope {scope} for {scheme}"
+                            );
+                        }
+                    }
+                }
+                let has_bearer = alternatives
+                    .iter()
+                    .any(|a| a.get(crate::scopes::BEARER_SCHEME).is_some());
+                let has_session = alternatives
+                    .iter()
+                    .any(|a| a.get(crate::scopes::SESSION_SCHEME).is_some());
+                assert!(
+                    !has_bearer || has_session,
+                    "{method} {path}: a token operation is also open to the web front end"
+                );
+            }
+        }
+        assert!(
+            undeclared.is_empty(),
+            "operations without security:\n{}",
+            undeclared.join("\n")
+        );
+        let schemes = &contract["components"]["securitySchemes"];
+        assert_eq!(schemes["bearer"]["type"], "http");
+        assert_eq!(schemes["bearer"]["scheme"], "bearer");
+    }
+
+    /// Account security and the tokens themselves are never open to a token.
+    #[test]
+    fn account_security_is_for_the_web_front_end_only() {
+        let table = crate::scopes::ScopeTable::from_contract(&contract());
+        for (method, path) in [
+            ("POST", "/api/v1/me/password"),
+            ("GET", "/api/v1/me/sessions"),
+            ("POST", "/api/v1/me/erasure"),
+            ("POST", "/api/v1/me/switch"),
+            ("GET", "/api/v1/me/api-tokens"),
+            ("POST", "/api/v1/me/api-tokens"),
+            ("DELETE", "/api/v1/me/api-tokens/{id}"),
+            ("POST", "/api/v1/account/mfa/disable"),
+            ("POST", "/api/v1/auth/sign-out"),
+            ("GET", "/api/v1/platform/tenants"),
+            ("POST", "/api/v1/tenant/members/{accountId}/erasure"),
+        ] {
+            let method = axum::http::Method::from_bytes(method.as_bytes()).unwrap();
+            assert_eq!(
+                table.requirement(&method, path),
+                domain::api_tokens::Requirement::SessionOnly,
+                "{method} {path}"
+            );
+        }
+    }
+
     #[test]
     fn every_operation_has_an_id_a_tag_and_a_summary() {
         let contract = contract_value();
@@ -291,6 +406,338 @@ mod tests {
         assert_eq!(
             header("/api/v1/reference-items", "post", "Idempotency-Key"),
             Some(false)
+        );
+    }
+
+    // L15-US07: the conventions of specification §15, checked on every
+    // operation of the contract. An operation outside one is listed below
+    // with why; a new operation follows the conventions or joins a list
+    // (reviewed with it).
+
+    const PER_PARENT: &str = "the few of one parent (a ticket, a node, a board, a configuration, a portal)";
+    const PER_USER: &str = "those of the signed-in member, bounded";
+    const PER_TENANT: &str = "a small set of the tenant (settings, registered integrations)";
+    const DATE_RANGE: &str = "bounded by its required `from` and `to`";
+    const PICKER: &str = "a picker: the first `limit` matches of `search`";
+    const COMPUTED: &str = "a computed view, not a collection";
+
+    /// Lists without cursor pagination.
+    const UNPAGINATED_LISTS: &[(&str, &str)] = &[
+        ("/api/v1/auth/providers", PER_TENANT),
+        ("/api/v1/boards", PER_PARENT),
+        ("/api/v1/boards/statuses", PER_PARENT),
+        ("/api/v1/boards/{id}/sprints", PER_PARENT),
+        (
+            "/api/v1/bulk-actions/{id}",
+            "a bulk action, with the tickets it was given (`?outcome=` filters them)",
+        ),
+        ("/api/v1/calendars", PER_TENANT),
+        ("/api/v1/dashboards", PER_USER),
+        ("/api/v1/dashboards/share-candidates", PICKER),
+        ("/api/v1/exports", PER_USER),
+        ("/api/v1/hierarchy", COMPUTED),
+        ("/api/v1/issues", PICKER),
+        ("/api/v1/issues/{idOrKey}/assignments", PER_PARENT),
+        ("/api/v1/issues/{idOrKey}/attachments", PER_PARENT),
+        ("/api/v1/issues/{idOrKey}/comments", PER_PARENT),
+        ("/api/v1/issues/{idOrKey}/transitions", PER_PARENT),
+        ("/api/v1/me/api-tokens", PER_USER),
+        ("/api/v1/me/memberships", PER_USER),
+        ("/api/v1/me/oauth-grants", PER_USER),
+        ("/api/v1/me/sessions", PER_USER),
+        ("/api/v1/nodes/{id}/access", PER_PARENT),
+        ("/api/v1/nodes/{id}/children", PER_PARENT),
+        ("/api/v1/nodes/{id}/grant-candidates", PICKER),
+        ("/api/v1/nodes/{id}/grantable-roles", PER_TENANT),
+        ("/api/v1/nodes/{id}/my-permissions", COMPUTED),
+        ("/api/v1/nodes/{id}/parent-candidates", PICKER),
+        ("/api/v1/nodes/{id}/parents", PER_PARENT),
+        ("/api/v1/nodes/{id}/recurring-series", PER_PARENT),
+        ("/api/v1/nodes/{id}/versions", PER_PARENT),
+        ("/api/v1/portal/{slug}/request-types", PER_PARENT),
+        ("/api/v1/portals", PER_TENANT),
+        ("/api/v1/portals/{id}/email-templates", PER_PARENT),
+        ("/api/v1/portals/{id}/request-types", PER_PARENT),
+        ("/api/v1/portals/{id}/status-labels", PER_PARENT),
+        ("/api/v1/project-configs/transition-candidates", PICKER),
+        ("/api/v1/project-configs/transition-roles", PER_TENANT),
+        ("/api/v1/project-configs/{id}/fields", PER_PARENT),
+        ("/api/v1/project-configs/{id}/issue-types", PER_PARENT),
+        ("/api/v1/project-configs/{id}/notification-rules", PER_PARENT),
+        ("/api/v1/project-configs/{id}/projects", PER_PARENT),
+        ("/api/v1/project-configs/{id}/screens", PER_PARENT),
+        ("/api/v1/project-configs/{id}/workflows", PER_PARENT),
+        ("/api/v1/projects/{key}/people", PICKER),
+        (
+            "/api/v1/recurring-series/{id}/occurrences",
+            "the next or last `limit` occurrences of a series",
+        ),
+        ("/api/v1/resources/linkable-accounts", PICKER),
+        ("/api/v1/resources/{id}/absences", DATE_RANGE),
+        ("/api/v1/resources/{id}/capacity-patterns", PER_PARENT),
+        ("/api/v1/resources/{id}/days", DATE_RANGE),
+        ("/api/v1/resources/{id}/exceptions", DATE_RANGE),
+        ("/api/v1/resources/{id}/recurring-series", PER_PARENT),
+        ("/api/v1/saved-filters", PER_USER),
+        ("/api/v1/saved-filters/share-groups", PICKER),
+        ("/api/v1/sprints/{id}/scope", PER_PARENT),
+        ("/api/v1/teams", PER_TENANT),
+        ("/api/v1/tenant/oauth-clients", PER_TENANT),
+        ("/api/v1/tenant/oidc-providers", PER_TENANT),
+        ("/api/v1/tenant/service-accounts", PER_TENANT),
+        ("/api/v1/tenant/service-accounts/{id}/tokens", PER_PARENT),
+        ("/api/v1/workload/availability", COMPUTED),
+        ("/api/v1/workload/cell", COMPUTED),
+    ];
+
+    const TOGGLE: &str = "a relation set or removed: idempotent, no version";
+    const REVOCATION: &str = "a revocation: idempotent, nothing to lose";
+    const WHOLE_VALUE: &str = "a setting or an order replaced as a whole, without a version of its own";
+    const IMMUTABLE: &str = "a resource never edited, so without a version";
+
+    /// Updates and deletions without `If-Match`.
+    const UNVERSIONED_WRITES: &[(&str, &str)] = &[
+        (
+            "DELETE /api/v1/issues/{idOrKey}/attachments/{attachmentId}",
+            IMMUTABLE,
+        ),
+        ("DELETE /api/v1/issues/{idOrKey}/links/{linkId}", IMMUTABLE),
+        (
+            "PATCH /api/v1/issues/{idOrKey}/links/{linkId}",
+            "a link's lag, its only changeable value, set as a whole",
+        ),
+        ("DELETE /api/v1/issues/{idOrKey}/watch", TOGGLE),
+        ("PUT /api/v1/issues/{idOrKey}/watch", TOGGLE),
+        ("PUT /api/v1/issues/{idOrKey}/fix-versions", WHOLE_VALUE),
+        ("PUT /api/v1/issues/{idOrKey}/remaining", WHOLE_VALUE),
+        ("DELETE /api/v1/me/api-tokens/{id}", REVOCATION),
+        ("DELETE /api/v1/me/oauth-grants/{id}", REVOCATION),
+        ("DELETE /api/v1/me/sessions/{id}", REVOCATION),
+        ("DELETE /api/v1/tenant/oauth-clients/{id}", REVOCATION),
+        (
+            "DELETE /api/v1/tenant/service-accounts/{id}/tokens/{tokenId}",
+            REVOCATION,
+        ),
+        ("DELETE /api/v1/nodes/{id}/grants/{grantId}", REVOCATION),
+        ("DELETE /api/v1/nodes/{id}/parents/{parentId}", TOGGLE),
+        ("PUT /api/v1/nodes/{id}/parents/{parentId}", TOGGLE),
+        ("DELETE /api/v1/teams/{id}/members/{resourceId}", TOGGLE),
+        ("PUT /api/v1/teams/{id}/members/{resourceId}", TOGGLE),
+        ("DELETE /api/v1/tenant/groups/{id}/members/{accountId}", TOGGLE),
+        ("PUT /api/v1/tenant/groups/{id}/members/{accountId}", TOGGLE),
+        (
+            "DELETE /api/v1/portals/{id}/email-templates/{notice}",
+            WHOLE_VALUE,
+        ),
+        ("PUT /api/v1/portals/{id}/email-templates/{notice}", WHOLE_VALUE),
+        ("PUT /api/v1/portals/{id}/request-types/order", WHOLE_VALUE),
+        ("PUT /api/v1/portals/{id}/status-labels", WHOLE_VALUE),
+        ("PUT /api/v1/project-configs/{id}/issue-types/order", WHOLE_VALUE),
+        ("PUT /api/v1/nodes/{id}/configuration", WHOLE_VALUE),
+        ("PUT /api/v1/dashboards/last-viewed", WHOLE_VALUE),
+        ("PUT /api/v1/me/notification-preferences", WHOLE_VALUE),
+        ("PUT /api/v1/me/preferences", WHOLE_VALUE),
+    ];
+
+    const UNIQUE: &str = "unique by nature: a replay answers 409 and creates nothing";
+    const SECRET: &str = "answers a secret shown once, never kept for a replay";
+    const UPLOAD: &str = "an upload slot with a short-lived URL; unconfirmed uploads are discarded";
+    const GUARDED: &str = "changes its parent, guarded by the parent's `If-Match`";
+
+    /// Creations (`201`) without `Idempotency-Key`.
+    const UNKEYED_CREATIONS: &[(&str, &str)] = &[
+        ("/api/v1/dashboards/{id}/gadgets", GUARDED),
+        ("/api/v1/dashboards/{id}/shares", GUARDED),
+        (
+            "/api/v1/exports",
+            "writes a file of a query: a replay writes it again, nothing is duplicated",
+        ),
+        ("/api/v1/issues/{idOrKey}/attachments", UPLOAD),
+        ("/api/v1/issues/{idOrKey}/links", UNIQUE),
+        ("/api/v1/me/api-tokens", SECRET),
+        ("/api/v1/nodes/{id}/grants", UNIQUE),
+        ("/api/v1/nodes/{id}/versions", UNIQUE),
+        ("/api/v1/portals/{id}/invitations", UNIQUE),
+        ("/api/v1/portals/{id}/logos", UPLOAD),
+        (
+            "/api/v1/portal/{slug}/anonymous-requests",
+            "anonymous: each needs a fresh captcha proof",
+        ),
+        ("/api/v1/portal/{slug}/requests/{key}/attachments", UPLOAD),
+        (
+            "/api/v1/portal/{slug}/tracking/comments",
+            "anonymous: through a tracking link, limited per address",
+        ),
+        ("/api/v1/tenant/oauth-clients", SECRET),
+        ("/api/v1/tenant/oidc-providers", UNIQUE),
+        ("/api/v1/tenant/service-accounts/{id}/tokens", SECRET),
+    ];
+
+    /// The schema of `schema`, its `$ref` followed.
+    fn resolved<'a>(contract: &'a Value, schema: &'a Value) -> &'a Value {
+        match schema["$ref"]
+            .as_str()
+            .and_then(|r| r.strip_prefix("#/components/schemas/"))
+        {
+            Some(name) => &contract["components"]["schemas"][name],
+            None => schema,
+        }
+    }
+
+    fn has_parameter(operation: &Value, place: &str, name: &str, required: bool) -> bool {
+        operation["parameters"].as_array().is_some_and(|ps| {
+            ps.iter()
+                .any(|p| p["in"] == place && p["name"] == name && (!required || p["required"] == true))
+        })
+    }
+
+    /// The operations outside a convention, as `(rule, operation)`.
+    fn outside_conventions(contract: &Value) -> Vec<(&'static str, String)> {
+        let mut found = Vec::new();
+        for (path, item) in contract["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                let upper = method.to_ascii_uppercase();
+                match method.as_str() {
+                    "get" => {
+                        let Some(schema) = operation["responses"]["200"]["content"]["application/json"]
+                            .get("schema")
+                            .map(|s| resolved(contract, s))
+                        else {
+                            continue;
+                        };
+                        let items = resolved(contract, &schema["properties"]["items"]);
+                        let is_list = schema["type"] == "array" || items["type"] == "array";
+                        if is_list && !has_parameter(operation, "query", "cursor", false) {
+                            found.push(("list", path.clone()));
+                        }
+                        let has_properties = |s: &Value| {
+                            ["properties", "allOf", "oneOf"]
+                                .iter()
+                                .any(|k| s.get(k).is_some())
+                        };
+                        let selectable = if schema["type"] == "array" {
+                            has_properties(resolved(contract, &schema["items"]))
+                        } else {
+                            has_properties(schema)
+                        };
+                        if selectable && !has_parameter(operation, "query", "fields", false) {
+                            found.push(("fields", path.clone()));
+                        }
+                    }
+                    "put" | "patch" | "delete" if !has_parameter(operation, "header", "If-Match", true) => {
+                        found.push(("write", format!("{upper} {path}")));
+                    }
+                    "post"
+                        if operation["responses"].get("201").is_some()
+                            && !has_parameter(operation, "header", "Idempotency-Key", false) =>
+                    {
+                        found.push(("creation", path.clone()));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        found
+    }
+
+    #[test]
+    fn every_operation_follows_the_conventions_or_says_why_not() {
+        let contract = contract_value();
+        let found = outside_conventions(&contract);
+        let exempt = |rule: &str, operation: &str| {
+            let table = match rule {
+                "list" => UNPAGINATED_LISTS,
+                "write" => UNVERSIONED_WRITES,
+                "creation" => UNKEYED_CREATIONS,
+                _ => &[],
+            };
+            table.iter().any(|(listed, _)| *listed == operation)
+        };
+        let unexplained: Vec<String> = found
+            .iter()
+            .filter(|(rule, operation)| !exempt(rule, operation))
+            .map(|(rule, operation)| format!("{rule}: {operation}"))
+            .collect();
+        assert!(
+            unexplained.is_empty(),
+            "operations outside the API conventions (follow them, or list them with why in openapi.rs):\n{}",
+            unexplained.join("\n")
+        );
+        // The lists hold nothing stale: each entry is still outside its rule.
+        for (rule, table) in [
+            ("list", UNPAGINATED_LISTS),
+            ("write", UNVERSIONED_WRITES),
+            ("creation", UNKEYED_CREATIONS),
+        ] {
+            for (operation, reason) in table {
+                assert!(!reason.is_empty());
+                assert!(
+                    found.iter().any(|(r, o)| *r == rule && o == operation),
+                    "{operation} is listed as an exception to `{rule}` but follows it, or is gone"
+                );
+            }
+        }
+    }
+
+    /// L15-US07: an integration finds an example of every body it may send.
+    #[test]
+    fn every_body_a_token_may_send_has_an_example() {
+        let contract = contract_value();
+        let mut missing = Vec::new();
+        for (path, item) in contract["paths"].as_object().unwrap() {
+            for (method, operation) in item.as_object().unwrap() {
+                let for_tokens = operation["security"]
+                    .as_array()
+                    .is_some_and(|a| a.iter().any(|s| s.get(crate::scopes::BEARER_SCHEME).is_some()));
+                let content = &operation["requestBody"]["content"]["application/json"];
+                let Some(schema) = content.get("schema") else {
+                    continue;
+                };
+                let schema = resolved(&contract, schema);
+                let has_example = content.get("example").is_some()
+                    || schema.get("example").is_some()
+                    || schema.get("examples").is_some();
+                if for_tokens && !has_example {
+                    missing.push(format!("{} {path}", method.to_ascii_uppercase()));
+                }
+            }
+        }
+        assert!(
+            missing.is_empty(),
+            "request bodies without an example:\n{}",
+            missing.join("\n")
+        );
+    }
+
+    #[test]
+    fn the_convention_check_sees_each_deviation() {
+        let ok = |p: Value| serde_json::json!({"responses": {"200": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/Page"}}}}}, "parameters": p});
+        let contract = serde_json::json!({
+            "paths": {
+                "/a": {
+                    "get": ok(serde_json::json!([{"in": "query", "name": "cursor"}, {"in": "query", "name": "fields"}])),
+                    "put": {"parameters": [{"in": "header", "name": "If-Match", "required": true}]},
+                    "post": {"responses": {"201": {}}, "parameters": [{"in": "header", "name": "Idempotency-Key"}]},
+                },
+                "/b": {
+                    "get": ok(serde_json::json!([])),
+                    "delete": {"parameters": [{"in": "header", "name": "If-Match", "required": false}]},
+                    "post": {"responses": {"201": {}}},
+                },
+                "/c": {"post": {"responses": {"200": {}}}},
+            },
+            "components": {"schemas": {"Page": {"type": "object", "properties": {"items": {"type": "array"}}}}},
+        });
+        let mut found = outside_conventions(&contract);
+        found.sort();
+        assert_eq!(
+            found,
+            vec![
+                ("creation", "/b".to_owned()),
+                ("fields", "/b".to_owned()),
+                ("list", "/b".to_owned()),
+                ("write", "DELETE /b".to_owned()),
+            ]
         );
     }
 

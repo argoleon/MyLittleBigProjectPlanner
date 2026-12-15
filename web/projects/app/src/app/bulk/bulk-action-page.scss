@@ -20,3 +20,13 @@
   background: var(--mat-sys-surface-container-high);
   font: var(--mat-sys-body-medium);
 }
+
+.progress {
+  display: grid;
+  gap: var(--app-space-2);
+  margin: 0 0 var(--app-space-3);
+
+  .note {
+    margin: 0;
+  }
+}

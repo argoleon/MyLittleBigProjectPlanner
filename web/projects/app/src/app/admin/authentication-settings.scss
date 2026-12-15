@@ -28,7 +28,8 @@
 }
 
 .toggles,
-.providers {
+.providers,
+.clients {
   display: flex;
   flex-direction: column;
   margin: 0 0 var(--app-space-4);
@@ -37,7 +38,8 @@
 }
 
 .toggle,
-.provider {
+.provider,
+.client {
   padding: var(--app-space-3) 0;
   border-bottom: 1px solid var(--mat-sys-outline-variant);
 }
@@ -49,7 +51,8 @@
   color: var(--mat-sys-on-surface-variant);
 }
 
-.provider {
+.provider,
+.client {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -57,17 +60,21 @@
   gap: var(--app-space-2);
 }
 
-.provider-main {
+.provider-main,
+.client-main {
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 
-.provider-name {
+.provider-name,
+.client-name {
   font: var(--mat-sys-title-small);
 }
 
-.provider-issuer {
+.provider-issuer,
+.client-id,
+.redirects {
   font: var(--mat-sys-body-small);
   color: var(--mat-sys-on-surface-variant);
   word-break: break-all;
@@ -88,7 +95,8 @@
   }
 }
 
-.provider-actions {
+.provider-actions,
+.client-actions {
   display: flex;
   align-items: center;
 }
@@ -107,4 +115,10 @@
 .message.warning {
   background: var(--mat-sys-tertiary-container);
   color: var(--mat-sys-on-tertiary-container);
+}
+
+.lifetime {
+  display: block;
+  max-width: 320px;
+  margin-bottom: var(--app-space-2);
 }

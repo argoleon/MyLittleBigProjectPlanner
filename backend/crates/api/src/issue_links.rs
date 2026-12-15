@@ -316,6 +316,7 @@ async fn require_edit_both(
     post,
     path = "/issues/{idOrKey}/links",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createIssueLink",
     summary = "Link a ticket to another",
     description = "Members with `edit` on both tickets' projects (tenant admins always), across \
@@ -433,6 +434,7 @@ pub async fn create(
     delete,
     path = "/issues/{idOrKey}/links/{linkId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "deleteIssueLink",
     summary = "Remove a link of a ticket",
     description = "Members with `edit` on both tickets' projects. Writes `issue.unlinked` to the \
@@ -518,6 +520,7 @@ pub async fn delete(
     patch,
     path = "/issues/{idOrKey}/links/{linkId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "updateIssueLink",
     summary = "Change the lag of a dependency",
     description = "Members with `edit` on both tickets' projects: the lag of a dependency \
@@ -603,6 +606,7 @@ pub async fn update(
     put,
     path = "/issues/{idOrKey}/parent",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "setIssueParent",
     summary = "Put a ticket under another, or at the top",
     description = "Members with `edit` on its project. The parent is a ticket of the same project, \
@@ -709,6 +713,7 @@ pub async fn set_parent(
     get,
     path = "/issues",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "searchIssues",
     summary = "Find tickets by key or summary",
     description = "Whoever is signed in: the tickets of projects they see whose key or former key \

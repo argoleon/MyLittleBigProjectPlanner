@@ -20,6 +20,11 @@ export interface ListDashboardShareCandidates$Params {
  * Most of each kind, from 1 to 50 (default 10).
  */
   limit?: number;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `id,name`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listDashboardShareCandidates(http: HttpClient, rootUrl: string, params?: ListDashboardShareCandidates$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<DashboardShareCandidate>>> {
@@ -27,6 +32,7 @@ export function listDashboardShareCandidates(http: HttpClient, rootUrl: string, 
   if (params) {
     rb.query('search', params.search, {});
     rb.query('limit', params.limit, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

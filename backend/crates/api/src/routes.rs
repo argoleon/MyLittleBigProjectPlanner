@@ -20,6 +20,8 @@ use utoipa_axum::routes;
 use crate::absences;
 use crate::account;
 use crate::anonymous_requests;
+use crate::api_quota;
+use crate::api_tokens;
 use crate::assignments;
 use crate::auth;
 use crate::boards;
@@ -76,6 +78,7 @@ use crate::roles;
 use crate::saved_filters;
 use crate::screens;
 use crate::search;
+use crate::service_accounts;
 use crate::sprints;
 use crate::sso;
 use crate::teams;
@@ -93,14 +96,32 @@ use crate::workload_heatmap;
 const SYSTEM_TAG: &str = "system";
 
 pub fn router(state: AppState) -> Router {
-    let (api, contract) = documented_routes().split_for_parts();
+    let (api, mut contract) = documented_routes().split_for_parts();
+    // As `openapi::contract()` gives it: the documentation of scopes and
+    // field selection added.
+    crate::scopes::document_access(&mut contract);
+    let fields = crate::fields::document_selection(&mut contract);
+    // API tokens are checked against the scopes the contract declares.
+    let state = state
+        .with_scopes(crate::scopes::ScopeTable::from_contract(&contract))
+        .with_fields(fields);
     api.merge(openapi::docs(contract))
+        // OAuth 2.1 endpoints: standard protocols, outside the REST contract.
+        .merge(crate::oauth::routes())
         .route(infra::health::LIVE_PATH, get(live))
         .route(infra::health::READY_PATH, get(ready))
         .fallback(|| async { Problem::new(ErrorCode::NotFound) })
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
+            crate::fields::select,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
             portal_quota::limit,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            api_quota::limit,
         ))
         .with_state(state)
 }
@@ -159,6 +180,9 @@ fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(account::change_password))
         .routes(routes!(account::sessions))
         .routes(routes!(account::revoke_session))
+        .routes(routes!(api_tokens::list, api_tokens::create))
+        .routes(routes!(api_tokens::options))
+        .routes(routes!(api_tokens::revoke))
         .routes(routes!(gdpr::create_export))
         .routes(routes!(gdpr::get_export))
         .routes(routes!(gdpr::download_export))
@@ -175,6 +199,14 @@ fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(groups::list, groups::create))
         .routes(routes!(groups::read, groups::update, groups::delete))
         .routes(routes!(groups::add_member, groups::remove_member))
+        .routes(routes!(service_accounts::list, service_accounts::create))
+        .routes(routes!(service_accounts::read, service_accounts::update))
+        .routes(routes!(
+            service_accounts::tokens,
+            service_accounts::create_service_token
+        ))
+        .routes(routes!(service_accounts::token_options))
+        .routes(routes!(service_accounts::revoke_service_token))
         .routes(routes!(roles::list, roles::create))
 }
 
@@ -340,6 +372,7 @@ fn planning_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(capacity::list, capacity::create))
         .routes(routes!(capacity::update, capacity::delete))
         .routes(routes!(capacity::settings, capacity::update_settings))
+        .routes(routes!(api_quota::tenant_quotas))
         .routes(routes!(forced_overloads::list))
         .routes(routes!(workload_conflicts::list))
         .routes(routes!(workload_heatmap::heatmap))
@@ -452,29 +485,40 @@ fn dashboard_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
 
 /// Two-step verification, identity providers, the platform and reference items.
 fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
-    v1.routes(routes!(mfa::status))
-        .routes(routes!(mfa::setup))
-        .routes(routes!(mfa::confirm))
-        .routes(routes!(mfa::disable))
-        .routes(routes!(sso::get_policy, sso::update_policy))
-        .routes(routes!(sso::list_providers, sso::create_provider))
-        .routes(routes!(
-            sso::read_provider,
-            sso::update_provider,
-            sso::delete_provider
-        ))
-        .routes(routes!(sso::test_provider))
-        .routes(routes!(sso::sign_in_providers))
-        .routes(routes!(sso::start))
-        .routes(routes!(sso::callback))
-        .routes(routes!(platform::list, platform::create))
-        .routes(routes!(platform::read, platform::update, platform::delete))
-        .routes(routes!(reference_items::list, reference_items::create))
-        .routes(routes!(
-            reference_items::read,
-            reference_items::update,
-            reference_items::delete
-        ))
+    v1.routes(routes!(
+        crate::oauth_consent::describe,
+        crate::oauth_consent::decide
+    ))
+    .routes(routes!(crate::oauth_consent::list_grants))
+    .routes(routes!(crate::oauth_consent::revoke_grant))
+    .routes(routes!(
+        crate::oauth_consent::list_clients,
+        crate::oauth_consent::create_client
+    ))
+    .routes(routes!(crate::oauth_consent::delete_client))
+    .routes(routes!(mfa::status))
+    .routes(routes!(mfa::setup))
+    .routes(routes!(mfa::confirm))
+    .routes(routes!(mfa::disable))
+    .routes(routes!(sso::get_policy, sso::update_policy))
+    .routes(routes!(sso::list_providers, sso::create_provider))
+    .routes(routes!(
+        sso::read_provider,
+        sso::update_provider,
+        sso::delete_provider
+    ))
+    .routes(routes!(sso::test_provider))
+    .routes(routes!(sso::sign_in_providers))
+    .routes(routes!(sso::start))
+    .routes(routes!(sso::callback))
+    .routes(routes!(platform::list, platform::create))
+    .routes(routes!(platform::read, platform::update, platform::delete))
+    .routes(routes!(reference_items::list, reference_items::create))
+    .routes(routes!(
+        reference_items::read,
+        reference_items::update,
+        reference_items::delete
+    ))
 }
 
 #[derive(Debug, Serialize, ToSchema)]

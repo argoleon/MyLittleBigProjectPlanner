@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { MfaStatus } from '../../models/mfa-status';
 
 export interface GetMfa$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `backupCodesLeft,enabled`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getMfa(http: HttpClient, rootUrl: string, params?: GetMfa$Params, context?: HttpContext): Observable<StrictHttpResponse<MfaStatus>> {
   const rb = new RequestBuilder(rootUrl, getMfa.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(
