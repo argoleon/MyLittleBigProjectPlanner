@@ -24,6 +24,14 @@ const MEMBERSHIPS = [
 
 const now = new Date();
 const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 3_600_000).toISOString();
+/**
+ * A few minutes ago, yet today whatever the time the tests run: just after
+ * midnight, a few minutes ago is yesterday, shown under "This week".
+ */
+function recentInstant(at: Date): string {
+  const startOfDay = new Date(at.getFullYear(), at.getMonth(), at.getDate());
+  return new Date(Math.max(at.getTime() - 6 * 60_000, startOfDay.getTime())).toISOString();
+}
 
 const notification = (id: string, rest: Partial<MemberNotification>): MemberNotification => ({
   id,
@@ -39,7 +47,7 @@ const notification = (id: string, rest: Partial<MemberNotification>): MemberNoti
   bulk: null,
   conflict: null,
   read: false,
-  createdAt: hoursAgo(0.1),
+  createdAt: recentInstant(now),
   ...rest,
 });
 
@@ -99,6 +107,13 @@ describe('periodOf', () => {
     expect(periodOf(new Date(2026, 10, 14, 23, 0).toISOString(), today)).toBe('week');
     expect(periodOf(new Date(2026, 10, 9, 9, 0).toISOString(), today)).toBe('week');
     expect(periodOf(new Date(2026, 10, 8, 9, 0).toISOString(), today)).toBe('earlier');
+  });
+
+  it('keeps the test data of a recent notification today, even just after midnight', () => {
+    const justAfterMidnight = new Date(2026, 11, 14, 0, 2);
+    expect(periodOf(new Date(justAfterMidnight.getTime() - 6 * 60_000).toISOString(), justAfterMidnight)).toBe('week');
+    expect(periodOf(recentInstant(justAfterMidnight), justAfterMidnight)).toBe('today');
+    expect(periodOf(recentInstant(new Date(2026, 11, 14, 14, 0)), new Date(2026, 11, 14, 14, 0))).toBe('today');
   });
 });
 

@@ -5,7 +5,10 @@
 //! another project with one plan for the batch (sub-tasks following);
 //! tickets the member may not edit left unchanged; beyond 100 tickets, the
 //! worker changes them one per job and the member is notified; limits,
-//! the report and tenant isolation.
+//! the report and tenant isolation. From the API (L15-US05): a request
+//! replayed with its `Idempotency-Key` starts nothing more, the history
+//! records the origin, the counts give processed, succeeded and failed, and
+//! the failures can be read alone.
 
 #![allow(clippy::unwrap_used)]
 
@@ -623,6 +626,43 @@ async fn tickets_the_member_may_not_edit_are_left_unchanged_and_reported() {
     );
     assert_eq!(get(&api, t, "/api/v1/issues/OPS-1").await["priority"], "medium");
     assert_eq!(get(&api, t, "/api/v1/issues/HR-1").await["priority"], "medium");
+    assert_eq!(
+        (
+            &report["counts"]["processed"],
+            &report["counts"]["succeeded"],
+            &report["counts"]["failed"]
+        ),
+        (&json!(2), &json!(1), &json!(1))
+    );
+    // The failures alone; the counts still of all.
+    let id = report["id"].as_str().unwrap();
+    let (status, failures) = send(as_member(
+        &api,
+        t,
+        &session,
+        Method::GET,
+        &format!("/api/v1/bulk-actions/{id}?outcome=refused"),
+    ))
+    .await;
+    assert_eq!(status, 200, "{failures}");
+    assert_eq!(
+        outcomes(&failures),
+        [(
+            "OPS-1".to_owned(),
+            "refused".to_owned(),
+            json!("permission.denied")
+        )]
+    );
+    assert_eq!(failures["counts"], report["counts"]);
+    let (status, unknown) = send(as_member(
+        &api,
+        t,
+        &session,
+        Method::GET,
+        &format!("/api/v1/bulk-actions/{id}?outcome=lost"),
+    ))
+    .await;
+    assert_problem(status, &unknown, 400, "invalid_query");
 
     // An archived project: refused, its ticket unchanged.
     let (status, archived) = send(
@@ -694,14 +734,35 @@ async fn beyond_a_hundred_tickets_the_worker_changes_them_and_tells_the_member()
     let (hugo, session) = member(&db, &api, t).await;
     grant(&db, &api, t, plat, "Contributor", hugo).await;
 
-    let (status, queued) = send(
-        as_member(&api, t, &session, Method::POST, "/api/v1/bulk-actions").json(&json!({
-            "selection": {"query": "project = PLAT ORDER BY key ASC"},
-            "action": {"kind": "transition", "statusKey": "in_progress"}
-        })),
-    )
-    .await;
+    let body = json!({
+        "selection": {"query": "project = PLAT ORDER BY key ASC"},
+        "action": {"kind": "transition", "statusKey": "in_progress"}
+    });
+    let post = || {
+        as_member(&api, t, &session, Method::POST, "/api/v1/bulk-actions")
+            .header("idempotency-key", "nightly-reorg-1")
+            .json(&body)
+    };
+    let response = post().send().await.unwrap();
+    let location = response.headers()["location"].to_str().unwrap().to_owned();
+    let (status, queued) = json(response).await;
     assert_eq!(status, 202, "{queued}");
+    assert_eq!(
+        location,
+        format!("/api/v1/bulk-actions/{}", queued["id"].as_str().unwrap()),
+        "where to follow it"
+    );
+    // Sent again (a timeout, say): the same action, nothing more queued.
+    let response = post().send().await.unwrap();
+    assert_eq!(response.headers()["idempotent-replayed"], "true");
+    let (status, replayed) = json(response).await;
+    assert_eq!(status, 202, "{replayed}");
+    assert_eq!(replayed["id"], queued["id"]);
+    let queued_jobs: i64 = infra::sqlx::query_scalar("SELECT count(*) FROM job WHERE kind = 'bulk.item'")
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+    assert_eq!(queued_jobs, i64::from(count), "one job per ticket, once");
     assert_eq!(
         (
             &queued["status"],
@@ -726,7 +787,23 @@ async fn beyond_a_hundred_tickets_the_worker_changes_them_and_tells_the_member()
         (&done["status"], &done["counts"]["changed"]),
         (&json!("done"), &json!(count))
     );
+    assert_eq!(
+        (
+            &done["counts"]["processed"],
+            &done["counts"]["succeeded"],
+            &done["counts"]["failed"],
+            &done["counts"]["waiting"]
+        ),
+        (&json!(count), &json!(count), &json!(0), &json!(0))
+    );
     assert!(done["completedAt"].is_string());
+    // Replayed once done: the action as it stands now.
+    let (status, replayed) = json(post().send().await.unwrap()).await;
+    assert_eq!(status, 202, "{replayed}");
+    assert_eq!(
+        (&replayed["id"], &replayed["status"]),
+        (&queued["id"], &json!("done"))
+    );
     // In the bell.
     let (status, notifications) = send(as_member(
         &api,
@@ -894,5 +971,113 @@ async fn a_batch_moves_to_another_configuration_with_its_types_and_statuses_mapp
     assert_eq!(
         (&moved["type"]["key"], &moved["status"]["key"]),
         (&json!("task"), &json!("done"))
+    );
+}
+
+#[tokio::test]
+async fn through_a_token_a_replayed_bulk_action_starts_nothing_more_and_the_history_says_api() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "Identity platform", "PLAT").await;
+    tickets(
+        &db,
+        t,
+        Batch {
+            project: plat,
+            key: "PLAT",
+            first: 1,
+            count: 3,
+            type_key: "task",
+            status: "todo",
+            parent: None,
+        },
+    )
+    .await;
+    let expires = (time::OffsetDateTime::now_utc().date() + time::Duration::days(30)).to_string();
+    let (status, created) = send(
+        admin(&api, t, Method::POST, "/api/v1/me/api-tokens")
+            .json(&json!({"name": "Reorg script", "scopes": ["tickets:write"], "expiresOn": expires})),
+    )
+    .await;
+    assert_eq!(status, 201, "{created}");
+    let token = created["value"].as_str().unwrap().to_owned();
+    let bearer = |key: &str, body: &Value| {
+        api.anonymous(Method::POST, t, "/api/v1/bulk-actions")
+            .header("accept-language", "en")
+            .header("authorization", format!("Bearer {token}"))
+            .header("idempotency-key", key)
+            .json(body)
+    };
+    let body = json!({
+        "selection": {"query": "project = PLAT ORDER BY key ASC"},
+        "action": {"kind": "modify", "priority": "high"}
+    });
+
+    let response = bearer("reorg-1", &body).send().await.unwrap();
+    assert!(response.headers().get("idempotent-replayed").is_none());
+    let location = response.headers()["location"].to_str().unwrap().to_owned();
+    let (status, report) = json(response).await;
+    assert_eq!(status, 200, "{report}");
+    assert_eq!(
+        location,
+        format!("/api/v1/bulk-actions/{}", report["id"].as_str().unwrap())
+    );
+    assert_eq!(
+        report["counts"],
+        json!({"changed": 3, "unchanged": 0, "refused": 0, "withParent": 0, "waiting": 0,
+               "processed": 3, "succeeded": 3, "failed": 0})
+    );
+    let activity = get(&api, t, "/api/v1/issues/PLAT-1/activity").await;
+    assert_eq!(
+        (&activity["items"][0]["action"], &activity["items"][0]["origin"]),
+        (&json!("updated"), &json!("api")),
+        "{activity}"
+    );
+
+    // Replayed: the same report, no ticket changed twice.
+    let response = bearer("reorg-1", &body).send().await.unwrap();
+    assert_eq!(response.headers()["idempotent-replayed"], "true");
+    let (status, replayed) = json(response).await;
+    assert_eq!(status, 200, "{replayed}");
+    assert_eq!(replayed["id"], report["id"]);
+    assert_eq!(replayed["counts"], report["counts"]);
+    assert_eq!(
+        events(&db, t, "issue.updated").await.len(),
+        3,
+        "each changed once"
+    );
+
+    // The same key for another request, or by another member: refused.
+    let low = json!({
+        "selection": {"query": "project = PLAT ORDER BY key ASC"},
+        "action": {"kind": "modify", "priority": "low"}
+    });
+    let (status, reused) = send(bearer("reorg-1", &low)).await;
+    assert_problem(status, &reused, 422, "idempotency_key.reused");
+    let (hugo, session) = member(&db, &api, t).await;
+    grant(&db, &api, t, plat, "Contributor", hugo).await;
+    let (status, theirs) = send(
+        as_member(&api, t, &session, Method::POST, "/api/v1/bulk-actions")
+            .header("idempotency-key", "reorg-1")
+            .json(&body),
+    )
+    .await;
+    assert_problem(status, &theirs, 422, "idempotency_key.reused");
+    let (status, invalid) = send(bearer(&"k".repeat(256), &body)).await;
+    assert_problem(status, &invalid, 400, "idempotency_key.invalid");
+
+    // From the interface, the history says so.
+    let (status, mine) =
+        send(as_member(&api, t, &session, Method::POST, "/api/v1/bulk-actions").json(&low)).await;
+    assert_eq!(status, 200, "{mine}");
+    let activity = get(&api, t, "/api/v1/issues/PLAT-1/activity").await;
+    assert_eq!(
+        (
+            &activity["items"][0]["origin"],
+            &activity["items"][0]["actor"]["id"]
+        ),
+        (&json!("interface"), &json!(hugo)),
+        "{activity}"
     );
 }

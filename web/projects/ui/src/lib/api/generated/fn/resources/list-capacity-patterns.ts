@@ -15,12 +15,18 @@ export interface ListCapacityPatterns$Params {
  * Id of the resource
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `effectiveFrom,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listCapacityPatterns(http: HttpClient, rootUrl: string, params: ListCapacityPatterns$Params, context?: HttpContext): Observable<StrictHttpResponse<CapacityPatternList>> {
   const rb = new RequestBuilder(rootUrl, listCapacityPatterns.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

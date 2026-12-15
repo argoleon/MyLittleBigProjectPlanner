@@ -15,12 +15,18 @@ export interface GetNodeAggregate$Params {
  * Id of the node
  */
   id: string;
+
+/**
+ * Comma-separated fields to return, e.g. `capacityMinutes,capacityUsedPercent`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getNodeAggregate(http: HttpClient, rootUrl: string, params: GetNodeAggregate$Params, context?: HttpContext): Observable<StrictHttpResponse<NodeAggregate>> {
   const rb = new RequestBuilder(rootUrl, getNodeAggregate.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

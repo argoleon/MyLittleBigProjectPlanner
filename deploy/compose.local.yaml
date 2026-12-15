@@ -54,7 +54,12 @@ services:
       dockerfile: deploy/docker/backend.Dockerfile
       target: api
     labels:
-      - traefik.http.routers.mlbpp-api.rule=(Host(`localhost`) || Host(`127.0.0.1`) || HostRegexp(`^[a-z0-9-]+[.]localhost$$`)) && PathPrefix(`/api`)
+      - traefik.http.routers.mlbpp-api.rule=(Host(`localhost`) || Host(`127.0.0.1`) || HostRegexp(`^[a-z0-9-]+[.]localhost$$`)) && (PathPrefix(`/api`) || PathPrefix(`/.well-known/oauth-`))
+    environment:
+      # The end-to-end suite runs its tests in parallel with a few shared
+      # members: one of them sends more than the 1,200 requests a minute a
+      # person gets in production, and its interface would fail with 429.
+      API_USER_RATE_LIMIT_PER_MINUTE: ${API_USER_RATE_LIMIT_PER_MINUTE:-6000}
 
   worker:
     build:

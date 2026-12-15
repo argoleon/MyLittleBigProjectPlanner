@@ -185,7 +185,7 @@ impl RequestTypeBody {
 /// The order of a portal's request types.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = RequestTypeOrder)]
+#[schema(as = RequestTypeOrder, example = json!({"ids": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72", "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"]}))]
 pub struct OrderBody {
     /// Every request type of the portal once, in the new order.
     ids: Vec<Uuid>,
@@ -357,7 +357,7 @@ pub struct StatusLabelBody {
 /// The public labels of a portal's statuses.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PortalStatusLabels)]
+#[schema(as = PortalStatusLabels, example = json!({"labels": [{"statusId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "labelTranslations": {"en": "We are on it", "fr": "En cours de traitement"}}]}))]
 pub struct StatusLabelsBody {
     /// Every label the portal sets: the statuses left out lose theirs.
     labels: Vec<StatusLabelBody>,
@@ -687,6 +687,7 @@ pub(crate) fn localized(language: &Language, response: impl IntoResponse) -> Res
     get,
     path = "/portals/{id}/request-types",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listRequestTypes",
     summary = "List the request types of a portal",
     description = "Tenant admins. In their order on the portal, each with its form as set and what the \
@@ -725,6 +726,7 @@ pub async fn list(
     get,
     path = "/portals/{id}/request-type-options",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getRequestTypeOptions",
     summary = "What the request types of a portal may be made of",
     description = "Tenant admins. The issue types of the project's configuration a request type may create \
@@ -768,6 +770,7 @@ const BODY_ERRORS: &str = "`validation_failed`: `nameTranslations` (`required`, 
     post,
     path = "/portals/{id}/request-types",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createRequestType",
     summary = "Add a request type to a portal",
     description = "Tenant admins. It comes last on the portal; a portal has 50 at most.",
@@ -837,6 +840,7 @@ pub async fn create(
     get,
     path = "/portals/{id}/request-types/{requestTypeId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getRequestType",
     summary = "Read a request type",
     description = "Tenant admins.",
@@ -885,6 +889,7 @@ pub async fn read(
     put,
     path = "/portals/{id}/request-types/{requestTypeId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "updateRequestType",
     summary = "Change a request type",
     description = "Tenant admins. Its place on the portal stays.",
@@ -942,6 +947,7 @@ pub async fn update(
     delete,
     path = "/portals/{id}/request-types/{requestTypeId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteRequestType",
     summary = "Remove a request type from a portal",
     description = "Tenant admins. The tickets it created stay in their project.",
@@ -980,6 +986,7 @@ pub async fn delete(
     put,
     path = "/portals/{id}/request-types/order",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "reorderRequestTypes",
     summary = "Order the request types of a portal",
     description = "Tenant admins. Every request type of the portal once, in the new order.",
@@ -1030,6 +1037,7 @@ pub async fn reorder(
     get,
     path = "/portals/{id}/status-labels",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listPortalStatusLabels",
     summary = "The labels requesters see for the statuses",
     description = "Tenant admins. The statuses of the workflows the portal's request types create tickets in, \
@@ -1069,6 +1077,7 @@ pub async fn status_labels(
     put,
     path = "/portals/{id}/status-labels",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "setPortalStatusLabels",
     summary = "Set the labels requesters see for the statuses",
     description = "Tenant admins. Replaces the portal's labels: a status left out, or with no text, falls \

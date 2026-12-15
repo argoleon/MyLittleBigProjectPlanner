@@ -3,7 +3,8 @@
 //!
 //! The worker appends a signal once a change is committed and dispatched
 //! (`crate::notifications`): which ticket changed, how, by whom, and who has
-//! new notifications; and which dashboard changed (`crate::dashboards`). Every API instance reads the streams of the tenants
+//! new notifications; which dashboard changed (`crate::dashboards`); and how
+//! a background bulk action moves on (`crate::bulk_actions`). Every API instance reads the streams of the tenants
 //! its browsers follow and pushes the signals they may see over
 //! Server-Sent Events; a browser that comes back after a cut gives the last
 //! id it saw and gets exactly what it missed, as long as the stream still
@@ -28,7 +29,8 @@ const FIELD: &str = "signal";
 #[serde(rename_all = "camelCase")]
 pub struct Signal {
     /// `issue`: a ticket changed; `notifications`: some members have new
-    /// ones; `dashboard`: a dashboard changed.
+    /// ones; `dashboard`: a dashboard changed; `bulk`: a background bulk
+    /// action moved on.
     pub topic: Topic,
     /// The outbox event kind: `issue.updated`, `comment.created`…
     #[serde(default)]
@@ -48,6 +50,10 @@ pub struct Signal {
     /// The dashboard that changed (`dashboard` only).
     #[serde(default)]
     pub dashboard_id: Option<Uuid>,
+    /// The bulk action that moved on (`bulk` only; its requester in
+    /// `recipients`).
+    #[serde(default)]
+    pub bulk_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -56,6 +62,7 @@ pub enum Topic {
     Issue,
     Notifications,
     Dashboard,
+    Bulk,
 }
 
 /// A signal with its stream id (`1700000000000-0`).
@@ -235,6 +242,7 @@ mod tests {
             actor_id: None,
             recipients: vec![Uuid::from_u128(1)],
             dashboard_id: None,
+            bulk_id: None,
         };
         let json = serde_json::to_value(&signal).unwrap();
         assert_eq!(json["topic"], "notifications");

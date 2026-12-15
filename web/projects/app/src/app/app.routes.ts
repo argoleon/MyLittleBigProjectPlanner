@@ -46,6 +46,14 @@ export const routes: Routes = [
     loadComponent: () => import('./auth/reset-password-page').then((m) => m.ResetPasswordPage),
   },
   {
+    // OAuth consent (L15-US03), the authorization endpoint of the
+    // organization: signing in first keeps the request in `returnUrl`.
+    path: 'oauth/authorize',
+    title: 'oauth.consent.pageTitle',
+    canActivate: [authGuard],
+    loadComponent: () => import('./oauth/authorize-page').then((m) => m.AuthorizePage),
+  },
+  {
     path: '',
     component: MainLayout,
     canActivate: [authGuard],
@@ -324,6 +332,11 @@ export const routes: Routes = [
             loadComponent: () => import('./admin/groups-tab').then((m) => m.GroupsTab),
           },
           {
+            path: 'service-accounts',
+            title: 'admin.tabs.serviceAccounts',
+            loadComponent: () => import('./admin/service-accounts-tab').then((m) => m.ServiceAccountsTab),
+          },
+          {
             path: 'roles',
             title: 'admin.tabs.roles',
             loadComponent: () => import('./admin/roles-tab').then((m) => m.RolesTab),
@@ -342,6 +355,11 @@ export const routes: Routes = [
             path: 'forced-overloads',
             title: 'admin.tabs.forcedOverloads',
             loadComponent: () => import('./admin/forced-overloads-tab').then((m) => m.ForcedOverloadsTab),
+          },
+          {
+            path: 'quotas',
+            title: 'admin.tabs.quotas',
+            loadComponent: () => import('./admin/quotas-tab').then((m) => m.QuotasTab),
           },
           {
             path: 'configurations',

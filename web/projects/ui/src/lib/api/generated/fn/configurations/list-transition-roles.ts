@@ -15,12 +15,18 @@ export interface ListTransitionRoles$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element, e.g. `id,label`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listTransitionRoles(http: HttpClient, rootUrl: string, params?: ListTransitionRoles$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<AccessRole>>> {
   const rb = new RequestBuilder(rootUrl, listTransitionRoles.PATH, 'get');
   if (params) {
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

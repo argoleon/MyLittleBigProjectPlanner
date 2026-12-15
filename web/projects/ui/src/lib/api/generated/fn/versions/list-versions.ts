@@ -20,6 +20,11 @@ export interface ListVersions$Params {
  * The archived versions too (left out by default).
  */
   archived?: boolean;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `description,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listVersions(http: HttpClient, rootUrl: string, params: ListVersions$Params, context?: HttpContext): Observable<StrictHttpResponse<VersionList>> {
@@ -27,6 +32,7 @@ export function listVersions(http: HttpClient, rootUrl: string, params: ListVers
   if (params) {
     rb.path('id', params.id, {});
     rb.query('archived', params.archived, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

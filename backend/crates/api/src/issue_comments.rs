@@ -28,6 +28,7 @@ use utoipa::ToSchema;
 
 use crate::etag::{etag, require_if_match};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
+use crate::idempotency::{self, Start};
 use crate::issues::{PersonView, TAG, person, visible_issue};
 use crate::nodes::{ensure_changeable, is_tenant_admin};
 use crate::permissions;
@@ -101,7 +102,7 @@ pub struct CommentView {
 }
 
 /// A comment to write, or what an edit makes of it.
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(
     as = CommentBody,
@@ -209,6 +210,7 @@ pub(crate) async fn write(
     get,
     path = "/issues/{idOrKey}/comments",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listIssueComments",
     summary = "The comments of a ticket",
     description = "Whoever sees its project: internal and public comments, oldest first, deleted \
@@ -232,11 +234,12 @@ pub async fn list(
     Ok(ApiJson(comments.into_iter().map(|c| view(c, &acting)).collect()))
 }
 
-/// `POST /api/v1/issues/{idOrKey}/comments`.
+/// `POST /api/v1/issues/{idOrKey}/comments`: idempotent with `Idempotency-Key`.
 #[utoipa::path(
     post,
     path = "/issues/{idOrKey}/comments",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "createIssueComment",
     summary = "Comment on a ticket",
     description = "Members with `comment` on its project (tenant admins always). Writes \
@@ -244,27 +247,36 @@ pub async fn list(
     params(
         ("idOrKey" = String, Path, description = "Id, key or former key of the ticket"),
         ("Accept-Language" = Option<String>, Header, description = "Language of the labels"),
+        ("Idempotency-Key" = Option<String>, Header, description = "Unique key of this creation, 1 to 255 visible ASCII characters"),
     ),
     request_body = CommentBody,
     responses(
         (status = 201, description = "The comment", body = CommentView, headers(
             ("ETag" = String, description = "Version of the comment"),
+            ("Location" = String, description = "URL of the comment"),
         )),
-        (status = 400, description = "`validation_failed`: `content` (`required`, `invalid`, `too_long`, `too_deep`, `unknown_member`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: `content` (`required`, `invalid`, `too_long`, `too_deep`, `unknown_member`); `idempotency_key.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`, or `idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 422, description = "`idempotency_key.reused`: the key came with another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn create(
     State(state): State<AppState>,
     mut tx: TenantTx,
     accept: AcceptLanguage,
+    headers: HeaderMap,
     ApiPath(id_or_key): ApiPath<String>,
     ApiJson(body): ApiJson<CommentBody>,
 ) -> Result<Response, Problem> {
     let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
+    let operation = format!("POST /api/v1/issues/{}/comments", issue.id);
+    let key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
+        Start::Proceed(key) => key,
+        Start::Replay(response) => return Ok(response),
+    };
     let acting = acting(&state, &mut tx, &project).await?;
     if !acting.comments {
         return Err(Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: comment"));
@@ -274,10 +286,17 @@ pub async fn create(
     let comment = write(&mut tx, &issue, Source::Member, body.visibility.into(), &doc).await?;
     tracing::info!(target: "audit", actor = %tx.account_id(), issue = %issue.id, comment = %comment.id, "comment written");
     let language = Language::of(&tx, &accept);
+    let (id, version) = (comment.id, comment.version);
+    let location = format!("/api/v1/issues/{}/comments/{id}", issue.key);
+    let mut response = idempotency::created(
+        &mut tx,
+        key.as_deref(),
+        &view(comment, &acting),
+        location,
+        version,
+    )
+    .await?;
     tx.commit().await?;
-    let version = comment.version;
-    let mut response = (StatusCode::CREATED, ApiJson(view(comment, &acting))).into_response();
-    response.headers_mut().insert(header::ETAG, etag(version));
     language.headers(&mut response);
     Ok(response)
 }
@@ -287,6 +306,7 @@ pub async fn create(
     put,
     path = "/issues/{idOrKey}/comments/{commentId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "updateIssueComment",
     summary = "Edit a comment",
     description = "Its author, while they hold `comment` on the project. Writes `comment.updated` \
@@ -409,11 +429,12 @@ async fn locked(
     comment_of(tx, issue, id).await
 }
 
-/// `DELETE /api/v1/issues/{idOrKey}/comments/{commentId}`.
+/// `DELETE /api/v1/issues/{idOrKey}/comments/{commentId}`: requires `If-Match`.
 #[utoipa::path(
     delete,
     path = "/issues/{idOrKey}/comments/{commentId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "deleteIssueComment",
     summary = "Delete a comment",
     description = "Its author while they hold `comment`, or those who administer the project \
@@ -422,6 +443,7 @@ async fn locked(
     params(
         ("idOrKey" = String, Path, description = "Id, key or former key of the ticket"),
         ("commentId" = Uuid, Path, description = "Id of the comment"),
+        ("If-Match" = String, Header, description = "ETag of the version deleted, or `*`"),
     ),
     responses(
         (status = 204, description = "Deleted"),
@@ -429,16 +451,20 @@ async fn locked(
         (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member, or comment of it (deleted included)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "`precondition_failed`: the comment changed since this version", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`precondition_required`: `If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn delete(
     State(state): State<AppState>,
     mut tx: TenantTx,
+    headers: HeaderMap,
     ApiPath((id_or_key, comment_id)): ApiPath<(String, Uuid)>,
 ) -> Result<StatusCode, Problem> {
+    let if_match = require_if_match(&headers)?;
     let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
     let acting = acting(&state, &mut tx, &project).await?;
-    let comment = locked(&mut tx, &issue, comment_id, None).await?;
+    let comment = locked(&mut tx, &issue, comment_id, if_match.versions()).await?;
     if comment.deleted_at.is_some() {
         return Err(Problem::new(ErrorCode::NotFound).with_detail("no such comment"));
     }

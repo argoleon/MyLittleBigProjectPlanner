@@ -32,6 +32,11 @@ export interface GetBoardCards$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `columns,lanes`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getBoardCards(http: HttpClient, rootUrl: string, params: GetBoardCards$Params, context?: HttpContext): Observable<StrictHttpResponse<BoardCards>> {
@@ -41,6 +46,7 @@ export function getBoardCards(http: HttpClient, rootUrl: string, params: GetBoar
     rb.query('quick', params.quick, {});
     rb.query('swimlanes', params.swimlanes, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

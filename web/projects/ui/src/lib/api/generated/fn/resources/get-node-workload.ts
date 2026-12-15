@@ -31,6 +31,11 @@ export interface GetNodeWorkload$Params {
  * Last day: its period comes last.
  */
   to: string;
+
+/**
+ * Comma-separated fields to return, e.g. `confidentialProjects,count`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getNodeWorkload(http: HttpClient, rootUrl: string, params: GetNodeWorkload$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkloadAggregate>> {
@@ -40,6 +45,7 @@ export function getNodeWorkload(http: HttpClient, rootUrl: string, params: GetNo
     rb.query('scale', params.scale, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

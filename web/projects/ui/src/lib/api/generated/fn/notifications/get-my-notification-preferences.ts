@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { NotificationPreferences } from '../../models/notification-preferences';
 
 export interface GetMyNotificationPreferences$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `dailyDigest,events`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getMyNotificationPreferences(http: HttpClient, rootUrl: string, params?: GetMyNotificationPreferences$Params, context?: HttpContext): Observable<StrictHttpResponse<NotificationPreferences>> {
   const rb = new RequestBuilder(rootUrl, getMyNotificationPreferences.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

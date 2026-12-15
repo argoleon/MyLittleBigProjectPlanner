@@ -11,16 +11,18 @@ export interface AdminTab {
 
 /**
  * Tabs of the administration (mockup 09): configuration admins only manage
- * the project configurations (§3). Quotas come with their work package.
+ * the project configurations (§3).
  */
 export const ADMIN_TABS: readonly AdminTab[] = [
   { path: 'members', labelKey: 'admin.tabs.members', roles: ['tenant_admin'] },
   { path: 'groups', labelKey: 'admin.tabs.groups', roles: ['tenant_admin'] },
+  { path: 'service-accounts', labelKey: 'admin.tabs.serviceAccounts', roles: ['tenant_admin'] },
   { path: 'roles', labelKey: 'admin.tabs.roles', roles: ['tenant_admin'] },
   { path: 'authentication', labelKey: 'admin.tabs.authentication', roles: ['tenant_admin'] },
   { path: 'workload', labelKey: 'admin.tabs.workload', roles: ['tenant_admin'] },
   { path: 'forced-overloads', labelKey: 'admin.tabs.forcedOverloads', roles: ['tenant_admin'] },
   { path: 'configurations', labelKey: 'admin.tabs.configurations', roles: ['tenant_admin', 'configuration_admin'] },
+  { path: 'quotas', labelKey: 'admin.tabs.quotas', roles: ['tenant_admin'] },
 ];
 
 /**

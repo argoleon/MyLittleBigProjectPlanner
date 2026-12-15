@@ -57,3 +57,22 @@ export type PortalInvitationState = 'pending' | 'expired' | 'accepted' | 'revoke
 export class PortalInvitationStatusChip {
   readonly state = input.required<PortalInvitationState>();
 }
+
+/**
+ * Label of a service account's status (L15-US04): enabled, or disabled with
+ * its tokens refused (`--app-member-*` tokens, as active and suspended).
+ */
+@Component({
+  selector: 'ui-service-account-status-chip',
+  imports: [TranslocoPipe],
+  template: `
+    <span class="chip" [attr.data-state]="disabled() ? 'suspended' : 'active'">
+      <span class="cdk-visually-hidden">{{ 'member.status.label' | transloco }} </span
+      >{{ (disabled() ? 'serviceAccount.status.disabled' : 'serviceAccount.status.enabled') | transloco }}
+    </span>
+  `,
+  styleUrls: ['./chip.scss', './member-chips.scss'],
+})
+export class ServiceAccountStatusChip {
+  readonly disabled = input.required<boolean>();
+}

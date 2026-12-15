@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO issue_watcher (tenant_id, issue_id, account_id)\n        SELECT app_current_tenant(), $1, p.id\n        FROM principal p\n        WHERE p.id = $2 AND p.kind = 'account'\n        ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "625035b96997d1f0ab223883ecbbca00f0cb82a461fa49d647b6f3d779b836d1"
+}

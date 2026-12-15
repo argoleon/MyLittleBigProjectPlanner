@@ -133,6 +133,7 @@ pub struct SwitchView {
     get,
     path = "/me",
     tag = TAG,
+    security(("session" = []), ("bearer" = [])),
     operation_id = "getMe",
     summary = "The signed-in account",
     description = "The account and its role in the current tenant.",
@@ -177,6 +178,7 @@ async fn listed(state: &AppState, tx: &mut TenantTx) -> Result<Vec<MyMembership>
     get,
     path = "/me/memberships",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "listMyMemberships",
     summary = "The tenants of the signed-in account",
     description = "Active memberships of active tenants, by tenant name, with the account's role \
@@ -217,6 +219,7 @@ pub async fn memberships(
     post,
     path = "/me/switch",
     tag = TAG,
+    security(("session" = [])),
     operation_id = "switchTenant",
     summary = "Start switching to another tenant",
     description = "Issues a one-time link to the target tenant, valid for 60 seconds. The browser \
@@ -246,7 +249,7 @@ pub async fn switch(
         return Err(Problem::new(ErrorCode::Forbidden));
     }
     let account_id = tx.account_id();
-    let proof = tx.session().proof();
+    let proof = tx.session()?.proof();
     tx.commit().await?;
 
     let token = infra::credentials::random_token();

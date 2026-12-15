@@ -149,6 +149,7 @@ pub(crate) async fn adjust(tx: &mut TenantTx, project: Uuid, id: Uuid, logged: i
     put,
     path = "/issues/{idOrKey}/remaining",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "setIssueRemainingWork",
     summary = "Re-estimate the remaining work of a ticket",
     description = "Members with `log_time` or `edit` on its project (tenant admins always). Sets \

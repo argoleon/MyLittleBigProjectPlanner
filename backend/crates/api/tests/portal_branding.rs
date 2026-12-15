@@ -548,7 +548,13 @@ async fn saturating_a_portal_answers_429_there_only() {
             .await
             .unwrap();
         assert_eq!(internal.status(), 200);
-        assert!(internal.headers().get("ratelimit-limit").is_none(), "not counted");
+        // Not counted by the portals' quota: by the person's quota of the
+        // API (L15-US06), and its default limit.
+        assert_eq!(
+            header(&internal, "ratelimit-limit"),
+            domain::api_quota::DEFAULT_USER_LIMIT.to_string(),
+            "not counted by the portal"
+        );
     }
     // Another tenant's portal of the same slug counts apart.
     let b = &db.tenant_b;

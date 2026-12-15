@@ -26,6 +26,11 @@ export interface ListNodeGrantCandidates$Params {
  * (default 10).
  */
   limit?: number;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `email,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listNodeGrantCandidates(http: HttpClient, rootUrl: string, params: ListNodeGrantCandidates$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GrantCandidate>>> {
@@ -34,6 +39,7 @@ export function listNodeGrantCandidates(http: HttpClient, rootUrl: string, param
     rb.path('id', params.id, {});
     rb.query('search', params.search, {});
     rb.query('limit', params.limit, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

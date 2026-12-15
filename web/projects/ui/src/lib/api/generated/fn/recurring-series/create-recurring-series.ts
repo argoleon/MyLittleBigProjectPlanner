@@ -16,6 +16,11 @@ export interface CreateRecurringSeries$Params {
  * Id of the project
  */
   id: string;
+
+/**
+ * Unique key of this creation, 1 to 255 visible ASCII characters
+ */
+  'Idempotency-Key'?: (string | null);
       body: RecurringSeriesBody
 }
 
@@ -23,6 +28,7 @@ export function createRecurringSeries(http: HttpClient, rootUrl: string, params:
   const rb = new RequestBuilder(rootUrl, createRecurringSeries.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
+    rb.header('Idempotency-Key', params['Idempotency-Key'], {});
     rb.body(params.body, 'application/json');
   }
 

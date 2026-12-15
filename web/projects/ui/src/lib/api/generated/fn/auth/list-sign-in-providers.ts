@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { SignInProvider } from '../../models/sign-in-provider';
 
 export interface ListSignInProviders$Params {
+
+/**
+ * Comma-separated fields to return of each element, e.g. `displayName,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listSignInProviders(http: HttpClient, rootUrl: string, params?: ListSignInProviders$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<SignInProvider>>> {
   const rb = new RequestBuilder(rootUrl, listSignInProviders.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

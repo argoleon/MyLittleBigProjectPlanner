@@ -323,7 +323,7 @@ describe('the search screen', () => {
       status: 'running',
       background: true,
       total: 120,
-      counts: { changed: 0, unchanged: 0, refused: 0, withParent: 0, waiting: 120 },
+      counts: { changed: 0, unchanged: 0, refused: 0, withParent: 0, waiting: 120, processed: 0, succeeded: 0, failed: 0 },
       items: [],
       createdAt: '2026-11-19T09:00:00Z',
       completedAt: null,

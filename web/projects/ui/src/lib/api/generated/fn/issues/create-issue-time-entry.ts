@@ -16,6 +16,11 @@ export interface CreateIssueTimeEntry$Params {
  * Id, key or former key of the ticket
  */
   idOrKey: string;
+
+/**
+ * Unique key of this creation, 1 to 255 visible ASCII characters
+ */
+  'Idempotency-Key'?: (string | null);
       body: TimeEntryBody
 }
 
@@ -23,6 +28,7 @@ export function createIssueTimeEntry(http: HttpClient, rootUrl: string, params: 
   const rb = new RequestBuilder(rootUrl, createIssueTimeEntry.PATH, 'post');
   if (params) {
     rb.path('idOrKey', params.idOrKey, {});
+    rb.header('Idempotency-Key', params['Idempotency-Key'], {});
     rb.body(params.body, 'application/json');
   }
 

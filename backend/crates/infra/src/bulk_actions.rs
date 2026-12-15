@@ -6,10 +6,17 @@
 //! records what became of it in that same transaction, so that partial
 //! failures never undo the tickets changed. Who may change the ticket is
 //! checked for each one, from the database: the member's sight, their
-//! permissions on its project, the project's archiving.
+//! permissions on its project, the project's archiving. Each change is
+//! written to the ticket's history with the action's origin (the interface
+//! or a token, L15-US05).
+//!
+//! A background action tells its requester's browsers how it moves on
+//! (`bulk` signal, at most about once a second and always at its end), and
+//! notifies them when done (`bulk.done`).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+use domain::audit::Origin;
 use domain::bulk::{Kind, Leaving, Outcome, Pick, follows_parent, pick_transition, reason};
 use domain::issues::Priority;
 use domain::permissions::{Permission, PermissionSet};
@@ -20,6 +27,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::audit::Author;
+use crate::events::{Signal, Topic};
+use crate::notifications::{PUBLISH_JOB, PublishJob};
 use crate::tickets::Content;
 
 /// Job changing one ticket of a background bulk action.
@@ -28,6 +37,10 @@ pub const ITEM_JOB: &str = "bulk.item";
 pub const PURGE_JOB: &str = "bulk.purge";
 /// The outbox event of a background bulk action done.
 pub const DONE: &str = "bulk.done";
+/// The signal kind of a background bulk action that moved on.
+pub const PROGRESSED: &str = "bulk.progressed";
+/// The signal kind of a background bulk action done.
+pub const COMPLETED: &str = "bulk.completed";
 
 /// `Some(None)` for a JSON `null`, `Some(Some(v))` for a value, `None`
 /// when absent (with `#[serde(default)]`).
@@ -108,6 +121,8 @@ pub struct BulkAction {
     pub account_id: Uuid,
     pub action: Action,
     pub language: String,
+    /// Where it was asked from: written to each ticket's history.
+    pub origin: Origin,
     pub background: bool,
     pub total: i32,
     pub remaining: i32,
@@ -143,6 +158,7 @@ struct Row {
     account_id: Uuid,
     params: serde_json::Value,
     language: String,
+    origin: String,
     background: bool,
     total: i32,
     remaining: i32,
@@ -157,6 +173,7 @@ fn action_of(row: Row) -> Option<BulkAction> {
         id: row.id,
         account_id: row.account_id,
         language: row.language,
+        origin: Origin::parse(&row.origin)?,
         background: row.background,
         total: row.total,
         remaining: row.remaining,
@@ -174,6 +191,8 @@ pub struct NewBulk<'a> {
     pub action: &'a Action,
     /// The language of its report.
     pub language: &'a str,
+    /// Where it is asked from.
+    pub origin: Origin,
     /// Run by the worker, its requester told when done.
     pub background: bool,
     pub selected: &'a [Selected],
@@ -190,6 +209,7 @@ pub async fn insert(
         account,
         action,
         language,
+        origin,
         background,
         selected,
         expires_at,
@@ -199,17 +219,18 @@ pub async fn insert(
     let row = sqlx::query_as!(
         Row,
         r#"
-        INSERT INTO bulk_action (id, tenant_id, account_id, kind, params, language, background, total, remaining,
-                                 expires_at)
-        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $7, $8)
-        RETURNING id, account_id, params, language, background, total, remaining, completed_at, expires_at,
-                  created_at
+        INSERT INTO bulk_action (id, tenant_id, account_id, kind, params, language, origin, background, total,
+                                 remaining, expires_at)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $8, $9)
+        RETURNING id, account_id, params, language, origin, background, total, remaining, completed_at,
+                  expires_at, created_at
         "#,
         id,
         account,
         action.kind().as_str(),
         params,
         language,
+        origin.as_str(),
         background,
         total,
         expires_at
@@ -242,7 +263,8 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<BulkAction
     let row = sqlx::query_as!(
         Row,
         r#"
-        SELECT id, account_id, params, language, background, total, remaining, completed_at, expires_at, created_at
+        SELECT id, account_id, params, language, origin, background, total, remaining, completed_at, expires_at,
+               created_at
         FROM bulk_action WHERE id = $1
         "#,
         id
@@ -398,17 +420,24 @@ pub async fn record(
     if recorded.rows_affected() == 0 {
         return Ok(None);
     }
-    let remaining = sqlx::query_scalar!(
+    // Locks the action until this ticket's transaction ends: workers
+    // record its tickets one after another.
+    let counted = sqlx::query!(
         r#"
         UPDATE bulk_action SET remaining = remaining - 1,
                completed_at = CASE WHEN remaining = 1 THEN now() END, version = version + 1
         WHERE id = $1
-        RETURNING remaining
+        RETURNING remaining,
+                  (extract(epoch FROM clock_timestamp() - signalled_at) * 1000)::bigint AS since_signal_ms
         "#,
         bulk.id
     )
     .fetch_one(&mut *conn)
     .await?;
+    let remaining = counted.remaining;
+    if bulk.background && domain::bulk::signals(remaining, counted.since_signal_ms) {
+        signal(conn, bulk, remaining).await?;
+    }
     if remaining == 0 && bulk.background {
         let counts = sqlx::query!(
             r#"
@@ -443,6 +472,34 @@ pub async fn record(
     Ok(Some(remaining))
 }
 
+/// Tells the browsers of `bulk`'s requester, once committed, that it moved
+/// on (`remaining` tickets left). The signal names it only: the page reads
+/// it again.
+async fn signal(conn: &mut PgConnection, bulk: &BulkAction, remaining: i32) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE bulk_action SET signalled_at = clock_timestamp() WHERE id = $1",
+        bulk.id
+    )
+    .execute(&mut *conn)
+    .await?;
+    let job = PublishJob {
+        signals: vec![Signal {
+            topic: Topic::Bulk,
+            kind: Some(if remaining == 0 { COMPLETED } else { PROGRESSED }.to_owned()),
+            issue_id: None,
+            issue_key: None,
+            project_id: None,
+            actor_id: Some(bulk.account_id),
+            recipients: vec![bulk.account_id],
+            dashboard_id: None,
+            bulk_id: Some(bulk.id),
+        }],
+    };
+    let payload = serde_json::to_value(job).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+    crate::jobs::enqueue(conn, PUBLISH_JOB, &payload).await?;
+    Ok(())
+}
+
 /// Deletes the bulk action `id` and its report.
 pub async fn delete(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Error> {
     let deleted = sqlx::query!("DELETE FROM bulk_action WHERE id = $1", id)
@@ -471,9 +528,13 @@ impl Context {
     /// The context of `bulk`'s member running it.
     pub async fn of(conn: &mut PgConnection, bulk: &BulkAction) -> Result<Self, sqlx::Error> {
         let account = bulk.account_id;
-        let admin = crate::accounts::find(conn, account)
-            .await?
-            .is_some_and(|m| m.tenant_role == crate::accounts::TenantRole::TenantAdmin);
+        // A member, or a service account (L15-US04) with its own tenant role.
+        let admin = match crate::accounts::find(conn, account).await? {
+            Some(member) => member.tenant_role == crate::accounts::TenantRole::TenantAdmin,
+            None => crate::service_accounts::find(conn, account)
+                .await?
+                .is_some_and(|s| s.enabled() && s.tenant_role == crate::accounts::TenantRole::TenantAdmin),
+        };
         let sight = if admin {
             None
         } else {
@@ -584,7 +645,7 @@ pub async fn change(
     };
     let author = Author {
         actor_id: Some(ctx.account),
-        origin: domain::audit::Origin::Interface,
+        origin: bulk.origin,
     };
     let Some(content) = ctx.content(conn, project.id).await? else {
         return Ok(Done::refused(reason::NOT_FOUND));

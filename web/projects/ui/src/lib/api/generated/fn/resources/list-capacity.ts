@@ -42,6 +42,11 @@ export interface ListCapacity$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `active,displayName`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listCapacity(http: HttpClient, rootUrl: string, params: ListCapacity$Params, context?: HttpContext): Observable<StrictHttpResponse<CapacityPage>> {
@@ -53,6 +58,7 @@ export function listCapacity(http: HttpClient, rootUrl: string, params: ListCapa
     rb.query('to', params.to, {});
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

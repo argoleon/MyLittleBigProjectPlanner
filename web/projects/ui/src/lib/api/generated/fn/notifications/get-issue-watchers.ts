@@ -15,12 +15,18 @@ export interface GetIssueWatchers$Params {
  * Id, key or former key of the ticket
  */
   idOrKey: string;
+
+/**
+ * Comma-separated fields to return, e.g. `count,watching`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getIssueWatchers(http: HttpClient, rootUrl: string, params: GetIssueWatchers$Params, context?: HttpContext): Observable<StrictHttpResponse<IssueWatchers>> {
   const rb = new RequestBuilder(rootUrl, getIssueWatchers.PATH, 'get');
   if (params) {
     rb.path('idOrKey', params.idOrKey, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

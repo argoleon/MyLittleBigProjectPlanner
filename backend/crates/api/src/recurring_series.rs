@@ -60,6 +60,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::assignments::{OverloadModeView, forces};
 use crate::etag::{etag, require_if_match};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
+use crate::idempotency::{self, Start};
 use crate::issues::{Content, PersonView, PriorityView, ProjectView, StatusView, person, project_view};
 use crate::nodes::{ensure_changeable, is_tenant_admin, visible_node};
 use crate::permissions;
@@ -1257,6 +1258,7 @@ fn duration_of(body: &SeriesBody, errors: &mut Vec<FieldError>) -> i32 {
     post,
     path = "/recurring-series/preview",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "previewRecurringSeries",
     summary = "The occurrences a recurrence gives",
     description = "Any member: the RRULE the form generates and its first occurrences from its \
@@ -1354,6 +1356,7 @@ pub async fn preview(
     get,
     path = "/nodes/{id}/recurring-series",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listRecurringSeries",
     summary = "The recurring series of a project",
     description = "Members who see the project: its series, oldest first, with their resources.",
@@ -1389,11 +1392,12 @@ pub async fn list(
     }))
 }
 
-/// `POST /api/v1/nodes/{id}/recurring-series`.
+/// `POST /api/v1/nodes/{id}/recurring-series`: idempotent with `Idempotency-Key`.
 #[utoipa::path(
     post,
     path = "/nodes/{id}/recurring-series",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "createRecurringSeries",
     summary = "Create a recurring series in a project",
     description = "Members with `create_ticket` and `assign_resources` on the project (tenant admins \
@@ -1404,27 +1408,37 @@ pub async fn list(
                    listed with their resource) unless `force` (`force_overload`, traced). Writes \
                    `series.created` to the event outbox, keeps its future load in the workload and \
                    queues the creation of its occurrences in the tenant's window as tickets.",
-    params(("id" = Uuid, Path, description = "Id of the project")),
+    params(
+        ("id" = Uuid, Path, description = "Id of the project"),
+        ("Idempotency-Key" = Option<String>, Header, description = "Unique key of this creation, 1 to 255 visible ASCII characters"),
+    ),
     request_body = SeriesBody,
     responses(
         (status = 201, description = "The series, with its next occurrences", body = SeriesView, headers(
             ("ETag" = String, description = "Version of the series"),
             ("Location" = String, description = "URL of the series"),
         )),
-        (status = 400, description = "`validation_failed`: those of the preview, and `summary` (`required`, `too_long`), `typeId` (`required`, `not_found`, `not_allowed`), `duration` (`required`, `invalid`, `out_of_range`, `not_allowed` at a fixed time), `durationMinutes` (`not_allowed`, `out_of_range`), `timeZone` `invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: those of the preview, and `summary` (`required`, `too_long`), `typeId` (`required`, `not_found`, `not_allowed`), `duration` (`required`, `invalid`, `out_of_range`, `not_allowed` at a fixed time), `durationMinutes` (`not_allowed`, `out_of_range`), `timeZone` `invalid`; `idempotency_key.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied` (also `force` without `force_overload`), or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such project visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`node.archived`; `workload.overload` (blocking mode): the days a resource would be beyond its capacity plus tolerance, 100 at most, each with `resourceId` and `resourceName`; `time_slot.conflict`: at a fixed time, the slots overlapping another booking of their resource (`slots`), never forced", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 422, description = "`idempotency_key.reused`: the key came with another request", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`, `idempotency_key.in_flight`; `workload.overload` (blocking mode): the days a resource would be beyond its capacity plus tolerance, 100 at most, each with `resourceId` and `resourceName`; `time_slot.conflict`: at a fixed time, the slots overlapping another booking of their resource (`slots`), never forced", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn create(
     State(state): State<AppState>,
     mut tx: TenantTx,
+    headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
     ApiJson(body): ApiJson<SeriesBody>,
 ) -> Result<Response, Problem> {
     let node = project(&state, &mut tx, id).await?;
+    let operation = format!("POST /api/v1/nodes/{}/recurring-series", node.id);
+    let key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
+        Start::Proceed(key) => key,
+        Start::Replay(response) => return Ok(response),
+    };
     if !creates(&state, &mut tx, node.id).await? {
         return Err(Problem::new(ErrorCode::PermissionDenied)
             .with_detail("missing permission: create_ticket and assign_resources"));
@@ -1539,20 +1553,14 @@ pub async fn create(
     let stored = repo::resources_of(&mut tx, &[series.id]).await?;
     let origin = tx.author().origin;
     tracing::info!(target: "audit", actor = %author, origin = origin.as_str(), series = %series.id, project = %node.id, "recurring series created");
-    tx.commit().await?;
     let (series_id, version) = (series.id, series.version);
-    let mut response = (
-        StatusCode::CREATED,
-        ApiJson(SeriesView {
-            can_change: true,
-            ..view_of(series, &node, &stored, next)?
-        }),
-    )
-        .into_response();
-    if let Ok(location) = format!("/api/v1/recurring-series/{series_id}").parse() {
-        response.headers_mut().insert(header::LOCATION, location);
-    }
-    response.headers_mut().insert(header::ETAG, etag(version));
+    let view = SeriesView {
+        can_change: true,
+        ..view_of(series, &node, &stored, next)?
+    };
+    let location = format!("/api/v1/recurring-series/{series_id}");
+    let response = idempotency::created(&mut tx, key.as_deref(), &view, location, version).await?;
+    tx.commit().await?;
     Ok(response)
 }
 
@@ -1589,6 +1597,7 @@ async fn next_occurrences(
     get,
     path = "/recurring-series/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getRecurringSeries",
     summary = "Read a recurring series",
     description = "Members who see its project: the series with its next occurrences from today.",
@@ -1713,6 +1722,7 @@ impl OccurrenceTicketView {
     get,
     path = "/recurring-series/{id}/occurrences",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listSeriesOccurrences",
     summary = "The occurrence tickets of a recurring series",
     description = "Members who see its project: its tickets from today on (in the series' time \
@@ -1778,6 +1788,7 @@ pub struct ResourceListView {
     get,
     path = "/resources/{id}/recurring-series",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listResourceRecurringSeries",
     summary = "The recurring series of a resource",
     description = "Members: the series the resource is one of the resources of, on the projects \
@@ -2054,6 +2065,7 @@ fn kept(found: &[OccurrenceTicket], actions: &[Action]) -> Vec<domain::dates::Da
     patch,
     path = "/recurring-series/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "updateRecurringSeries",
     summary = "Change a recurring series: this occurrence, this and the following ones, or all",
     description = "Members with `create_ticket` and `assign_resources` on its project. The body is \
@@ -2416,6 +2428,7 @@ fn trace_forced(tx: &mut TenantTx, id: Uuid, forced: Option<&Vec<OverloadDay>>) 
     delete,
     path = "/recurring-series/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "deleteRecurringSeries",
     summary = "Delete a recurring series: this occurrence, this and the following ones, or all",
     description = "Members with `create_ticket` and `assign_resources` on its project. `this`: the \

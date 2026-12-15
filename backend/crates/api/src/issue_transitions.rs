@@ -148,6 +148,7 @@ pub(crate) fn screen_fields_of(
     get,
     path = "/issues/{idOrKey}/transitions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listIssueTransitions",
     summary = "The transitions a member may run on a ticket",
     description = "Members with `edit` on its project. Those of the workflow of its type that \
@@ -192,6 +193,7 @@ pub async fn list(
     post,
     path = "/issues/{idOrKey}/transitions",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "runIssueTransition",
     summary = "Move a ticket through its workflow",
     description = "Members with `edit` on its project who meet the transition's condition (tenant \

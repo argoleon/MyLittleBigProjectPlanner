@@ -25,6 +25,11 @@ export interface ListResourceExceptions$Params {
  * Last day, included.
  */
   to: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `day,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listResourceExceptions(http: HttpClient, rootUrl: string, params: ListResourceExceptions$Params, context?: HttpContext): Observable<StrictHttpResponse<ExceptionList>> {
@@ -33,6 +38,7 @@ export function listResourceExceptions(http: HttpClient, rootUrl: string, params
     rb.path('id', params.id, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

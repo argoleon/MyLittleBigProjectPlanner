@@ -20,6 +20,11 @@ export interface GetCalendar$Params {
  * Language of `name`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `holidaySet,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getCalendar(http: HttpClient, rootUrl: string, params: GetCalendar$Params, context?: HttpContext): Observable<StrictHttpResponse<Calendar>> {
@@ -27,6 +32,7 @@ export function getCalendar(http: HttpClient, rootUrl: string, params: GetCalend
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

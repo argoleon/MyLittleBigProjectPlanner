@@ -541,6 +541,7 @@ pub struct GadgetBody {
 /// The dashboard the member viewed last.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(example = json!({"dashboardId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"}))]
 pub struct LastViewedBody {
     dashboard_id: Uuid,
 }
@@ -955,6 +956,7 @@ async fn answer(
     get,
     path = "/dashboards",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:read"])),
     operation_id = "listDashboards",
     summary = "List the member's dashboards",
     description = "Theirs and those shared with them, by name, with the one to open first.",
@@ -984,6 +986,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<DashboardList>, Problem> {
     post,
     path = "/dashboards",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "createDashboard",
     summary = "Create a dashboard",
     description = "An empty personal dashboard of the member, who owns 50 at most.",
@@ -998,7 +1001,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<DashboardList>, Problem> {
         )),
         (status = 400, description = "`validation_failed`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`dashboard.limit`, or `idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`Idempotency-Key` already used for another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -1008,12 +1011,12 @@ pub async fn create(
     headers: HeaderMap,
     ApiJson(body): ApiJson<NewDashboardBody>,
 ) -> Result<Response, Problem> {
+    let owner = tx.person()?;
     let key = match idempotency::start(&mut tx, &headers, &format!("POST {PATH}"), &body).await? {
         Start::Proceed(key) => key,
         Start::Replay(response) => return Ok(response),
     };
     rules::validate_name(&body.name).map_err(Problem::validation)?;
-    let owner = tx.account_id();
     if usize::try_from(repo::count_owned(&mut tx, owner).await?).unwrap_or(usize::MAX) >= MAX_OWNED {
         return Err(Problem::new(ErrorCode::DashboardLimit));
     }
@@ -1034,6 +1037,7 @@ pub async fn create(
     get,
     path = "/dashboards/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:read"])),
     operation_id = "getDashboard",
     summary = "Read a dashboard",
     description = "One the member owns or that is shared with them, with its shares and its gadgets in order.",
@@ -1073,6 +1077,7 @@ pub async fn read(
     put,
     path = "/dashboards/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "updateDashboard",
     summary = "Rename a dashboard and lay its gadgets out",
     description = "Its owner or an editor: its name, and every gadget in its new order with its size.",
@@ -1144,6 +1149,7 @@ pub async fn update(
     delete,
     path = "/dashboards/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "deleteDashboard",
     summary = "Delete a dashboard",
     description = "Its owner, or a tenant admin once it is shared; with its gadgets and shares.",
@@ -1186,6 +1192,7 @@ pub async fn delete(
     post,
     path = "/dashboards/{id}/gadgets",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "addGadget",
     summary = "Add a gadget to a dashboard",
     description = "Its owner or an editor: the gadget goes last, 30 per dashboard at most. Answers the whole \
@@ -1255,6 +1262,7 @@ pub async fn add_gadget(
     put,
     path = "/dashboards/{id}/gadgets/{gadgetId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "updateGadget",
     summary = "Change a gadget",
     description = "Its dashboard's owner or an editor: its title, size and settings; its kind stays.",
@@ -1319,6 +1327,7 @@ pub async fn update_gadget(
     delete,
     path = "/dashboards/{id}/gadgets/{gadgetId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "removeGadget",
     summary = "Remove a gadget from a dashboard",
     description = "Its dashboard's owner or an editor; the gadgets after it move up one place. Answers the \
@@ -1360,6 +1369,7 @@ pub async fn remove_gadget(
     put,
     path = "/dashboards/last-viewed",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "setLastViewedDashboard",
     summary = "Record the dashboard the member viewed last",
     description = "The dashboards page opens it first next time (`openingId` of the list).",
@@ -1367,7 +1377,7 @@ pub async fn remove_gadget(
     responses(
         (status = 204, description = "Recorded"),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -1375,8 +1385,8 @@ pub async fn set_last_viewed(
     mut tx: TenantTx,
     ApiJson(body): ApiJson<LastViewedBody>,
 ) -> Result<StatusCode, Problem> {
+    let reader = tx.person()?;
     visible(&mut tx, body.dashboard_id).await?;
-    let reader = tx.account_id();
     repo::set_last_viewed(&mut tx, reader, body.dashboard_id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
@@ -1387,6 +1397,7 @@ pub async fn set_last_viewed(
     get,
     path = "/dashboards/share-candidates",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:read"])),
     operation_id = "listDashboardShareCandidates",
     summary = "Search whom a dashboard can be shared with",
     description = "Active members, then groups, then teams, whose name holds `search`, each by name \
@@ -1456,6 +1467,7 @@ pub async fn share_candidates(
     post,
     path = "/dashboards/{id}/shares",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "addDashboardShare",
     summary = "Share a dashboard",
     description = "Its owner or an editor: with a member, a group, a team (the members its resources \
@@ -1538,6 +1550,7 @@ pub async fn add_share(
     put,
     path = "/dashboards/{id}/shares/{shareId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "updateDashboardShare",
     summary = "Change the role a share gives",
     description = "Its dashboard's owner or an editor. Answers the whole dashboard with its new ETag.",
@@ -1585,6 +1598,7 @@ pub async fn update_share(
     delete,
     path = "/dashboards/{id}/shares/{shareId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
     operation_id = "removeDashboardShare",
     summary = "Revoke a share",
     description = "Its dashboard's owner or an editor: those it named no longer see the dashboard, \

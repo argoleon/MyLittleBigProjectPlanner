@@ -54,6 +54,12 @@ pub enum ErrorCode {
     Unauthenticated,
     Forbidden,
     CsrfInvalid,
+    /// An API token that is malformed, unknown, expired or revoked.
+    TokenInvalid,
+    /// An API token without the scope of the operation.
+    InsufficientScope,
+    /// An operation of the web application only, called with an API token.
+    SessionRequired,
     AuthInvalidCredentials,
     AuthResetTokenInvalid,
     AuthInvalidCode,
@@ -173,6 +179,19 @@ pub enum ErrorCode {
     PortalProjectLocked,
     RequestTypeLimit,
     DashboardLimit,
+    ApiTokenLimit,
+    /// A service account (L15-US04) calls what only a person has: watching,
+    /// notification preferences, saved filters, dashboards, exports, time
+    /// entries.
+    ServiceAccountNotAllowed,
+    ServiceAccountNameTaken,
+    /// A token asked for a disabled service account.
+    ServiceAccountDisabled,
+    /// OAuth: an authorization request of an unknown client.
+    OAuthInvalidClient,
+    /// OAuth: an authorization request naming a redirect URI its client did
+    /// not register; the user is not sent there.
+    OAuthInvalidRedirectUri,
     GadgetLimit,
     ShareLimit,
     PortalInvitationPending,
@@ -190,7 +209,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 142] = [
+    pub const ALL: [Self; 151] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -208,6 +227,9 @@ impl ErrorCode {
         Self::Unauthenticated,
         Self::Forbidden,
         Self::CsrfInvalid,
+        Self::TokenInvalid,
+        Self::InsufficientScope,
+        Self::SessionRequired,
         Self::AuthInvalidCredentials,
         Self::AuthResetTokenInvalid,
         Self::AuthInvalidCode,
@@ -320,6 +342,12 @@ impl ErrorCode {
         Self::PortalProjectLocked,
         Self::RequestTypeLimit,
         Self::DashboardLimit,
+        Self::ApiTokenLimit,
+        Self::ServiceAccountNotAllowed,
+        Self::ServiceAccountNameTaken,
+        Self::ServiceAccountDisabled,
+        Self::OAuthInvalidClient,
+        Self::OAuthInvalidRedirectUri,
         Self::GadgetLimit,
         Self::ShareLimit,
         Self::PortalInvitationPending,
@@ -354,6 +382,9 @@ impl ErrorCode {
             Self::Unauthenticated => "unauthenticated",
             Self::Forbidden => "forbidden",
             Self::CsrfInvalid => "csrf.invalid",
+            Self::TokenInvalid => "token.invalid",
+            Self::InsufficientScope => "insufficient_scope",
+            Self::SessionRequired => "session_required",
             Self::AuthInvalidCredentials => "auth.invalid_credentials",
             Self::AuthResetTokenInvalid => "auth.reset_token_invalid",
             Self::AuthInvalidCode => "auth.invalid_code",
@@ -463,6 +494,12 @@ impl ErrorCode {
             Self::PortalProjectLocked => "portal.project_locked",
             Self::RequestTypeLimit => "request_type.limit",
             Self::DashboardLimit => "dashboard.limit",
+            Self::ApiTokenLimit => "api_token.limit",
+            Self::ServiceAccountNotAllowed => "service_account.not_allowed",
+            Self::ServiceAccountNameTaken => "service_account.name_taken",
+            Self::ServiceAccountDisabled => "service_account.disabled",
+            Self::OAuthInvalidClient => "oauth.invalid_client",
+            Self::OAuthInvalidRedirectUri => "oauth.invalid_redirect_uri",
             Self::GadgetLimit => "dashboard.gadget_limit",
             Self::ShareLimit => "dashboard.share_limit",
             Self::PortalInvitationPending => "portal_invitation.pending",
@@ -499,8 +536,11 @@ impl ErrorCode {
             | Self::TenantConfirmationMismatch
             | Self::AuthOidcFailed
             | Self::AuthSwitchFailed
+            | Self::OAuthInvalidClient
+            | Self::OAuthInvalidRedirectUri
             | Self::InvitationInvalid => StatusCode::BAD_REQUEST,
             Self::Unauthenticated
+            | Self::TokenInvalid
             | Self::AuthInvalidCredentials
             | Self::AuthInvalidCode
             | Self::PortalSignInRequired => StatusCode::UNAUTHORIZED,
@@ -508,6 +548,8 @@ impl ErrorCode {
             | Self::PermissionDenied
             | Self::AccountReauthenticationRequired
             | Self::CsrfInvalid
+            | Self::InsufficientScope
+            | Self::SessionRequired
             | Self::AuthSsoRequired
             | Self::AuthOidcNoMember
             | Self::AuthOidcEmailUnverified
@@ -515,7 +557,8 @@ impl ErrorCode {
             | Self::PortalSignUpDisabled
             | Self::PortalOrganizationSignIn
             | Self::PortalAnonymousDisabled
-            | Self::PortalTrackingLinkInvalid => StatusCode::FORBIDDEN,
+            | Self::PortalTrackingLinkInvalid
+            | Self::ServiceAccountNotAllowed => StatusCode::FORBIDDEN,
             Self::OidcProviderUnreachable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
@@ -608,6 +651,9 @@ impl ErrorCode {
             | Self::PortalProjectLocked
             | Self::RequestTypeLimit
             | Self::DashboardLimit
+            | Self::ApiTokenLimit
+            | Self::ServiceAccountNameTaken
+            | Self::ServiceAccountDisabled
             | Self::GadgetLimit
             | Self::ShareLimit
             | Self::PortalInvitationPending
@@ -643,11 +689,16 @@ impl ErrorCode {
             Self::PayloadTooLarge => "The request body is too large",
             Self::UnsupportedMediaType => "Unsupported content type; send application/json",
             Self::PreconditionRequired => "This request needs an If-Match header",
-            Self::TooManyRequests => "Too many attempts; retry after the delay in Retry-After",
+            Self::TooManyRequests => {
+                "Too many attempts, or a rate limit of the API reached; retry after the delay in Retry-After"
+            }
             Self::Internal => "Internal server error",
             Self::Unauthenticated => "Sign-in required, or the session has ended",
             Self::Forbidden => "You are not allowed to do this",
             Self::CsrfInvalid => "Missing or invalid X-CSRF-Token header",
+            Self::TokenInvalid => "Invalid, expired or revoked API token",
+            Self::InsufficientScope => "The API token lacks the scope this operation requires",
+            Self::SessionRequired => "Only available from the web application, not with an API token",
             Self::AuthInvalidCredentials => "Incorrect email or password",
             Self::AuthResetTokenInvalid => "This password reset link is invalid, expired or already used",
             Self::AuthInvalidCode => "Incorrect or already used verification code",
@@ -775,6 +826,14 @@ impl ErrorCode {
             Self::PortalProjectLocked => "The project of a portal with request types cannot change",
             Self::RequestTypeLimit => "This portal has the maximum number of request types",
             Self::DashboardLimit => "You have the maximum number of dashboards",
+            Self::ApiTokenLimit => "You have the maximum number of active API tokens in this organization",
+            Self::ServiceAccountNotAllowed => "A service account cannot do this: it is for people only",
+            Self::ServiceAccountNameTaken => "Another service account already has this name",
+            Self::ServiceAccountDisabled => "This service account is disabled",
+            Self::OAuthInvalidClient => "This application is not registered in this organization",
+            Self::OAuthInvalidRedirectUri => {
+                "This application asked to return to an address it did not register"
+            }
             Self::GadgetLimit => "This dashboard has the maximum number of gadgets",
             Self::ShareLimit => "This dashboard has the maximum number of shares",
             Self::PortalInvitationPending => {
@@ -1223,7 +1282,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 135] = [
+        let expected: [(ErrorCode, u16); 144] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1241,6 +1300,9 @@ mod tests {
             (ErrorCode::Unauthenticated, 401),
             (ErrorCode::Forbidden, 403),
             (ErrorCode::CsrfInvalid, 403),
+            (ErrorCode::TokenInvalid, 401),
+            (ErrorCode::InsufficientScope, 403),
+            (ErrorCode::SessionRequired, 403),
             (ErrorCode::AuthInvalidCredentials, 401),
             (ErrorCode::AuthResetTokenInvalid, 400),
             (ErrorCode::AuthInvalidCode, 401),
@@ -1341,6 +1403,12 @@ mod tests {
             (ErrorCode::PortalProjectLocked, 409),
             (ErrorCode::RequestTypeLimit, 409),
             (ErrorCode::DashboardLimit, 409),
+            (ErrorCode::ApiTokenLimit, 409),
+            (ErrorCode::ServiceAccountNotAllowed, 403),
+            (ErrorCode::ServiceAccountNameTaken, 409),
+            (ErrorCode::ServiceAccountDisabled, 409),
+            (ErrorCode::OAuthInvalidClient, 400),
+            (ErrorCode::OAuthInvalidRedirectUri, 400),
             (ErrorCode::GadgetLimit, 409),
             (ErrorCode::ShareLimit, 409),
             (ErrorCode::PortalInvitationPending, 409),

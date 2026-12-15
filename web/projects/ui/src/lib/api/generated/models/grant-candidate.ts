@@ -4,7 +4,7 @@
 import { HolderKind } from '../models/holder-kind';
 
 /**
- * A member or a group a role can be granted to.
+ * A member, a group or a service account a role can be granted to.
  */
 export interface GrantCandidate {
 
@@ -14,7 +14,7 @@ export interface GrantCandidate {
   email?: (string | null);
 
   /**
-   * Account of the member, or id of the group.
+   * Account of the member, or id of the group or of the service account.
    */
   id: string;
   kind: HolderKind;

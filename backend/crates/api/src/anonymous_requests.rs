@@ -526,6 +526,7 @@ pub async fn download(
     post,
     path = "/tenant/anonymous-requesters/erasure",
     tag = crate::members::TAG,
+    security(("session" = [])),
     operation_id = "eraseAnonymousRequester",
     summary = "Erase a requester without an account by their email",
     description = "Tenant admins only (GDPR). The email is removed and every tracking link of the requester \

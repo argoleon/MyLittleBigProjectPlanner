@@ -252,6 +252,7 @@ describe('MyTimePage', () => {
     await settle();
     const deleted = await sent('/api/v1/time-entries/e1');
     expect(deleted.request.method).toBe('DELETE');
+    expect(deleted.request.headers.get('If-Match')).toBe('"1"');
     deleted.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
     (await sent(listed('2026-11-02'))).flush({ ...WEEK, items: WEEK.items.slice(1), days: [WEEK.days[1]], totalMinutes: 300 });

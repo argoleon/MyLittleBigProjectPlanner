@@ -107,6 +107,7 @@ async fn logo_of(tx: &mut TenantTx, portal: &Portal, id: Uuid, lock: bool) -> Re
     post,
     path = "/portals/{id}/logos",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createPortalLogo",
     summary = "Announce a logo to upload for a portal",
     description = "Tenant admins. Answers the URL to `PUT` the file to; call `…/uploaded` once it is. An upload \
@@ -167,6 +168,7 @@ pub async fn create(
     post,
     path = "/portals/{id}/logos/{logoId}/uploaded",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "completePortalLogo",
     summary = "Confirm a portal logo is uploaded",
     description = "Tenant admins. Once the storage holds the whole file, queues its antivirus scan and \
@@ -216,6 +218,7 @@ pub async fn uploaded(
     get,
     path = "/portals/{id}/logos/{logoId}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getPortalLogo",
     summary = "Where a portal logo stands",
     description = "Tenant admins.",
@@ -245,6 +248,7 @@ pub async fn read(
     get,
     path = "/portals/{id}/logos/{logoId}/content",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "readPortalLogoContent",
     summary = "The image of a portal logo",
     description = "Tenant admins, once the logo is clean: redirects (303) to the PNG the server drew from it.",

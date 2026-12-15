@@ -25,6 +25,11 @@ export interface ListIssueTimeEntries$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `author,billable`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listIssueTimeEntries(http: HttpClient, rootUrl: string, params: ListIssueTimeEntries$Params, context?: HttpContext): Observable<StrictHttpResponse<IssueTimeEntryPage>> {
@@ -33,6 +38,7 @@ export function listIssueTimeEntries(http: HttpClient, rootUrl: string, params: 
     rb.path('idOrKey', params.idOrKey, {});
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

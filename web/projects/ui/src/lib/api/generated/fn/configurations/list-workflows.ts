@@ -20,6 +20,11 @@ export interface ListWorkflows$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `id,issueTypeIds`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listWorkflows(http: HttpClient, rootUrl: string, params: ListWorkflows$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkflowList>> {
@@ -27,6 +32,7 @@ export function listWorkflows(http: HttpClient, rootUrl: string, params: ListWor
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

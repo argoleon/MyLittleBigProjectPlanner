@@ -38,7 +38,8 @@ describe('the notification bell', () => {
     };
     const reply = async (body: object, status = 200): Promise<TestRequest> => {
       let request: TestRequest | undefined;
-      for (let i = 0; i < 50 && !request; i++) {
+      // Readings are a second apart at least (UNREAD_MIN_INTERVAL_MS).
+      for (let i = 0; i < 150 && !request; i++) {
         [request] = http.match('/api/v1/me/notifications/unread');
         if (!request) await new Promise((resolve) => setTimeout(resolve, 10));
       }

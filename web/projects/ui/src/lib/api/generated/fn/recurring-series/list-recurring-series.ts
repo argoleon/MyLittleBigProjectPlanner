@@ -15,12 +15,18 @@ export interface ListRecurringSeries$Params {
  * Id of the project
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `canChange,count`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listRecurringSeries(http: HttpClient, rootUrl: string, params: ListRecurringSeries$Params, context?: HttpContext): Observable<StrictHttpResponse<RecurringSeriesList>> {
   const rb = new RequestBuilder(rootUrl, listRecurringSeries.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { SavedFilterList } from '../../models/saved-filter-list';
 
 export interface ListSavedFilters$Params {
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `canDelete,canEdit`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listSavedFilters(http: HttpClient, rootUrl: string, params?: ListSavedFilters$Params, context?: HttpContext): Observable<StrictHttpResponse<SavedFilterList>> {
   const rb = new RequestBuilder(rootUrl, listSavedFilters.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

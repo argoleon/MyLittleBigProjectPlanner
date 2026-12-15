@@ -20,6 +20,11 @@ export interface GetCalendarYear$Params {
  * From 1970 to 2200.
  */
   year: number;
+
+/**
+ * Comma-separated fields to return, e.g. `exceptions,holidaySet`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getCalendarYear(http: HttpClient, rootUrl: string, params: GetCalendarYear$Params, context?: HttpContext): Observable<StrictHttpResponse<CalendarYear>> {
@@ -27,6 +32,7 @@ export function getCalendarYear(http: HttpClient, rootUrl: string, params: GetCa
   if (params) {
     rb.path('id', params.id, {});
     rb.query('year', params.year, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

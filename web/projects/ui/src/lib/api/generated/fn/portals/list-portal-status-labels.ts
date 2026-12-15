@@ -20,6 +20,11 @@ export interface ListPortalStatusLabels$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `category,configurationLabel`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listPortalStatusLabels(http: HttpClient, rootUrl: string, params: ListPortalStatusLabels$Params, context?: HttpContext): Observable<StrictHttpResponse<StatusLabelList>> {
@@ -27,6 +32,7 @@ export function listPortalStatusLabels(http: HttpClient, rootUrl: string, params
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

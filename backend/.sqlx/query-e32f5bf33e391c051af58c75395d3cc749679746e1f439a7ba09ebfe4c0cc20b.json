@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO oauth_grant (id, tenant_id, account_id, client_id, scopes)\n        VALUES ($1, app_current_tenant(), app_current_account(), $2, $3)\n        ON CONFLICT (tenant_id, account_id, client_id) WHERE revoked_at IS NULL\n        DO UPDATE SET scopes = EXCLUDED.scopes, granted_at = now()\n        RETURNING id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "oauth_grant",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e32f5bf33e391c051af58c75395d3cc749679746e1f439a7ba09ebfe4c0cc20b"
+}

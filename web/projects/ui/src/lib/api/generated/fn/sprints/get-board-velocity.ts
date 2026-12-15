@@ -20,6 +20,11 @@ export interface GetBoardVelocity$Params {
  * How many of the last closed sprints, 1 to 50; 6 when left out.
  */
   last?: number;
+
+/**
+ * Comma-separated fields to return, e.g. `average,estimation`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getBoardVelocity(http: HttpClient, rootUrl: string, params: GetBoardVelocity$Params, context?: HttpContext): Observable<StrictHttpResponse<Velocity>> {
@@ -27,6 +32,7 @@ export function getBoardVelocity(http: HttpClient, rootUrl: string, params: GetB
   if (params) {
     rb.path('id', params.id, {});
     rb.query('last', params.last, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

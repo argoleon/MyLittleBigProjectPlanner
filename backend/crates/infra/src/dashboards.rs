@@ -380,6 +380,7 @@ pub async fn signal(conn: &mut PgConnection, id: Uuid, kind: &str) -> Result<(),
             actor_id: None,
             recipients: Vec::new(),
             dashboard_id: Some(id),
+            bulk_id: None,
         }],
     };
     let payload = serde_json::to_value(job).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;

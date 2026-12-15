@@ -163,6 +163,7 @@ fn default_name() -> String {
     post,
     path = "/exports",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "createExport",
     summary = "Export the tickets of a query",
     description = "Any member: the tickets they may see, as the query finds them, with the columns \
@@ -178,7 +179,7 @@ fn default_name() -> String {
         (status = 400, description = "`query.invalid`; `validation_failed`: `columns` (`required`, \
                                       `too_many`), `columns.{i}` (`unknown_field`, `duplicate`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`export.too_large`: more than 100,000 tickets", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 503, description = "`storage.unavailable`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -189,10 +190,10 @@ pub async fn create(
     accept: AcceptLanguage,
     ApiJson(body): ApiJson<ExportBody>,
 ) -> Result<Response, Problem> {
+    let account = tx.person()?;
     let columns = domain::export::columns(&body.columns).map_err(|e| Problem::validation(vec![e]))?;
     let query = domain::query::parse(&body.query).map_err(|e| query_problem(&e))?;
     let storage = storage_of(&state)?;
-    let account = tx.account_id();
     let total = repo::count(&mut tx, account, &query)
         .await
         .map_err(produce_problem)?;
@@ -280,6 +281,7 @@ async fn mine(tx: &mut TenantTx, id: Uuid) -> Result<ListExport, Problem> {
     get,
     path = "/exports",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "listMyExports",
     summary = "The member's exports",
     description = "Those of the last 24 hours, newest first (50 at most).",
@@ -304,6 +306,7 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<ExportList>, Problem> {
     get,
     path = "/exports/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "getExport",
     summary = "Read an export",
     description = "Its requester only, until it expires.",
@@ -325,6 +328,7 @@ pub async fn read(mut tx: TenantTx, ApiPath(id): ApiPath<Uuid>) -> Result<ApiJso
     get,
     path = "/exports/{id}/file",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
     operation_id = "downloadExport",
     summary = "Download an export's file",
     description = "Its requester only, once ready and until it expires: a redirect to a link of the \

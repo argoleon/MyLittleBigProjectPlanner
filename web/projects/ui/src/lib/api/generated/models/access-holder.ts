@@ -4,12 +4,12 @@
 import { HolderKind } from '../models/holder-kind';
 
 /**
- * Who holds a role: a member or a group.
+ * Who holds a role: a member, a group or a service account.
  */
 export interface AccessHolder {
 
   /**
-   * Account of the member, or id of the group.
+   * Account of the member, or id of the group or of the service account.
    */
   id: string;
   kind: HolderKind;

@@ -11,6 +11,10 @@
 //!   ([`pick_transition`]).
 //! - Move maps types and statuses once for the batch; a sub-task whose
 //!   parent moves too follows it ([`follows_parent`]).
+//! - Progress (L15-US05): the tickets processed, succeeded and failed
+//!   ([`Counts`]); the requester's browsers are told how a background
+//!   action moves on at most every [`SIGNAL_EVERY_MS`], and always at its
+//!   end ([`signals`]).
 
 use std::collections::BTreeSet;
 
@@ -20,6 +24,8 @@ pub const SYNC_MAX: usize = 100;
 pub const MAX: usize = 10_000;
 /// How long a bulk action and its report are kept, in days.
 pub const LIFETIME_DAYS: i64 = 7;
+/// Least time between two progress signals of a background action, in ms.
+pub const SIGNAL_EVERY_MS: i64 = 1_000;
 
 /// What a bulk action does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -72,6 +78,68 @@ impl Outcome {
 
     pub fn parse(raw: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|o| o.as_str() == raw)
+    }
+
+    /// Whether the ticket ended as asked: changed, already so, or moved
+    /// with its parent.
+    pub const fn succeeded(self) -> bool {
+        !matches!(self, Self::Refused)
+    }
+}
+
+/// How far a bulk action got: its tickets by outcome.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    pub changed: u32,
+    pub unchanged: u32,
+    pub refused: u32,
+    pub with_parent: u32,
+    /// Not processed yet.
+    pub waiting: u32,
+}
+
+impl Counts {
+    /// The counts of tickets whose outcomes are `outcomes` (`None`:
+    /// waiting).
+    pub fn of(outcomes: impl IntoIterator<Item = Option<Outcome>>) -> Self {
+        let mut counts = Self::default();
+        for outcome in outcomes {
+            match outcome {
+                Some(Outcome::Changed) => counts.changed += 1,
+                Some(Outcome::Unchanged) => counts.unchanged += 1,
+                Some(Outcome::Refused) => counts.refused += 1,
+                Some(Outcome::WithParent) => counts.with_parent += 1,
+                None => counts.waiting += 1,
+            }
+        }
+        counts
+    }
+
+    /// Tickets done with, whatever became of them.
+    pub const fn processed(&self) -> u32 {
+        self.succeeded() + self.failed()
+    }
+
+    /// Tickets that ended as asked.
+    pub const fn succeeded(&self) -> u32 {
+        self.changed + self.unchanged + self.with_parent
+    }
+
+    /// Tickets left as they were, each with its reason.
+    pub const fn failed(&self) -> u32 {
+        self.refused
+    }
+}
+
+/// Whether a background action tells its requester how it moves on, now
+/// that `remaining` tickets are left and its last signal was
+/// `since_last_ms` ago (`None`: never): at its end, and otherwise no more
+/// often than every [`SIGNAL_EVERY_MS`].
+pub const fn signals(remaining: i32, since_last_ms: Option<i64>) -> bool {
+    match since_last_ms {
+        _ if remaining <= 0 => true,
+        None => true,
+        Some(ms) => ms >= SIGNAL_EVERY_MS,
     }
 }
 
@@ -239,6 +307,44 @@ mod tests {
         assert!(follows_parent(Some(1), &selected));
         assert!(!follows_parent(Some(9), &selected));
         assert!(!follows_parent(None, &selected));
+    }
+
+    #[test]
+    fn counts_tell_processed_succeeded_and_failed() {
+        let counts = Counts::of([
+            Some(Outcome::Changed),
+            Some(Outcome::Changed),
+            Some(Outcome::Unchanged),
+            Some(Outcome::WithParent),
+            Some(Outcome::Refused),
+            None,
+            None,
+        ]);
+        assert_eq!(
+            counts,
+            Counts {
+                changed: 2,
+                unchanged: 1,
+                refused: 1,
+                with_parent: 1,
+                waiting: 2,
+            }
+        );
+        assert_eq!(counts.succeeded(), 4);
+        assert_eq!(counts.failed(), 1);
+        assert_eq!(counts.processed(), 5);
+        assert_eq!(Counts::of([]).processed(), 0);
+        assert!(Outcome::WithParent.succeeded());
+        assert!(!Outcome::Refused.succeeded());
+    }
+
+    #[test]
+    fn progress_is_signalled_at_most_every_second_and_always_at_the_end() {
+        assert!(signals(500, None), "the first ticket done");
+        assert!(!signals(499, Some(0)));
+        assert!(!signals(499, Some(SIGNAL_EVERY_MS - 1)));
+        assert!(signals(499, Some(SIGNAL_EVERY_MS)));
+        assert!(signals(0, Some(0)), "the last ticket done");
     }
 
     #[test]

@@ -42,6 +42,11 @@ export interface GetWorkloadHeatmap$Params {
  * Provisional assignments count in the load (`true` when left out).
  */
   includeProvisional?: boolean;
+
+/**
+ * Comma-separated fields to return, e.g. `includeProvisional,periods`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getWorkloadHeatmap(http: HttpClient, rootUrl: string, params: GetWorkloadHeatmap$Params, context?: HttpContext): Observable<StrictHttpResponse<Heatmap>> {
@@ -53,6 +58,7 @@ export function getWorkloadHeatmap(http: HttpClient, rootUrl: string, params: Ge
     rb.query('teamId', params.teamId, {});
     rb.query('nodeId', params.nodeId, {});
     rb.query('includeProvisional', params.includeProvisional, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

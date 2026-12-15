@@ -15,12 +15,18 @@ export interface GetPortalSite$Params {
  * Slug of the portal
  */
   slug: string;
+
+/**
+ * Comma-separated fields to return, e.g. `anonymousEnabled,name`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getPortalSite(http: HttpClient, rootUrl: string, params: GetPortalSite$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalSite>> {
   const rb = new RequestBuilder(rootUrl, getPortalSite.PATH, 'get');
   if (params) {
     rb.path('slug', params.slug, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -3,11 +3,28 @@
 
 
 /**
- * The counts of a bulk action's outcomes.
+ * The counts of a bulk action's outcomes: in detail, and as processed,
+ * succeeded (changed, unchanged or moved with its parent) and failed
+ * (refused).
  */
 export interface BulkCounts {
   changed: number;
+
+  /**
+   * Left as they were, each with its reason.
+   */
+  failed: number;
+
+  /**
+   * Done with, whatever became of them.
+   */
+  processed: number;
   refused: number;
+
+  /**
+   * Ended as asked.
+   */
+  succeeded: number;
   unchanged: number;
   waiting: number;
   withParent: number;

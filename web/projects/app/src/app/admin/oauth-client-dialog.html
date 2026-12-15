@@ -1,0 +1,66 @@
+@if (created(); as created) {
+  <h2 mat-dialog-title>{{ 'admin.oauthClients.createdTitle' | transloco }}</h2>
+  <mat-dialog-content class="fields">
+    <p class="warning" role="status">
+      <mat-icon aria-hidden="true">warning</mat-icon>
+      <span>{{ 'admin.oauthClients.secretWarning' | transloco }}</span>
+    </p>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'admin.oauthClients.clientId' | transloco }}</mat-label>
+      <input matInput class="value" readonly [value]="created.client.clientId" (focus)="$any($event.target).select()" />
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'admin.oauthClients.clientSecret' | transloco }}</mat-label>
+      <input matInput class="value secret" readonly [value]="created.clientSecret" (focus)="$any($event.target).select()" />
+      <button matIconSuffix matIconButton type="button" class="copy" [attr.aria-label]="'admin.oauthClients.copySecret' | transloco" (click)="copy()">
+        <mat-icon aria-hidden="true">{{ copied() ? 'check' : 'content_copy' }}</mat-icon>
+      </button>
+    </mat-form-field>
+    @if (copied()) {
+      <p class="hint" role="status">{{ 'admin.oauthClients.copied' | transloco }}</p>
+    }
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton="filled" type="button" class="done" (click)="done()">{{ 'admin.oauthClients.done' | transloco }}</button>
+  </mat-dialog-actions>
+} @else {
+  <h2 mat-dialog-title>{{ 'admin.oauthClients.createTitle' | transloco }}</h2>
+  <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <mat-dialog-content class="fields">
+      @if (errorKey(); as errorKey) {
+        <p class="message error" role="alert">{{ errorKey | transloco }}</p>
+      }
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'admin.oauthClients.name' | transloco }}</mat-label>
+        <input matInput formControlName="name" required />
+        <mat-hint>{{ 'admin.oauthClients.nameHint' | transloco }}</mat-hint>
+        <mat-error>{{ nameError() ?? '' | transloco }}</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'admin.oauthClients.redirectUris' | transloco }}</mat-label>
+        <textarea matInput formControlName="redirectUris" rows="3" required class="value"></textarea>
+        <mat-hint>{{ 'admin.oauthClients.redirectUrisHint' | transloco: { max: 10 } }}</mat-hint>
+        <mat-error>{{ urisError() ?? '' | transloco: { max: 10 } }}</mat-error>
+      </mat-form-field>
+      @if (uriErrors().length > 0) {
+        <ul class="uri-errors">
+          @for (uriError of uriErrors(); track $index) {
+            <li>{{ 'admin.oauthClients.uriError' | transloco: { uri: uriError.uri, message: (uriError.messageKey | transloco) } }}</li>
+          }
+        </ul>
+      }
+      <div class="choice" role="group" aria-labelledby="kind-label">
+        <span class="choice-label" id="kind-label">{{ 'admin.oauthClients.kind' | transloco }}</span>
+        <mat-button-toggle-group formControlName="kind" [attr.aria-describedby]="'kind-hint'">
+          <mat-button-toggle value="public">{{ 'admin.oauthClients.kinds.public' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="confidential">{{ 'admin.oauthClients.kinds.confidential' | transloco }}</mat-button-toggle>
+        </mat-button-toggle-group>
+        <p class="hint" id="kind-hint">{{ 'admin.oauthClients.kindHints.' + form.controls.kind.value | transloco }}</p>
+      </div>
+    </mat-dialog-content>
+    <mat-dialog-actions align="end">
+      <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+      <button matButton="filled" type="submit" [disabled]="saving()">{{ 'admin.oauthClients.register' | transloco }}</button>
+    </mat-dialog-actions>
+  </form>
+}

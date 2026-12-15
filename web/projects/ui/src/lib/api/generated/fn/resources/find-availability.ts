@@ -41,6 +41,11 @@ export interface FindAvailability$Params {
  * Provisional assignments take free time (`true` when left out).
  */
   includeProvisional?: boolean;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `capacityMinutes,freeDays`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function findAvailability(http: HttpClient, rootUrl: string, params: FindAvailability$Params, context?: HttpContext): Observable<StrictHttpResponse<Availability>> {
@@ -52,6 +57,7 @@ export function findAvailability(http: HttpClient, rootUrl: string, params: Find
     rb.query('minHours', params.minHours, {});
     rb.query('minDays', params.minDays, {});
     rb.query('includeProvisional', params.includeProvisional, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

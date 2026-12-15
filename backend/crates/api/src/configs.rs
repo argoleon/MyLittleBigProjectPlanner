@@ -384,6 +384,7 @@ async fn find(tx: &mut TenantTx, id: Uuid) -> Result<Config, Problem> {
     get,
     path = "/project-configs",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listProjectConfigs",
     summary = "List the project configurations",
     description = "Tenant admins and configuration admins. In creation order, the default \
@@ -429,6 +430,7 @@ pub async fn list(
     post,
     path = "/project-configs",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "createProjectConfig",
     summary = "Create a project configuration",
     description = "Tenant admins and configuration admins. It starts with a published version 1, \
@@ -487,6 +489,7 @@ pub async fn create(
     get,
     path = "/project-configs/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getProjectConfig",
     summary = "Read a project configuration",
     description = "Tenant admins and configuration admins.",
@@ -529,6 +532,7 @@ pub async fn read(
     put,
     path = "/project-configs/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "renameProjectConfig",
     summary = "Rename a project configuration",
     description = "Tenant admins and configuration admins. The name applies at once: it is no \
@@ -575,6 +579,7 @@ pub async fn rename(
     delete,
     path = "/project-configs/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "deleteProjectConfig",
     summary = "Delete a project configuration",
     description = "Tenant admins and configuration admins. Refused for the default configuration \
@@ -618,6 +623,7 @@ pub async fn delete(
     get,
     path = "/project-configs/{id}/projects",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "listProjectConfigProjects",
     summary = "List the projects using a configuration",
     description = "Tenant admins and configuration admins. By name, archived projects included. \
@@ -647,6 +653,7 @@ pub async fn projects(mut tx: TenantTx, ApiPath(id): ApiPath<Uuid>) -> Result<Ap
     post,
     path = "/project-configs/{id}/duplicate",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "duplicateProjectConfig",
     summary = "Duplicate a project configuration, or detach a project from it",
     description = "Tenant admins and configuration admins. The copy starts from the published \
@@ -737,6 +744,7 @@ pub async fn duplicate(
     post,
     path = "/project-configs/{id}/draft",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "openProjectConfigDraft",
     summary = "Open the draft of a project configuration",
     description = "Tenant admins and configuration admins. The draft starts as a copy of the \
@@ -775,6 +783,7 @@ pub async fn open_draft(
     delete,
     path = "/project-configs/{id}/draft",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "discardProjectConfigDraft",
     summary = "Discard the draft of a project configuration",
     description = "Tenant admins and configuration admins. The published version stays as it is.",
@@ -816,6 +825,7 @@ pub async fn discard_draft(
     get,
     path = "/project-configs/{id}/publish-impact",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "getProjectConfigPublishImpact",
     summary = "What publishing the draft of a configuration does",
     description = "Tenant admins and configuration admins. The projects that get the new version, \
@@ -907,6 +917,7 @@ pub async fn impact(
     post,
     path = "/project-configs/{id}/publish",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "publishProjectConfig",
     summary = "Publish the draft of a project configuration",
     description = "Tenant admins and configuration admins. The draft becomes the published \
@@ -993,6 +1004,7 @@ async fn project_node(state: &AppState, tx: &mut TenantTx, id: Uuid) -> Result<N
     get,
     path = "/nodes/{id}/configuration",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["projects:read"])),
     operation_id = "getNodeConfiguration",
     summary = "Read the configuration of a project",
     description = "Whoever sees the project.",
@@ -1029,6 +1041,7 @@ pub async fn node_config(
     put,
     path = "/nodes/{id}/configuration",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
     operation_id = "setNodeConfiguration",
     summary = "Move a project to another configuration",
     description = "Tenant admins and configuration admins, on a project they see. It uses the \

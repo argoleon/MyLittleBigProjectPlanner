@@ -36,6 +36,11 @@ export interface ListWorkloadConflicts$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `assignmentId,day`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listWorkloadConflicts(http: HttpClient, rootUrl: string, params?: ListWorkloadConflicts$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkloadConflictPage>> {
@@ -46,6 +51,7 @@ export function listWorkloadConflicts(http: HttpClient, rootUrl: string, params?
     rb.query('status', params.status, {});
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

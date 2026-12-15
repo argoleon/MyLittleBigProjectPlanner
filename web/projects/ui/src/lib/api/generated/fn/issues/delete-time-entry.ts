@@ -14,12 +14,18 @@ export interface DeleteTimeEntry$Params {
  * Id of the entry
  */
   id: string;
+
+/**
+ * ETag of the version deleted, or `*`
+ */
+  'If-Match': string;
 }
 
 export function deleteTimeEntry(http: HttpClient, rootUrl: string, params: DeleteTimeEntry$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
   const rb = new RequestBuilder(rootUrl, deleteTimeEntry.PATH, 'delete');
   if (params) {
     rb.path('id', params.id, {});
+    rb.header('If-Match', params['If-Match'], {});
   }
 
   return http.request(

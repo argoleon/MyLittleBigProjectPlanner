@@ -98,20 +98,33 @@ pub async fn created(
     location: String,
     version: i64,
 ) -> Result<Response, Problem> {
+    created_as(conn, key, body, Some(location), Some(version)).await
+}
+
+/// [`created`] for a resource without its own URL or version.
+pub async fn created_as(
+    conn: &mut PgConnection,
+    key: Option<&str>,
+    body: &impl Serialize,
+    location: Option<String>,
+    version: Option<i64>,
+) -> Result<Response, Problem> {
     let json = serde_json::to_value(body).map_err(|e| Problem::internal(&e))?;
     if let Some(key) = key {
         let stored = StoredResponse {
             status: StatusCode::CREATED.as_u16(),
             body: json.clone(),
-            location: Some(location.clone()),
-            etag: Some(format!("\"{version}\"")),
+            location: location.clone(),
+            etag: version.map(|v| format!("\"{v}\"")),
         };
         infra::idempotency::complete(conn, key, &stored).await?;
     }
     let mut response = (StatusCode::CREATED, axum::Json(json)).into_response();
     let headers = response.headers_mut();
-    headers.insert(header::ETAG, etag(version));
-    if let Ok(value) = HeaderValue::from_str(&location) {
+    if let Some(version) = version {
+        headers.insert(header::ETAG, etag(version));
+    }
+    if let Some(value) = location.and_then(|l| HeaderValue::from_str(&l).ok()) {
         headers.insert(header::LOCATION, value);
     }
     Ok(response)

@@ -127,7 +127,7 @@ pub struct AssignmentBody {
 /// The new state of an assignment: its resource stays.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = AssignmentChange)]
+#[schema(as = AssignmentChange, example = json!({"segments": [{"start": "2026-11-16", "end": "2026-11-27", "mode": "percentage", "value": 50}], "provisional": false, "force": false}))]
 pub struct AssignmentChangeBody {
     #[serde(default)]
     provisional: bool,
@@ -584,6 +584,7 @@ fn with_etag(mut response: Response, version: i64) -> Response {
     get,
     path = "/issues/{idOrKey}/assignments",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listIssueAssignments",
     summary = "List the assignments of a ticket",
     description = "Members who see the ticket: each assignment with its segments and their load, \
@@ -627,6 +628,7 @@ pub async fn list(
     post,
     path = "/issues/{idOrKey}/assignments",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "createIssueAssignment",
     summary = "Assign a resource to a ticket",
     description = "Members with `assign_resources` on its project (tenant admins always). One \
@@ -750,6 +752,7 @@ pub async fn create(
     get,
     path = "/assignments/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getAssignment",
     summary = "Read an assignment",
     description = "Members who see its ticket.",
@@ -777,6 +780,7 @@ pub async fn read(
     put,
     path = "/assignments/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "updateAssignment",
     summary = "Change an assignment",
     description = "Members with `assign_resources` on the ticket's project: its segments and \
@@ -851,7 +855,7 @@ pub async fn update(
 /// Confirming a provisional assignment.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = AssignmentConfirmation)]
+#[schema(as = AssignmentConfirmation, example = json!({"force": false}))]
 pub struct ConfirmBody {
     /// As for a creation.
     #[serde(default)]
@@ -863,6 +867,7 @@ pub struct ConfirmBody {
     post,
     path = "/assignments/{id}/confirm",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "confirmAssignment",
     summary = "Confirm a provisional assignment",
     description = "Members with `assign_resources` on the ticket's project: the assignment becomes \
@@ -943,6 +948,7 @@ pub async fn confirm(
     delete,
     path = "/assignments/{id}",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:write"])),
     operation_id = "deleteAssignment",
     summary = "Remove an assignment",
     description = "Members with `assign_resources` on the ticket's project.",
@@ -1070,6 +1076,7 @@ pub struct ResourceAssignmentPage {
     get,
     path = "/resources/{id}/assignments",
     tag = crate::resources::TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "listResourceAssignments",
     summary = "List the assignments of a resource",
     description = "Internal members: the resource's assignments with a segment meeting \
@@ -1332,6 +1339,7 @@ fn preview_days(days: &[overload_rules::DayLoad], policy: &Policy) -> Vec<Previe
     post,
     path = "/assignments/preview",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "previewAssignment",
     summary = "Preview the load of an assignment",
     description = "Members with `assign_resources` on the ticket's project: for each day of the \

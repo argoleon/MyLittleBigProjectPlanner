@@ -209,7 +209,7 @@ pub struct ListParams {
 /// Which notifications to mark read.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = MarkReadBody)]
+#[schema(as = MarkReadBody, example = json!({"ids": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72"]}))]
 pub struct MarkReadBody {
     /// These; absent: all of them (of `tenantId` if given).
     #[serde(default)]
@@ -231,7 +231,7 @@ pub struct ChoiceView {
 /// The signed-in member's preferences, for every organization.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = NotificationPreferences)]
+#[schema(as = NotificationPreferences, example = json!({"events": [{"event": "assigned", "inApp": true, "email": true}, {"event": "commented", "inApp": true, "email": false}], "dailyDigest": false}))]
 pub struct PreferencesView {
     /// Every event, with its channels.
     events: Vec<ChoiceView>,
@@ -333,6 +333,7 @@ fn locale_of(tx: &TenantTx, accept: &crate::extract::AcceptLanguage) -> &'static
     get,
     path = "/me/notifications",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["notifications:read"])),
     operation_id = "listMyNotifications",
     summary = "The signed-in member's notifications",
     description = "Of all their organizations (or `tenantId`), newest first; those they chose to \
@@ -368,6 +369,7 @@ pub async fn list(
     get,
     path = "/me/notifications/unread",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["notifications:read"])),
     operation_id = "countMyUnreadNotifications",
     summary = "How many notifications the signed-in member has not read",
     description = "In total and per organization.",
@@ -393,6 +395,7 @@ pub async fn unread(mut tx: TenantTx) -> Result<ApiJson<UnreadView>, Problem> {
     post,
     path = "/me/notifications/read",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["notifications:write"])),
     operation_id = "markMyNotificationsRead",
     summary = "Mark notifications read",
     description = "The ones given, or all of them (of `tenantId` if given). Only the signed-in \
@@ -425,6 +428,7 @@ pub async fn mark_read(
     get,
     path = "/me/notification-preferences",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["notifications:read"])),
     operation_id = "getMyNotificationPreferences",
     summary = "The signed-in member's notification preferences",
     description = "For every organization: per event, in the application and by email (the \
@@ -446,6 +450,7 @@ pub async fn preferences(mut tx: TenantTx) -> Result<ApiJson<PreferencesView>, P
     put,
     path = "/me/notification-preferences",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["notifications:write"])),
     operation_id = "setMyNotificationPreferences",
     summary = "Change the signed-in member's notification preferences",
     description = "For every organization. Events left out keep their current choice.",
@@ -454,13 +459,14 @@ pub async fn preferences(mut tx: TenantTx) -> Result<ApiJson<PreferencesView>, P
         (status = 200, description = "The preferences", body = PreferencesView),
         (status = 400, description = "`validation_failed`: `events[i]` `duplicate`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn set_preferences(
     mut tx: TenantTx,
     ApiJson(body): ApiJson<PreferencesView>,
 ) -> Result<ApiJson<PreferencesView>, Problem> {
+    let account = tx.person()?;
     let mut seen = std::collections::BTreeSet::new();
     let mut errors = Vec::new();
     for (i, choice) in body.events.iter().enumerate() {
@@ -474,7 +480,6 @@ pub async fn set_preferences(
     if !errors.is_empty() {
         return Err(Problem::validation(errors));
     }
-    let account = tx.account_id();
     let current = infra::notifications::my_preferences(&mut tx, account).await?;
     let chosen = current.choices().into_iter().chain(body.events.iter().map(|c| {
         (
@@ -513,6 +518,7 @@ async fn watchers_view(tx: &mut TenantTx, issue: Uuid) -> Result<WatchersView, P
     get,
     path = "/issues/{idOrKey}/watchers",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["notifications:read"])),
     operation_id = "getIssueWatchers",
     summary = "Who watches a ticket",
     description = "Whoever sees its project: how many watch it, and whether the member does.",
@@ -539,6 +545,7 @@ pub async fn watchers(
     put,
     path = "/issues/{idOrKey}/watch",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["notifications:write"])),
     operation_id = "watchIssue",
     summary = "Watch a ticket",
     description = "Whoever sees its project: the rules naming \"watchers\" notify them.",
@@ -546,7 +553,7 @@ pub async fn watchers(
     responses(
         (status = 200, description = "The watchers", body = WatchersView),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -555,8 +562,8 @@ pub async fn watch(
     mut tx: TenantTx,
     ApiPath(id_or_key): ApiPath<String>,
 ) -> Result<ApiJson<WatchersView>, Problem> {
+    let account = tx.person()?;
     let (issue, _) = visible_issue(&state, &mut tx, &id_or_key).await?;
-    let account = tx.account_id();
     infra::watchers::watch(&mut tx, issue.id, account).await?;
     let view = watchers_view(&mut tx, issue.id).await?;
     tx.commit().await?;
@@ -568,13 +575,14 @@ pub async fn watch(
     delete,
     path = "/issues/{idOrKey}/watch",
     tag = TAG,
+    security(("session" = []), ("bearer" = ["notifications:write"])),
     operation_id = "unwatchIssue",
     summary = "Stop watching a ticket",
     params(("idOrKey" = String, Path, description = "Id, key or former key of the ticket")),
     responses(
         (status = 200, description = "The watchers", body = WatchersView),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -583,8 +591,8 @@ pub async fn unwatch(
     mut tx: TenantTx,
     ApiPath(id_or_key): ApiPath<String>,
 ) -> Result<ApiJson<WatchersView>, Problem> {
+    let account = tx.person()?;
     let (issue, _) = visible_issue(&state, &mut tx, &id_or_key).await?;
-    let account = tx.account_id();
     infra::watchers::unwatch(&mut tx, issue.id, account).await?;
     let view = watchers_view(&mut tx, issue.id).await?;
     tx.commit().await?;

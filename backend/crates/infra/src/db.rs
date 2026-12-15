@@ -25,6 +25,9 @@ const TENANT_ID_EXEMPT: &[&str] = &[
     // Notification preferences belong to the account, for every tenant
     // (L05-US07); row-level security keys them on the signed-in account.
     "notification_settings",
+    // Every account and service account under its own id (L15-US04): what
+    // a tenant reads of it follows the row-level security of both.
+    "principal",
 ];
 
 /// Pool for the runtime role. Connections open lazily, so the service starts
@@ -91,13 +94,13 @@ pub struct ResolvedTenant {
     pub quotas: TenantQuotas,
 }
 
-/// Quotas of a tenant, for the services that enforce them; `None` means
-/// unlimited.
+/// Quotas of a tenant, for the services that enforce them.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct TenantQuotas {
-    /// Total size of the tenant's attachments (L05).
+    /// Total size of the tenant's attachments (L05); `None`: unlimited.
     pub storage_bytes: Option<i64>,
-    /// API requests per minute (API tokens, L16).
+    /// API requests a minute of all the tokens of the tenant (L15-US06);
+    /// `None`: the platform's default, not unlimited.
     pub api_requests_per_minute: Option<i32>,
 }
 

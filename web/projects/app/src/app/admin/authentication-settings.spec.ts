@@ -20,7 +20,21 @@ const POLICY = {
   localAccountsRequireMfa: true,
   portalPasswordEnabled: true,
   portalMagicLinkEnabled: true,
+  oauthDynamicRegistration: true,
+  apiTokenMaxLifetimeDays: 365,
 };
+
+const CLIENT = {
+  id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7d01',
+  clientId: 'mlbpp_client_abcdefghijklmnopqrstuv',
+  name: 'ERP connector',
+  redirectUris: ['https://erp.acme.example/oauth/callback'],
+  kind: 'confidential',
+  dynamic: false,
+  createdAt: '2026-12-10T09:00:00Z',
+};
+
+const CLAUDE = { ...CLIENT, id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7d02', name: 'Claude', kind: 'public', dynamic: true };
 
 const PROVIDER = {
   id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7a8c',
@@ -39,7 +53,7 @@ function problem(status: number, code: string, detail?: string) {
   return { type: `urn:mlbpp:problem:${code}`, title: code, status, code, detail };
 }
 
-async function open({ policy = POLICY as object, providers = [PROVIDER] as object[] } = {}) {
+async function open({ policy = POLICY as object, providers = [PROVIDER] as object[], clients = [] as object[] } = {}) {
   localStorage.clear();
   TestBed.configureTestingModule({
     providers: [
@@ -97,6 +111,8 @@ async function open({ policy = POLICY as object, providers = [PROVIDER] as objec
   await reply('/api/v1/tenant', { id: 't', slug: 'acme', name: 'Acme Industrie', defaultLocale: 'fr', timeZone: 'Europe/Paris' });
   await reply('/api/v1/tenant/auth-policy', policy, policy === POLICY ? 200 : 403, { ETag: '"4"' });
   await reply('/api/v1/tenant/oidc-providers', providers);
+  if (policy === POLICY) await reply('/api/v1/tenant/oauth-clients', clients);
+  else await reply('/api/v1/tenant/oauth-clients', policy, 403);
   const root = () => document.body;
   const text = (selector: string) => root().querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim();
   const click = async (element: Element | null) => {
@@ -116,7 +132,7 @@ describe('AuthenticationSettings', () => {
     const { root, text } = await open();
     expect(text('.eyebrow')).toBe('Administration · Acme Industrie');
     const tabs = Array.from(root().querySelectorAll('a[mat-tab-link]')).map((a) => a.textContent?.trim());
-    expect(tabs).toEqual(['Members', 'Groups', 'Roles', 'Authentication', 'Workload', 'Forced overloads', 'Project configurations']);
+    expect(tabs).toEqual(['Members', 'Groups', 'Service accounts', 'Roles', 'Authentication', 'Workload', 'Forced overloads', 'Project configurations', 'Quotas']);
     expect(text('a[mat-tab-link][aria-selected="true"]')).toBe('Authentication');
     const toggles = Array.from(root().querySelectorAll('mat-slide-toggle'));
     expect(toggles.map((t) => t.textContent?.trim())).toEqual([
@@ -124,9 +140,10 @@ describe('AuthenticationSettings', () => {
       'Local accounts need two-step verification',
       'Portal: sign-in with a password',
       'Portal: sign-in with a link sent by email',
+      'Applications may register themselves for OAuth',
     ]);
     const checked = toggles.map((t) => t.querySelector('button')?.getAttribute('aria-checked'));
-    expect(checked).toEqual(['false', 'true', 'true', 'true']);
+    expect(checked).toEqual(['false', 'true', 'true', 'true', 'true']);
     expect(text('.provider-name')).toBe('Entra ID');
     expect(text('.provider-issuer')).toBe(PROVIDER.issuer);
     expect(text('.status')).toBe('Enabled');
@@ -149,6 +166,26 @@ describe('AuthenticationSettings', () => {
     await click(root().querySelector('form button[type="submit"]'));
     const next = await reply('/api/v1/tenant/auth-policy', POLICY, 200, { ETag: '"6"' });
     expect(next.request.headers.get('If-Match')).toBe('"5"');
+  });
+
+  it('sets the longest lifetime of API tokens, from 1 to 365 days', async () => {
+    const { root, reply, text, click, settle } = await open();
+    const lifetime = root().querySelector('input[formcontrolname="apiTokenMaxLifetimeDays"]') as HTMLInputElement;
+    expect(lifetime.value).toBe('365');
+    const type = async (value: string) => {
+      lifetime.value = value;
+      lifetime.dispatchEvent(new Event('input'));
+      lifetime.dispatchEvent(new Event('blur'));
+      await settle();
+    };
+    await type('400');
+    await click(root().querySelector('form button[type="submit"]'));
+    expect(text('form mat-error')).toBe('From 1 to 365 days.');
+    await type('90');
+    await click(root().querySelector('form button[type="submit"]'));
+    const put = await reply('/api/v1/tenant/auth-policy', { ...POLICY, apiTokenMaxLifetimeDays: 90 }, 200, { ETag: '"5"' });
+    expect(put.request.body).toEqual({ ...POLICY, apiTokenMaxLifetimeDays: 90 });
+    expect(text('[role="status"]')).toBe('The policy is saved.');
   });
 
   it('warns that SSO cannot be required without an enabled provider', async () => {
@@ -228,6 +265,104 @@ describe('AuthenticationSettings', () => {
     expect(updated.request.headers.get('If-Match')).toBe('"3"');
     expect(updated.request.body).not.toHaveProperty('clientSecret');
     await reply('/api/v1/tenant/oidc-providers', [PROVIDER]);
+  });
+
+  it('turns off the self-registration of OAuth applications', async () => {
+    const { root, reply, click } = await open();
+    const toggles = root().querySelectorAll('mat-slide-toggle button');
+    await click(toggles[toggles.length - 1]);
+    await click(root().querySelector('form button[type="submit"]'));
+    const put = await reply('/api/v1/tenant/auth-policy', { ...POLICY, oauthDynamicRegistration: false }, 200, { ETag: '"5"' });
+    expect(put.request.body).toEqual({ ...POLICY, oauthDynamicRegistration: false });
+  });
+
+  it('lists the OAuth applications, those registered by themselves marked', async () => {
+    const { root, text } = await open({ clients: [CLIENT, CLAUDE] });
+    const card = root().querySelector('app-oauth-clients-card')!;
+    const rows = Array.from(card.querySelectorAll('.client')).map((row) =>
+      ['.client-name', '.client-id', '.redirects']
+        .map((selector) => row.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim())
+        .concat(Array.from(row.querySelectorAll('.status')).map((label) => label.textContent?.trim()).join(', ')),
+    );
+    expect(rows).toEqual([
+      ['ERP connector', CLIENT.clientId, 'Registered on Dec 10, 2026 · https://erp.acme.example/oauth/callback', 'Confidential'],
+      ['Claude', CLIENT.clientId, 'Registered on Dec 10, 2026 · https://erp.acme.example/oauth/callback', 'Public, Registered itself'],
+    ]);
+    expect(text('app-oauth-clients-card h2')).toBe('OAuth applications');
+    expect(await axeViolations(card)).toEqual([]);
+  });
+
+  it('deletes an OAuth application once confirmed', async () => {
+    const { root, reply, click } = await open({ clients: [CLIENT] });
+    await click(root().querySelector('button[aria-label="Delete the application ERP connector"]'));
+    const dialog = root().querySelector('mat-dialog-container')!;
+    expect(dialog.querySelector('h2')?.textContent?.trim()).toBe('Delete the application “ERP connector”?');
+    await click(Array.from(dialog.querySelectorAll('button')).find((b) => b.textContent?.trim() === 'Delete')!);
+    const deleted = await reply(`/api/v1/tenant/oauth-clients/${CLIENT.id}`, null, 204);
+    expect(deleted.request.method).toBe('DELETE');
+    await reply('/api/v1/tenant/oauth-clients', []);
+    expect(root().querySelector('app-oauth-clients-card .empty')?.textContent?.trim()).toBe('No application registered.');
+  });
+
+  it('registers a public application, its redirect URIs one per line', async () => {
+    const { root, reply, click, settle } = await open();
+    await click(root().querySelector('app-oauth-clients-card button.register'));
+    const dialog = () => root().querySelector('mat-dialog-container')!;
+    expect(dialog().querySelector('h2')?.textContent?.trim()).toBe('Register an OAuth application');
+    await click(dialog().querySelector('button[type="submit"]'));
+    expect(dialog().querySelectorAll('mat-error').length).toBe(2);
+    const name = dialog().querySelector('input[formcontrolname="name"]') as HTMLInputElement;
+    name.value = ' Desktop app ';
+    name.dispatchEvent(new Event('input'));
+    const uris = dialog().querySelector('textarea[formcontrolname="redirectUris"]') as HTMLTextAreaElement;
+    uris.value = 'http://127.0.0.1/cb\n\n  http://evil.example/cb ';
+    uris.dispatchEvent(new Event('input'));
+    await settle();
+    await click(dialog().querySelector('button[type="submit"]'));
+    const refused = await reply(
+      '/api/v1/tenant/oauth-clients',
+      { ...problem(400, 'validation_failed'), errors: [{ field: 'redirectUris[1]', code: 'insecure' }] },
+      400,
+    );
+    expect(refused.request.body).toEqual({
+      name: 'Desktop app',
+      redirectUris: ['http://127.0.0.1/cb', 'http://evil.example/cb'],
+      kind: 'public',
+    });
+    expect(dialog().querySelector('.uri-errors li')?.textContent?.trim()).toBe(
+      'http://evil.example/cb: Only https, or http on 127.0.0.1 or localhost.',
+    );
+    uris.value = 'http://127.0.0.1/cb';
+    uris.dispatchEvent(new Event('input'));
+    await settle();
+    await click(dialog().querySelector('button[type="submit"]'));
+    await reply('/api/v1/tenant/oauth-clients', { client: { ...CLAUDE, dynamic: false }, clientSecret: null }, 201);
+    await reply('/api/v1/tenant/oauth-clients', [CLAUDE]);
+    expect(root().querySelector('mat-dialog-container')).toBeNull();
+  });
+
+  it('shows the secret of a confidential application once', async () => {
+    const { root, reply, click, settle } = await open();
+    await click(root().querySelector('app-oauth-clients-card button.register'));
+    const dialog = () => root().querySelector('mat-dialog-container')!;
+    const fill = (selector: string, value: string) => {
+      const field = dialog().querySelector(selector) as HTMLInputElement;
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+    };
+    fill('input[formcontrolname="name"]', 'ERP connector');
+    fill('textarea[formcontrolname="redirectUris"]', CLIENT.redirectUris[0]);
+    await click(Array.from(dialog().querySelectorAll('mat-button-toggle button')).find((b) => b.textContent?.trim() === 'Confidential')!);
+    expect(dialog().querySelector('#kind-hint')?.textContent?.trim()).toBe('A server application: it gets a secret, shown once.');
+    await settle();
+    await click(dialog().querySelector('button[type="submit"]'));
+    const created = await reply('/api/v1/tenant/oauth-clients', { client: CLIENT, clientSecret: 'mlbpp_ocs_secret' }, 201);
+    expect((created.request.body as { kind: string }).kind).toBe('confidential');
+    expect(dialog().querySelector('h2')?.textContent?.trim()).toBe('Application registered');
+    expect((dialog().querySelector('input.secret') as HTMLInputElement).value).toBe('mlbpp_ocs_secret');
+    expect(await axeViolations(dialog())).toEqual([]);
+    await click(dialog().querySelector('button.done'));
+    await reply('/api/v1/tenant/oauth-clients', [CLIENT]);
   });
 
   it('shows the refusal of a member who is not a tenant admin', async () => {

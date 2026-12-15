@@ -25,6 +25,11 @@ export interface ListProjectPeople$Params {
  * `member` (default) or `group`.
  */
   kind?: 'member' | 'group';
+
+/**
+ * Comma-separated fields to return of each element, e.g. `id,name`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listProjectPeople(http: HttpClient, rootUrl: string, params: ListProjectPeople$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<IssuePerson>>> {
@@ -33,6 +38,7 @@ export function listProjectPeople(http: HttpClient, rootUrl: string, params: Lis
     rb.path('key', params.key, {});
     rb.query('search', params.search, {});
     rb.query('kind', params.kind, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

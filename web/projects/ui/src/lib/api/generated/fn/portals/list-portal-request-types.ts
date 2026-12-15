@@ -20,6 +20,11 @@ export interface ListPortalRequestTypes$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `description,fields`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listPortalRequestTypes(http: HttpClient, rootUrl: string, params: ListPortalRequestTypes$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalRequestTypeList>> {
@@ -27,6 +32,7 @@ export function listPortalRequestTypes(http: HttpClient, rootUrl: string, params
   if (params) {
     rb.path('slug', params.slug, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(
