@@ -261,7 +261,8 @@ async fn run(config: ApiConfig) -> ExitCode {
     let mut state = api::AppState::new(pool, config.tenancy.clone(), auth)
         .with_dependencies(config.shared.dependencies())
         .with_anonymous_limit(config.portal_anonymous_hourly_limit)
-        .with_portal_quota(config.portal_quota);
+        .with_portal_quota(config.portal_quota)
+        .with_api_limits(config.api_limits);
     if let Some(storage_config) = &config.storage {
         let storage = match infra::storage::Storage::new(storage_config) {
             Ok(storage) => storage,

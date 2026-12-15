@@ -171,7 +171,8 @@
       "serviceAccounts": "Service accounts",
       "roles": "Roles",
       "configurations": "Project configurations",
-      "forcedOverloads": "Forced overloads"
+      "forcedOverloads": "Forced overloads",
+      "quotas": "Quotas"
     },
     "auth": {
       "policyTitle": "Authentication policy",
@@ -476,6 +477,28 @@
         "createTitle": "New token for {{ name }}",
         "createIntro": "The token acts as the service account, with its roles narrowed to the scopes you choose."
       }
+    },
+    "quotas": {
+      "intro": "The limits in force for the organization. They protect the service: beyond a limit, requests are refused for a moment and the API answers 429.",
+      "loading": "Loading the quotas…",
+      "api": "API requests",
+      "apiHint": "Counted per minute, on a sliding window. Web sessions do not count in the organization’s limit.",
+      "limits": {
+        "tenant": "All the API tokens and applications of the organization together",
+        "token": "Each API token, service account token or application",
+        "user": "Each person, in the web interface",
+        "address": "Requests without sign-in, per network address"
+      },
+      "sources": {
+        "tenant": "Set for this organization",
+        "default": "Platform default"
+      },
+      "perMinute": "{{ count }} per minute",
+      "storage": "Attachment storage",
+      "used": "{{ used }} used of {{ quota }}",
+      "usedLabel": "Storage used: {{ percent }}%",
+      "usedUnlimited": "{{ used }} used · no limit",
+      "changeHint": "Quotas are set by the platform administrator: contact them to change one."
     }
   },
   "errors": {

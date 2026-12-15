@@ -10,7 +10,8 @@ import { TenantStatus } from '../models/tenant-status';
 export interface PlatformTenant {
 
   /**
-   * `null`: unlimited.
+   * API requests a minute of all the tokens of the tenant; `null`: the
+   * platform's default (`API_TENANT_RATE_LIMIT_PER_MINUTE`).
    */
   apiRateLimitPerMinute: (number | null);
   createdAt: string;

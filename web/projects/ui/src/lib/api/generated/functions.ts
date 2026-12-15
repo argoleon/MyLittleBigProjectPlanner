@@ -757,3 +757,5 @@ export type { DeleteOidcProvider$Params as DeleteOidcProvider$Params } from './f
 export { deleteOidcProvider as deleteOidcProvider } from './fn/authentication-settings/delete-oidc-provider';
 export type { TestOidcProvider$Params as TestOidcProvider$Params } from './fn/authentication-settings/test-oidc-provider';
 export { testOidcProvider as testOidcProvider } from './fn/authentication-settings/test-oidc-provider';
+export type { GetTenantQuotas$Params as GetTenantQuotas$Params } from './fn/quotas/get-tenant-quotas';
+export { getTenantQuotas as getTenantQuotas } from './fn/quotas/get-tenant-quotas';
