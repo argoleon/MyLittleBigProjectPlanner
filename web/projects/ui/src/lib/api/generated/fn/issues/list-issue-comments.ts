@@ -15,12 +15,18 @@ export interface ListIssueComments$Params {
  * Id, key or former key of the ticket
  */
   idOrKey: string;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `anonymousRequester,author`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listIssueComments(http: HttpClient, rootUrl: string, params: ListIssueComments$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<IssueComment>>> {
   const rb = new RequestBuilder(rootUrl, listIssueComments.PATH, 'get');
   if (params) {
     rb.path('idOrKey', params.idOrKey, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -15,12 +15,18 @@ export interface ListIssueAssignments$Params {
  * Id, key or former key of the ticket
  */
   idOrKey: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `conflicts,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listIssueAssignments(http: HttpClient, rootUrl: string, params: ListIssueAssignments$Params, context?: HttpContext): Observable<StrictHttpResponse<AssignmentList>> {
   const rb = new RequestBuilder(rootUrl, listIssueAssignments.PATH, 'get');
   if (params) {
     rb.path('idOrKey', params.idOrKey, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

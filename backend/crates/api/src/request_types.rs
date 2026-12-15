@@ -185,7 +185,7 @@ impl RequestTypeBody {
 /// The order of a portal's request types.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = RequestTypeOrder)]
+#[schema(as = RequestTypeOrder, example = json!({"ids": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72", "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"]}))]
 pub struct OrderBody {
     /// Every request type of the portal once, in the new order.
     ids: Vec<Uuid>,
@@ -357,7 +357,7 @@ pub struct StatusLabelBody {
 /// The public labels of a portal's statuses.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PortalStatusLabels)]
+#[schema(as = PortalStatusLabels, example = json!({"labels": [{"statusId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "labelTranslations": {"en": "We are on it", "fr": "En cours de traitement"}}]}))]
 pub struct StatusLabelsBody {
     /// Every label the portal sets: the statuses left out lose theirs.
     labels: Vec<StatusLabelBody>,

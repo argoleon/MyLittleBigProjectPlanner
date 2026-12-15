@@ -15,12 +15,18 @@ export interface ListNodeGrantableRoles$Params {
  * Id of the node
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `id,label`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listNodeGrantableRoles(http: HttpClient, rootUrl: string, params: ListNodeGrantableRoles$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<AccessRole>>> {
   const rb = new RequestBuilder(rootUrl, listNodeGrantableRoles.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

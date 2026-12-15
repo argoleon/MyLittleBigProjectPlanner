@@ -15,12 +15,18 @@ export interface GetSprintBurndown$Params {
  * Id of the sprint
  */
   id: string;
+
+/**
+ * Comma-separated fields to return, e.g. `days,estimation`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getSprintBurndown(http: HttpClient, rootUrl: string, params: GetSprintBurndown$Params, context?: HttpContext): Observable<StrictHttpResponse<Burndown>> {
   const rb = new RequestBuilder(rootUrl, getSprintBurndown.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

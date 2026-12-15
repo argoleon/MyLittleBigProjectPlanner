@@ -40,6 +40,11 @@ export interface ResolveScreen$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `fields,screenId`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function resolveScreen(http: HttpClient, rootUrl: string, params: ResolveScreen$Params, context?: HttpContext): Observable<StrictHttpResponse<ResolvedScreen>> {
@@ -51,6 +56,7 @@ export function resolveScreen(http: HttpClient, rootUrl: string, params: Resolve
     rb.query('statusId', params.statusId, {});
     rb.query('transitionId', params.transitionId, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

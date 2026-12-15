@@ -298,10 +298,18 @@ async fn the_author_edits_and_deletes_moderators_only_delete() {
         )
     );
 
-    // Another member deletes nothing; a moderator deletes: a placeholder stays.
-    let (status, refused) = send(as_member(&api, t, &other, Method::DELETE, &path)).await;
+    // Another member deletes nothing; a moderator deletes the version read
+    // (L15-US07: `If-Match` required): a placeholder stays.
+    let (status, refused) =
+        send(as_member(&api, t, &other, Method::DELETE, &path).header("if-match", "*")).await;
     assert_problem(status, &refused, 403, "permission.denied");
+    let (status, missing) = send(as_member(&api, t, &moderator, Method::DELETE, &path)).await;
+    assert_problem(status, &missing, 428, "precondition_required");
+    let (status, stale) =
+        send(as_member(&api, t, &moderator, Method::DELETE, &path).header("if-match", "\"1\"")).await;
+    assert_problem(status, &stale, 412, "precondition_failed");
     let response = as_member(&api, t, &moderator, Method::DELETE, &path)
+        .header("if-match", "\"2\"")
         .send()
         .await
         .unwrap();
@@ -343,6 +351,7 @@ async fn the_author_edits_and_deletes_moderators_only_delete() {
         Method::DELETE,
         &format!("{COMMENTS}/{}", second["id"].as_str().unwrap()),
     )
+    .header("if-match", "\"1\"")
     .send()
     .await
     .unwrap();
@@ -386,7 +395,7 @@ async fn comments_need_comment_and_stay_in_their_tenant() {
         "/api/v1/issues/PLAT-2/comments/{}",
         written["id"].as_str().unwrap()
     );
-    let (status, hidden) = send(admin(&api, a, Method::DELETE, &elsewhere)).await;
+    let (status, hidden) = send(admin(&api, a, Method::DELETE, &elsewhere).header("if-match", "*")).await;
     assert_problem(status, &hidden, 404, "not_found");
 
     // An archived project takes no more comments.

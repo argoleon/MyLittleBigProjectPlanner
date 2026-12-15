@@ -20,6 +20,11 @@ export interface GetIssueEditForm$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `fields`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getIssueEditForm(http: HttpClient, rootUrl: string, params: GetIssueEditForm$Params, context?: HttpContext): Observable<StrictHttpResponse<IssueEditForm>> {
@@ -27,6 +32,7 @@ export function getIssueEditForm(http: HttpClient, rootUrl: string, params: GetI
   if (params) {
     rb.path('idOrKey', params.idOrKey, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

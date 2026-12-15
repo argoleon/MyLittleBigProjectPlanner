@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { OidcProvider } from '../../models/oidc-provider';
 
 export interface ListOidcProviders$Params {
+
+/**
+ * Comma-separated fields to return of each element, e.g. `clientId,createdAt`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listOidcProviders(http: HttpClient, rootUrl: string, params?: ListOidcProviders$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<OidcProvider>>> {
   const rb = new RequestBuilder(rootUrl, listOidcProviders.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

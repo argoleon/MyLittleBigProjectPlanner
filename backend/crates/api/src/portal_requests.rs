@@ -81,7 +81,7 @@ pub struct NewRequestBody {
 }
 
 /// A comment of a requester.
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(as = PortalCommentBody)]
 pub struct CommentBody {
@@ -651,25 +651,33 @@ pub async fn read(
     params(
         ("slug" = String, Path, description = "Slug of the portal"),
         ("key" = String, Path, description = "Key of the ticket (`SUP-42`)"),
+        ("Idempotency-Key" = Option<String>, Header, description = "Unique key of this creation, 1 to 255 visible ASCII characters"),
     ),
     request_body = CommentBody,
     responses(
         (status = 201, description = "The comment", body = CommentView),
-        (status = 400, description = "`validation_failed`: `content` (`required`, `invalid`, `mentions_not_allowed`, or a rich text code)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: `content` (`required`, `invalid`, `mentions_not_allowed`, or a rich text code); `idempotency_key.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`portal.sign_in_required`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`portal.access_denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such portal, or no such request of the requester", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`, or `idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 422, description = "`idempotency_key.reused`: the key came with another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn comment(
     mut tx: PortalTx,
+    headers: HeaderMap,
     ApiPath((slug, key)): ApiPath<(String, String)>,
     ApiJson(body): ApiJson<CommentBody>,
 ) -> Result<Response, Problem> {
     let portal = open(&mut tx, &slug).await?;
     let account = requester(&tx)?;
     let issue = request_of(&mut tx, &portal, account, &key).await?;
+    let operation = format!("POST /api/v1/portal/{}/requests/{}/comments", portal.id, issue.id);
+    let idempotency_key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
+        Start::Proceed(key) => key,
+        Start::Replay(response) => return Ok(response),
+    };
     ensure_open(&portal)?;
     let doc = requester_doc(&body.content)?;
     let author = infra::audit::Author {
@@ -687,12 +695,10 @@ pub async fn comment(
     )
     .await?;
     tracing::info!(target: "audit", actor = %account, issue = %issue.id, comment = %comment.id, "request commented");
+    let view = comment_view(comment, Viewer::Account(account));
+    let response = idempotency::created_as(&mut tx, idempotency_key.as_deref(), &view, None, None).await?;
     tx.commit().await?;
-    Ok((
-        StatusCode::CREATED,
-        ApiJson(comment_view(comment, Viewer::Account(account))),
-    )
-        .into_response())
+    Ok(response)
 }
 
 /// `POST /api/v1/portal/{slug}/requests/{key}/attachments`.

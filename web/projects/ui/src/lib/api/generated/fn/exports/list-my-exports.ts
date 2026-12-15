@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { ExportList } from '../../models/export-list';
 
 export interface ListMyExports$Params {
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `completedAt,createdAt`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listMyExports(http: HttpClient, rootUrl: string, params?: ListMyExports$Params, context?: HttpContext): Observable<StrictHttpResponse<ExportList>> {
   const rb = new RequestBuilder(rootUrl, listMyExports.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

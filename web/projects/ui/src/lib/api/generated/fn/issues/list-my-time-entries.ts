@@ -30,6 +30,11 @@ export interface ListMyTimeEntries$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `author,billable`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listMyTimeEntries(http: HttpClient, rootUrl: string, params: ListMyTimeEntries$Params, context?: HttpContext): Observable<StrictHttpResponse<TimeEntryPage>> {
@@ -39,6 +44,7 @@ export function listMyTimeEntries(http: HttpClient, rootUrl: string, params: Lis
     rb.query('to', params.to, {});
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

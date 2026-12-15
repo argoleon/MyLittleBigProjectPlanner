@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { ApiToken } from '../../models/api-token';
 
 export interface ListMyApiTokens$Params {
+
+/**
+ * Comma-separated fields to return of each element, e.g. `createdAt,expired`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listMyApiTokens(http: HttpClient, rootUrl: string, params?: ListMyApiTokens$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ApiToken>>> {
   const rb = new RequestBuilder(rootUrl, listMyApiTokens.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

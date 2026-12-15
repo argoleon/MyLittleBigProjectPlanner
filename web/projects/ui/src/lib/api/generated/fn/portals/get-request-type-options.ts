@@ -20,6 +20,11 @@ export interface GetRequestTypeOptions$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `issueTypes`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getRequestTypeOptions(http: HttpClient, rootUrl: string, params: GetRequestTypeOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<RequestTypeOptions>> {
@@ -27,6 +32,7 @@ export function getRequestTypeOptions(http: HttpClient, rootUrl: string, params:
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

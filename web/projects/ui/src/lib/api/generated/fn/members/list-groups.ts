@@ -20,6 +20,11 @@ export interface ListGroups$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `description,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listGroups(http: HttpClient, rootUrl: string, params?: ListGroups$Params, context?: HttpContext): Observable<StrictHttpResponse<GroupPage>> {
@@ -27,6 +32,7 @@ export function listGroups(http: HttpClient, rootUrl: string, params?: ListGroup
   if (params) {
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

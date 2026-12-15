@@ -15,12 +15,18 @@ export interface GetServiceAccountTokenOptions$Params {
  * Id of the service account
  */
   id: string;
+
+/**
+ * Comma-separated fields to return, e.g. `latestExpiry,maxLifetimeDays`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getServiceAccountTokenOptions(http: HttpClient, rootUrl: string, params: GetServiceAccountTokenOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<ApiTokenOptions>> {
   const rb = new RequestBuilder(rootUrl, getServiceAccountTokenOptions.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

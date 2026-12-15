@@ -245,7 +245,7 @@ async fn every_write_tells_who_changed_what_and_from_where() {
     )
     .await;
     assert_eq!(status, 200);
-    let (status, _) = send(admin(&api, t, Method::DELETE, &comment_path)).await;
+    let (status, _) = send(admin(&api, t, Method::DELETE, &comment_path).header("if-match", "*")).await;
     assert_eq!(status, 204);
 
     let entries = activity(&api, t, "PLAT-1").await;
@@ -468,16 +468,19 @@ async fn deleted_comments_show_to_moderators_only_and_erased_authors_under_their
     )
     .await;
     assert_eq!(status, 201, "{comment}");
-    let (status, _) = send(as_member(
-        &api,
-        t,
-        &contributor,
-        Method::DELETE,
-        &format!(
-            "/api/v1/issues/PLAT-1/comments/{}",
-            comment["id"].as_str().unwrap()
-        ),
-    ))
+    let (status, _) = send(
+        as_member(
+            &api,
+            t,
+            &contributor,
+            Method::DELETE,
+            &format!(
+                "/api/v1/issues/PLAT-1/comments/{}",
+                comment["id"].as_str().unwrap()
+            ),
+        )
+        .header("if-match", "*"),
+    )
     .await;
     assert_eq!(status, 204);
 

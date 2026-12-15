@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { Ping } from '../../models/ping';
 
 export interface Ping$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `status,version`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function ping(http: HttpClient, rootUrl: string, params?: Ping$Params, context?: HttpContext): Observable<StrictHttpResponse<Ping>> {
   const rb = new RequestBuilder(rootUrl, ping.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

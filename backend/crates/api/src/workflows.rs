@@ -188,7 +188,7 @@ pub struct NewWorkflowBody {
 /// The label of a workflow.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = WorkflowFields)]
+#[schema(as = WorkflowFields, example = json!({"labelTranslations": {"en": "Software workflow", "fr": "Workflow logiciel"}}))]
 pub struct WorkflowBody {
     label_translations: Labels,
 }
@@ -221,7 +221,7 @@ pub struct NewStatusBody {
 /// place of the former initial status.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = WorkflowStatusFields)]
+#[schema(as = WorkflowStatusFields, example = json!({"labelTranslations": {"en": "In review", "fr": "En revue"}, "category": "in_progress", "isInitial": false, "portalLabelTranslations": {"en": "Being checked", "fr": "En vérification"}}))]
 pub struct StatusBody {
     label_translations: Labels,
     #[serde(default)]

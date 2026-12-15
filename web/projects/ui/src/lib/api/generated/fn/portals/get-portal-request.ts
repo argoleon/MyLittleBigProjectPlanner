@@ -25,6 +25,11 @@ export interface GetPortalRequest$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `attachments,comments`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getPortalRequest(http: HttpClient, rootUrl: string, params: GetPortalRequest$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalRequest>> {
@@ -33,6 +38,7 @@ export function getPortalRequest(http: HttpClient, rootUrl: string, params: GetP
     rb.path('slug', params.slug, {});
     rb.path('key', params.key, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

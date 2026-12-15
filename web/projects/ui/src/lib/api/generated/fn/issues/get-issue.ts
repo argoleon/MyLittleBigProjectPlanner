@@ -28,6 +28,11 @@ export interface GetIssue$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `anonymousRequester,assignee`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getIssue(http: HttpClient, rootUrl: string, params: GetIssue$Params, context?: HttpContext): Observable<StrictHttpResponse<Issue>> {
@@ -36,6 +41,7 @@ export function getIssue(http: HttpClient, rootUrl: string, params: GetIssue$Par
     rb.path('idOrKey', params.idOrKey, {});
     rb.query('expand', params.expand, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -30,6 +30,11 @@ export interface ListPortalInvitations$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `acceptedAt,acceptedBy`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listPortalInvitations(http: HttpClient, rootUrl: string, params: ListPortalInvitations$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalInvitationPage>> {
@@ -39,6 +44,7 @@ export function listPortalInvitations(http: HttpClient, rootUrl: string, params:
     rb.query('search', params.search, {});
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

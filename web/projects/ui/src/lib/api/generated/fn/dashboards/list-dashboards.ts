@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { DashboardList } from '../../models/dashboard-list';
 
 export interface ListDashboards$Params {
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `access,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listDashboards(http: HttpClient, rootUrl: string, params?: ListDashboards$Params, context?: HttpContext): Observable<StrictHttpResponse<DashboardList>> {
   const rb = new RequestBuilder(rootUrl, listDashboards.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

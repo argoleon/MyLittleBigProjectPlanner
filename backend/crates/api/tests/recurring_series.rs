@@ -2092,3 +2092,43 @@ async fn a_fixed_time_is_checked_field_by_field() {
         (&Value::Null, &Value::Null)
     );
 }
+
+/// L15-US07: creating a series again with the same `Idempotency-Key`
+/// answers the first creation, without a second series or second load.
+#[tokio::test]
+async fn a_series_created_again_with_its_key_is_not_duplicated() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let (run, types) = project(&api, t, "RUN").await;
+    let camille = resource(&api, t, "Camille Martin").await;
+    let path = format!("/api/v1/nodes/{run}/recurring-series");
+    let body = json!({
+        "summary": "Weekly on-call duty", "typeId": types["task"], "duration": "1h",
+        "frequency": "weekly", "weekdays": ["mo"], "startsOn": "2026-11-09", "resourceIds": [camille]
+    });
+    let first = admin(&api, t, Method::POST, &path)
+        .header("idempotency-key", "on-call")
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(first.status(), 201);
+    let (_, created) = common::json(first).await;
+    let again = admin(&api, t, Method::POST, &path)
+        .header("idempotency-key", "on-call")
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(again.status(), 201);
+    assert_eq!(again.headers()["idempotent-replayed"], "true");
+    let (_, replayed) = common::json(again).await;
+    assert_eq!(replayed["id"], created["id"]);
+    let series: i64 = infra::sqlx::query_scalar("SELECT count(*) FROM recurring_series WHERE tenant_id = $1")
+        .bind(t.id)
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+    assert_eq!(series, 1);
+}

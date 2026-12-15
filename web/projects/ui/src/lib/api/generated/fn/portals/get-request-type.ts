@@ -30,6 +30,11 @@ export interface GetRequestType$Params {
  * ETag already held: 304 if still current
  */
   'If-None-Match'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `availability,description`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getRequestType(http: HttpClient, rootUrl: string, params: GetRequestType$Params, context?: HttpContext): Observable<StrictHttpResponse<RequestType>> {
@@ -39,6 +44,7 @@ export function getRequestType(http: HttpClient, rootUrl: string, params: GetReq
     rb.path('requestTypeId', params.requestTypeId, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
     rb.header('If-None-Match', params['If-None-Match'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(
