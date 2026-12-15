@@ -56,7 +56,7 @@ const PATH: &str = "/api/v1/bulk-actions";
 /// query.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = BulkSelection)]
+#[schema(as = BulkSelection, example = json!({"query": "project = PLAT AND assignee is EMPTY"}))]
 pub struct SelectionBody {
     /// The tickets ticked (up to 10,000).
     #[serde(default)]
@@ -121,7 +121,7 @@ pub struct BulkBody {
 /// A selection to plan a move for.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = BulkMovePlanFields)]
+#[schema(as = BulkMovePlanFields, example = json!({"selection": {"query": "project = PLAT AND status = \"To do\""}, "projectKey": "CRM", "statusMappings": [{"fromId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "toId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72"}], "typeMappings": []}))]
 pub struct MovePlanBody {
     selection: SelectionBody,
     project_key: String,

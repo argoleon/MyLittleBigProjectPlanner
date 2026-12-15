@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { Tenant } from '../../models/tenant';
 
 export interface GetCurrentTenant$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `defaultLocale,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getCurrentTenant(http: HttpClient, rootUrl: string, params?: GetCurrentTenant$Params, context?: HttpContext): Observable<StrictHttpResponse<Tenant>> {
   const rb = new RequestBuilder(rootUrl, getCurrentTenant.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

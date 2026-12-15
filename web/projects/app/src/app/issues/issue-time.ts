@@ -150,7 +150,7 @@ export class IssueTime {
         if (!confirmed) return;
         this.errorKey.set(null);
         try {
-          await this.api.invoke(deleteTimeEntry, { id: entry.id });
+          await this.api.invoke(deleteTimeEntry, { id: entry.id, 'If-Match': `"${entry.version}"` });
           this.page.reload();
         } catch (error) {
           this.errorKey.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));

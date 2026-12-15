@@ -15,12 +15,18 @@ export interface ListNodeAccess$Params {
  * Id of the node
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `direct,grantId`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listNodeAccess(http: HttpClient, rootUrl: string, params: ListNodeAccess$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<NodeAccess>>> {
   const rb = new RequestBuilder(rootUrl, listNodeAccess.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

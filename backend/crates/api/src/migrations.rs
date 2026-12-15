@@ -94,7 +94,7 @@ pub struct MappingBody {
 /// The mapping of every removed status and type.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = NewMigration)]
+#[schema(as = NewMigration, example = json!({"statusMappings": [{"fromId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "toId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72"}], "typeMappings": []}))]
 pub struct StartBody {
     #[serde(default)]
     status_mappings: Vec<MappingBody>,

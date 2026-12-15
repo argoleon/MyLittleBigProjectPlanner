@@ -209,7 +209,7 @@ pub struct ListParams {
 /// Which notifications to mark read.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = MarkReadBody)]
+#[schema(as = MarkReadBody, example = json!({"ids": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72"]}))]
 pub struct MarkReadBody {
     /// These; absent: all of them (of `tenantId` if given).
     #[serde(default)]
@@ -231,7 +231,7 @@ pub struct ChoiceView {
 /// The signed-in member's preferences, for every organization.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = NotificationPreferences)]
+#[schema(as = NotificationPreferences, example = json!({"events": [{"event": "assigned", "inApp": true, "email": true}, {"event": "commented", "inApp": true, "email": false}], "dailyDigest": false}))]
 pub struct PreferencesView {
     /// Every event, with its channels.
     events: Vec<ChoiceView>,

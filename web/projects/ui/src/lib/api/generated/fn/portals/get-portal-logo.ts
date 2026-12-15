@@ -20,6 +20,11 @@ export interface GetPortalLogo$Params {
  * Id of the logo
  */
   logoId: string;
+
+/**
+ * Comma-separated fields to return, e.g. `height,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getPortalLogo(http: HttpClient, rootUrl: string, params: GetPortalLogo$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalLogo>> {
@@ -27,6 +32,7 @@ export function getPortalLogo(http: HttpClient, rootUrl: string, params: GetPort
   if (params) {
     rb.path('id', params.id, {});
     rb.path('logoId', params.logoId, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

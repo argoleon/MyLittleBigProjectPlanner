@@ -482,7 +482,7 @@ pub struct NodeListParams {
 /// What can be changed on a node.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = NodeChanges)]
+#[schema(as = NodeChanges, example = json!({"name": "Identity platform", "key": "PLAT", "description": "Sign-in, sessions and SSO", "objectives": "Single sign-on for every application", "health": "on_track", "startDate": "2026-09-01", "endDate": "2027-03-31", "ownerIds": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"]}))]
 pub struct ChangesBody {
     /// 1 to 200 characters.
     name: String,

@@ -20,6 +20,11 @@ export interface ListScreens$Params {
  * Language of the names
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `fieldIds,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listScreens(http: HttpClient, rootUrl: string, params: ListScreens$Params, context?: HttpContext): Observable<StrictHttpResponse<ConfigScreenList>> {
@@ -27,6 +32,7 @@ export function listScreens(http: HttpClient, rootUrl: string, params: ListScree
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

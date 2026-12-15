@@ -20,6 +20,11 @@ export interface ListTenants$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `apiRateLimitPerMinute,createdAt`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listTenants(http: HttpClient, rootUrl: string, params?: ListTenants$Params, context?: HttpContext): Observable<StrictHttpResponse<PlatformTenantPage>> {
@@ -27,6 +32,7 @@ export function listTenants(http: HttpClient, rootUrl: string, params?: ListTena
   if (params) {
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

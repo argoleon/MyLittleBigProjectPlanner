@@ -31,6 +31,11 @@ export interface GetTeamWorkload$Params {
  * Last day: its period comes last.
  */
   to: string;
+
+/**
+ * Comma-separated fields to return, e.g. `confidentialProjects,count`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getTeamWorkload(http: HttpClient, rootUrl: string, params: GetTeamWorkload$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkloadAggregate>> {
@@ -40,6 +45,7 @@ export function getTeamWorkload(http: HttpClient, rootUrl: string, params: GetTe
     rb.query('scale', params.scale, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

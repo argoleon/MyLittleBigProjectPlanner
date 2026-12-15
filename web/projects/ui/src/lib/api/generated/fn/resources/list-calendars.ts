@@ -15,12 +15,18 @@ export interface ListCalendars$Params {
  * Language of `name`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `holidaySet,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listCalendars(http: HttpClient, rootUrl: string, params?: ListCalendars$Params, context?: HttpContext): Observable<StrictHttpResponse<CalendarList>> {
   const rb = new RequestBuilder(rootUrl, listCalendars.PATH, 'get');
   if (params) {
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

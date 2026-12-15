@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { OAuthGrant } from '../../models/o-auth-grant';
 
 export interface ListMyOAuthGrants$Params {
+
+/**
+ * Comma-separated fields to return of each element, e.g. `clientDynamic,clientName`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listMyOAuthGrants(http: HttpClient, rootUrl: string, params?: ListMyOAuthGrants$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<OAuthGrant>>> {
   const rb = new RequestBuilder(rootUrl, listMyOAuthGrants.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

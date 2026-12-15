@@ -21,6 +21,11 @@ export interface CommentPortalRequest$Params {
  * Key of the ticket (`SUP-42`)
  */
   key: string;
+
+/**
+ * Unique key of this creation, 1 to 255 visible ASCII characters
+ */
+  'Idempotency-Key'?: (string | null);
       body: PortalCommentBody
 }
 
@@ -29,6 +34,7 @@ export function commentPortalRequest(http: HttpClient, rootUrl: string, params: 
   if (params) {
     rb.path('slug', params.slug, {});
     rb.path('key', params.key, {});
+    rb.header('Idempotency-Key', params['Idempotency-Key'], {});
     rb.body(params.body, 'application/json');
   }
 

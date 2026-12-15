@@ -541,6 +541,7 @@ pub struct GadgetBody {
 /// The dashboard the member viewed last.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(example = json!({"dashboardId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"}))]
 pub struct LastViewedBody {
     dashboard_id: Uuid,
 }

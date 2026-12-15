@@ -42,6 +42,11 @@ export interface ListNodes$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `archived,confidential`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listNodes(http: HttpClient, rootUrl: string, params?: ListNodes$Params, context?: HttpContext): Observable<StrictHttpResponse<NodePage>> {
@@ -53,6 +58,7 @@ export function listNodes(http: HttpClient, rootUrl: string, params?: ListNodes$
     rb.query('archived', params.archived, {});
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

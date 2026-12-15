@@ -25,6 +25,11 @@ export interface ListProjectConfigs$Params {
  * Language of `name`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `draft,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listProjectConfigs(http: HttpClient, rootUrl: string, params?: ListProjectConfigs$Params, context?: HttpContext): Observable<StrictHttpResponse<ProjectConfigPage>> {
@@ -33,6 +38,7 @@ export function listProjectConfigs(http: HttpClient, rootUrl: string, params?: L
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

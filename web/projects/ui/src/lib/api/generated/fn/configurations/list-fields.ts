@@ -20,6 +20,11 @@ export interface ListFields$Params {
  * Language of `label`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `allTypes,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listFields(http: HttpClient, rootUrl: string, params: ListFields$Params, context?: HttpContext): Observable<StrictHttpResponse<ConfigFieldList>> {
@@ -27,6 +32,7 @@ export function listFields(http: HttpClient, rootUrl: string, params: ListFields
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

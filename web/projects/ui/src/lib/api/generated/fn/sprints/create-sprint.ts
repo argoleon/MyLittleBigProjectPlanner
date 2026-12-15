@@ -16,6 +16,11 @@ export interface CreateSprint$Params {
  * Id of the Scrum board
  */
   id: string;
+
+/**
+ * Unique key of this creation, 1 to 255 visible ASCII characters
+ */
+  'Idempotency-Key'?: (string | null);
       body: SprintFields
 }
 
@@ -23,6 +28,7 @@ export function createSprint(http: HttpClient, rootUrl: string, params: CreateSp
   const rb = new RequestBuilder(rootUrl, createSprint.PATH, 'post');
   if (params) {
     rb.path('id', params.id, {});
+    rb.header('Idempotency-Key', params['Idempotency-Key'], {});
     rb.body(params.body, 'application/json');
   }
 

@@ -35,6 +35,7 @@ use utoipa::{IntoParams, ToSchema};
 
 use crate::etag::{etag, require_if_match};
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
+use crate::idempotency::{self, Start};
 use crate::issue_history::OriginView;
 use crate::issues::{PersonView, TAG, person, visible_issue};
 use crate::nodes::{Sight, ensure_changeable, is_tenant_admin, visible_node};
@@ -158,7 +159,7 @@ pub struct WeekTotal {
 }
 
 /// Time to log, or what a change makes of an entry.
-#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[derive(Debug, Clone, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[schema(
     as = TimeEntryBody,
@@ -384,7 +385,7 @@ pub async fn list(
     }))
 }
 
-/// `POST /api/v1/issues/{idOrKey}/time-entries`.
+/// `POST /api/v1/issues/{idOrKey}/time-entries`: idempotent with `Idempotency-Key`.
 #[utoipa::path(
     post,
     path = "/issues/{idOrKey}/time-entries",
@@ -397,27 +398,38 @@ pub async fn list(
                    to the event outbox. In the same transaction, the ticket's remaining work is set \
                    to `remaining` or `remainingMinutes`; without either, lowered by the time logged \
                    (never below zero) when the ticket holds some.",
-    params(("idOrKey" = String, Path, description = "Id, key or former key of the ticket")),
+    params(
+        ("idOrKey" = String, Path, description = "Id, key or former key of the ticket"),
+        ("Idempotency-Key" = Option<String>, Header, description = "Unique key of this creation, 1 to 255 visible ASCII characters"),
+    ),
     request_body = TimeEntryBody,
     responses(
         (status = 201, description = "The entry", body = TimeEntryView, headers(
             ("ETag" = String, description = "Version of the entry"),
+            ("Location" = String, description = "URL of the entry"),
         )),
-        (status = 400, description = "`validation_failed`: `duration` or `minutes` (`required`, `invalid`, `out_of_range`: not more than nothing and at most 24 h, `day_limit`: the member's day past 24 h, `not_allowed`: both given), `workDate` (`in_future`), `comment` (`too_long`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: `duration` or `minutes` (`required`, `invalid`, `out_of_range`: not more than nothing and at most 24 h, `day_limit`: the member's day past 24 h, `not_allowed`: both given), `workDate` (`in_future`), `comment` (`too_long`); `idempotency_key.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied`, `csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`, or `idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 422, description = "`idempotency_key.reused`: the key came with another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn create(
     State(state): State<AppState>,
     mut tx: TenantTx,
+    headers: HeaderMap,
     ApiPath(id_or_key): ApiPath<String>,
     ApiJson(body): ApiJson<TimeEntryBody>,
 ) -> Result<Response, Problem> {
     let account = tx.person()?;
     let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
+    let operation = format!("POST /api/v1/issues/{}/time-entries", issue.id);
+    let key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
+        Start::Proceed(key) => key,
+        Start::Replay(response) => return Ok(response),
+    };
     let acting = acting(&state, &mut tx, project.id).await?;
     if !rules::can_log(&acting) {
         return Err(Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: log_time"));
@@ -471,10 +483,16 @@ pub async fn create(
         None => remaining_work::adjust(&mut tx, project.id, issue.id, i64::from(entry.minutes)).await?,
     }
     tracing::info!(target: "audit", actor = %account, origin = author.origin.as_str(), issue = %issue.id, time_entry = %entry.id, minutes = entry.minutes, "time logged");
+    let (id, version) = (entry.id, entry.version);
+    let response = idempotency::created(
+        &mut tx,
+        key.as_deref(),
+        &view(entry, &acting),
+        format!("/api/v1/time-entries/{id}"),
+        version,
+    )
+    .await?;
     tx.commit().await?;
-    let version = entry.version;
-    let mut response = (StatusCode::CREATED, ApiJson(view(entry, &acting))).into_response();
-    response.headers_mut().insert(header::ETAG, etag(version));
     Ok(response)
 }
 
@@ -587,7 +605,7 @@ pub async fn update(
     Ok(response)
 }
 
-/// `DELETE /api/v1/time-entries/{id}`.
+/// `DELETE /api/v1/time-entries/{id}`: requires `If-Match`.
 #[utoipa::path(
     delete,
     path = "/time-entries/{id}",
@@ -597,21 +615,28 @@ pub async fn update(
     summary = "Delete a time entry",
     description = "Its author while they hold `log_time` on the project, or those who administer \
                    it. Writes `time.entry_deleted` to the event outbox.",
-    params(("id" = Uuid, Path, description = "Id of the entry")),
+    params(
+        ("id" = Uuid, Path, description = "Id of the entry"),
+        ("If-Match" = String, Header, description = "ETag of the version deleted, or `*`"),
+    ),
     responses(
         (status = 204, description = "Deleted"),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such entry on a ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "`precondition_failed`: the entry changed since this version", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`precondition_required`: `If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn delete(
     State(state): State<AppState>,
     mut tx: TenantTx,
+    headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<StatusCode, Problem> {
-    let (entry, issue, project) = locked(&state, &mut tx, id, None).await?;
+    let if_match = require_if_match(&headers)?;
+    let (entry, issue, project) = locked(&state, &mut tx, id, if_match.versions()).await?;
     let acting = acting(&state, &mut tx, project.id).await?;
     if !rules::can_change(entry.account_id.map(|id| id.as_u128()), &acting) {
         return Err(Problem::new(ErrorCode::PermissionDenied)

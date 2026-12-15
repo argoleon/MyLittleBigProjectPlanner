@@ -25,6 +25,11 @@ export interface ListAbsences$Params {
  * Last day, included.
  */
   to: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `comment,conflictMinutes`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listAbsences(http: HttpClient, rootUrl: string, params: ListAbsences$Params, context?: HttpContext): Observable<StrictHttpResponse<AbsenceList>> {
@@ -33,6 +38,7 @@ export function listAbsences(http: HttpClient, rootUrl: string, params: ListAbse
     rb.path('id', params.id, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

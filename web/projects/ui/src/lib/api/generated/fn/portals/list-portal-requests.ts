@@ -30,6 +30,11 @@ export interface ListPortalRequests$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `createdAt,key`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listPortalRequests(http: HttpClient, rootUrl: string, params: ListPortalRequests$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalRequestPage>> {
@@ -39,6 +44,7 @@ export function listPortalRequests(http: HttpClient, rootUrl: string, params: Li
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

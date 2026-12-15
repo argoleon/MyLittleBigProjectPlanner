@@ -15,12 +15,18 @@ export interface GetExport$Params {
  * Id of the export
  */
   id: string;
+
+/**
+ * Comma-separated fields to return, e.g. `completedAt,createdAt`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getExport(http: HttpClient, rootUrl: string, params: GetExport$Params, context?: HttpContext): Observable<StrictHttpResponse<ListExport>> {
   const rb = new RequestBuilder(rootUrl, getExport.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

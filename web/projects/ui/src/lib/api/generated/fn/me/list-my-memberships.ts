@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { Membership } from '../../models/membership';
 
 export interface ListMyMemberships$Params {
+
+/**
+ * Comma-separated fields to return of each element, e.g. `accountType,current`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listMyMemberships(http: HttpClient, rootUrl: string, params?: ListMyMemberships$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<Membership>>> {
   const rb = new RequestBuilder(rootUrl, listMyMemberships.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

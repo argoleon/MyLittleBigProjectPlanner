@@ -20,6 +20,11 @@ export interface ListLinkableAccounts$Params {
  * Most members, from 1 to 50 (default 10).
  */
   limit?: number;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `accountId,displayName`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listLinkableAccounts(http: HttpClient, rootUrl: string, params?: ListLinkableAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<LinkableAccount>>> {
@@ -27,6 +32,7 @@ export function listLinkableAccounts(http: HttpClient, rootUrl: string, params?:
   if (params) {
     rb.query('search', params.search, {});
     rb.query('limit', params.limit, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

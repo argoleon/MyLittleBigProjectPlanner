@@ -15,12 +15,18 @@ export interface ListNodeChildren$Params {
  * Id of the node
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `id,key`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listNodeChildren(http: HttpClient, rootUrl: string, params: ListNodeChildren$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<NodeChild>>> {
   const rb = new RequestBuilder(rootUrl, listNodeChildren.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

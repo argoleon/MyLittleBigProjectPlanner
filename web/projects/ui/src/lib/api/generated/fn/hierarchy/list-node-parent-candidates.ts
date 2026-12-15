@@ -25,6 +25,11 @@ export interface ListNodeParentCandidates$Params {
  * At most this many, from 1 to 50 (default 20).
  */
   limit?: number;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `id,key`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listNodeParentCandidates(http: HttpClient, rootUrl: string, params: ListNodeParentCandidates$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<NodeCandidate>>> {
@@ -33,6 +38,7 @@ export function listNodeParentCandidates(http: HttpClient, rootUrl: string, para
     rb.path('id', params.id, {});
     rb.query('search', params.search, {});
     rb.query('limit', params.limit, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

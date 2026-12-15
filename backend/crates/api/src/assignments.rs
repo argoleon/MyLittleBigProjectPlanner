@@ -127,7 +127,7 @@ pub struct AssignmentBody {
 /// The new state of an assignment: its resource stays.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = AssignmentChange)]
+#[schema(as = AssignmentChange, example = json!({"segments": [{"start": "2026-11-16", "end": "2026-11-27", "mode": "percentage", "value": 50}], "provisional": false, "force": false}))]
 pub struct AssignmentChangeBody {
     #[serde(default)]
     provisional: bool,
@@ -855,7 +855,7 @@ pub async fn update(
 /// Confirming a provisional assignment.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = AssignmentConfirmation)]
+#[schema(as = AssignmentConfirmation, example = json!({"force": false}))]
 pub struct ConfirmBody {
     /// As for a creation.
     #[serde(default)]

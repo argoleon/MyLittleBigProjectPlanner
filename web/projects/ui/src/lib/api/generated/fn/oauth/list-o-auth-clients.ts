@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { OAuthClient } from '../../models/o-auth-client';
 
 export interface ListOAuthClients$Params {
+
+/**
+ * Comma-separated fields to return of each element, e.g. `clientId,createdAt`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listOAuthClients(http: HttpClient, rootUrl: string, params?: ListOAuthClients$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<OAuthClient>>> {
   const rb = new RequestBuilder(rootUrl, listOAuthClients.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(
