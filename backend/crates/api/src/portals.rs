@@ -263,6 +263,7 @@ impl PortalBody {
 /// Whether requesters reach the portal.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(example = json!({"published": true}))]
 pub struct PublicationBody {
     /// `true`: reachable by requesters; `false`: 404 to them.
     published: bool,

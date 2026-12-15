@@ -20,6 +20,11 @@ export interface GetSprint$Params {
  * ETag already held: 304 if still current
  */
   'If-None-Match'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `boardId,boardName`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getSprint(http: HttpClient, rootUrl: string, params: GetSprint$Params, context?: HttpContext): Observable<StrictHttpResponse<Sprint>> {
@@ -27,6 +32,7 @@ export function getSprint(http: HttpClient, rootUrl: string, params: GetSprint$P
   if (params) {
     rb.path('id', params.id, {});
     rb.header('If-None-Match', params['If-None-Match'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

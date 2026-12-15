@@ -20,6 +20,11 @@ export interface GetMigration$Params {
  * Id of the migration
  */
   migrationId: string;
+
+/**
+ * Comma-separated fields to return, e.g. `createdAt,error`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getMigration(http: HttpClient, rootUrl: string, params: GetMigration$Params, context?: HttpContext): Observable<StrictHttpResponse<Migration>> {
@@ -27,6 +32,7 @@ export function getMigration(http: HttpClient, rootUrl: string, params: GetMigra
   if (params) {
     rb.path('id', params.id, {});
     rb.path('migrationId', params.migrationId, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

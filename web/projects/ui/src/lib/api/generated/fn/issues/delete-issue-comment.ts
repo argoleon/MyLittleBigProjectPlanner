@@ -19,6 +19,11 @@ export interface DeleteIssueComment$Params {
  * Id of the comment
  */
   commentId: string;
+
+/**
+ * ETag of the version deleted, or `*`
+ */
+  'If-Match': string;
 }
 
 export function deleteIssueComment(http: HttpClient, rootUrl: string, params: DeleteIssueComment$Params, context?: HttpContext): Observable<StrictHttpResponse<void>> {
@@ -26,6 +31,7 @@ export function deleteIssueComment(http: HttpClient, rootUrl: string, params: De
   if (params) {
     rb.path('idOrKey', params.idOrKey, {});
     rb.path('commentId', params.commentId, {});
+    rb.header('If-Match', params['If-Match'], {});
   }
 
   return http.request(

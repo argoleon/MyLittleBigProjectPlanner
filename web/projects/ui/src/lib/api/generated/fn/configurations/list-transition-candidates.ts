@@ -21,6 +21,11 @@ export interface ListTransitionCandidates$Params {
  * (default 10).
  */
   limit?: number;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `email,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listTransitionCandidates(http: HttpClient, rootUrl: string, params?: ListTransitionCandidates$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<GrantCandidate>>> {
@@ -28,6 +33,7 @@ export function listTransitionCandidates(http: HttpClient, rootUrl: string, para
   if (params) {
     rb.query('search', params.search, {});
     rb.query('limit', params.limit, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

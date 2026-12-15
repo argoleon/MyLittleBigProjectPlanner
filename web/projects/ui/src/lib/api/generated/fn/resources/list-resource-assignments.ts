@@ -40,6 +40,11 @@ export interface ListResourceAssignments$Params {
  * `issue`: each visible assignment with its ticket and project.
  */
   expand?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `busy,canEdit`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listResourceAssignments(http: HttpClient, rootUrl: string, params: ListResourceAssignments$Params, context?: HttpContext): Observable<StrictHttpResponse<ResourceAssignmentPage>> {
@@ -51,6 +56,7 @@ export function listResourceAssignments(http: HttpClient, rootUrl: string, param
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
     rb.query('expand', params.expand, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

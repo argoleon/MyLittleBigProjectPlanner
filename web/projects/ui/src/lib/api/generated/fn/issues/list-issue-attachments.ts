@@ -15,12 +15,18 @@ export interface ListIssueAttachments$Params {
  * Id, key or former key of the ticket
  */
   idOrKey: string;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `canDelete,createdAt`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listIssueAttachments(http: HttpClient, rootUrl: string, params: ListIssueAttachments$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<IssueAttachment>>> {
   const rb = new RequestBuilder(rootUrl, listIssueAttachments.PATH, 'get');
   if (params) {
     rb.path('idOrKey', params.idOrKey, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

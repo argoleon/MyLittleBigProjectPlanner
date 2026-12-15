@@ -21,6 +21,11 @@ export interface ListSprints$Params {
  * last closed first); all of them when left out.
  */
   state?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `boardId,boardName`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listSprints(http: HttpClient, rootUrl: string, params: ListSprints$Params, context?: HttpContext): Observable<StrictHttpResponse<SprintList>> {
@@ -28,6 +33,7 @@ export function listSprints(http: HttpClient, rootUrl: string, params: ListSprin
   if (params) {
     rb.path('id', params.id, {});
     rb.query('state', params.state, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

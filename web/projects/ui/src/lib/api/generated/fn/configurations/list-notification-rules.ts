@@ -20,6 +20,11 @@ export interface ListNotificationRules$Params {
  * Language of the role labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `accountIds,event`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listNotificationRules(http: HttpClient, rootUrl: string, params: ListNotificationRules$Params, context?: HttpContext): Observable<StrictHttpResponse<NotificationRuleList>> {
@@ -27,6 +32,7 @@ export function listNotificationRules(http: HttpClient, rootUrl: string, params:
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

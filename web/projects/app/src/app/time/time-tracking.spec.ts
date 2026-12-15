@@ -353,6 +353,7 @@ describe('IssueTime', () => {
     await settle();
     const deleted = await sent(http, '/api/v1/time-entries/e2');
     expect(deleted.request.method).toBe('DELETE');
+    expect(deleted.request.headers.get('If-Match')).toBe('"1"');
     deleted.flush(null, { status: 204, statusText: 'No Content' });
     await settle();
     (await sent(http, '/api/v1/issues/i1/time-entries?limit=50')).flush({ ...PAGE, items: [PAGE.items[1]], totalMinutes: 180 });

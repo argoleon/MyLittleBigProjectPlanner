@@ -75,6 +75,9 @@ pub struct AppState {
     /// What API tokens need to call each operation, read from the contract
     /// by the router; empty (every token refused) until then.
     pub(crate) scopes: Arc<ScopeTable>,
+    /// The fields each `GET` lets select (`crate::fields`), read from the
+    /// contract by the router; empty (`fields` ignored) until then.
+    pub(crate) fields: Arc<crate::fields::FieldTable>,
 }
 
 impl AppState {
@@ -98,6 +101,7 @@ impl AppState {
             portal_limits: Arc::default(),
             api_limits: domain::api_quota::ApiLimits::default(),
             scopes: Arc::default(),
+            fields: Arc::default(),
         }
     }
 
@@ -106,6 +110,14 @@ impl AppState {
     #[must_use]
     pub(crate) fn with_scopes(mut self, scopes: ScopeTable) -> Self {
         self.scopes = Arc::new(scopes);
+        self
+    }
+
+    /// Applies `?fields=` to the operations of `fields` (the router does it
+    /// with the contract's).
+    #[must_use]
+    pub(crate) fn with_fields(mut self, fields: crate::fields::FieldTable) -> Self {
+        self.fields = Arc::new(fields);
         self
     }
 

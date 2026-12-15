@@ -159,7 +159,7 @@ pub struct NewScreenBody {
 /// What a screen is made of; its kind and type stay.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = ConfigScreenSettings)]
+#[schema(as = ConfigScreenSettings, example = json!({"nameTranslations": {"en": "Bug creation", "fr": "Création de bogue"}, "fieldIds": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72"]}))]
 pub struct ScreenBody {
     /// One name per language (`fr`, `en`), at least one; 60 characters at
     /// most.

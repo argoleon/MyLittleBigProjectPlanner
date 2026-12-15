@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { UnreadNotifications } from '../../models/unread-notifications';
 
 export interface CountMyUnreadNotifications$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `byTenant,total`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function countMyUnreadNotifications(http: HttpClient, rootUrl: string, params?: CountMyUnreadNotifications$Params, context?: HttpContext): Observable<StrictHttpResponse<UnreadNotifications>> {
   const rb = new RequestBuilder(rootUrl, countMyUnreadNotifications.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

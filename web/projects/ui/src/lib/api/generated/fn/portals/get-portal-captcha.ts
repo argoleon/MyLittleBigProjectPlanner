@@ -15,12 +15,18 @@ export interface GetPortalCaptcha$Params {
  * Slug of the portal
  */
   slug: string;
+
+/**
+ * Comma-separated fields to return, e.g. `algorithm,difficulty`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getPortalCaptcha(http: HttpClient, rootUrl: string, params: GetPortalCaptcha$Params, context?: HttpContext): Observable<StrictHttpResponse<CaptchaChallenge>> {
   const rb = new RequestBuilder(rootUrl, getPortalCaptcha.PATH, 'get');
   if (params) {
     rb.path('slug', params.slug, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

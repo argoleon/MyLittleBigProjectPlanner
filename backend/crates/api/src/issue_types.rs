@@ -211,7 +211,7 @@ pub struct TypeBody {
 /// The order of the types.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = IssueTypeOrder)]
+#[schema(as = IssueTypeOrder, example = json!({"ids": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e72", "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71", "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e73"]}))]
 pub struct OrderBody {
     /// Every type of the configuration once, in the new order.
     ids: Vec<Uuid>,

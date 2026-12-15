@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { WorkloadSettings } from '../../models/workload-settings';
 
 export interface GetWorkloadSettings$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `defaultCapacityMinutes,occurrenceWindowDays`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getWorkloadSettings(http: HttpClient, rootUrl: string, params?: GetWorkloadSettings$Params, context?: HttpContext): Observable<StrictHttpResponse<WorkloadSettings>> {
   const rb = new RequestBuilder(rootUrl, getWorkloadSettings.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

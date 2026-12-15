@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { PortalList } from '../../models/portal-list';
 
 export interface ListPortals$Params {
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `anonymousEnabled,brandColor`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listPortals(http: HttpClient, rootUrl: string, params?: ListPortals$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalList>> {
   const rb = new RequestBuilder(rootUrl, listPortals.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

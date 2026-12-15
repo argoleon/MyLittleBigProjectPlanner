@@ -20,6 +20,11 @@ export interface ListIssueTypes$Params {
  * Language of `label`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `color,icon`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listIssueTypes(http: HttpClient, rootUrl: string, params: ListIssueTypes$Params, context?: HttpContext): Observable<StrictHttpResponse<IssueTypeList>> {
@@ -27,6 +32,7 @@ export function listIssueTypes(http: HttpClient, rootUrl: string, params: ListIs
   if (params) {
     rb.path('id', params.id, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

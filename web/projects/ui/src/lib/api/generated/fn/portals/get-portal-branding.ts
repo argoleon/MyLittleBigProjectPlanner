@@ -15,12 +15,18 @@ export interface GetPortalBranding$Params {
  * Slug of the portal
  */
   slug: string;
+
+/**
+ * Comma-separated fields to return, e.g. `brandColor,logo`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getPortalBranding(http: HttpClient, rootUrl: string, params: GetPortalBranding$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalBranding>> {
   const rb = new RequestBuilder(rootUrl, getPortalBranding.PATH, 'get');
   if (params) {
     rb.path('slug', params.slug, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

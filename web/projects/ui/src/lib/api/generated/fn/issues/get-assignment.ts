@@ -15,12 +15,18 @@ export interface GetAssignment$Params {
  * Id of the assignment
  */
   id: string;
+
+/**
+ * Comma-separated fields to return, e.g. `conflicts,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getAssignment(http: HttpClient, rootUrl: string, params: GetAssignment$Params, context?: HttpContext): Observable<StrictHttpResponse<Assignment>> {
   const rb = new RequestBuilder(rootUrl, getAssignment.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

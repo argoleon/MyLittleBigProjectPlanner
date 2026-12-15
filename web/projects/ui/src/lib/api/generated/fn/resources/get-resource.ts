@@ -25,6 +25,11 @@ export interface GetResource$Params {
  * Language of the team names
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `accountId,active`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getResource(http: HttpClient, rootUrl: string, params: GetResource$Params, context?: HttpContext): Observable<StrictHttpResponse<Resource>> {
@@ -33,6 +38,7 @@ export function getResource(http: HttpClient, rootUrl: string, params: GetResour
     rb.path('id', params.id, {});
     rb.header('If-None-Match', params['If-None-Match'], {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

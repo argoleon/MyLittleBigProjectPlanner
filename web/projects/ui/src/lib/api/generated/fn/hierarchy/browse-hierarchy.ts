@@ -16,12 +16,18 @@ export interface BrowseHierarchy$Params {
  * hierarchy.
  */
   under?: string;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `aggregate,hasChildren`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function browseHierarchy(http: HttpClient, rootUrl: string, params?: BrowseHierarchy$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<HierarchyRow>>> {
   const rb = new RequestBuilder(rootUrl, browseHierarchy.PATH, 'get');
   if (params) {
     rb.query('under', params.under, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

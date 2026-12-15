@@ -493,7 +493,7 @@ async fn contributors_log_their_time_authors_change_it_node_admins_anyones() {
         (403, json!("permission.denied"))
     );
     assert_eq!(
-        code(as_member(&api, t, &thomas, Method::DELETE, &path)).await,
+        code(as_member(&api, t, &thomas, Method::DELETE, &path).header("if-match", "*")).await,
         (403, json!("permission.denied"))
     );
 
@@ -555,12 +555,22 @@ async fn contributors_log_their_time_authors_change_it_node_admins_anyones() {
     .await;
     let own = ok(as_member(&api, t, &camille, Method::POST, PLAT1).json(&body), 201).await;
     let own_path = format!("/api/v1/time-entries/{}", own["id"].as_str().unwrap());
-    let (status, _) = send(as_member(&api, t, &camille, Method::DELETE, &own_path)).await;
+    // Deleting takes the version read too (L15-US07).
+    assert_eq!(
+        code(as_member(&api, t, &camille, Method::DELETE, &own_path)).await,
+        (428, json!("precondition_required"))
+    );
+    assert_eq!(
+        code(as_member(&api, t, &camille, Method::DELETE, &own_path).header("if-match", "\"7\"")).await,
+        (412, json!("precondition_failed"))
+    );
+    let (status, _) =
+        send(as_member(&api, t, &camille, Method::DELETE, &own_path).header("if-match", "\"1\"")).await;
     assert_eq!(status, 204);
-    let (status, _) = send(as_member(&api, t, &lucas, Method::DELETE, &path)).await;
+    let (status, _) = send(as_member(&api, t, &lucas, Method::DELETE, &path).header("if-match", "*")).await;
     assert_eq!(status, 204);
     assert_eq!(
-        code(as_member(&api, t, &lucas, Method::DELETE, &path)).await,
+        code(as_member(&api, t, &lucas, Method::DELETE, &path).header("if-match", "*")).await,
         (404, json!("not_found"))
     );
     assert_eq!(events(&db, t, "time.entry_deleted").await.len(), 2);
@@ -791,7 +801,7 @@ async fn archived_projects_take_no_time_and_tenants_keep_theirs() {
         (404, json!("not_found"))
     );
     assert_eq!(
-        code(admin(&api, b, Method::DELETE, &path)).await,
+        code(admin(&api, b, Method::DELETE, &path).header("if-match", "*")).await,
         (404, json!("not_found"))
     );
     let theirs = ok(admin(&api, b, Method::GET, PLAT1), 200).await;
@@ -825,7 +835,7 @@ async fn archived_projects_take_no_time_and_tenants_keep_theirs() {
         (409, json!("node.archived"))
     );
     assert_eq!(
-        code(admin(&api, a, Method::DELETE, &path)).await,
+        code(admin(&api, a, Method::DELETE, &path).header("if-match", "*")).await,
         (409, json!("node.archived"))
     );
     let listed = ok(admin(&api, a, Method::GET, PLAT1), 200).await;

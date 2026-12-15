@@ -15,12 +15,18 @@ export interface GetProjectConfigPublishImpact$Params {
  * Id of the configuration
  */
   id: string;
+
+/**
+ * Comma-separated fields to return, e.g. `needsMigration,projects`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getProjectConfigPublishImpact(http: HttpClient, rootUrl: string, params: GetProjectConfigPublishImpact$Params, context?: HttpContext): Observable<StrictHttpResponse<ProjectConfigPublishImpact>> {
   const rb = new RequestBuilder(rootUrl, getProjectConfigPublishImpact.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

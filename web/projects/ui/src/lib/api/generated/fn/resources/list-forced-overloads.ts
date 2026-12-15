@@ -20,6 +20,11 @@ export interface ListForcedOverloads$Params {
  * `nextCursor` of the previous page.
  */
   cursor?: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `actor,assignmentId`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listForcedOverloads(http: HttpClient, rootUrl: string, params?: ListForcedOverloads$Params, context?: HttpContext): Observable<StrictHttpResponse<ForcedOverloadPage>> {
@@ -27,6 +32,7 @@ export function listForcedOverloads(http: HttpClient, rootUrl: string, params?: 
   if (params) {
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

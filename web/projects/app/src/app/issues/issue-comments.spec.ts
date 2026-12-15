@@ -229,7 +229,8 @@ describe('comments on the ticket page', () => {
     const confirm = root().querySelector('ui-confirm-dialog')!;
     expect(text(confirm.querySelector('h2'))).toBe('Delete the comment?');
     await click(Array.from(confirm.querySelectorAll('button')).find((b) => text(b) === 'Delete'));
-    await reply((url, method) => url === '/api/v1/issues/i142/comments/c2' && method === 'DELETE', null, 204);
+    const deleted = await reply((url, method) => url === '/api/v1/issues/i142/comments/c2' && method === 'DELETE', null, 204);
+    expect(deleted.request.headers.get('If-Match')).toBe('"2"');
     await reply(isList, COMMENTS);
   });
 

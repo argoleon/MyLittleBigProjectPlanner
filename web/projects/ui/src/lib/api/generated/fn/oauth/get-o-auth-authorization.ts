@@ -38,6 +38,11 @@ export interface GetOAuthAuthorization$Params {
  * RFC 8707: the tenant's address, its `/mcp` or its `/api/v1`.
  */
   resource?: string;
+
+/**
+ * Comma-separated fields to return, e.g. `client,redirectTo`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getOAuthAuthorization(http: HttpClient, rootUrl: string, params?: GetOAuthAuthorization$Params, context?: HttpContext): Observable<StrictHttpResponse<OAuthAuthorization>> {
@@ -51,6 +56,7 @@ export function getOAuthAuthorization(http: HttpClient, rootUrl: string, params?
     rb.query('code_challenge', params.code_challenge, {});
     rb.query('code_challenge_method', params.code_challenge_method, {});
     rb.query('resource', params.resource, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

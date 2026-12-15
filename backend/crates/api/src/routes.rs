@@ -97,16 +97,24 @@ const SYSTEM_TAG: &str = "system";
 
 pub fn router(state: AppState) -> Router {
     let (api, mut contract) = documented_routes().split_for_parts();
-    // As `openapi::contract()` gives it: the documentation of scopes added.
+    // As `openapi::contract()` gives it: the documentation of scopes and
+    // field selection added.
     crate::scopes::document_access(&mut contract);
+    let fields = crate::fields::document_selection(&mut contract);
     // API tokens are checked against the scopes the contract declares.
-    let state = state.with_scopes(crate::scopes::ScopeTable::from_contract(&contract));
+    let state = state
+        .with_scopes(crate::scopes::ScopeTable::from_contract(&contract))
+        .with_fields(fields);
     api.merge(openapi::docs(contract))
         // OAuth 2.1 endpoints: standard protocols, outside the REST contract.
         .merge(crate::oauth::routes())
         .route(infra::health::LIVE_PATH, get(live))
         .route(infra::health::READY_PATH, get(ready))
         .fallback(|| async { Problem::new(ErrorCode::NotFound) })
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            crate::fields::select,
+        ))
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             portal_quota::limit,

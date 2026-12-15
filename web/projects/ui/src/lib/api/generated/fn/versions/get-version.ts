@@ -15,12 +15,18 @@ export interface GetVersion$Params {
  * Id of the version
  */
   id: string;
+
+/**
+ * Comma-separated fields to return, e.g. `description,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getVersion(http: HttpClient, rootUrl: string, params: GetVersion$Params, context?: HttpContext): Observable<StrictHttpResponse<Version>> {
   const rb = new RequestBuilder(rootUrl, getVersion.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(
