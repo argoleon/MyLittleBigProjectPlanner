@@ -25,6 +25,11 @@ export interface GetField$Params {
  * Language of `label`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `allTypes,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getField(http: HttpClient, rootUrl: string, params: GetField$Params, context?: HttpContext): Observable<StrictHttpResponse<ConfigField>> {
@@ -33,6 +38,7 @@ export function getField(http: HttpClient, rootUrl: string, params: GetField$Par
     rb.path('id', params.id, {});
     rb.path('fieldId', params.fieldId, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

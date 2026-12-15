@@ -20,6 +20,11 @@ export interface GetNode$Params {
  * ETag already held: 304 if still current
  */
   'If-None-Match'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `archived,confidential`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getNode(http: HttpClient, rootUrl: string, params: GetNode$Params, context?: HttpContext): Observable<StrictHttpResponse<Node>> {
@@ -27,6 +32,7 @@ export function getNode(http: HttpClient, rootUrl: string, params: GetNode$Param
   if (params) {
     rb.path('id', params.id, {});
     rb.header('If-None-Match', params['If-None-Match'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

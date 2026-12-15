@@ -34,6 +34,11 @@ async fn serves_the_generated_contract() {
     let generated: Value = serde_json::from_str(&api::openapi::contract_json().unwrap()).unwrap();
     assert_eq!(served, generated);
     assert_eq!(served["openapi"], "3.1.0");
+    // What a client downloads is a valid OpenAPI 3.1 document.
+    let schema: Value = serde_json::from_str(include_str!("fixtures/openapi-3.1-schema.json")).unwrap();
+    let validator = jsonschema::validator_for(&schema).unwrap();
+    let errors: Vec<String> = validator.iter_errors(&served).map(|e| e.to_string()).collect();
+    assert!(errors.is_empty(), "{}", errors.join("\n"));
     for (path, methods) in [
         ("/api/v1/reference-items", &["get", "post"][..]),
         ("/api/v1/reference-items/{id}", &["get", "put", "delete"][..]),

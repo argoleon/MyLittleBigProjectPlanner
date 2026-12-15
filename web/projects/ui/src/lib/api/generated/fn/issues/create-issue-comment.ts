@@ -21,6 +21,11 @@ export interface CreateIssueComment$Params {
  * Language of the labels
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Unique key of this creation, 1 to 255 visible ASCII characters
+ */
+  'Idempotency-Key'?: (string | null);
       body: CommentBody
 }
 
@@ -29,6 +34,7 @@ export function createIssueComment(http: HttpClient, rootUrl: string, params: Cr
   if (params) {
     rb.path('idOrKey', params.idOrKey, {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.header('Idempotency-Key', params['Idempotency-Key'], {});
     rb.body(params.body, 'application/json');
   }
 

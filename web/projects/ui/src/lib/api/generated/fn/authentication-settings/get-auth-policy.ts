@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { AuthPolicy } from '../../models/auth-policy';
 
 export interface GetAuthPolicy$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `apiTokenMaxLifetimeDays,internalAccountsRequireSso`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getAuthPolicy(http: HttpClient, rootUrl: string, params?: GetAuthPolicy$Params, context?: HttpContext): Observable<StrictHttpResponse<AuthPolicy>> {
   const rb = new RequestBuilder(rootUrl, getAuthPolicy.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -25,6 +25,11 @@ export interface GetRole$Params {
  * Language of `label`
  */
   'Accept-Language'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `grantCount,id`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getRole(http: HttpClient, rootUrl: string, params: GetRole$Params, context?: HttpContext): Observable<StrictHttpResponse<Role>> {
@@ -33,6 +38,7 @@ export function getRole(http: HttpClient, rootUrl: string, params: GetRole$Param
     rb.path('id', params.id, {});
     rb.header('If-None-Match', params['If-None-Match'], {});
     rb.header('Accept-Language', params['Accept-Language'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

@@ -182,7 +182,11 @@ export class IssueComments {
         if (!confirmed) return;
         this.errorKey.set(null);
         try {
-          await this.api.invoke(deleteIssueComment, { idOrKey: this.issue().id, commentId: comment.id });
+          await this.api.invoke(deleteIssueComment, {
+            idOrKey: this.issue().id,
+            commentId: comment.id,
+            'If-Match': `"${comment.version}"`,
+          });
           this.comments.reload();
           this.changed.emit();
         } catch (error) {

@@ -20,6 +20,11 @@ export interface GetServiceAccount$Params {
  * ETag already held: 304 if still current
  */
   'If-None-Match'?: (string | null);
+
+/**
+ * Comma-separated fields to return, e.g. `activeTokens,createdAt`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getServiceAccount(http: HttpClient, rootUrl: string, params: GetServiceAccount$Params, context?: HttpContext): Observable<StrictHttpResponse<ServiceAccount>> {
@@ -27,6 +32,7 @@ export function getServiceAccount(http: HttpClient, rootUrl: string, params: Get
   if (params) {
     rb.path('id', params.id, {});
     rb.header('If-None-Match', params['If-None-Match'], {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

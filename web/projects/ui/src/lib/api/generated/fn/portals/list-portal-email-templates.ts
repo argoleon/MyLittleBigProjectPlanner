@@ -15,12 +15,18 @@ export interface ListPortalEmailTemplates$Params {
  * Id of the portal
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `bodyTranslations,customized`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listPortalEmailTemplates(http: HttpClient, rootUrl: string, params: ListPortalEmailTemplates$Params, context?: HttpContext): Observable<StrictHttpResponse<PortalEmailTemplates>> {
   const rb = new RequestBuilder(rootUrl, listPortalEmailTemplates.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

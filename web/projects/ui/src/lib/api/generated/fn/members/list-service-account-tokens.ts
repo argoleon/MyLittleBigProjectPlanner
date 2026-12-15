@@ -15,12 +15,18 @@ export interface ListServiceAccountTokens$Params {
  * Id of the service account
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element, e.g. `createdAt,expired`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listServiceAccountTokens(http: HttpClient, rootUrl: string, params: ListServiceAccountTokens$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ApiToken>>> {
   const rb = new RequestBuilder(rootUrl, listServiceAccountTokens.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

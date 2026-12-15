@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { TenantQuotasView } from '../../models/tenant-quotas-view';
 
 export interface GetTenantQuotas$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `api,storage`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getTenantQuotas(http: HttpClient, rootUrl: string, params?: GetTenantQuotas$Params, context?: HttpContext): Observable<StrictHttpResponse<TenantQuotasView>> {
   const rb = new RequestBuilder(rootUrl, getTenantQuotas.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

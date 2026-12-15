@@ -15,12 +15,18 @@ export interface GetSprintScope$Params {
  * Id of the sprint
  */
   id: string;
+
+/**
+ * Comma-separated fields to return of each element of `items`, e.g. `addedLater,committed`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getSprintScope(http: HttpClient, rootUrl: string, params: GetSprintScope$Params, context?: HttpContext): Observable<StrictHttpResponse<SprintScope>> {
   const rb = new RequestBuilder(rootUrl, getSprintScope.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

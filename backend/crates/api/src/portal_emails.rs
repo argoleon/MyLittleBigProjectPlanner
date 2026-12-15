@@ -137,7 +137,7 @@ pub struct TemplatesView {
 /// A template to save or preview.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PortalEmailTemplateBody)]
+#[schema(as = PortalEmailTemplateBody, example = json!({"format": "text", "subjectTranslations": {"en": "Your request {{key}}", "fr": "Votre demande {{key}}"}, "bodyTranslations": {"en": "Hello, we received {{summary}}.", "fr": "Bonjour, nous avons bien reçu {{summary}}."}}))]
 pub struct TemplateBody {
     format: FormatView,
     /// One line each, in French and English.
@@ -165,7 +165,7 @@ impl TemplateBody {
 /// A template to preview, in one language.
 #[derive(Debug, Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = PortalEmailPreviewBody)]
+#[schema(as = PortalEmailPreviewBody, example = json!({"format": "text", "subjectTranslations": {"en": "Your request {{key}}", "fr": "Votre demande {{key}}"}, "bodyTranslations": {"en": "Hello, we received {{summary}}.", "fr": "Bonjour, nous avons bien reçu {{summary}}."}, "locale": "en"}))]
 pub struct PreviewBody {
     format: FormatView,
     subject_translations: Labels,

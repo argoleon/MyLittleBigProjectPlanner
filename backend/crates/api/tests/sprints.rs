@@ -1460,3 +1460,49 @@ async fn an_hours_board_sums_original_estimates_while_workload_stays_in_hours() 
     );
     assert_eq!(get(&api, t, "/api/v1/issues/PLAT-1/assignments").await, before);
 }
+
+/// L15-US07: creating a sprint again with the same `Idempotency-Key` answers
+/// the first creation; one sprint exists.
+#[tokio::test]
+async fn a_sprint_created_again_with_its_key_is_not_duplicated() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "Identity platform", "PLAT").await;
+    let board = create_board(&api, t, plat, "Platform Scrum", "scrum").await;
+    let path = format!("/api/v1/boards/{board}/sprints");
+    let body = json!({"name": "Hardening"});
+    let first = admin(&api, t, Method::POST, &path)
+        .header("idempotency-key", "sprint-hardening")
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(first.status(), 201);
+    let etag = first.headers()["etag"].clone();
+    let (_, created) = common::json(first).await;
+    let again = admin(&api, t, Method::POST, &path)
+        .header("idempotency-key", "sprint-hardening")
+        .json(&body)
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(again.status(), 201);
+    assert_eq!(again.headers()["idempotent-replayed"], "true");
+    assert_eq!(again.headers()["etag"], etag);
+    let (_, replayed) = common::json(again).await;
+    assert_eq!(replayed["id"], created["id"]);
+    let (status, reused) = send(
+        admin(&api, t, Method::POST, &path)
+            .header("idempotency-key", "sprint-hardening")
+            .json(&json!({"name": "Other"})),
+    )
+    .await;
+    assert_problem(status, &reused, 422, "idempotency_key.reused");
+    let listed = backlog(&api, t, &board).await;
+    let sprints = sprints_of(&listed);
+    assert_eq!(
+        sprints.iter().filter(|(name, _, _)| *name == "Hardening").count(),
+        1
+    );
+}

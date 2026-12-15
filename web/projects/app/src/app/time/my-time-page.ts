@@ -168,7 +168,7 @@ export class MyTimePage {
         if (!confirmed) return;
         this.errorKey.set(null);
         try {
-          await this.api.invoke(deleteTimeEntry, { id: entry.id });
+          await this.api.invoke(deleteTimeEntry, { id: entry.id, 'If-Match': `"${entry.version}"` });
           this.page.reload();
         } catch (error) {
           this.showError(error);

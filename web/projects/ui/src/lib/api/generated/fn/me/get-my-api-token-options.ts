@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { ApiTokenOptions } from '../../models/api-token-options';
 
 export interface GetMyApiTokenOptions$Params {
+
+/**
+ * Comma-separated fields to return, e.g. `latestExpiry,maxLifetimeDays`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function getMyApiTokenOptions(http: HttpClient, rootUrl: string, params?: GetMyApiTokenOptions$Params, context?: HttpContext): Observable<StrictHttpResponse<ApiTokenOptions>> {
   const rb = new RequestBuilder(rootUrl, getMyApiTokenOptions.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

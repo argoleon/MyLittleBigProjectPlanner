@@ -373,9 +373,16 @@ async fn a_requester_submits_a_request_and_follows_it_with_the_team() {
     .unwrap();
     assert_eq!(moved.rows_affected(), 1);
     tx.commit().await.unwrap();
-    let (status, _) =
-        send(by(&api, a, &me, Method::POST, &path).json(&json!({"content": doc("It works again.")}))).await;
-    assert_eq!(status, 201);
+    // Sent twice with its `Idempotency-Key` (L15-US07): written once.
+    for _ in 0..2 {
+        let (status, _) = send(
+            by(&api, a, &me, Method::POST, &path)
+                .header("idempotency-key", "works-again")
+                .json(&json!({"content": doc("It works again.")})),
+        )
+        .await;
+        assert_eq!(status, 201);
+    }
     let (_, request) = send(by(&api, a, &me, Method::GET, &format!("{REQUESTS}/SUP-1"))).await;
     assert_eq!(request["status"]["category"], "done");
     assert_eq!(request["comments"].as_array().unwrap().len(), 3);

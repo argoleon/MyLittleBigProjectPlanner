@@ -10,11 +10,17 @@ import { RequestBuilder } from '../../request-builder';
 import { ServiceAccount } from '../../models/service-account';
 
 export interface ListServiceAccounts$Params {
+
+/**
+ * Comma-separated fields to return of each element, e.g. `activeTokens,createdAt`. Default: every field. An unknown name: 400 `invalid_query`.
+ */
+  fields?: string;
 }
 
 export function listServiceAccounts(http: HttpClient, rootUrl: string, params?: ListServiceAccounts$Params, context?: HttpContext): Observable<StrictHttpResponse<Array<ServiceAccount>>> {
   const rb = new RequestBuilder(rootUrl, listServiceAccounts.PATH, 'get');
   if (params) {
+    rb.query('fields', params.fields, {});
   }
 
   return http.request(

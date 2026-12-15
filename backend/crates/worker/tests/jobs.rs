@@ -852,8 +852,9 @@ async fn a_background_bulk_action_is_run_once_by_two_workers_and_resumes_after_a
     db.exec_as_owner("DELETE FROM job WHERE kind <> 'bulk.item'")
         .await;
 
-    // A worker claims some of the tickets, then dies.
-    let dead = infra::jobs::claim(&db.app_pool, "dead-worker", 10, Duration::from_secs(1))
+    // A worker claims some of the tickets, then dies. Its lease outlasts the
+    // two others' draining, even on a loaded machine (a second did not).
+    let dead = infra::jobs::claim(&db.app_pool, "dead-worker", 10, Duration::from_secs(5))
         .await
         .unwrap();
     assert_eq!(dead.len(), 10);
@@ -876,7 +877,7 @@ async fn a_background_bulk_action_is_run_once_by_two_workers_and_resumes_after_a
     assert_eq!(remaining().await, 10, "the dead worker's tickets wait");
 
     // Its leases expire: the tickets are taken up again.
-    tokio::time::sleep(Duration::from_millis(1500)).await;
+    tokio::time::sleep(Duration::from_millis(5500)).await;
     drain(JobRunner::new(db.app_pool.clone())).await;
     assert_eq!(remaining().await, 0);
 

@@ -112,7 +112,7 @@ impl From<RecipientKind> for KindView {
 /// the change never is.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-#[schema(as = NotificationRecipients)]
+#[schema(as = NotificationRecipients, example = json!({"recipientKinds": ["assignee", "watchers"], "roleIds": [], "groupIds": ["0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"], "accountIds": []}))]
 pub struct RecipientsBody {
     #[serde(default)]
     recipient_kinds: Vec<KindView>,
