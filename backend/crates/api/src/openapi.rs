@@ -64,7 +64,14 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
                        (none listed: any token). A \
                        write scope also gives the read scope of its family. Invalid, expired or revoked: \
                        401 `token.invalid`; a scope missing: 403 `insufficient_scope`; an operation \
-                       without `bearer` is for the web front end only: 403 `session_required`.",
+                       without `bearer` is for the web front end only: 403 `session_required`.\n\n\
+                       **Rate limits**\n\n\
+                       Requests are counted per minute (sliding window), on every instance together: \
+                       each API token or OAuth application, and all the tokens of a tenant together \
+                       (its quota); each person's web sessions; requests without a valid credential, \
+                       per address. Counted answers carry `RateLimit-Limit`, `RateLimit-Remaining` \
+                       and `RateLimit-Reset` (seconds); beyond a limit: 429 `too_many_requests` with \
+                       `Retry-After`. `GET /api/v1/tenant/quotas` gives the limits in force.",
         license(name = "MIT", identifier = "MIT"),
     ),
     components(schemas(ErrorCode, ProblemBody)),
@@ -95,6 +102,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
                                                           authorized, the clients registered by admins. The protocol \
                                                           endpoints are described by \
                                                           `/.well-known/oauth-authorization-server`"),
+        (name = crate::api_quota::TAG, description = "Quotas of the tenant: rate limits of the API and storage, for its admins"),
         (name = platform::TAG, description = "Platform administration, for the platform super admin"),
         (name = reference_items::TAG, description = "Reference resource showing every API convention; \
                                                      new endpoints copy it"),

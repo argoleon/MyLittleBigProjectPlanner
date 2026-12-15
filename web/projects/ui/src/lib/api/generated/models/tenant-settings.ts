@@ -9,7 +9,9 @@ import { OverloadMode } from '../models/overload-mode';
 export interface TenantSettings {
 
   /**
-   * API requests per minute; `null` or absent: unlimited.
+   * API requests a minute of all the tokens of the tenant together;
+   * `null` or absent: the platform's default
+   * (`API_TENANT_RATE_LIMIT_PER_MINUTE`, see `GET /api/v1/tenant/quotas`).
    */
   apiRateLimitPerMinute?: (number | null);
 

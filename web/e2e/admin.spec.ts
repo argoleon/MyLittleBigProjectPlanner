@@ -64,6 +64,18 @@ async function mockAuthenticationSettings(page: Page) {
   );
 }
 
+/** The quotas of the tenant (L15-US06): its own API quota, storage a quarter used. */
+async function mockQuotas(page: Page) {
+  await page.route('**/api/v1/tenant/quotas', (route) =>
+    route.fulfill({
+      json: {
+        api: { tenantPerMinute: 900, tenantSource: 'tenant', tokenPerMinute: 600, userPerMinute: 1200, addressPerMinute: 300 },
+        storage: { quotaBytes: 10_000_000_000, usedBytes: 2_500_000_000 },
+      },
+    }),
+  );
+}
+
 async function animationsDone(page: Page) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 }
@@ -236,6 +248,18 @@ test('the authentication tab shows the policy and the providers', async ({ page 
   await expect(page.locator('.provider-name')).toHaveText('Entra ID');
 });
 
+test('the quotas tab shows the limits in force and the storage used', async ({ page }) => {
+  await mockQuotas(page);
+  await page.goto('/admin/quotas');
+  await expect(page.getByRole('tab', { name: 'Quotas' })).toHaveAttribute('aria-selected', 'true');
+  const tenant = page.locator('[data-limit="tenant"]');
+  await expect(tenant).toContainText('Set for this organization');
+  await expect(tenant.locator('dd')).toHaveText('900 per minute');
+  await expect(page.locator('[data-limit="token"] dd')).toHaveText('600 per minute');
+  await expect(page.getByText('2.5 GB used of 10 GB')).toBeVisible();
+  await expect(page.getByRole('progressbar', { name: 'Storage used: 25%' })).toBeVisible();
+});
+
 test('a role is changed with the keyboard alone, then saved', async ({ page }) => {
   await mockRoles(page);
   const saved: object[] = [];
@@ -331,6 +355,14 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.getByRole('dialog')).toBeVisible();
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'service account dialog').toEqual([]);
+      });
+
+      test('the quotas tab has no axe-core violation', async ({ page }) => {
+        await mockQuotas(page);
+        await page.goto('/admin/quotas');
+        await expect(page.locator('.limit')).toHaveCount(4);
+        await animationsDone(page);
+        expect(await accessibilityViolations(page), 'quotas').toEqual([]);
       });
 
       test('the roles tab has no axe-core violation', async ({ page }) => {

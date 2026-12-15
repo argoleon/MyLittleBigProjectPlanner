@@ -20,6 +20,7 @@ use utoipa_axum::routes;
 use crate::absences;
 use crate::account;
 use crate::anonymous_requests;
+use crate::api_quota;
 use crate::api_tokens;
 use crate::assignments;
 use crate::auth;
@@ -109,6 +110,10 @@ pub fn router(state: AppState) -> Router {
         .layer(axum::middleware::from_fn_with_state(
             state.clone(),
             portal_quota::limit,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            state.clone(),
+            api_quota::limit,
         ))
         .with_state(state)
 }
@@ -359,6 +364,7 @@ fn planning_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(capacity::list, capacity::create))
         .routes(routes!(capacity::update, capacity::delete))
         .routes(routes!(capacity::settings, capacity::update_settings))
+        .routes(routes!(api_quota::tenant_quotas))
         .routes(routes!(forced_overloads::list))
         .routes(routes!(workload_conflicts::list))
         .routes(routes!(workload_heatmap::heatmap))

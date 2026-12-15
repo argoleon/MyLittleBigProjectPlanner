@@ -144,7 +144,9 @@ pub struct SettingsBody {
     /// Storage quota in bytes; `null` or absent: unlimited.
     #[schema(minimum = 1)]
     storage_quota_bytes: Option<i64>,
-    /// API requests per minute; `null` or absent: unlimited.
+    /// API requests a minute of all the tokens of the tenant together;
+    /// `null` or absent: the platform's default
+    /// (`API_TENANT_RATE_LIMIT_PER_MINUTE`, see `GET /api/v1/tenant/quotas`).
     #[schema(minimum = 1, maximum = 1_000_000)]
     api_rate_limit_per_minute: Option<i64>,
 }
@@ -212,7 +214,8 @@ pub struct NewTenantBody {
     /// `null` or absent: unlimited.
     #[schema(minimum = 1)]
     storage_quota_bytes: Option<i64>,
-    /// `null` or absent: unlimited.
+    /// API requests a minute of all the tokens of the tenant; `null` or
+    /// absent: the platform's default (`API_TENANT_RATE_LIMIT_PER_MINUTE`).
     #[schema(minimum = 1, maximum = 1_000_000)]
     api_rate_limit_per_minute: Option<i64>,
 }
@@ -268,7 +271,8 @@ pub struct TenantView {
     /// `null`: unlimited.
     #[schema(required = true)]
     storage_quota_bytes: Option<i64>,
-    /// `null`: unlimited.
+    /// API requests a minute of all the tokens of the tenant; `null`: the
+    /// platform's default (`API_TENANT_RATE_LIMIT_PER_MINUTE`).
     #[schema(required = true)]
     api_rate_limit_per_minute: Option<i32>,
     status: TenantStatusView,

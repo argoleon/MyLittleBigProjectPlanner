@@ -171,7 +171,8 @@
       "serviceAccounts": "Comptes de service",
       "roles": "Rôles",
       "configurations": "Configurations de projet",
-      "forcedOverloads": "Surcharges forcées"
+      "forcedOverloads": "Surcharges forcées",
+      "quotas": "Quotas"
     },
     "auth": {
       "policyTitle": "Politique d’authentification",
@@ -476,6 +477,28 @@
         "createTitle": "Nouveau jeton pour {{ name }}",
         "createIntro": "Le jeton agit en tant que compte de service, avec ses rôles restreints aux portées choisies."
       }
+    },
+    "quotas": {
+      "intro": "Les limites en vigueur pour l’organisation. Elles protègent le service : au-delà d’une limite, les requêtes sont refusées un moment et l’API répond 429.",
+      "loading": "Chargement des quotas…",
+      "api": "Requêtes à l’API",
+      "apiHint": "Comptées par minute, sur une fenêtre glissante. Les sessions web ne comptent pas dans la limite de l’organisation.",
+      "limits": {
+        "tenant": "Tous les jetons d’API et applications de l’organisation ensemble",
+        "token": "Chaque jeton d’API, jeton de compte de service ou application",
+        "user": "Chaque personne, dans l’interface web",
+        "address": "Requêtes sans connexion, par adresse réseau"
+      },
+      "sources": {
+        "tenant": "Fixée pour cette organisation",
+        "default": "Valeur par défaut de la plateforme"
+      },
+      "perMinute": "{{ count }} par minute",
+      "storage": "Stockage des pièces jointes",
+      "used": "{{ used }} utilisés sur {{ quota }}",
+      "usedLabel": "Stockage utilisé : {{ percent }} %",
+      "usedUnlimited": "{{ used }} utilisés · sans limite",
+      "changeHint": "Les quotas sont fixés par l’administrateur de la plateforme : contactez-le pour en modifier un."
     }
   },
   "errors": {
