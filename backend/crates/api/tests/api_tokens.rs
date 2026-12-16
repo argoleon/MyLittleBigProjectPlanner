@@ -172,6 +172,12 @@ async fn a_token_is_shown_once_and_calls_the_api_within_its_scopes() {
     // Any token reads who it is.
     let (status, me) = send(with_token(&api, t, &value, Method::GET, "/api/v1/me")).await;
     assert_eq!(status, 200, "{me}");
+    let (status, credential) = send(with_token(&api, t, &value, Method::GET, "/api/v1/me/token")).await;
+    assert_eq!(status, 200, "{credential}");
+    assert_eq!(credential["kind"], "personal_token");
+    assert_eq!(credential["audience"], Value::Null);
+    assert_eq!(credential["scopes"], json!(["tickets:write", "time:read"]));
+    assert_eq!(credential["expiresAt"], token["expiresAt"]);
 
     // The value is never listed again; the last use is.
     let mut listed = Value::Null;

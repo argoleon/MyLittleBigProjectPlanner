@@ -403,6 +403,8 @@ export type { RevokeMySession$Params as RevokeMySession$Params } from './fn/me/r
 export { revokeMySession as revokeMySession } from './fn/me/revoke-my-session';
 export type { SwitchTenant$Params as SwitchTenant$Params } from './fn/me/switch-tenant';
 export { switchTenant as switchTenant } from './fn/me/switch-tenant';
+export type { GetCurrentCredential$Params as GetCurrentCredential$Params } from './fn/me/get-current-credential';
+export { getCurrentCredential as getCurrentCredential } from './fn/me/get-current-credential';
 export type { ListMyOAuthGrants$Params as ListMyOAuthGrants$Params } from './fn/oauth/list-my-o-auth-grants';
 export { listMyOAuthGrants as listMyOAuthGrants } from './fn/oauth/list-my-o-auth-grants';
 export type { RevokeMyOAuthGrant$Params as RevokeMyOAuthGrant$Params } from './fn/oauth/revoke-my-o-auth-grant';

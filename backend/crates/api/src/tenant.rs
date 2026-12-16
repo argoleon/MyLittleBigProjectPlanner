@@ -261,10 +261,28 @@ enum Credential {
         id: Uuid,
         scopes: Vec<Scope>,
         service_account: bool,
+        expires_at: time::OffsetDateTime,
     },
     /// An OAuth access token of an application the member authorized
-    /// (L15-US03), with the scopes they granted it.
-    OAuth { scopes: Vec<Scope> },
+    /// (L15-US03), with the scopes they granted it and the resource it is
+    /// for (L16-US01).
+    OAuth {
+        scopes: Vec<Scope>,
+        audience: domain::oauth::Audience,
+        expires_at: time::OffsetDateTime,
+    },
+}
+
+/// What the request's credential is, for `GET /me/token` (L16-US01).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CredentialKind {
+    Session,
+    /// A member's personal API token.
+    PersonalToken,
+    /// A service account's API token.
+    ServiceAccountToken,
+    /// An OAuth access token, for its resource.
+    OAuth(domain::oauth::Audience),
 }
 
 /// A database transaction bound to the request's tenant, on behalf of a
@@ -332,17 +350,43 @@ impl TenantTx {
     }
 
     /// Who writes, and from where, for the history of tickets: the member or
-    /// the service account, from the interface (a session cookie) or the API
-    /// (a token). The MCP
-    /// server (L16) will set its own origin here.
+    /// the service account, from the interface (a session cookie), the API (a
+    /// token) or the MCP server (an OAuth token issued for it, L16-US01).
     pub fn author(&self) -> infra::audit::Author {
         let origin = match self.credential {
             Credential::Session { .. } => domain::audit::Origin::Interface,
+            Credential::OAuth {
+                audience: domain::oauth::Audience::Mcp,
+                ..
+            } => domain::audit::Origin::Mcp,
             Credential::ApiToken { .. } | Credential::OAuth { .. } => domain::audit::Origin::Api,
         };
         infra::audit::Author {
             actor_id: Some(self.member.account_id),
             origin,
+        }
+    }
+
+    /// What the request's credential is.
+    pub fn credential_kind(&self) -> CredentialKind {
+        match &self.credential {
+            Credential::Session { .. } => CredentialKind::Session,
+            Credential::ApiToken {
+                service_account: false,
+                ..
+            } => CredentialKind::PersonalToken,
+            Credential::ApiToken { .. } => CredentialKind::ServiceAccountToken,
+            Credential::OAuth { audience, .. } => CredentialKind::OAuth(*audience),
+        }
+    }
+
+    /// When the request's token stops working; `None` for a session.
+    pub fn credential_expires_at(&self) -> Option<time::OffsetDateTime> {
+        match &self.credential {
+            Credential::Session { .. } => None,
+            Credential::ApiToken { expires_at, .. } | Credential::OAuth { expires_at, .. } => {
+                Some(*expires_at)
+            }
         }
     }
 
@@ -467,6 +511,7 @@ impl TenantTx {
                 id: token.id,
                 scopes: token.scopes,
                 service_account: matches!(token.owner, Owner::ServiceAccount(_)),
+                expires_at: token.expires_at,
             },
             member,
         })
@@ -502,7 +547,11 @@ impl TenantTx {
         tracing::Span::current().record("oauth_grant", tracing::field::display(token.grant_id));
         Ok(Self {
             inner,
-            credential: Credential::OAuth { scopes: token.scopes },
+            credential: Credential::OAuth {
+                scopes: token.scopes,
+                audience: token.audience,
+                expires_at: token.expires_at,
+            },
             member,
         })
     }

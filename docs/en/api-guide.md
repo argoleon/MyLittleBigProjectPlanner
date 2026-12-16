@@ -35,7 +35,9 @@ curl --silent --show-error --fail-with-body \
   "$MLBPP_URL/api/v1/me" | jq '{name, email}'
 ```
 
-A token always expires (its last day is chosen when it is created) and can be revoked at any time. It acts with the permissions of its owner, narrowed to its **scopes**. An invalid, expired or revoked token gets `401` with the code `token.invalid`.
+A token always expires (its last day is chosen when it is created) and can be revoked at any time. It acts with the permissions of its owner, narrowed to its **scopes**. An invalid, expired or revoked token gets `401` with the code `token.invalid`. `GET /api/v1/me/token` tells what the token of the request is: its kind, scopes, expiry and organization.
+
+An MCP client asks for its token with the resource `$MLBPP_URL/mcp`, the address of the MCP server: such a token also works on the API, and its changes are shown in the history as made through MCP.
 
 ### Scopes
 
