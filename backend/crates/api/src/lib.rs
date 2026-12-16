@@ -66,6 +66,7 @@ pub mod portal_quota;
 pub mod portal_requests;
 pub mod portals;
 pub mod problem;
+pub mod project_options;
 pub mod query_assist;
 pub mod recurring_series;
 pub mod reference_items;

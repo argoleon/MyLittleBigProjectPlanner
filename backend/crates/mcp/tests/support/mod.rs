@@ -9,11 +9,13 @@ pub mod common;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use infra::accounts::TenantRole;
+use infra::uuid::Uuid;
 use reqwest::Method;
 use reqwest::header::HeaderMap;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use testkit::SeedTenant;
+use testkit::{SeedTenant, TestDb};
 use tokio::net::TcpListener;
 use tokio::sync::oneshot;
 
@@ -111,6 +113,37 @@ impl TestMcp {
         answer.body["result"].clone()
     }
 
+    /// Calls the tool `name`: whether it failed (`isError`), and its answer
+    /// read from the JSON of its text.
+    pub async fn tool(
+        &self,
+        tenant: &SeedTenant,
+        token: &str,
+        name: &str,
+        arguments: Value,
+    ) -> (bool, Value) {
+        let (failed, text) = self.tool_text(tenant, token, name, arguments).await;
+        let answer = serde_json::from_str(&text).unwrap_or_else(|_| panic!("not JSON: {text}"));
+        (failed, answer)
+    }
+
+    /// [`Self::tool`], its answer as the text the client gets.
+    pub async fn tool_text(
+        &self,
+        tenant: &SeedTenant,
+        token: &str,
+        name: &str,
+        arguments: Value,
+    ) -> (bool, String) {
+        let params = json!({"name": name, "arguments": arguments});
+        let result = self.call(tenant, token, "tools/call", params).await;
+        assert_eq!(result["content"].as_array().map(Vec::len), Some(1), "{result}");
+        (
+            result["isError"] == true,
+            result["content"][0]["text"].as_str().unwrap().to_owned(),
+        )
+    }
+
     /// The handshake of a client: `initialize`, then `initialized`. The
     /// server's answer to `initialize`.
     pub async fn initialize(&self, tenant: &SeedTenant, token: &str) -> Value {
@@ -168,6 +201,20 @@ pub struct Tokens {
 /// client does it: it registers itself, the admin consents, the client
 /// exchanges the code.
 pub async fn authorize(api: &TestApi, tenant: &SeedTenant, scope: &str, resource: &str) -> Tokens {
+    let admin = api.session(tenant);
+    let session = (admin.token.clone(), admin.csrf_token.clone());
+    authorize_as(api, tenant, &session, scope, resource).await
+}
+
+/// [`authorize`], by the member signed in with `session` (the session and
+/// its CSRF token).
+pub async fn authorize_as(
+    api: &TestApi,
+    tenant: &SeedTenant,
+    session: &(String, String),
+    scope: &str,
+    resource: &str,
+) -> Tokens {
     let host = format!("{}.example.test", tenant.slug);
     let (status, client) = common::json(
         api.anonymous(Method::POST, tenant, "/api/oauth/register")
@@ -190,7 +237,9 @@ pub async fn authorize(api: &TestApi, tenant: &SeedTenant, scope: &str, resource
         "resource": format!("https://{host}{resource}"),
     });
     let (status, answer) = common::json(
-        api.request(Method::POST, tenant, "/api/v1/oauth/authorization")
+        api.anonymous(Method::POST, tenant, "/api/v1/oauth/authorization")
+            .header("cookie", format!("mlbpp_session={}", session.0))
+            .header("x-csrf-token", &session.1)
             .json(&json!({"request": request, "approve": true}))
             .send()
             .await
@@ -234,4 +283,57 @@ pub async fn authorize(api: &TestApi, tenant: &SeedTenant, scope: &str, resource
 /// [`authorize`], for the MCP server.
 pub async fn mcp_token(api: &TestApi, tenant: &SeedTenant, scope: &str) -> Tokens {
     authorize(api, tenant, scope, "/mcp").await
+}
+
+/// What a new member of `tenant`, with the role `role` (its English name)
+/// on `node`, grants an AI client for the MCP server.
+pub async fn member_token(
+    db: &TestDb,
+    api: &TestApi,
+    tenant: &SeedTenant,
+    node: &str,
+    role: &str,
+    scope: &str,
+) -> Tokens {
+    let account = db.add_member(tenant, TenantRole::Member).await.account_id;
+    let role: Uuid =
+        infra::sqlx::query_scalar("SELECT id FROM role WHERE tenant_id = $1 AND label ->> 'en' = $2")
+            .bind(tenant.id)
+            .bind(role)
+            .fetch_one(&db.owner_pool)
+            .await
+            .unwrap();
+    let grants = format!("/api/v1/nodes/{node}/grants");
+    let grant = json!({"roleId": role, "accountId": account});
+    admin_json(api, tenant, Method::POST, &grants, grant).await;
+
+    let settings = common::session_settings();
+    let lifetime = infra::sessions::SessionLifetime {
+        idle: settings.idle,
+        max_age: settings.max_age,
+    };
+    let opened = infra::sessions::SessionStore::new(api.valkey.clone(), api.key_prefix.clone(), lifetime)
+        .create(account, tenant.id)
+        .await
+        .unwrap();
+    let session = (opened.token, opened.session.csrf_token);
+    authorize_as(api, tenant, &session, scope, "/mcp").await
+}
+
+/// `method` on `path` by the admin of `tenant`, whatever the version, with
+/// `body` unless null: the answer, or a panic when it is refused.
+pub async fn admin_json(
+    api: &TestApi,
+    tenant: &SeedTenant,
+    method: Method,
+    path: &str,
+    body: Value,
+) -> Value {
+    let mut request = api.request(method, tenant, path).header("accept-language", "en");
+    if !body.is_null() {
+        request = request.header("if-match", "*").json(&body);
+    }
+    let (status, answer) = common::json(request.send().await.unwrap()).await;
+    assert!((200..300).contains(&status), "{path}: {status} {answer}");
+    answer
 }

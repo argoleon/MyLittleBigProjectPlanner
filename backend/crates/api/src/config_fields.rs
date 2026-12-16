@@ -293,7 +293,7 @@ pub struct RuleView {
 }
 
 impl RuleView {
-    fn of(rule: &Rule) -> Self {
+    pub(crate) fn of(rule: &Rule) -> Self {
         Self {
             issue_type_id: Uuid::from_u128(rule.issue_type),
             status_id: match rule.step {

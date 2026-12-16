@@ -55,6 +55,8 @@ The ticket gets the initial status of its type's workflow. The creation is idemp
 
 `GET /projects/{key}/issue-form?typeId=` returns what the creation dialog shows: the types, and the fields of the type's creation screen resolved with its rules (`domain::screens::resolve`), hidden ones left out, required ones marked.
 
+`GET /projects/{key}/options` (`api::project_options`, L16-US02) tells whoever sees the project what its tickets can be, from its published configuration: types, workflows (statuses, transitions and whether the member may run them) and fields with their rules and active values. The configuration endpoints (`/project-configs/…`) are for administrators, and the creation form for those who may create.
+
 ## Editing (L05-US02)
 
 `PATCH /api/v1/issues/{idOrKey}` (`api::issue_changes`) takes only what changes; `null` clears a nullable value (`present` tells an absent field from `null`). It requires `If-Match` (428 without it): the ticket row is locked (`infra::issues::lock`, `FOR UPDATE`) and its version compared with the one read (412 when stale), so two edits never overwrite each other silently.
