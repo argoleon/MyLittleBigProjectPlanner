@@ -8,11 +8,16 @@
 //! the API with their code and detail (an invalid query with its position,
 //! a missing scope, a ticket out of sight).
 
+mod browse_hierarchy;
 pub mod compact;
+mod find_availability;
+mod get_resource_load;
 mod get_ticket;
 mod list_options;
+mod lookup;
 mod search_tickets;
 
+use domain::dates::Date;
 use reqwest::Method;
 use reqwest::header::RETRY_AFTER;
 use rmcp::model::{CallToolResult, ContentBlock, JsonObject, Tool, ToolAnnotations};
@@ -78,7 +83,14 @@ type ToolResult = Result<Value, ToolError>;
 
 /// The tools, as `tools/list` gives them.
 pub fn all() -> Vec<Tool> {
-    vec![search_tickets::tool(), get_ticket::tool(), list_options::tool()]
+    vec![
+        search_tickets::tool(),
+        get_ticket::tool(),
+        list_options::tool(),
+        browse_hierarchy::tool(),
+        get_resource_load::tool(),
+        find_availability::tool(),
+    ]
 }
 
 /// Calls the tool `name`; `None`: there is no such tool.
@@ -93,6 +105,9 @@ pub async fn call(
         search_tickets::NAME => run(arguments, |a| search_tickets::call(api, a)).await,
         get_ticket::NAME => run(arguments, |a| get_ticket::call(api, a)).await,
         list_options::NAME => run(arguments, |a| list_options::call(api, a)).await,
+        browse_hierarchy::NAME => run(arguments, |a| browse_hierarchy::call(api, a)).await,
+        get_resource_load::NAME => run(arguments, |a| get_resource_load::call(api, a)).await,
+        find_availability::NAME => run(arguments, |a| find_availability::call(api, a)).await,
         _ => return None,
     };
     Some(answer(result))
@@ -211,6 +226,30 @@ fn key_argument<'a>(name: &str, key: &'a str) -> Result<&'a str, ToolError> {
     }
 }
 
+/// `text` if it is a date, `YYYY-MM-DD`.
+fn date_argument(name: &str, text: &str) -> Result<Date, ToolError> {
+    Date::parse(text.trim())
+        .ok_or_else(|| ToolError::arguments(format!("`{name}` is not a date such as 2027-01-11")))
+}
+
+/// The query string of `parameters`, `?` included.
+fn query(parameters: &[(&str, &str)]) -> String {
+    let encoded = url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(parameters)
+        .finish();
+    format!("?{encoded}")
+}
+
+/// The page of `all` from `offset`, of `limit` at most, and the offset of
+/// the next one if there is more: for the lists the API gives whole.
+fn page_of(all: &[Value], offset: u32, limit: u32) -> (&[Value], Option<usize>) {
+    let start = usize::try_from(offset).unwrap_or(usize::MAX).min(all.len());
+    let end = start
+        .saturating_add(usize::try_from(limit).unwrap_or(usize::MAX))
+        .min(all.len());
+    (&all[start..end], (end < all.len()).then_some(end))
+}
+
 /// `value` (else `default`) if it is in `range`.
 fn limit_argument(
     name: &str,
@@ -238,7 +277,17 @@ mod tests {
     fn the_tools_are_read_only_and_describe_their_arguments() {
         let tools = all();
         let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
-        assert_eq!(names, ["search_tickets", "get_ticket", "list_options"]);
+        assert_eq!(
+            names,
+            [
+                "search_tickets",
+                "get_ticket",
+                "list_options",
+                "browse_hierarchy",
+                "get_resource_load",
+                "find_availability"
+            ]
+        );
         for tool in tools {
             let annotations = tool.annotations.clone().unwrap();
             assert_eq!(annotations.read_only_hint, Some(true), "{}", tool.name);
@@ -274,6 +323,40 @@ mod tests {
                 "{key}"
             );
         }
+    }
+
+    #[test]
+    fn dates_are_checked_before_they_go_into_a_request() {
+        assert_eq!(date_argument("from", " 2027-01-11 "), Ok(date("2027-01-11")));
+        for text in ["", "2027-02-30", "11/01/2027", "next week", "2027-01-11&teamId=x"] {
+            let error = date_argument("from", text).unwrap_err();
+            assert_eq!(
+                error.0["detail"], "`from` is not a date such as 2027-01-11",
+                "{text}"
+            );
+        }
+    }
+
+    fn date(text: &str) -> Date {
+        Date::parse(text).unwrap()
+    }
+
+    #[test]
+    fn names_are_encoded_in_a_request() {
+        assert_eq!(
+            query(&[("search", "Zoé & co"), ("limit", "20")]),
+            "?search=Zo%C3%A9+%26+co&limit=20"
+        );
+    }
+
+    #[test]
+    fn whole_lists_are_given_page_after_page() {
+        let all: Vec<Value> = (0..5).map(|i| json!(i)).collect();
+        assert_eq!(page_of(&all, 0, 2), (&all[0..2], Some(2)));
+        assert_eq!(page_of(&all, 3, 2), (&all[3..5], None));
+        assert_eq!(page_of(&all, 4, 2), (&all[4..5], None));
+        // Beyond the end.
+        assert_eq!(page_of(&all, u32::MAX, u32::MAX), (&all[5..5], None));
     }
 
     #[test]

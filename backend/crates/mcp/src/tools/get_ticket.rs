@@ -6,7 +6,7 @@ use rmcp::schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::compact::{cut, fit, flag, items, object, rich_text};
+use super::compact::{cut, fit, flag, hours, items, object, rich_text};
 use super::{CallerApi, MAX_RESPONSE_CHARS, ToolError, ToolResult, key_argument, limit_argument, read_tool};
 
 pub const NAME: &str = "get_ticket";
@@ -260,14 +260,6 @@ fn person(of: &Value, role: &str) -> Value {
         .take(if role == "assignee" { 1 } else { 2 })
         .find_map(Value::as_str)
         .map_or(Value::Null, |name| json!(cut(name, NAME_CHARS)))
-}
-
-/// Minutes in hours, to the hundredth.
-#[allow(clippy::cast_precision_loss)] // Far fewer minutes than an f64 holds exactly.
-fn hours(minutes: &Value) -> Value {
-    minutes
-        .as_i64()
-        .map_or(Value::Null, |m| json!((m as f64 / 60.0 * 100.0).round() / 100.0))
 }
 
 #[cfg(test)]
