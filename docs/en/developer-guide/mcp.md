@@ -46,12 +46,53 @@ the consent page.
 
 ## Tools
 
-Tools are added story by story (US02 onwards). Each tool gets the
-[`Caller`](../../../backend/crates/mcp/src/auth.rs) of the request
-(`server::caller(&context)`: token, host, member, scopes) and calls the API
-with `ApiClient::request(method, &caller.host, &caller.token, path)`. The API
-enforces permissions and scopes, and records the changes with the origin
-`mcp`.
+| Tool | Story | API operations | Scopes |
+| --- | --- | --- | --- |
+| `search_tickets` | US02 | `POST /search` | `tickets:read` |
+| `get_ticket` | US02 | `GET /issues/{key}`, `…/comments`, `…/assignments` | `tickets:read`, and `workload:read` for the assignments |
+| `list_options` | US02 | `GET /projects/{key}/options` | `tickets:read` |
+
+The other tools of the specification arrive with the next stories. They live
+in `crates/mcp/src/tools/`, one module each: its `NAME`, its `Arguments`
+(their doc comments become the descriptions of the JSON schema), `tool()` and
+`call()`. `tools/mod.rs` lists them, reads their arguments and writes their
+answers. To add one:
+
+- Call the API through `CallerApi`, as the
+  [`Caller`](../../../backend/crates/mcp/src/auth.rs) of the request. The API
+  enforces permissions and scopes, and records the changes with the origin
+  `mcp`. A rule that the API lacks is added to the API, never to the tool.
+- Check what goes into a path with `key_argument`.
+- Annotate it: `read_tool` for a tool that only reads (`readOnlyHint`), so
+  that the client calls it without asking for a confirmation.
+- Describe it for a model: what it returns, examples, where the keys it takes
+  come from.
+
+### Answers
+
+One text content of compact JSON: stable keys rather than labels and ids when
+the key is enough, no nulls, rich text as plain text.
+
+An answer holds at most `MAX_RESPONSE_CHARS` (40,000 characters, about 10,000
+tokens). `compact::fit` halves the bounds of texts and lists until it fits;
+what is cut says so (a text ends with `…`, a list has its `…_total`), and a
+parameter gives the rest (`cursor`, `comments_before`, `field`). An answer
+still too large is refused with `response_too_large`.
+
+### Errors
+
+What the assistant can correct is a tool error (`isError: true`), a JSON
+object with a `code` and a `detail`:
+
+| Code | When |
+| --- | --- |
+| `invalid_arguments` | an argument missing, unknown or out of range |
+| the API's own (`query.invalid`, `not_found`, `insufficient_scope`, `too_many_requests`…) | the API refused: with its `errors`, the `query` position and reason, `retry_after_seconds` |
+| `response_too_large` | see above |
+| `unavailable` | the API cannot be reached or failed |
+
+`get_ticket` without `workload:read` still answers the ticket, the error in
+place of its `assignments`. An unknown tool is a protocol error (`-32602`).
 
 ## Tests
 
@@ -60,5 +101,10 @@ enforces permissions and scopes, and records the changes with the origin
   the OAuth flow of an MCP client: the 401 challenge and its metadata, the
   handshake (`initialize`, `tools/list`), refused tokens (made up, other
   audience, other tenant, revoked, expired), refresh, two instances, health.
+- `crates/mcp/src/tools/`: arguments, compaction, the bounds of the largest
+  answers.
+- `crates/mcp/tests/read_tools.rs`: the read tools against a real API: pages,
+  confidential projects, other tenants, invalid queries, missing scopes, and
+  the size of the answers on a project of 5,000 tickets.
 - `crates/api/tests/oauth.rs`: audiences and the `mcp` origin in the history.
 - `deploy/tests/smoke.sh` and `scale.sh`: routing through Traefik, two instances.

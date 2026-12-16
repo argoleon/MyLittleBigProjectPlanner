@@ -1,0 +1,326 @@
+//! The tools (specification §16). Each one reads its arguments, calls the
+//! public API as the [`Caller`] and answers compact JSON: the keys an
+//! assistant can use again (ticket keys, stable keys of types and
+//! statuses), without nulls, long texts cut and lists bounded ([`compact`]).
+//!
+//! What goes wrong is answered as a tool error (`isError`), which the
+//! assistant reads and can correct: invalid arguments, and the problems of
+//! the API with their code and detail (an invalid query with its position,
+//! a missing scope, a ticket out of sight).
+
+pub mod compact;
+mod get_ticket;
+mod list_options;
+mod search_tickets;
+
+use reqwest::Method;
+use reqwest::header::RETRY_AFTER;
+use rmcp::model::{CallToolResult, ContentBlock, JsonObject, Tool, ToolAnnotations};
+use rmcp::schemars::JsonSchema;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+
+use crate::api::ApiClient;
+use crate::auth::Caller;
+
+/// Most characters in the answer of a tool: about 10,000 tokens, so that a
+/// few calls do not fill the context of a model.
+pub const MAX_RESPONSE_CHARS: usize = 40_000;
+
+/// Why a tool has no result, as the assistant reads it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ToolError(Value);
+
+impl ToolError {
+    fn new(code: &str, detail: impl Into<String>) -> Self {
+        Self(json!({"code": code, "detail": detail.into()}))
+    }
+
+    fn arguments(detail: impl Into<String>) -> Self {
+        Self::new("invalid_arguments", detail)
+    }
+
+    fn unavailable() -> Self {
+        Self::new("unavailable", "the API is not available, try again later")
+    }
+
+    /// The code of the problem.
+    fn code(&self) -> &str {
+        self.0["code"].as_str().unwrap_or_default()
+    }
+
+    /// A problem of the API (RFC 9457), without what only repeats the code.
+    fn of_problem(problem: &Value, retry_after: Option<&str>) -> Self {
+        let mut error = serde_json::Map::new();
+        for (from, to) in [
+            ("code", "code"),
+            ("detail", "detail"),
+            ("errors", "errors"),
+            ("query", "query"),
+        ] {
+            if let Some(value) = problem.get(from) {
+                error.insert(to.to_owned(), value.clone());
+            }
+        }
+        if !error.contains_key("detail")
+            && let Some(title) = problem.get("title")
+        {
+            error.insert("detail".to_owned(), title.clone());
+        }
+        if let Some(seconds) = retry_after.and_then(|v| v.parse::<u64>().ok()) {
+            error.insert("retry_after_seconds".to_owned(), json!(seconds));
+        }
+        Self(Value::Object(error))
+    }
+}
+
+type ToolResult = Result<Value, ToolError>;
+
+/// The tools, as `tools/list` gives them.
+pub fn all() -> Vec<Tool> {
+    vec![search_tickets::tool(), get_ticket::tool(), list_options::tool()]
+}
+
+/// Calls the tool `name`; `None`: there is no such tool.
+pub async fn call(
+    api: &ApiClient,
+    caller: &Caller,
+    name: &str,
+    arguments: JsonObject,
+) -> Option<CallToolResult> {
+    let api = CallerApi { api, caller };
+    let result = match name {
+        search_tickets::NAME => run(arguments, |a| search_tickets::call(api, a)).await,
+        get_ticket::NAME => run(arguments, |a| get_ticket::call(api, a)).await,
+        list_options::NAME => run(arguments, |a| list_options::call(api, a)).await,
+        _ => return None,
+    };
+    Some(answer(result))
+}
+
+/// Reads the arguments of a tool, then calls it.
+async fn run<A, F>(arguments: JsonObject, tool: impl FnOnce(A) -> F) -> ToolResult
+where
+    A: DeserializeOwned,
+    F: Future<Output = ToolResult>,
+{
+    let arguments = serde_json::from_value(Value::Object(arguments))
+        .map_err(|err| ToolError::arguments(err.to_string()))?;
+    tool(arguments).await
+}
+
+/// The answer of a tool: JSON, within [`MAX_RESPONSE_CHARS`].
+fn answer(result: ToolResult) -> CallToolResult {
+    let result = result.and_then(|value| {
+        if compact::size(&value) > MAX_RESPONSE_CHARS {
+            return Err(ToolError::new(
+                "response_too_large",
+                "the answer is too large: ask for less (a smaller limit, one type, one field)",
+            ));
+        }
+        Ok(value)
+    });
+    match result {
+        Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
+        Err(error) => CallToolResult::error(vec![ContentBlock::text(error.0.to_string())]),
+    }
+}
+
+/// A tool that only reads: the assistant may call it without asking.
+fn read_tool<A: JsonSchema + 'static>(
+    name: &'static str,
+    title: &'static str,
+    description: &'static str,
+) -> Tool {
+    Tool::new(name, description, JsonObject::new())
+        .with_title(title)
+        .with_input_schema::<A>()
+        .with_annotations(
+            ToolAnnotations::with_title(title)
+                .read_only(true)
+                .open_world(false),
+        )
+}
+
+/// The public API, called as the caller of the tool.
+#[derive(Clone, Copy)]
+struct CallerApi<'a> {
+    api: &'a ApiClient,
+    caller: &'a Caller,
+}
+
+impl CallerApi<'_> {
+    /// `GET /api/v1{path}`.
+    async fn get(self, path: &str) -> ToolResult {
+        self.send(self.request(Method::GET, path)).await
+    }
+
+    /// `POST /api/v1{path}` with `body`.
+    async fn post(self, path: &str, body: &Value) -> ToolResult {
+        self.send(self.request(Method::POST, path).json(body)).await
+    }
+
+    fn request(self, method: Method, path: &str) -> reqwest::RequestBuilder {
+        self.api.request(
+            method,
+            &self.caller.host,
+            &self.caller.token,
+            &format!("/api/v1{path}"),
+        )
+    }
+
+    async fn send(self, request: reqwest::RequestBuilder) -> ToolResult {
+        let response = request.send().await.map_err(|err| {
+            tracing::warn!(error = %err, "the API cannot be reached");
+            ToolError::unavailable()
+        })?;
+        let status = response.status();
+        let retry_after = response
+            .headers()
+            .get(RETRY_AFTER)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let body: Value = response.json().await.map_err(|err| {
+            tracing::warn!(error = %err, %status, "unreadable answer of the API");
+            ToolError::unavailable()
+        })?;
+        if status.is_success() {
+            Ok(body)
+        } else if status.is_server_error() {
+            tracing::warn!(%status, code = %body["code"], "the API failed");
+            Err(ToolError::unavailable())
+        } else {
+            Err(ToolError::of_problem(&body, retry_after.as_deref()))
+        }
+    }
+}
+
+/// `key` if it can be a ticket or project key (or an id): it goes into the
+/// path of a request.
+fn key_argument<'a>(name: &str, key: &'a str) -> Result<&'a str, ToolError> {
+    let key = key.trim();
+    let valid = !key.is_empty()
+        && key.len() <= 64
+        && key
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    if valid {
+        Ok(key)
+    } else {
+        Err(ToolError::arguments(format!("`{name}` is not a key")))
+    }
+}
+
+/// `value` (else `default`) if it is in `range`.
+fn limit_argument(
+    name: &str,
+    value: Option<u32>,
+    default: u32,
+    range: std::ops::RangeInclusive<u32>,
+) -> Result<u32, ToolError> {
+    let value = value.unwrap_or(default);
+    if range.contains(&value) {
+        Ok(value)
+    } else {
+        Err(ToolError::arguments(format!(
+            "`{name}` goes from {} to {}",
+            range.start(),
+            range.end()
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_tools_are_read_only_and_describe_their_arguments() {
+        let tools = all();
+        let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
+        assert_eq!(names, ["search_tickets", "get_ticket", "list_options"]);
+        for tool in tools {
+            let annotations = tool.annotations.clone().unwrap();
+            assert_eq!(annotations.read_only_hint, Some(true), "{}", tool.name);
+            assert_eq!(annotations.open_world_hint, Some(false), "{}", tool.name);
+            assert!(tool.description.is_some_and(|d| !d.is_empty()), "{}", tool.name);
+            let properties = tool.input_schema["properties"].as_object().unwrap();
+            assert!(!properties.is_empty(), "{}", tool.name);
+            for (name, property) in properties {
+                assert!(
+                    property["description"].as_str().is_some_and(|d| !d.is_empty()),
+                    "{}.{name}",
+                    tool.name
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn keys_that_would_change_the_path_are_refused() {
+        assert_eq!(key_argument("key", " PLAT-12 "), Ok("PLAT-12"));
+        for key in [
+            "",
+            "  ",
+            "../me",
+            "PLAT/1",
+            "PLAT-1?expand=x",
+            "É",
+            &"A".repeat(65),
+        ] {
+            assert_eq!(
+                key_argument("key", key).unwrap_err().code(),
+                "invalid_arguments",
+                "{key}"
+            );
+        }
+    }
+
+    #[test]
+    fn limits_stay_in_their_range() {
+        assert_eq!(limit_argument("limit", None, 20, 1..=50), Ok(20));
+        assert_eq!(limit_argument("limit", Some(50), 20, 1..=50), Ok(50));
+        for limit in [0, 51] {
+            let error = limit_argument("limit", Some(limit), 20, 1..=50).unwrap_err();
+            assert_eq!(error.0["detail"], "`limit` goes from 1 to 50");
+        }
+    }
+
+    #[test]
+    fn a_problem_of_the_api_keeps_what_helps_to_correct_the_call() {
+        let problem = json!({
+            "type": "urn:mlbpp:problem:query.invalid",
+            "title": "The query is invalid",
+            "status": 400,
+            "code": "query.invalid",
+            "detail": "There is no field `stat`.",
+            "query": {"reason": "unknown_field", "position": 0, "length": 4},
+        });
+        assert_eq!(
+            ToolError::of_problem(&problem, None).0,
+            json!({
+                "code": "query.invalid",
+                "detail": "There is no field `stat`.",
+                "query": {"reason": "unknown_field", "position": 0, "length": 4},
+            })
+        );
+        let problem = json!({"title": "Too many requests", "status": 429, "code": "too_many_requests"});
+        assert_eq!(
+            ToolError::of_problem(&problem, Some("12")).0,
+            json!({"code": "too_many_requests", "detail": "Too many requests", "retry_after_seconds": 12})
+        );
+    }
+
+    #[test]
+    fn an_answer_over_the_budget_is_refused() {
+        let fits = answer(Ok(json!({"text": "x".repeat(1000)})));
+        assert_eq!(fits.is_error, Some(false));
+        let over = answer(Ok(json!({"text": "x".repeat(MAX_RESPONSE_CHARS)})));
+        assert_eq!(over.is_error, Some(true));
+        let text = serde_json::to_value(&over.content).unwrap();
+        assert!(
+            text[0]["text"].as_str().unwrap().contains("response_too_large"),
+            "{text}"
+        );
+    }
+}

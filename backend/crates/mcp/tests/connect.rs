@@ -60,9 +60,9 @@ async fn an_authorized_client_initializes_and_lists_the_tools_as_its_member() {
     assert!(server["capabilities"]["tools"].is_object(), "{server}");
     assert!(server["instructions"].as_str().unwrap().contains("permissions"));
 
-    // The tools arrive with the next stories of L16.
-    let tools = mcp.call(t, &tokens.access, "tools/list", json!({})).await;
-    assert_eq!(tools["tools"], json!([]));
+    // The tools themselves: `read_tools.rs`.
+    let listed = mcp.call(t, &tokens.access, "tools/list", json!({})).await;
+    assert!(!listed["tools"].as_array().unwrap().is_empty(), "{listed}");
     let answer = mcp
         .post(
             t,
@@ -186,7 +186,7 @@ async fn any_instance_serves_any_request() {
         .await;
     assert_eq!(answer.status, 200, "{answer:?}");
     assert!(answer.headers.get("mcp-session-id").is_none());
-    assert_eq!(answer.body["result"]["tools"], json!([]));
+    assert!(!answer.body["result"]["tools"].as_array().unwrap().is_empty());
 }
 
 #[tokio::test]
