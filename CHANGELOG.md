@@ -4,6 +4,61 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-15
+
+Work package **L15 Public API and OAuth**: the REST API opens to scripts, automations and third-party applications, through personal API tokens with scopes, service accounts, and a built-in OAuth 2.1 server for applications and MCP clients. Bulk operations are idempotent and followed in real time, every caller has a rate limit, and the contract is published with its interactive documentation, a compatibility check and a guide.
+
+### Added
+
+- **Personal API tokens** (#397, #398, #399, #400, #401)
+  - **My account › Personal API tokens** lists the member's tokens in every organization (organization, scopes, last day, last use) and revokes them. **Create a token** asks for a name, scopes within what the member may have, and a last day (30 days ahead by default, at most the organization's maximum); the value is shown once, and only a hash of it is kept.
+  - **Administration › Authentication**: the longest token lifetime, 1 to 365 days (365 by default).
+  - `Authorization: Bearer mlbpp_pat_…` works in the token's organization only, with its owner's live permissions narrowed to its scopes, without cookie or CSRF token; the history records the origin `api`. Refusals: `401 token.invalid` (unknown, expired, revoked, from another organization, owner suspended), `403 insufficient_scope`, `403 session_required` (account security, tokens, real-time events stay web only).
+  - `GET|POST /api/v1/me/api-tokens`, `GET /api/v1/me/api-tokens/options`, `DELETE /api/v1/me/api-tokens/{id}`; 50 active tokens per member and organization (`api_token.limit`).
+
+- **Scopes** (#402, #403, #404)
+  - 13 scopes: `tickets`, `projects`, `workload`, `time`, `dashboards`, `notifications` (each `:read` and `:write`, a write scope giving its family's read) and `admin`. Every operation of the contract declares the scope it needs, at the end of its description in the documentation; a call needs both the scope and the member's permission on the node.
+  - An external member (request portal only) gets no scope: they can neither create nor use a token.
+
+- **OAuth 2.1 server** (#405, #406, #407, #408, #409, #410)
+  - Third-party applications and MCP clients act in a member's name. Each organization is its own authorization server, at its own address: authorization code with PKCE (`S256`) only, consent page at `/oauth/authorize` (the application, the host it returns to, the scopes), opaque access tokens (1 hour) and rotated refresh tokens (30 days without use); a code or refresh token used twice revokes the whole grant.
+  - Metadata (RFC 8414 and RFC 9728) under `/.well-known/oauth-…`, `POST /api/oauth/token`, `/api/oauth/revoke` (RFC 7009) and `/api/oauth/register` (dynamic client registration, RFC 7591, on by default; a tenant admin turns it off in **Administration › Authentication**).
+  - **My account › Authorized applications** lists and revokes the applications a member authorized; **Administration › Authentication › OAuth applications** registers applications (redirect URIs, a confidential client's secret shown once) and deletes them.
+
+- **Service accounts** (#411, #412, #413, #414)
+  - **Administration › Service accounts**: tenant admins create accounts that automations act as, give them a tenant role and roles on nodes like a member, issue them API tokens (value shown once, 50 at most), disable and enable them. They never sign in to the application; what they do shows under their name, with the origin `api`. A disabled account's tokens are refused.
+  - `GET|POST /api/v1/tenant/service-accounts`, `GET|PUT /api/v1/tenant/service-accounts/{id}`, `GET|POST /api/v1/tenant/service-accounts/{id}/tokens`, `DELETE …/tokens/{tokenId}`; grants accept `serviceAccountId`. Personal features (watching, notification preferences, saved filters, dashboards, exports, time entries) answer `403 service_account.not_allowed` to a service account.
+
+- **Bulk operations followed and replayable** (#415, #416, #417, #418, #419)
+  - `POST /api/v1/bulk-actions` takes `Idempotency-Key`: a replay starts nothing more and answers the action as it stands. Answers carry `Location`; the counts add `processed`, `succeeded` and `failed`, and `?outcome=refused` lists the failures only. Each ticket's history records whether the change came from the interface or the API.
+  - A bulk action's page shows its progress live (real-time topic `bulk`, sent to its requester only, at most once a second), and the report can show only the tickets left unchanged.
+
+- **Rate limits** (#420, #421, #422)
+  - Per minute, on a sliding window shared by every API instance: each API token, service account token or OAuth application (600), all the tokens of an organization together (its quota, else 6,000), the web sessions of each person (1,200, never counted in the organization's quota), and requests without a valid credential per address (300). Counted answers carry `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`; over a limit, `429 too_many_requests` with `Retry-After`. Request portals keep their own limits.
+  - **Administration › Quotas** shows tenant admins the limits in force and the attachment storage used; `GET /api/v1/tenant/quotas`.
+
+- **Published contract and API guide** (#423, #424, #425, #426, #427)
+  - The contract (`/api/v1/openapi.json`, OpenAPI 3.1) and its interactive documentation (`/api/v1/docs/`, served by the API, loading nothing from elsewhere) carry an example for every request body.
+  - `?fields=` selects the fields of every JSON `GET`. Creating comments, time entries, sprints, recurring series and portal comments takes `Idempotency-Key`.
+  - The **public API guide** ([English](docs/en/api-guide.md), [French](docs/fr/api-guide.md)): authentication, scopes, pagination, field selection, idempotency, ETags, errors, rate limits, bulk operations and a BI extraction; its examples run in the CI against a real API.
+  - Within `/api/v1`, the contract only grows: the CI compares it with the last release's and refuses removals that went through no deprecation (`deprecated` with an `x-sunset` date).
+
+### Changed
+
+- **Deleting a comment or a time entry requires `If-Match`** with the version deleted (`428 precondition_required` without it, `412 precondition_failed` if it changed; `If-Match: *` skips the check), like every other deletion of something that changes. The application sends it. **Breaking for API clients** that delete comments or time entries: send the `ETag` read, or `*`.
+- The organization's API quota set by the platform super admin (`apiRateLimitPerMinute`): left empty, it now means the platform default (`API_TENANT_RATE_LIMIT_PER_MINUTE`), not unlimited.
+
+### Fixed
+
+- The notification bell read the unread count once per real-time notification: a burst of notifications sent hundreds of requests. It now reads at most once a second.
+
+### Upgrading from 0.14.0
+
+- **Migrations**: four, adding API tokens, the OAuth server (clients, grants, codes, tokens), service accounts (with a `principal` table that every "who did it" column now refers to) and bulk tracking, all under row-level security. Existing authors, reporters and creators are carried over as they are.
+- **Configuration**: new optional variables of the `api` service, with their defaults: `API_TOKEN_RATE_LIMIT_PER_MINUTE` (600), `API_USER_RATE_LIMIT_PER_MINUTE` (1200), `API_ADDRESS_RATE_LIMIT_PER_MINUTE` (300) and `API_TENANT_RATE_LIMIT_PER_MINUTE` (6000); see `deploy/.env.example`. They need Valkey, already part of the stack.
+- **Routing**: the API also serves `/.well-known/oauth-…` (the OAuth metadata). The bundled Traefik rule routes it; if you set your own `MLBPP_HOST_RULE` or put another proxy in front, route these paths to the `api` service too.
+- **API clients**: deleting a comment (`DELETE /api/v1/issues/{idOrKey}/comments/{commentId}`) or a time entry (`DELETE /api/v1/time-entries/{id}`) now needs `If-Match`. Organizations whose API quota was left empty move from unlimited to the default, 6,000 requests a minute for all their tokens together.
+
 ## [0.14.0] - 2026-12-11
 
 Work package **L14 Dashboards**: dashboards of gadgets on a grid, each member's own or shared with members, groups, teams or the whole organization; gadgets listing, counting and charting the tickets of a query or a saved filter, a sprint's burndown and a team's workload, refreshed in real time and always read with the reader's own rights.
@@ -687,6 +742,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.15.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.15.0
 [0.14.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.14.0
 [0.13.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.13.0
 [0.12.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.12.0
