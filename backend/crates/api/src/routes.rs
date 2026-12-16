@@ -67,6 +67,7 @@ use crate::portal_quota;
 use crate::portal_requests;
 use crate::portals;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
+use crate::project_options;
 use crate::query_assist;
 use crate::recurring_series;
 use crate::reference_items;
@@ -286,6 +287,7 @@ fn ticket_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(issue_reschedule::reschedule))
         .routes(routes!(issue_reschedule::preview))
         .routes(routes!(issues::form))
+        .routes(routes!(project_options::read))
         .routes(routes!(issues::mine))
         .routes(routes!(search::search))
         .routes(routes!(search::aggregate))

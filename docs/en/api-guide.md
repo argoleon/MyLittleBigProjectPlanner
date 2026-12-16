@@ -90,7 +90,7 @@ curl --silent --show-error --fail-with-body -G \
 
 ## Search
 
-`POST /api/v1/search` finds tickets with the query language of the interface, and pages through them the same way: `query`, `fields` (the fields of each ticket; `id` always comes), `expand` (`parent`: the ticket each one sits under), `limit` (100 at most) and `cursor`. The first page also gives `total`, the number of tickets found.
+`POST /api/v1/search` finds tickets with the query language of the interface, and pages through them the same way: `query`, `fields` (the fields of each ticket; `id` always comes), `expand` (`parent`: the ticket each one sits under), `limit` (100 at most) and `cursor`. The first page also gives `total`, the number of tickets found. `GET /api/v1/projects/{key}/options` lists the keys a query can use in a project: types, statuses, transitions, fields and their values.
 
 ```sh
 curl --silent --show-error --fail-with-body \
