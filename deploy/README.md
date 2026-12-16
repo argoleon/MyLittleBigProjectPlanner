@@ -18,7 +18,7 @@ The whole stack runs with Docker Compose on a single machine (specification §17
 | `web` | `mlbpp-web` | Both Angular applications, served by nginx: `/` (internal application), `/portal/` | 1 or more |
 | `api` | `mlbpp-api` | REST API, under `/api` | `--scale api=N` |
 | `worker` | `mlbpp-worker` | Background jobs (no public route) | `--scale worker=N` |
-| `mcp` | `mlbpp-mcp` | MCP server, under `/mcp` (tools come with L16) | 1 or more |
+| `mcp` | `mlbpp-mcp` | MCP server, under `/mcp`: stateless, every request is checked with the API (`MCP_API_BASE_URL`) | 1 or more |
 | `migrate` | `mlbpp-api` | Applies the database migrations, then exits; `api` and `worker` wait for it | one-shot |
 | `postgres` | `mlbpp-postgres` | PostgreSQL 18 with pgBackRest; archives every WAL segment | 1 |
 | `backup` | `mlbpp-postgres` | Scheduled pgBackRest backups | 1 |
