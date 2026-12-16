@@ -47,6 +47,8 @@ async function accessibleAtBothWidths(page: Page, label: string): Promise<void> 
     { width: 390, height: 844 },
   ]) {
     await page.setViewportSize(viewport);
+    // A menu fading out after a click would be measured half transparent.
+    await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
     expect(await accessibilityViolations(page), `${label} at ${viewport.width}px`).toEqual([]);
   }
   await page.setViewportSize({ width: 1280, height: 800 });
