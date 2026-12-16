@@ -35,7 +35,9 @@ curl --silent --show-error --fail-with-body \
   "$MLBPP_URL/api/v1/me" | jq '{name, email}'
 ```
 
-Un jeton expire toujours (son dernier jour est choisi à sa création) et peut être révoqué à tout moment. Il agit avec les permissions de son propriétaire, restreintes à ses **scopes**. Un jeton invalide, expiré ou révoqué reçoit `401` avec le code `token.invalid`.
+Un jeton expire toujours (son dernier jour est choisi à sa création) et peut être révoqué à tout moment. Il agit avec les permissions de son propriétaire, restreintes à ses **scopes**. Un jeton invalide, expiré ou révoqué reçoit `401` avec le code `token.invalid`. `GET /api/v1/me/token` indique ce qu'est le jeton de la requête : son type, ses scopes, son expiration et son organisation.
+
+Un client MCP demande son jeton avec la ressource `$MLBPP_URL/mcp`, l'adresse du serveur MCP : un tel jeton fonctionne aussi sur l'API, et ses modifications apparaissent dans l'historique comme faites via MCP.
 
 ### Scopes
 

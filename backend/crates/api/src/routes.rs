@@ -174,6 +174,7 @@ fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(auth::verify_sign_in))
         .routes(routes!(me::arrive))
         .routes(routes!(me::me))
+        .routes(routes!(me::credential))
         .routes(routes!(me::memberships))
         .routes(routes!(me::switch))
         .routes(routes!(account::update_preferences))

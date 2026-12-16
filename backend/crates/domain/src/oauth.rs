@@ -323,13 +323,69 @@ impl AuthorizationError {
     }
 }
 
+/// The resource a token is for (RFC 8707), one of its tenant's, which the
+/// token keeps (L16-US01). The MCP server accepts only tokens issued for it;
+/// the API accepts them all, and records what an MCP token changes as done
+/// through MCP.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Audience {
+    /// The tenant as a whole: its address, or no `resource` named.
+    #[default]
+    Tenant,
+    /// The REST API, `/api/v1`.
+    Api,
+    /// The MCP server, `/mcp`.
+    Mcp,
+}
+
+impl Audience {
+    pub const ALL: [Self; 3] = [Self::Tenant, Self::Api, Self::Mcp];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Tenant => "tenant",
+            Self::Api => "api",
+            Self::Mcp => "mcp",
+        }
+    }
+
+    pub fn parse(code: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|a| a.as_str() == code)
+    }
+
+    /// The path of the resource under the tenant's address.
+    pub const fn path(self) -> &'static str {
+        match self {
+            Self::Tenant => "",
+            Self::Api => "/api/v1",
+            Self::Mcp => "/mcp",
+        }
+    }
+
+    /// The resource identifier (RFC 8707) under the tenant's address `issuer`.
+    pub fn resource(self, issuer: &str) -> String {
+        format!("{}{}", issuer.trim_end_matches('/'), self.path())
+    }
+
+    /// The audience a `resource` names under the tenant's address `issuer`,
+    /// a trailing slash aside. `None`: not one of the tenant's resources.
+    pub fn of_resource(resource: &str, issuer: &str) -> Option<Self> {
+        let resource = resource.trim_end_matches('/');
+        Self::ALL
+            .into_iter()
+            .find(|a| a.resource(issuer).trim_end_matches('/') == resource)
+    }
+}
+
 /// What the request asks once checked: where to send the answer, which
-/// scopes (`None`: none named) and the PKCE challenge.
+/// scopes (`None`: none named), the PKCE challenge and the resource the
+/// token will be for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CheckedRequest {
     pub redirect_uri: String,
     pub scopes: Option<Vec<Scope>>,
     pub code_challenge: String,
+    pub audience: Audience,
 }
 
 /// Where the answer of an authorization request goes: the redirect URI it
@@ -347,12 +403,12 @@ pub fn answer_uri(request: &AuthorizationRequest, registered: &[String]) -> Opti
 }
 
 /// Checks an authorization request of a client whose redirect URIs are
-/// `registered`, once [`answer_uri`] found where to answer. `resources` are
-/// the tenant's protected resources (RFC 8707).
+/// `registered`, once [`answer_uri`] found where to answer, on the tenant of
+/// address `issuer` (its resources, RFC 8707, are under it).
 pub fn check_authorization(
     request: &AuthorizationRequest,
     redirect_uri: String,
-    resources: &[String],
+    issuer: &str,
 ) -> Result<CheckedRequest, AuthorizationError> {
     match request.response_type.as_deref() {
         Some("code") => {}
@@ -393,16 +449,16 @@ pub fn check_authorization(
             if scopes.is_empty() { None } else { Some(scopes) }
         }
     };
-    if let Some(resource) = &request.resource {
-        let resource = resource.trim_end_matches('/');
-        if !resources.iter().any(|r| r.trim_end_matches('/') == resource) {
-            return Err(AuthorizationError::new("invalid_target", "unknown resource"));
-        }
-    }
+    let audience = match &request.resource {
+        None => Audience::Tenant,
+        Some(resource) => Audience::of_resource(resource, issuer)
+            .ok_or(AuthorizationError::new("invalid_target", "unknown resource"))?,
+    };
     Ok(CheckedRequest {
         redirect_uri,
         scopes,
         code_challenge: challenge.to_owned(),
+        audience,
     })
 }
 
@@ -677,16 +733,17 @@ mod tests {
 
     #[test]
     fn an_authorization_request_needs_the_code_flow_and_pkce_s256() {
-        let resources = vec!["https://acme.example.org/mcp".to_owned()];
+        let issuer = "https://acme.example.org";
         let uri = || "https://app.example/cb".to_owned();
-        let checked = check_authorization(&request(), uri(), &resources).unwrap();
+        let checked = check_authorization(&request(), uri(), issuer).unwrap();
         assert_eq!(checked.scopes, Some(vec![Scope::TicketsRead]));
+        assert_eq!(checked.audience, Audience::Tenant, "no resource named");
         assert_eq!(
             checked.code_challenge,
             "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
         );
 
-        let error = |r: AuthorizationRequest| check_authorization(&r, uri(), &resources).unwrap_err().error;
+        let error = |r: AuthorizationRequest| check_authorization(&r, uri(), issuer).unwrap_err().error;
         assert_eq!(
             error(AuthorizationRequest {
                 response_type: None,
@@ -743,7 +800,7 @@ mod tests {
                 ..request()
             },
             uri(),
-            &resources,
+            issuer,
         )
         .unwrap();
         assert_eq!(unnamed.scopes, None);
@@ -751,7 +808,56 @@ mod tests {
             resource: Some("https://acme.example.org/mcp/".to_owned()),
             ..request()
         };
-        assert!(check_authorization(&mcp, uri(), &resources).is_ok());
+        assert_eq!(
+            check_authorization(&mcp, uri(), issuer).unwrap().audience,
+            Audience::Mcp
+        );
+        assert_eq!(
+            error(AuthorizationRequest {
+                resource: Some("https://other.example.org/mcp".to_owned()),
+                ..request()
+            }),
+            "invalid_target",
+            "another tenant's MCP server"
+        );
+    }
+
+    #[test]
+    fn a_resource_names_its_audience_under_the_tenants_address() {
+        let issuer = "https://acme.example.org";
+        assert_eq!(
+            Audience::of_resource("https://acme.example.org", issuer),
+            Some(Audience::Tenant)
+        );
+        assert_eq!(
+            Audience::of_resource("https://acme.example.org/", issuer),
+            Some(Audience::Tenant)
+        );
+        assert_eq!(
+            Audience::of_resource("https://acme.example.org/api/v1", issuer),
+            Some(Audience::Api)
+        );
+        assert_eq!(
+            Audience::of_resource("https://acme.example.org/mcp", issuer),
+            Some(Audience::Mcp)
+        );
+        assert_eq!(
+            Audience::of_resource("https://acme.example.org/mcp/tools", issuer),
+            None
+        );
+        assert_eq!(Audience::of_resource("http://acme.example.org/mcp", issuer), None);
+        assert_eq!(
+            Audience::of_resource("https://acme.example.org.evil/mcp", issuer),
+            None
+        );
+        assert_eq!(
+            Audience::Mcp.resource("https://acme.example.org/"),
+            "https://acme.example.org/mcp"
+        );
+        for audience in Audience::ALL {
+            assert_eq!(Audience::parse(audience.as_str()), Some(audience));
+        }
+        assert_eq!(Audience::parse("MCP"), None);
     }
 
     #[test]
