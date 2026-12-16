@@ -27376,6 +27376,100 @@
         ]
       }
     },
+    "/api/v1/projects/{key}/options": {
+      "get": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "The types, statuses, transitions and fields of a project's tickets",
+        "description": "Whoever sees the project. The published configuration it follows: its types, its workflows with their statuses and transitions (`allowed`: those the member may run, from a ticket in the status they leave), and its fields with their active values. The keys are those of the query language; the labels are in the language of the request.\n\n**API token:** scope `tickets:read`.",
+        "operationId": "getProjectOptions",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated fields to return, e.g. `fields,project`. Default: every field. An unknown name: 400 `invalid_query`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: an unknown name in `fields`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/projects/{key}/people": {
       "get": {
         "tags": [
@@ -53673,6 +53767,209 @@
           "publishedAt": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "ProjectOptions": {
+        "type": "object",
+        "description": "What the tickets of a project can be.",
+        "required": [
+          "project",
+          "types",
+          "workflows",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOptionsField"
+            }
+          },
+          "project": {
+            "$ref": "#/components/schemas/IssueProject"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueTypeRef"
+            },
+            "description": "In the order of the configuration, like the rest."
+          },
+          "workflows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOptionsWorkflow"
+            }
+          }
+        }
+      },
+      "ProjectOptionsField": {
+        "type": "object",
+        "description": "A field of the tickets of a project.",
+        "required": [
+          "fieldId",
+          "key",
+          "kind",
+          "allTypes",
+          "typeIds",
+          "rules"
+        ],
+        "properties": {
+          "allTypes": {
+            "type": "boolean",
+            "description": "Applies to every type."
+          },
+          "fieldId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "description": "Its name in the query language.",
+            "example": "story_points"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FieldKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "multiple": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldRule"
+            },
+            "description": "Where it is hidden or required: by type, at creation or at a status;\nvisible and optional elsewhere."
+          },
+          "typeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The types it applies to, when not all."
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`hours`, `days` or `percent`."
+          },
+          "values": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IssueFormValue"
+            },
+            "description": "The active values to pick from, for a list field."
+          }
+        }
+      },
+      "ProjectOptionsStatus": {
+        "type": "object",
+        "description": "A status of a workflow.",
+        "required": [
+          "status",
+          "isInitial"
+        ],
+        "properties": {
+          "isInitial": {
+            "type": "boolean",
+            "description": "New tickets start there."
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssueStatusRef"
+          }
+        }
+      },
+      "ProjectOptionsTransition": {
+        "type": "object",
+        "description": "A transition of a workflow.",
+        "required": [
+          "id",
+          "fromStatusId",
+          "toStatusId",
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "The member may run it: they have `edit` on the project, which is not\narchived, and meet its role or group condition."
+          },
+          "fromStatusId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The status it leaves; `null`: any."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Send to review"
+          },
+          "toStatusId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ProjectOptionsWorkflow": {
+        "type": "object",
+        "description": "A workflow, and the types that follow it.",
+        "required": [
+          "id",
+          "key",
+          "typeIds",
+          "statuses",
+          "transitions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOptionsStatus"
+            }
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOptionsTransition"
+            }
+          },
+          "typeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
           }
         }
       },

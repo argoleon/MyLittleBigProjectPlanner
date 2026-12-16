@@ -1252,20 +1252,6 @@ pub(crate) fn fields_shown(
         })
         .collect();
     let offered = |v: &ListValue| v.active || held.contains(&v.id);
-    let value_view = |v: &ListValue| FormValueView {
-        id: Uuid::from_u128(v.id),
-        label: language.label(&v.labels),
-        children: v
-            .children
-            .iter()
-            .filter(|c| offered(c))
-            .map(|c| FormValueView {
-                id: Uuid::from_u128(c.id),
-                label: language.label(&c.labels),
-                children: Vec::new(),
-            })
-            .collect(),
-    };
     resolve(on_screen, &rules, type_id, step)
         .into_iter()
         .filter_map(|shown| {
@@ -1292,9 +1278,26 @@ pub(crate) fn fields_shown(
                 multiple: o.multiple,
                 values: o
                     .values
-                    .as_ref()
-                    .map(|values| values.iter().filter(|v| offered(v)).map(value_view).collect()),
+                    .as_deref()
+                    .map(|values| offered_values(language, values, offered)),
             })
+        })
+        .collect()
+}
+
+/// The values of a list field that are `offered`, with their labels.
+pub(crate) fn offered_values(
+    language: &Language,
+    values: &[ListValue],
+    offered: impl Fn(&ListValue) -> bool + Copy,
+) -> Vec<FormValueView> {
+    values
+        .iter()
+        .filter(|v| offered(v))
+        .map(|v| FormValueView {
+            id: Uuid::from_u128(v.id),
+            label: language.label(&v.labels),
+            children: offered_values(language, &v.children, offered),
         })
         .collect()
 }

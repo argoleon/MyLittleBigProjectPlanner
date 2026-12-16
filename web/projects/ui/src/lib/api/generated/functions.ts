@@ -87,6 +87,8 @@ export type { GetIssueForm$Params as GetIssueForm$Params } from './fn/issues/get
 export { getIssueForm as getIssueForm } from './fn/issues/get-issue-form';
 export type { CreateIssue$Params as CreateIssue$Params } from './fn/issues/create-issue';
 export { createIssue as createIssue } from './fn/issues/create-issue';
+export type { GetProjectOptions$Params as GetProjectOptions$Params } from './fn/issues/get-project-options';
+export { getProjectOptions as getProjectOptions } from './fn/issues/get-project-options';
 export type { ListProjectPeople$Params as ListProjectPeople$Params } from './fn/issues/list-project-people';
 export { listProjectPeople as listProjectPeople } from './fn/issues/list-project-people';
 export type { UpdateTimeEntry$Params as UpdateTimeEntry$Params } from './fn/issues/update-time-entry';
