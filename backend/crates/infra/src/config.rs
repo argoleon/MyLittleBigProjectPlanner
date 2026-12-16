@@ -1325,6 +1325,21 @@ mod tests {
         ]);
         let err = McpConfig::from_env(&bad).unwrap_err();
         assert!(matches!(&err, ConfigError::Invalid { name, .. } if name == "MCP_API_BASE_URL"));
+
+        let no_api = Env::from_pairs([("MCP_BIND_ADDR", "0.0.0.0:8090")]);
+        let err = McpConfig::from_env(&no_api).unwrap_err();
+        assert!(matches!(&err, ConfigError::Missing { name } if name == "MCP_API_BASE_URL"));
+        let no_bind = Env::from_pairs([("MCP_API_BASE_URL", "http://api:8080")]);
+        let err = McpConfig::from_env(&no_bind).unwrap_err();
+        assert!(matches!(&err, ConfigError::Missing { name } if name == "MCP_BIND_ADDR"));
+        let bad_bind = Env::from_pairs([
+            ("MCP_BIND_ADDR", "everywhere"),
+            ("MCP_API_BASE_URL", "http://api:8080"),
+        ]);
+        assert!(matches!(
+            McpConfig::from_env(&bad_bind).unwrap_err(),
+            ConfigError::Invalid { name, .. } if name == "MCP_BIND_ADDR"
+        ));
     }
 
     #[test]

@@ -12,6 +12,7 @@
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use domain::api_tokens::Scope;
+use domain::oauth::Audience;
 use domain::oauth::{
     ACCESS_TOKEN_LIFETIME_SECS, ACCESS_TOKEN_PREFIX, CLIENT_ID_PREFIX, CLIENT_SECRET_PREFIX,
     CODE_LIFETIME_SECS, CODE_PREFIX, ClientKind, NewClient, REFRESH_TOKEN_IDLE_DAYS, REFRESH_TOKEN_PREFIX,
@@ -34,6 +35,11 @@ pub fn pkce_matches(verifier: &str, challenge: &str) -> bool {
 fn scopes_of(codes: &[String]) -> Vec<Scope> {
     // The database only holds codes of the catalog.
     codes.iter().filter_map(|code| Scope::parse(code)).collect()
+}
+
+/// The audience stored as `code`; the check constraint allows no other.
+fn audience_of(code: &str) -> Audience {
+    Audience::parse(code).unwrap_or_default()
 }
 
 fn codes_of(scopes: &[Scope]) -> Vec<String> {
@@ -171,14 +177,15 @@ pub async fn delete_client(conn: &mut PgConnection, id: Uuid) -> Result<bool, sq
 
 /// Records the consent of the transaction's account to the client `client`
 /// with `scopes`: its active grant gets these scopes, or a new grant is made.
-/// Then issues an authorization code for `redirect_uri` and the PKCE
-/// `code_challenge`. Returns the code, shown once.
+/// Then issues an authorization code for `redirect_uri`, the PKCE
+/// `code_challenge` and tokens for `audience`. Returns the code, shown once.
 pub async fn authorize(
     conn: &mut PgConnection,
     client: Uuid,
     scopes: &[Scope],
     redirect_uri: &str,
     code_challenge: &str,
+    audience: Audience,
 ) -> Result<String, sqlx::Error> {
     let codes = codes_of(scopes);
     let grant = sqlx::query_scalar!(
@@ -199,8 +206,9 @@ pub async fn authorize(
     let expires_at = OffsetDateTime::now_utc() + time::Duration::seconds(CODE_LIFETIME_SECS);
     sqlx::query!(
         r#"
-        INSERT INTO oauth_code (id, tenant_id, grant_id, code_hash, redirect_uri, code_challenge, scopes, expires_at)
-        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7)
+        INSERT INTO oauth_code (id, tenant_id, grant_id, code_hash, redirect_uri, code_challenge, scopes, expires_at,
+                                audience)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8)
         "#,
         new_id(),
         grant,
@@ -208,7 +216,8 @@ pub async fn authorize(
         redirect_uri,
         code_challenge,
         &codes,
-        expires_at
+        expires_at,
+        audience.as_str()
     )
     .execute(conn)
     .await?;
@@ -227,6 +236,8 @@ pub struct Code {
     pub redirect_uri: String,
     pub code_challenge: String,
     pub scopes: Vec<Scope>,
+    /// The resource its tokens are for.
+    pub audience: Audience,
     pub expires_at: OffsetDateTime,
     /// Already exchanged: a replay.
     pub used: bool,
@@ -240,7 +251,8 @@ pub async fn take_code(conn: &mut PgConnection, value: &str) -> Result<Option<Co
     let row = sqlx::query!(
         r#"
         SELECT c.id, c.grant_id, g.account_id, g.client_id AS client, c.redirect_uri, c.code_challenge,
-               c.scopes, c.expires_at, c.used_at IS NOT NULL AS "used!", g.revoked_at IS NOT NULL AS "grant_revoked!"
+               c.scopes, c.audience, c.expires_at, c.used_at IS NOT NULL AS "used!",
+               g.revoked_at IS NOT NULL AS "grant_revoked!"
         FROM oauth_code c JOIN oauth_grant g ON g.id = c.grant_id
         WHERE c.code_hash = $1
         FOR UPDATE OF c
@@ -263,6 +275,7 @@ pub async fn take_code(conn: &mut PgConnection, value: &str) -> Result<Option<Co
         redirect_uri: row.redirect_uri,
         code_challenge: row.code_challenge,
         scopes: scopes_of(&row.scopes),
+        audience: audience_of(&row.audience),
         expires_at: row.expires_at,
         used: row.used,
         grant_revoked: row.grant_revoked,
@@ -280,15 +293,17 @@ pub struct IssuedTokens {
 }
 
 /// Issues an access token with `scopes` and a refresh token with
-/// `refresh_scopes` (a refresh may narrow the first, never the second), of
-/// the family `family` under the grant `grant`, and records the grant's use.
-/// The family's expired tokens are deleted on the way.
+/// `refresh_scopes` (a refresh may narrow the first, never the second), both
+/// for `audience`, of the family `family` under the grant `grant`, and
+/// records the grant's use. The family's expired tokens are deleted on the
+/// way.
 pub async fn issue_tokens(
     conn: &mut PgConnection,
     grant: Uuid,
     family: Uuid,
     scopes: &[Scope],
     refresh_scopes: &[Scope],
+    audience: Audience,
 ) -> Result<IssuedTokens, sqlx::Error> {
     let now = OffsetDateTime::now_utc();
     let codes = codes_of(scopes);
@@ -296,29 +311,31 @@ pub async fn issue_tokens(
     let refresh_token = new_value(REFRESH_TOKEN_PREFIX);
     sqlx::query!(
         r#"
-        INSERT INTO oauth_access_token (id, tenant_id, grant_id, family_id, token_hash, scopes, expires_at)
-        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6)
+        INSERT INTO oauth_access_token (id, tenant_id, grant_id, family_id, token_hash, scopes, expires_at, audience)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7)
         "#,
         new_id(),
         grant,
         family,
         token_hash(&access_token),
         &codes,
-        now + time::Duration::seconds(ACCESS_TOKEN_LIFETIME_SECS)
+        now + time::Duration::seconds(ACCESS_TOKEN_LIFETIME_SECS),
+        audience.as_str()
     )
     .execute(&mut *conn)
     .await?;
     sqlx::query!(
         r#"
-        INSERT INTO oauth_refresh_token (id, tenant_id, grant_id, family_id, token_hash, scopes, expires_at)
-        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6)
+        INSERT INTO oauth_refresh_token (id, tenant_id, grant_id, family_id, token_hash, scopes, expires_at, audience)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7)
         "#,
         new_id(),
         grant,
         family,
         token_hash(&refresh_token),
         &codes_of(refresh_scopes),
-        now + time::Duration::days(REFRESH_TOKEN_IDLE_DAYS)
+        now + time::Duration::days(REFRESH_TOKEN_IDLE_DAYS),
+        audience.as_str()
     )
     .execute(&mut *conn)
     .await?;
@@ -356,6 +373,8 @@ pub struct RefreshToken {
     /// The client's row id.
     pub client: Uuid,
     pub scopes: Vec<Scope>,
+    /// The resource it and the tokens it gives are for.
+    pub audience: Audience,
     pub expires_at: OffsetDateTime,
     pub used_at: Option<OffsetDateTime>,
     /// Revoked itself, or its grant.
@@ -369,8 +388,8 @@ pub async fn find_refresh_token(
 ) -> Result<Option<RefreshToken>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
-        SELECT r.id, r.grant_id, r.family_id, g.account_id, g.client_id AS client, r.scopes, r.expires_at,
-               r.used_at, COALESCE(r.revoked_at, g.revoked_at) AS revoked_at
+        SELECT r.id, r.grant_id, r.family_id, g.account_id, g.client_id AS client, r.scopes, r.audience,
+               r.expires_at, r.used_at, COALESCE(r.revoked_at, g.revoked_at) AS revoked_at
         FROM oauth_refresh_token r JOIN oauth_grant g ON g.id = r.grant_id
         WHERE r.token_hash = $1
         FOR UPDATE OF r
@@ -386,6 +405,7 @@ pub async fn find_refresh_token(
         account_id: row.account_id,
         client: row.client,
         scopes: scopes_of(&row.scopes),
+        audience: audience_of(&row.audience),
         expires_at: row.expires_at,
         used_at: row.used_at,
         revoked_at: row.revoked_at,
@@ -424,6 +444,9 @@ pub struct AccessToken {
     pub grant_id: Uuid,
     pub account_id: Uuid,
     pub scopes: Vec<Scope>,
+    /// The resource it is for.
+    pub audience: Audience,
+    pub expires_at: OffsetDateTime,
     pub grant_last_used_at: Option<OffsetDateTime>,
 }
 
@@ -435,7 +458,8 @@ pub async fn find_access_token(
 ) -> Result<Option<AccessToken>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
-        SELECT a.id, a.grant_id, g.account_id, a.scopes, g.last_used_at AS grant_last_used_at
+        SELECT a.id, a.grant_id, g.account_id, a.scopes, a.audience, a.expires_at,
+               g.last_used_at AS grant_last_used_at
         FROM oauth_access_token a JOIN oauth_grant g ON g.id = a.grant_id
         WHERE a.token_hash = $1 AND a.revoked_at IS NULL AND a.expires_at > $2 AND g.revoked_at IS NULL
         "#,
@@ -449,6 +473,8 @@ pub async fn find_access_token(
         grant_id: row.grant_id,
         account_id: row.account_id,
         scopes: scopes_of(&row.scopes),
+        audience: audience_of(&row.audience),
+        expires_at: row.expires_at,
         grant_last_used_at: row.grant_last_used_at,
     }))
 }

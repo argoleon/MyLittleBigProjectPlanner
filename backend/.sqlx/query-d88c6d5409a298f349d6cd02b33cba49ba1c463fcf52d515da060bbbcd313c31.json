@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT r.id, r.grant_id, r.family_id, g.account_id, g.client_id AS client, r.scopes, r.expires_at,\n               r.used_at, COALESCE(r.revoked_at, g.revoked_at) AS revoked_at\n        FROM oauth_refresh_token r JOIN oauth_grant g ON g.id = r.grant_id\n        WHERE r.token_hash = $1\n        FOR UPDATE OF r\n        ",
+  "query": "\n        SELECT r.id, r.grant_id, r.family_id, g.account_id, g.client_id AS client, r.scopes, r.audience,\n               r.expires_at, r.used_at, COALESCE(r.revoked_at, g.revoked_at) AS revoked_at\n        FROM oauth_refresh_token r JOIN oauth_grant g ON g.id = r.grant_id\n        WHERE r.token_hash = $1\n        FOR UPDATE OF r\n        ",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "audience",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_refresh_token",
+            "name": "audience"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "used_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "revoked_at",
         "type_info": "Timestamptz",
         "origin": "Expression"
@@ -111,9 +122,10 @@
       false,
       false,
       false,
+      false,
       true,
       null
     ]
   },
-  "hash": "d59f1fadf17f2da229b8ad9fc94fc72c9eb28f791bbc04dd9d7a41f1fd8c7c13"
+  "hash": "d88c6d5409a298f349d6cd02b33cba49ba1c463fcf52d515da060bbbcd313c31"
 }

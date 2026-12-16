@@ -174,6 +174,7 @@ enum Checked {
         redirect_uri: String,
         scopes: Vec<domain::api_tokens::Scope>,
         code_challenge: String,
+        audience: domain::oauth::Audience,
     },
     Refused(String),
 }
@@ -199,8 +200,7 @@ async fn check(tx: &mut TenantTx, state: &AppState, params: &RequestParams) -> R
         )
         .map(Checked::Refused)
     };
-    let checked = match check_authorization(&request, redirect_uri.clone(), &crate::oauth::resources(&issuer))
-    {
+    let checked = match check_authorization(&request, redirect_uri.clone(), &issuer) {
         Ok(checked) => checked,
         Err(error) => return refuse(error.error, error.description),
     };
@@ -214,6 +214,7 @@ async fn check(tx: &mut TenantTx, state: &AppState, params: &RequestParams) -> R
         redirect_uri: checked.redirect_uri,
         scopes,
         code_challenge: checked.code_challenge,
+        audience: checked.audience,
     })
 }
 
@@ -315,9 +316,17 @@ pub async fn decide(
             redirect_uri,
             scopes,
             code_challenge,
+            audience,
         } => {
-            let code =
-                infra::oauth::authorize(&mut tx, client.id, &scopes, &redirect_uri, &code_challenge).await?;
+            let code = infra::oauth::authorize(
+                &mut tx,
+                client.id,
+                &scopes,
+                &redirect_uri,
+                &code_challenge,
+                audience,
+            )
+            .await?;
             tracing::info!(oauth_client = %client.client_id, "OAuth application authorized");
             answer(
                 &redirect_uri,
