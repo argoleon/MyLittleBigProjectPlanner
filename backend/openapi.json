@@ -12319,6 +12319,77 @@
         ]
       }
     },
+    "/api/v1/me/token": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The credential of the request",
+        "description": "What the request authenticated with: a session, a personal or service account token, or an OAuth access token with the resource it is for, its scopes and expiry, and whom it acts as. The MCP server checks with it that a token was issued for it.\n\n**API token:** any scope.",
+        "operationId": "getCurrentCredential",
+        "parameters": [
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated fields to return, e.g. `audience,expiresAt`. Default: every field. An unknown name: 400 `invalid_query`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: an unknown name in `fields`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`; `token.invalid`: unknown, expired or revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: an external account (request portal only)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/nodes": {
       "get": {
         "tags": [
@@ -44053,6 +44124,78 @@
           }
         }
       },
+      "CredentialKind": {
+        "type": "string",
+        "description": "What a request's credential is (L16-US01).",
+        "enum": [
+          "session",
+          "personal_token",
+          "service_account_token",
+          "oauth"
+        ]
+      },
+      "CurrentCredential": {
+        "type": "object",
+        "description": "The credential of the request: what it is, for whom, until when.",
+        "required": [
+          "kind",
+          "tenantId",
+          "tenantSlug",
+          "principalId",
+          "principalName"
+        ],
+        "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenAudience",
+                "description": "The resource of an OAuth access token; `null` for anything else."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the token stops working; `null` for a session."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CredentialKind"
+          },
+          "principalId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The member, or the service account, it acts as."
+          },
+          "principalName": {
+            "type": "string",
+            "example": "Camille Martin"
+          },
+          "scopes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ApiScope"
+            },
+            "description": "What a token may do; `null` for a session, which scopes never restrict."
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantSlug": {
+            "type": "string",
+            "example": "acme"
+          }
+        }
+      },
       "Dashboard": {
         "type": "object",
         "description": "A dashboard with its gadgets.",
@@ -58152,6 +58295,15 @@
             "description": "Its Monday."
           }
         }
+      },
+      "TokenAudience": {
+        "type": "string",
+        "description": "The resource an OAuth access token is for (RFC 8707).",
+        "enum": [
+          "tenant",
+          "api",
+          "mcp"
+        ]
       },
       "TrackedRequest": {
         "type": "object",

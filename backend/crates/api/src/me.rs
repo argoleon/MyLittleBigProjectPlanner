@@ -24,13 +24,15 @@ use infra::sessions::SessionStage;
 use infra::tenant_switch::PendingSwitch;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 
+use crate::api_tokens::ScopeView;
 use crate::auth::{Auth, SESSION_COOKIE, TenantRoleView, cookie};
 use crate::extract::{ApiJson, ApiQuery};
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::sso::sign_in_error;
-use crate::tenant::{AppState, PublicTenantTx, TenantTx};
+use crate::tenant::{AppState, CredentialKind, PublicTenantTx, TenantTx};
 
 /// OpenAPI tag of the signed-in account.
 pub const TAG: &str = "me";
@@ -157,6 +159,108 @@ pub async fn me(mut tx: TenantTx) -> Result<ApiJson<MeView>, Problem> {
         tenant_id: tx.tenant_id(),
         tenant_role: member.tenant_role.into(),
         account_type: member.account_type.into(),
+    };
+    tx.commit().await?;
+    Ok(ApiJson(view))
+}
+
+/// What a request's credential is (L16-US01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = CredentialKind)]
+pub enum CredentialKindView {
+    /// The web application's session cookie.
+    Session,
+    /// A member's personal API token.
+    PersonalToken,
+    /// A service account's API token.
+    ServiceAccountToken,
+    /// An OAuth access token of an application the member authorized.
+    Oauth,
+}
+
+/// The resource an OAuth access token is for (RFC 8707).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = TokenAudience)]
+pub enum AudienceView {
+    /// The organization as a whole: no resource named.
+    Tenant,
+    /// The REST API, `/api/v1`.
+    Api,
+    /// The MCP server, `/mcp`.
+    Mcp,
+}
+
+impl From<domain::oauth::Audience> for AudienceView {
+    fn from(audience: domain::oauth::Audience) -> Self {
+        match audience {
+            domain::oauth::Audience::Tenant => Self::Tenant,
+            domain::oauth::Audience::Api => Self::Api,
+            domain::oauth::Audience::Mcp => Self::Mcp,
+        }
+    }
+}
+
+/// The credential of the request: what it is, for whom, until when.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = CurrentCredential)]
+pub struct CredentialView {
+    kind: CredentialKindView,
+    /// The resource of an OAuth access token; `null` for anything else.
+    audience: Option<AudienceView>,
+    /// What a token may do; `null` for a session, which scopes never restrict.
+    scopes: Option<Vec<ScopeView>>,
+    /// When the token stops working; `null` for a session.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(value_type = Option<String>, format = DateTime)]
+    expires_at: Option<OffsetDateTime>,
+    tenant_id: Uuid,
+    #[schema(example = "acme")]
+    tenant_slug: String,
+    /// The member, or the service account, it acts as.
+    principal_id: Uuid,
+    #[schema(example = "Camille Martin")]
+    principal_name: String,
+}
+
+/// `GET /api/v1/me/token`.
+#[utoipa::path(
+    get,
+    path = "/me/token",
+    tag = TAG,
+    security(("session" = []), ("bearer" = [])),
+    operation_id = "getCurrentCredential",
+    summary = "The credential of the request",
+    description = "What the request authenticated with: a session, a personal or service account token, \
+                   or an OAuth access token with the resource it is for, its scopes and expiry, and whom \
+                   it acts as. The MCP server checks with it that a token was issued for it.",
+    responses(
+        (status = 200, description = "The credential", body = CredentialView),
+        (status = 401, description = "`unauthenticated`; `token.invalid`: unknown, expired or revoked", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: an external account (request portal only)", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn credential(tx: TenantTx) -> Result<ApiJson<CredentialView>, Problem> {
+    let (kind, audience) = match tx.credential_kind() {
+        CredentialKind::Session => (CredentialKindView::Session, None),
+        CredentialKind::PersonalToken => (CredentialKindView::PersonalToken, None),
+        CredentialKind::ServiceAccountToken => (CredentialKindView::ServiceAccountToken, None),
+        CredentialKind::OAuth(audience) => (CredentialKindView::Oauth, Some(audience.into())),
+    };
+    let member = tx.member();
+    let view = CredentialView {
+        kind,
+        audience,
+        scopes: tx
+            .scopes()
+            .map(|scopes| scopes.iter().copied().map(ScopeView::from).collect()),
+        expires_at: tx.credential_expires_at(),
+        tenant_id: tx.tenant_id(),
+        tenant_slug: tx.slug().to_owned(),
+        principal_id: member.account_id,
+        principal_name: member.display_name.clone(),
     };
     tx.commit().await?;
     Ok(ApiJson(view))

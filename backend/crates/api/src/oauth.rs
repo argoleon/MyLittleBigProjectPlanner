@@ -28,7 +28,7 @@ use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use domain::api_tokens::Scope;
 use domain::oauth::{
-    ACCESS_TOKEN_LIFETIME_SECS, ClientKind, NewClient, RefreshOutcome, format_scope_param, narrows,
+    ACCESS_TOKEN_LIFETIME_SECS, Audience, ClientKind, NewClient, RefreshOutcome, format_scope_param, narrows,
     offered_scopes, parse_scope_param, refresh_outcome, valid_code_verifier, validate_new_client,
 };
 use infra::oauth::{Client, IssuedTokens};
@@ -44,10 +44,6 @@ pub const AUTHORIZE_PATH: &str = "/oauth/authorize";
 pub const TOKEN_PATH: &str = "/api/oauth/token";
 pub const REVOKE_PATH: &str = "/api/oauth/revoke";
 pub const REGISTER_PATH: &str = "/api/oauth/register";
-
-/// The protected resources of a tenant, as paths under its address: the
-/// MCP server and the REST API.
-pub const RESOURCE_PATHS: [&str; 2] = ["/mcp", "/api/v1"];
 
 /// The routes of the authorization server.
 pub fn routes() -> Router<AppState> {
@@ -74,13 +70,6 @@ pub fn routes() -> Router<AppState> {
 /// The issuer of the tenant `slug`: its address.
 pub(crate) fn issuer(state: &AppState, slug: &str) -> String {
     state.auth.public_url().for_tenant(slug)
-}
-
-/// The tenant's protected resources: its address, its MCP server and API.
-pub(crate) fn resources(issuer: &str) -> Vec<String> {
-    std::iter::once(issuer.to_owned())
-        .chain(RESOURCE_PATHS.iter().map(|path| format!("{issuer}{path}")))
-        .collect()
 }
 
 fn scope_codes() -> Vec<&'static str> {
@@ -218,7 +207,7 @@ async fn root_resource_metadata(
 ) -> Result<Response, Problem> {
     let issuer = issuer(&state, tx.slug());
     tx.commit().await?;
-    Ok(axum::Json(protected_resource_metadata(&issuer, "")).into_response())
+    Ok(axum::Json(protected_resource_metadata(&issuer, Audience::Tenant)).into_response())
 }
 
 /// `GET /.well-known/oauth-protected-resource/{path}`: the MCP server
@@ -229,17 +218,18 @@ async fn resource_metadata(
     tx: PublicTenantTx,
 ) -> Result<Response, Problem> {
     let path = format!("/{}", path.trim_end_matches('/'));
-    if !RESOURCE_PATHS.contains(&path.as_str()) {
-        return Err(Problem::new(crate::problem::ErrorCode::NotFound));
-    }
+    let audience = [Audience::Mcp, Audience::Api]
+        .into_iter()
+        .find(|audience| audience.path() == path)
+        .ok_or(Problem::new(crate::problem::ErrorCode::NotFound))?;
     let issuer = issuer(&state, tx.slug());
     tx.commit().await?;
-    Ok(axum::Json(protected_resource_metadata(&issuer, &path)).into_response())
+    Ok(axum::Json(protected_resource_metadata(&issuer, audience)).into_response())
 }
 
-fn protected_resource_metadata(issuer: &str, path: &str) -> Value {
+fn protected_resource_metadata(issuer: &str, audience: Audience) -> Value {
     json!({
-        "resource": format!("{issuer}{path}"),
+        "resource": audience.resource(issuer),
         "authorization_servers": [issuer],
         "scopes_supported": scope_codes(),
         "bearer_methods_supported": ["header"],
@@ -352,10 +342,16 @@ async fn still_entitled(
 // --- Token ----------------------------------------------------------------------------------------
 
 /// `POST /api/oauth/token`.
-async fn token(mut tx: PublicTenantTx, headers: HeaderMap, body: Bytes) -> Response {
+async fn token(
+    State(state): State<AppState>,
+    mut tx: PublicTenantTx,
+    headers: HeaderMap,
+    body: Bytes,
+) -> Response {
     // Codes and refresh tokens consumed by a refused request stay consumed:
     // the transaction is committed whatever the OAuth answer.
-    let outcome = exchange(&mut tx, &headers, &body).await;
+    let issuer = issuer(&state, tx.slug());
+    let outcome = exchange(&mut tx, &issuer, &headers, &body).await;
     let outcome = match outcome {
         Err(Failure::Internal(problem)) => return problem.into_response(),
         outcome => outcome,
@@ -380,14 +376,15 @@ async fn token(mut tx: PublicTenantTx, headers: HeaderMap, body: Bytes) -> Respo
 
 async fn exchange(
     tx: &mut PublicTenantTx,
+    issuer: &str,
     headers: &HeaderMap,
     body: &[u8],
 ) -> Result<IssuedTokens, Failure> {
     let params = form(body)?;
     let client = authenticate_client(tx, headers, &params).await?;
     match param(&params, "grant_type") {
-        Some("authorization_code") => exchange_code(tx, &client, &params).await,
-        Some("refresh_token") => refresh(tx, &client, &params).await,
+        Some("authorization_code") => exchange_code(tx, issuer, &client, &params).await,
+        Some("refresh_token") => refresh(tx, issuer, &client, &params).await,
         Some(_) => Err(OAuthError::bad(
             "unsupported_grant_type",
             "authorization_code or refresh_token only",
@@ -399,6 +396,7 @@ async fn exchange(
 
 async fn exchange_code(
     tx: &mut PublicTenantTx,
+    issuer: &str,
     client: &Client,
     params: &[(String, String)],
 ) -> Result<IssuedTokens, Failure> {
@@ -425,14 +423,30 @@ async fn exchange_code(
     if !valid_code_verifier(verifier) || !infra::oauth::pkce_matches(verifier, &code.code_challenge) {
         return Err(OAuthError::invalid_grant("code_verifier does not match").into());
     }
+    same_resource(issuer, params, code.audience)?;
     let scopes = still_entitled(tx, code.account_id, &code.scopes).await?;
-    let tokens = infra::oauth::issue_tokens(tx, code.grant_id, code.id, &scopes, &scopes).await?;
+    let tokens =
+        infra::oauth::issue_tokens(tx, code.grant_id, code.id, &scopes, &scopes, code.audience).await?;
     tracing::info!(oauth_client = %client.client_id, oauth_grant = %code.grant_id, "OAuth code exchanged");
     Ok(tokens)
 }
 
+/// RFC 8707 at the token endpoint: a `resource` named there must be the one
+/// the authorization was for. Tokens never change resource.
+fn same_resource(issuer: &str, params: &[(String, String)], audience: Audience) -> Result<(), Failure> {
+    let Some(resource) = param(params, "resource") else {
+        return Ok(());
+    };
+    if Audience::of_resource(resource, issuer) == Some(audience) {
+        Ok(())
+    } else {
+        Err(OAuthError::bad("invalid_target", "not the resource the authorization was for").into())
+    }
+}
+
 async fn refresh(
     tx: &mut PublicTenantTx,
+    issuer: &str,
     client: &Client,
     params: &[(String, String)],
 ) -> Result<IssuedTokens, Failure> {
@@ -471,8 +485,17 @@ async fn refresh(
             asked
         }
     };
+    same_resource(issuer, params, token.audience)?;
     infra::oauth::mark_refresh_token_used(tx, token.id).await?;
-    let tokens = infra::oauth::issue_tokens(tx, token.grant_id, token.family_id, &scopes, &held).await?;
+    let tokens = infra::oauth::issue_tokens(
+        tx,
+        token.grant_id,
+        token.family_id,
+        &scopes,
+        &held,
+        token.audience,
+    )
+    .await?;
     Ok(tokens)
 }
 

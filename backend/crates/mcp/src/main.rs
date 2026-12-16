@@ -1,16 +1,10 @@
-//! MCP server. It holds no business logic: every tool calls the public API
-//! on behalf of the user (L16). For now it only starts, answers its health
-//! endpoints and stops.
+//! MCP server: see the library ([`mcp`]). This binary reads its
+//! configuration, starts telemetry and serves.
 
 use std::future::Future;
 use std::process::ExitCode;
-use std::sync::Arc;
 
-use axum::Router;
-use axum::http::{StatusCode, header};
-use axum::routing::get;
 use infra::config::{Env, McpConfig};
-use infra::health::Dependency;
 
 const USAGE: &str = "\
 Usage: mcp [COMMAND]
@@ -98,38 +92,14 @@ async fn run(config: McpConfig) -> ExitCode {
     };
     tracing::info!(addr = %config.bind_addr, api = %config.api_base_url, "mcp listening");
 
-    // The MCP server can serve only if the API answers.
-    let dependencies: Arc<[Dependency]> = infra::health::address_of(&config.api_base_url)
-        .map(|address| Dependency::Http { name: "api", address })
-        .into_iter()
-        .collect();
-
-    let app = Router::new()
-        .route(
-            infra::health::LIVE_PATH,
-            get(|| async {
-                (
-                    [(header::CONTENT_TYPE, "application/json")],
-                    infra::health::LIVE_BODY,
-                )
-            }),
-        )
-        .route(
-            infra::health::READY_PATH,
-            get(move || {
-                let dependencies = dependencies.clone();
-                async move {
-                    let report = infra::health::readiness(&dependencies).await;
-                    let status =
-                        StatusCode::from_u16(report.status_code()).unwrap_or(StatusCode::SERVICE_UNAVAILABLE);
-                    (
-                        status,
-                        [(header::CONTENT_TYPE, "application/json")],
-                        report.to_json(),
-                    )
-                }
-            }),
-        );
+    let api = match mcp::ApiClient::new(&config.api_base_url) {
+        Ok(api) => api,
+        Err(err) => {
+            eprintln!("mcp: cannot build the API client: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let app = mcp::app(api);
     let server = axum::serve(listener, app).with_graceful_shutdown(infra::shutdown::signal());
     match server.await {
         Ok(()) => ExitCode::SUCCESS,
