@@ -6,7 +6,7 @@ use rmcp::schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::compact::{cut, flag, items, object};
+use super::compact::{flag, items, object, text};
 use super::{CallerApi, ToolResult, limit_argument, read_tool};
 
 pub const NAME: &str = "search_tickets";
@@ -27,7 +27,8 @@ Examples: `assignee = currentUser() AND statusCategory != done ORDER BY priority
 
 Fields: key, project, type, status, statusCategory (todo, in_progress, done), priority (highest, high, \
 medium, low, lowest), assignee, reporter, summary, description, text, created, updated, due, start, parent, \
-sprint, fixVersion, late, and the custom fields of the projects by their key. Types, statuses and fields \
+sprint, fixVersion, late (an occurrence of a recurring task that was missed; tickets past their due date \
+are `due < startOfDay() AND statusCategory != done`), and the custom fields of the projects by their key. Types, statuses and fields \
 go by their stable key, never by their label: `list_options` gives those of a project. A query that cannot \
 run returns the reason and its position, to correct it.";
 
@@ -91,10 +92,6 @@ fn ticket(found: &Value) -> Value {
         ("updated", found["updatedAt"].clone()),
         ("late", flag(found["late"] == true)),
     ])
-}
-
-fn text(value: &Value, max: usize) -> Value {
-    value.as_str().map_or(Value::Null, |text| json!(cut(text, max)))
 }
 
 #[cfg(test)]

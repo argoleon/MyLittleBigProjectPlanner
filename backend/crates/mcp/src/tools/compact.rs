@@ -20,6 +20,22 @@ pub fn cut(text: &str, max: usize) -> String {
     }
 }
 
+/// [`cut`] on a text the API gave; null when it is missing.
+pub fn text(value: &Value, max: usize) -> Value {
+    value.as_str().map_or(Value::Null, |text| json!(cut(text, max)))
+}
+
+/// `minutes` in hours, to the hundredth.
+#[allow(clippy::cast_precision_loss)] // Far fewer minutes than an f64 holds exactly.
+pub fn hours_of(minutes: u64) -> Value {
+    json!((minutes as f64 / 60.0 * 100.0).round() / 100.0)
+}
+
+/// [`hours_of`] minutes the API gave; null when they are missing.
+pub fn hours(minutes: &Value) -> Value {
+    minutes.as_u64().map_or(Value::Null, hours_of)
+}
+
 /// The text of a rich text document (Tiptap JSON), without its formatting;
 /// `None` when it is empty or unreadable.
 pub fn rich_text(document: &Value) -> Option<String> {
@@ -80,6 +96,14 @@ mod tests {
         assert_eq!(cut("été indien", 3), "été…");
         assert_eq!(cut("un été", 3), "un…");
         assert_eq!(cut("", 3), "");
+    }
+
+    #[test]
+    fn minutes_are_read_as_hours() {
+        assert_eq!(hours(&json!(450)), json!(7.5));
+        assert_eq!(hours(&json!(50)), json!(0.83));
+        assert_eq!(hours(&json!(0)), json!(0.0));
+        assert_eq!(hours(&Value::Null), Value::Null);
     }
 
     #[test]
