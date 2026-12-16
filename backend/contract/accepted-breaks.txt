@@ -1,2 +1,0 @@
-DELETE /api/v1/issues/{idOrKey}/comments/{commentId} added the new required `header` request parameter `If-Match`
-DELETE /api/v1/time-entries/{id} added the new required `header` request parameter `If-Match`
