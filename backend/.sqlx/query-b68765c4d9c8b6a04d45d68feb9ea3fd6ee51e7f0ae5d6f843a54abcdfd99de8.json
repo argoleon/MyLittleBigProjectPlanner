@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE issue\n        SET project_id = $2, key_number = $3, key = $4, type_id = $5, status_id = $6, parent_id = $7,\n            fields = $8, version = version + 1, updated_at = now()\n        WHERE id = $1\n        RETURNING old.project_id AS \"left!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "left!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b68765c4d9c8b6a04d45d68feb9ea3fd6ee51e7f0ae5d6f843a54abcdfd99de8"
+}

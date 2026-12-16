@@ -415,6 +415,11 @@ pub async fn publish(
     )
     .execute(&mut *conn)
     .await?;
+    // It may make other statuses done.
+    let projects = sqlx::query_scalar!("SELECT id FROM node WHERE config_id = $1", id)
+        .fetch_all(&mut *conn)
+        .await?;
+    crate::aggregates::mark_tickets_stale(conn, &projects).await?;
     bump(conn, id).await?;
     found(conn, id).await
 }
@@ -463,8 +468,9 @@ pub async fn assign(conn: &mut PgConnection, project: Uuid, config: Uuid) -> Res
         project,
         config
     )
-    .execute(conn)
+    .execute(&mut *conn)
     .await?;
+    crate::aggregates::mark_tickets_stale(conn, &[project]).await?;
     Ok(updated.rows_affected() == 1)
 }
 

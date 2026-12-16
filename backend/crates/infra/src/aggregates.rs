@@ -9,6 +9,11 @@
 //!   computes the aggregates of the marked nodes and of all their ancestors
 //!   (`domain::aggregates`) and stores them in `node_aggregate`.
 //! - [`find`] reads them; a node never computed aggregates nothing.
+//!
+//! The tickets of a project are counted by the same job: a change to a
+//! ticket, or to what makes it done, calls [`mark_tickets_stale`] in its own
+//! transaction. A ticket also becomes late when the day changes:
+//! [`queue_late`] looks for those.
 
 use std::collections::HashMap;
 
@@ -45,11 +50,101 @@ pub async fn mark_stale(conn: &mut PgConnection, nodes: &[Uuid]) -> Result<(), s
     )
     .execute(&mut *conn)
     .await?;
+    ensure_job(conn).await
+}
+
+/// Makes sure a recompute comes soon enough for what was just marked.
+async fn ensure_job(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
     let pending = crate::jobs::next_queued_in(conn, AGGREGATE_JOB).await?;
     if let Some(delay) = recompute_in(pending) {
         crate::jobs::enqueue_in(conn, AGGREGATE_JOB, &serde_json::json!({}), delay).await?;
     }
     Ok(())
+}
+
+/// Marks the tickets of `projects` to count again, and makes sure a job
+/// comes for them. Never waits for another change to the same projects.
+pub async fn mark_tickets_stale(conn: &mut PgConnection, projects: &[Uuid]) -> Result<(), sqlx::Error> {
+    if projects.is_empty() {
+        return Ok(());
+    }
+    sqlx::query!(
+        r#"
+        INSERT INTO project_ticket_stale (tenant_id, project_id)
+        SELECT app_current_tenant(), id FROM node WHERE id = ANY($1) AND node_type = 'project'
+        "#,
+        projects
+    )
+    .execute(&mut *conn)
+    .await?;
+    ensure_job(conn).await
+}
+
+/// Marks, in every tenant whose day has changed since the last round, the
+/// projects with tickets that became late; how many tenants had some. The
+/// worker calls it every few minutes.
+pub async fn queue_late(conn: &mut PgConnection) -> Result<i32, sqlx::Error> {
+    sqlx::query_scalar!(r#"SELECT app_queue_late_tickets() AS "queued!""#)
+        .fetch_one(conn)
+        .await
+}
+
+/// Counts the tickets of the projects marked by [`mark_tickets_stale`]:
+/// these projects. A ticket is open until its status, in the published
+/// configuration of its project, is of the category "done", and late when
+/// it is open past its due date, today in the tenant's time zone. A project
+/// that has just changed configuration has tickets in the statuses of the
+/// former one until they are mapped: these statuses keep their category.
+async fn count_tickets(conn: &mut PgConnection) -> Result<Vec<Uuid>, sqlx::Error> {
+    let mut projects = sqlx::query_scalar!("DELETE FROM project_ticket_stale RETURNING project_id")
+        .fetch_all(&mut *conn)
+        .await?;
+    projects.sort_unstable();
+    projects.dedup();
+    if projects.is_empty() {
+        return Ok(projects);
+    }
+    sqlx::query!(
+        r#"
+        INSERT INTO project_figure (tenant_id, node_id, tickets_todo, tickets_in_progress, tickets_done,
+                                    tickets_late)
+        SELECT app_current_tenant(), n.id,
+               coalesce(sum(c.tickets) FILTER (WHERE s.category IS NULL OR s.category = 'todo'), 0),
+               coalesce(sum(c.tickets) FILTER (WHERE s.category = 'in_progress'), 0),
+               coalesce(sum(c.tickets) FILTER (WHERE s.category = 'done'), 0),
+               coalesce(sum(c.overdue) FILTER (WHERE s.category IS DISTINCT FROM 'done'), 0)
+        FROM node n
+        LEFT JOIN (
+            SELECT i.project_id, i.status_id, count(*) AS tickets,
+                   count(*) FILTER (WHERE i.due_date < (now() AT TIME ZONE t.time_zone)::date) AS overdue
+            FROM issue i
+            JOIN tenant t ON t.id = i.tenant_id
+            WHERE i.project_id = ANY($1)
+            GROUP BY i.project_id, i.status_id
+        ) c ON c.project_id = n.id
+        LEFT JOIN LATERAL (
+            SELECT ws.category
+            FROM workflow_status ws
+            JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published'
+            WHERE ws.item_id = c.status_id
+            ORDER BY v.config_id = n.config_id DESC, v.config_id
+            LIMIT 1
+        ) s ON true
+        WHERE n.id = ANY($1)
+        GROUP BY n.id
+        ORDER BY n.id
+        ON CONFLICT (tenant_id, node_id) DO UPDATE
+            SET tickets_todo = EXCLUDED.tickets_todo,
+                tickets_in_progress = EXCLUDED.tickets_in_progress,
+                tickets_done = EXCLUDED.tickets_done,
+                tickets_late = EXCLUDED.tickets_late,
+                version = project_figure.version + 1
+        "#,
+        &projects
+    )
+    .execute(&mut *conn)
+    .await?;
+    Ok(projects)
 }
 
 /// Marks every node of the tenant: a full recompute.
@@ -159,10 +254,12 @@ pub async fn recompute(conn: &mut PgConnection) -> Result<usize, sqlx::Error> {
     .await?;
     // Marks made from now on are for the next job: whoever makes them finds
     // this one running and queues another.
+    let counted = count_tickets(conn).await?;
     let stale: Vec<u128> = sqlx::query_scalar!("DELETE FROM node_aggregate_stale RETURNING node_id")
         .fetch_all(&mut *conn)
         .await?
         .iter()
+        .chain(&counted)
         .map(Uuid::as_u128)
         .collect();
     if stale.is_empty() {

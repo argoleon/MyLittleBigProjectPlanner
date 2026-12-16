@@ -119,6 +119,7 @@ pub async fn create(conn: &mut PgConnection, new: &NewIssue<'_>) -> Result<Issue
     )
     .execute(&mut *conn)
     .await?;
+    crate::aggregates::mark_tickets_stale(conn, &[new.project_id]).await?;
     find(conn, new.id).await?.ok_or_else(|| sqlx::Error::RowNotFound)
 }
 
@@ -144,12 +145,13 @@ pub struct Edited<'a> {
 
 /// Writes `edited` to the ticket `id` and bumps its version; it as stored.
 pub async fn update(conn: &mut PgConnection, id: Uuid, edited: &Edited<'_>) -> Result<Issue, sqlx::Error> {
-    sqlx::query!(
+    let rescheduled = sqlx::query_scalar!(
         r#"
         UPDATE issue
         SET summary = $2, description = $3, priority = $4, assignee_id = $5, start_date = $6, due_date = $7,
             fields = $8, version = version + 1, updated_at = now()
         WHERE id = $1
+        RETURNING CASE WHEN old.due_date IS DISTINCT FROM new.due_date THEN project_id END
         "#,
         id,
         edited.summary.trim(),
@@ -160,8 +162,12 @@ pub async fn update(conn: &mut PgConnection, id: Uuid, edited: &Edited<'_>) -> R
         edited.due_date,
         edited.fields
     )
-    .execute(&mut *conn)
-    .await?;
+    .fetch_optional(&mut *conn)
+    .await?
+    .flatten();
+    if let Some(project) = rescheduled {
+        crate::aggregates::mark_tickets_stale(conn, &[project]).await?;
+    }
     find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
@@ -212,19 +218,23 @@ pub async fn transition(
     assignee_id: Option<Uuid>,
     fields: &serde_json::Value,
 ) -> Result<Issue, sqlx::Error> {
-    sqlx::query!(
+    let project = sqlx::query_scalar!(
         r#"
         UPDATE issue
         SET status_id = $2, assignee_id = $3, fields = $4, version = version + 1, updated_at = now()
         WHERE id = $1
+        RETURNING project_id
         "#,
         id,
         status_id,
         assignee_id,
         fields
     )
-    .execute(&mut *conn)
+    .fetch_optional(&mut *conn)
     .await?;
+    if let Some(project) = project {
+        crate::aggregates::mark_tickets_stale(conn, &[project]).await?;
+    }
     find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
@@ -339,12 +349,13 @@ pub async fn move_to(conn: &mut PgConnection, moved: &Move<'_>) -> Result<Issue,
     )
     .execute(&mut *conn)
     .await?;
-    sqlx::query!(
+    let left = sqlx::query_scalar!(
         r#"
         UPDATE issue
         SET project_id = $2, key_number = $3, key = $4, type_id = $5, status_id = $6, parent_id = $7,
             fields = $8, version = version + 1, updated_at = now()
         WHERE id = $1
+        RETURNING old.project_id AS "left!"
         "#,
         moved.id,
         moved.project_id,
@@ -355,8 +366,9 @@ pub async fn move_to(conn: &mut PgConnection, moved: &Move<'_>) -> Result<Issue,
         moved.parent_id,
         moved.fields
     )
-    .execute(&mut *conn)
+    .fetch_one(&mut *conn)
     .await?;
+    crate::aggregates::mark_tickets_stale(conn, &[left, moved.project_id]).await?;
     find(conn, moved.id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
