@@ -340,6 +340,25 @@ async fn the_heatmap_shows_load_against_capacity_by_week_day_and_month() {
 }
 
 #[tokio::test]
+async fn the_heatmap_of_one_resource_is_its_row() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let plan = plan(&api, a).await;
+    let all = get(&api, a, WEEKS).await;
+    let one = get(&api, a, &format!("{WEEKS}&resourceId={}", plan.camille)).await;
+    assert_eq!(names(&one), ["Camille Martin"]);
+    assert_eq!(one["rows"][0], all["rows"][0]);
+    assert_eq!(one["periods"], all["periods"]);
+
+    // Unknown, or of another tenant: no row.
+    for (tenant, id) in [(a, Uuid::now_v7().to_string()), (&db.tenant_b, plan.camille)] {
+        let none = get(&api, tenant, &format!("{WEEKS}&resourceId={id}")).await;
+        assert_eq!(none["rows"], json!([]));
+    }
+}
+
+#[tokio::test]
 async fn a_cell_tells_its_tickets_and_hides_those_the_member_does_not_see() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;
