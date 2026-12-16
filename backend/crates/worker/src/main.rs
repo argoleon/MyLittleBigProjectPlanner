@@ -116,6 +116,11 @@ async fn run(config: WorkerConfig) -> ExitCode {
         token.clone(),
         worker::PARTITIONS_EVERY,
     ));
+    tokio::spawn(worker::count_late_tickets(
+        pool.clone(),
+        token.clone(),
+        worker::LATE_TICKETS_EVERY,
+    ));
     let runner = std::sync::Arc::new(worker::jobs::JobRunner::new(pool.clone()));
     let valkey = match infra::valkey::connect_lazy(&config.valkey) {
         Ok(valkey) => valkey,

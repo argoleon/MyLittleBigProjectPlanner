@@ -144,6 +144,7 @@ pub async fn remove(conn: &mut PgConnection, issue: &Issue, actor: Option<Uuid>)
     sqlx::query!("DELETE FROM issue WHERE id = $1", issue.id)
         .execute(&mut *conn)
         .await?;
+    crate::aggregates::mark_tickets_stale(conn, &[issue.project_id]).await?;
     crate::outbox::record(
         conn,
         &crate::outbox::Event {
@@ -307,6 +308,7 @@ async fn retype(
     )
     .execute(&mut *conn)
     .await?;
+    crate::aggregates::mark_tickets_stale(conn, &[issue.project_id]).await?;
     let Some(updated) = repo::find(conn, issue.id).await? else {
         return Ok(issue);
     };
