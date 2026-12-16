@@ -12,6 +12,7 @@
 pub mod api;
 pub mod auth;
 pub mod server;
+pub mod tools;
 
 use std::sync::Arc;
 
