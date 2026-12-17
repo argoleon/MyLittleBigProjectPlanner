@@ -420,6 +420,139 @@ async fn a_portfolio_shows_its_tree_and_aggregates_its_distinct_projects() {
     assert_eq!(status, 404);
 }
 
+/// What the tickets of `node` add up to, once the worker's job has run:
+/// open, late, and the share done.
+async fn tickets_of(db: &TestDb, api: &TestApi, tenant: &SeedTenant, node: &str) -> (Value, Value, Value) {
+    recompute(db, tenant).await;
+    let path = format!("/api/v1/nodes/{node}/aggregate");
+    let (status, mut figures) = send(admin(api, tenant, Method::GET, &path)).await;
+    assert_eq!(status, 200, "{figures}");
+    (
+        figures["openTickets"].take(),
+        figures["lateTickets"].take(),
+        figures["progressPercent"].take(),
+    )
+}
+
+/// A change by the tenant admin, whatever the version: the answer.
+async fn change(api: &TestApi, tenant: &SeedTenant, method: Method, path: &str, body: Value) -> Value {
+    let request = admin(api, tenant, method, path)
+        .header("accept-language", "en")
+        .header("if-match", "*");
+    let (status, answer) = send(request.json(&body)).await;
+    assert!((200..300).contains(&status), "{path}: {status} {answer}");
+    answer
+}
+
+/// Creates a story of `project` due on `due`: its key.
+async fn story(api: &TestApi, tenant: &SeedTenant, project: &str, due: Value) -> String {
+    let form = format!("/api/v1/projects/{project}/issue-form");
+    let (_, form) = send(admin(api, tenant, Method::GET, &form)).await;
+    let types = form["types"].as_array().unwrap();
+    let story = types.iter().find(|t| t["key"] == "story").unwrap();
+    let path = format!("/api/v1/projects/{project}/issues");
+    let body = json!({"typeId": story["id"], "summary": "Work", "dueDate": due});
+    let created = change(api, tenant, Method::POST, &path, body).await;
+    created["key"].as_str().unwrap().to_owned()
+}
+
+/// Takes the ticket `key` to the status `to`.
+async fn take_to(api: &TestApi, tenant: &SeedTenant, key: &str, to: &str) {
+    let path = format!("/api/v1/issues/{key}/transitions");
+    let (_, offered) = send(admin(api, tenant, Method::GET, &path)).await;
+    let offered = offered.as_array().unwrap();
+    let transition = offered
+        .iter()
+        .find(|t| t["toStatus"]["key"] == to)
+        .unwrap_or_else(|| panic!("no transition to {to} in {offered:?}"));
+    change(
+        api,
+        tenant,
+        Method::POST,
+        &path,
+        json!({"transitionId": transition["id"]}),
+    )
+    .await;
+}
+
+/// The figures of tickets follow the tickets (they had stayed at zero since
+/// tickets exist: nothing counted them).
+#[tokio::test]
+async fn the_aggregates_count_the_tickets_open_late_and_done() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let body = json!({"type": "portfolio", "name": "Digital", "key": "DIGITAL"});
+    let digital = node(&api, t, body).await;
+    let mut projects = Vec::new();
+    for key in ["PLAT", "CRM"] {
+        let body = json!({"type": "project", "name": key, "key": key, "parentId": digital});
+        projects.push(node(&api, t, body).await);
+    }
+    let (past, future) = (json!("2026-01-15"), json!("2099-01-15"));
+    let figures = async |node: &str| tickets_of(&db, &api, t, node).await;
+    let expected = |open: u32, late: u32, progress: Option<u32>| (json!(open), json!(late), json!(progress));
+    assert_eq!(figures(&digital).await, expected(0, 0, None));
+
+    // Created: one late, one due later, one without a date, and one
+    // elsewhere in the portfolio.
+    for due in [&past, &future, &Value::Null] {
+        story(&api, t, "PLAT", due.clone()).await;
+    }
+    story(&api, t, "CRM", past.clone()).await;
+    assert_eq!(figures(&digital).await, expected(4, 2, Some(0)));
+    assert_eq!(figures(&projects[0]).await, expected(3, 1, Some(0)));
+
+    // A new due date makes a ticket late, or no longer.
+    let due = |due: &Value| json!({"dueDate": due});
+    change(&api, t, Method::PATCH, "/api/v1/issues/PLAT-2", due(&past)).await;
+    assert_eq!(figures(&digital).await, expected(4, 3, Some(0)));
+    change(&api, t, Method::PATCH, "/api/v1/issues/PLAT-2", due(&future)).await;
+    assert_eq!(figures(&digital).await, expected(4, 2, Some(0)));
+
+    // Done: neither open nor late; open again, both.
+    take_to(&api, t, "PLAT-1", "in_progress").await;
+    assert_eq!(figures(&digital).await, expected(4, 2, Some(0)));
+    take_to(&api, t, "PLAT-1", "in_review").await;
+    take_to(&api, t, "PLAT-1", "done").await;
+    assert_eq!(figures(&digital).await, expected(3, 1, Some(25)));
+
+    // Moved: it leaves one project for the other.
+    let to_plat = json!({"projectKey": "PLAT"});
+    change(&api, t, Method::POST, "/api/v1/issues/CRM-1/move", to_plat).await;
+    assert_eq!(figures(&projects[1]).await, expected(0, 0, None));
+    assert_eq!(figures(&projects[0]).await, expected(3, 1, Some(25)));
+
+    // Another configuration: the tickets keep their statuses until they are
+    // mapped, and what is done stays done.
+    let path = format!("/api/v1/nodes/{}/configuration", projects[0]);
+    let (_, own) = send(admin(&api, t, Method::GET, &path)).await;
+    let names = json!({"nameTranslations": {"en": "Strict"}});
+    let other = change(&api, t, Method::POST, "/api/v1/project-configs", names).await;
+    for config in [&other["id"], &own["id"]] {
+        change(&api, t, Method::PUT, &path, json!({"configId": config})).await;
+        assert_eq!(figures(&digital).await, expected(3, 1, Some(25)));
+    }
+
+    // The configuration says which statuses are done: once published,
+    // another answer counts again.
+    let base = format!("/api/v1/project-configs/{}", own["id"].as_str().unwrap());
+    let (_, workflows) = send(admin(&api, t, Method::GET, &format!("{base}/workflows"))).await;
+    for workflow in workflows["items"].as_array().unwrap() {
+        for status in workflow["statuses"].as_array().unwrap() {
+            if status["key"] == "todo" {
+                let path = format!("{base}/workflow-statuses/{}", status["id"].as_str().unwrap());
+                let body =
+                    json!({"labelTranslations": {"en": "Parked"}, "category": "done", "isInitial": true});
+                change(&api, t, Method::PUT, &path, body).await;
+            }
+        }
+    }
+    assert_eq!(figures(&digital).await, expected(3, 1, Some(25)), "still a draft");
+    change(&api, t, Method::POST, &format!("{base}/publish"), json!({})).await;
+    assert_eq!(figures(&digital).await, expected(0, 0, Some(100)));
+}
+
 #[tokio::test]
 async fn the_hierarchy_and_its_aggregates_stay_in_their_tenant() {
     let db = TestDb::new().await;

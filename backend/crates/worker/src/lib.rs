@@ -181,6 +181,30 @@ pub async fn send_digests(
     }
 }
 
+/// How often the tickets that became late are looked for.
+pub const LATE_TICKETS_EVERY: Duration = Duration::from_secs(5 * 60);
+
+/// Has the late tickets of the hierarchy counted again in the tenants whose
+/// day has changed (`infra::aggregates::queue_late`): at start, then every
+/// `every`, until `token` is cancelled.
+pub async fn count_late_tickets(pool: infra::sqlx::PgPool, token: CancellationToken, every: Duration) {
+    while !token.is_cancelled() {
+        let round = match pool.acquire().await {
+            Ok(mut conn) => infra::aggregates::queue_late(&mut conn).await,
+            Err(err) => Err(err),
+        };
+        match round {
+            Ok(0) => {}
+            Ok(tenants) => tracing::info!(tenants, "late tickets to count"),
+            Err(err) => tracing::warn!(error = %err, "late tickets not looked for"),
+        }
+        tokio::select! {
+            () = token.cancelled() => {}
+            () = tokio::time::sleep(every) => {}
+        }
+    }
+}
+
 /// Serves the health endpoints on `listener` until `token` is cancelled:
 /// `/health/live`, and `/health/ready`, which checks `dependencies`. The
 /// worker exposes nothing else over HTTP.
