@@ -423,7 +423,8 @@ async fn a_comment_is_internal_unless_asked_public() {
     assert_eq!(error["code"], "insufficient_scope");
 }
 
-/// The tools of L16 so far, exactly: none deletes or administers anything.
+/// The 12 tools of the specification (§16), exactly: none deletes or
+/// administers anything.
 #[tokio::test]
 async fn the_tools_change_tickets_but_never_delete_or_administer() {
     let db = TestDb::new().await;
@@ -439,12 +440,14 @@ async fn the_tools_change_tickets_but_never_delete_or_administer() {
         names,
         [
             "add_comment",
+            "assign_resource",
             "browse_hierarchy",
             "create_ticket",
             "find_availability",
             "get_resource_load",
             "get_ticket",
             "list_options",
+            "log_time",
             "search_tickets",
             "transition_ticket",
             "update_ticket",
@@ -454,7 +457,9 @@ async fn the_tools_change_tickets_but_never_delete_or_administer() {
         let name = tool["name"].as_str().unwrap();
         let writes = [
             "add_comment",
+            "assign_resource",
             "create_ticket",
+            "log_time",
             "transition_ticket",
             "update_ticket",
         ]
@@ -469,4 +474,205 @@ async fn the_tools_change_tickets_but_never_delete_or_administer() {
             assert!(!name.contains(word), "{name}");
         }
     }
+}
+
+/// Blocking overloads without tolerance, and the resource Camille Martin
+/// with 4 h on Wednesday 13 January 2027 through a story of PLAT: its id.
+async fn busy_camille(api: &TestApi, t: &SeedTenant) -> String {
+    let path = "/api/v1/tenant/workload-settings";
+    let settings = admin_json(api, t, Method::GET, path, Value::Null).await;
+    let body = json!({
+        "defaultCapacityMinutes": settings["defaultCapacityMinutes"],
+        "overloadTolerancePercent": 0,
+        "overloadMode": "blocking",
+    });
+    admin_json(api, t, Method::PUT, path, body).await;
+    let body = json!({"kind": "generic", "displayName": "Camille Martin"});
+    let camille = admin_json(api, t, Method::POST, "/api/v1/resources", body).await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let key = story(api, t, "Directory sync").await;
+    let body = json!({"resourceId": camille, "segments": [
+        {"start": "2027-01-13", "end": "2027-01-13", "mode": "hours_per_day", "value": 240}]});
+    let path = format!("/api/v1/issues/{key}/assignments");
+    admin_json(api, t, Method::POST, &path, body).await;
+    camille
+}
+
+#[tokio::test]
+async fn time_is_logged_by_the_member_for_themselves() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let t = &db.tenant_a;
+    let plat = project(&db, &api, t).await;
+    let key = story(&api, t, "Migrate to OIDC").await;
+    let scope = "tickets:read time:write";
+    let writer = member_token(&db, &api, t, &plat, "Contributor", scope).await;
+
+    let arguments = json!({"key": key.to_lowercase(), "date": "2026-12-14", "duration": "1h30",
+                           "comment": "OIDC client set up", "billable": true});
+    let entry = done(&mcp, t, &writer.access, "log_time", arguments).await;
+    assert_eq!(
+        (
+            &entry["ticket"],
+            &entry["date"],
+            &entry["hours"],
+            &entry["billable"]
+        ),
+        (&json!(key), &json!("2026-12-14"), &json!(1.5), &json!(true)),
+        "{entry}"
+    );
+    assert_eq!(
+        last_origin(&api, t, &key).await,
+        (json!("time_logged"), json!("mcp"))
+    );
+    let path = format!("/api/v1/issues/{key}/time-entries");
+    let entries = admin_json(&api, t, Method::GET, &path, Value::Null).await;
+    let logged = &entries["items"][0];
+    assert_eq!(
+        (&logged["id"], &logged["minutes"], &logged["origin"]),
+        (&entry["id"], &json!(90), &json!("mcp")),
+        "{entries}"
+    );
+
+    // The API's rules, its errors named as the tool's arguments.
+    for (arguments, field, code) in [
+        (
+            json!({"date": "2026-12-14", "duration": "23h"}),
+            "duration",
+            "day_limit",
+        ),
+        (
+            json!({"date": "2099-01-04", "duration": "1h"}),
+            "date",
+            "in_future",
+        ),
+        (
+            json!({"date": "2026-12-14", "duration": "soon"}),
+            "duration",
+            "invalid",
+        ),
+    ] {
+        let mut arguments = arguments;
+        arguments["key"] = json!(key);
+        let error = refused(&mcp, t, &writer.access, "log_time", arguments).await;
+        assert_eq!(error["code"], "validation_failed", "{error}");
+        assert_eq!(
+            error["errors"],
+            json!([{"field": field, "code": code}]),
+            "{error}"
+        );
+    }
+    let error = refused(
+        &mcp,
+        t,
+        &writer.access,
+        "log_time",
+        json!({"key": key, "date": "14/12/2026", "duration": "1h"}),
+    )
+    .await;
+    assert_eq!(error["code"], "invalid_arguments", "{error}");
+
+    // A reader may not log time; a client without the scope may not either.
+    let reader = member_token(&db, &api, t, &plat, "Reader", scope).await;
+    let arguments = json!({"key": key, "date": "2026-12-14", "duration": "1h"});
+    let error = refused(&mcp, t, &reader.access, "log_time", arguments.clone()).await;
+    assert_eq!(error["code"], "permission.denied", "{error}");
+    let unscoped = member_token(&db, &api, t, &plat, "Contributor", WRITE).await;
+    let error = refused(&mcp, t, &unscoped.access, "log_time", arguments.clone()).await;
+    assert_eq!(error["code"], "insufficient_scope", "{error}");
+    // Nor another organization's ticket.
+    let other = mcp_token(&api, &db.tenant_b, scope).await;
+    let error = refused(&mcp, &db.tenant_b, &other.access, "log_time", arguments).await;
+    assert_eq!(error["code"], "not_found", "{error}");
+}
+
+#[tokio::test]
+async fn an_overloading_assignment_is_refused_with_its_days_unless_forced() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let t = &db.tenant_a;
+    let plat = project(&db, &api, t).await;
+    let camille = busy_camille(&api, t).await;
+    let body = json!({"kind": "generic", "displayName": "Nathan Roux"});
+    admin_json(&api, t, Method::POST, "/api/v1/resources", body).await;
+    let key = story(&api, t, "Migrate to OIDC").await;
+    let scope = "tickets:read workload:write";
+    let manager = member_token(&db, &api, t, &plat, "Project manager", scope).await;
+
+    // 4 h more on the Wednesday: 8 h for 7 h, refused with the day.
+    let overloading = json!({"key": key, "resource": "camille martin", "segments": [
+        {"start": "2027-01-11", "end": "2027-01-15", "hours_per_day": 4}]});
+    let error = refused(&mcp, t, &manager.access, "assign_resource", overloading.clone()).await;
+    assert_eq!(error["code"], "workload.overload", "{error}");
+    assert_eq!(
+        error["days"],
+        json!([{"date": "2027-01-13", "planned_hours": 8.0, "limit_hours": 7.0, "capacity_hours": 7.0}])
+    );
+    assert_eq!(error["forceable"], true);
+    let path = format!("/api/v1/issues/{key}/assignments");
+    let assignments = admin_json(&api, t, Method::GET, &path, Value::Null).await;
+    assert_eq!(assignments["items"], json!([]), "nothing written: {assignments}");
+
+    // Someone free: written, 50 % of 7 h over five days.
+    let free = json!({"key": key, "resource": "Nathan", "provisional": true, "segments": [
+        {"start": "2027-01-11", "end": "2027-01-15", "percent": 50}]});
+    let assigned = done(&mcp, t, &manager.access, "assign_resource", free).await;
+    assert_eq!(
+        (
+            &assigned["resource"],
+            &assigned["hours"],
+            &assigned["provisional"]
+        ),
+        (&json!("Nathan Roux"), &json!(17.5), &json!(true)),
+        "{assigned}"
+    );
+    assert_eq!(assigned["segments"][0]["working_days"], 5);
+    assert!(assigned.get("overloaded_days").is_none(), "{assigned}");
+
+    // Forced by a project manager: written, its days listed, traced as made through MCP.
+    let mut forced = overloading.clone();
+    forced["resource"] = json!(camille);
+    forced["force"] = json!(true);
+    let assigned = done(&mcp, t, &manager.access, "assign_resource", forced).await;
+    assert_eq!(assigned["overloaded_days"][0]["date"], "2027-01-13", "{assigned}");
+    assert_eq!(
+        last_origin(&api, t, &key).await,
+        (json!("overload_forced"), json!("mcp"))
+    );
+
+    // The API's refusals, named as the tool's arguments.
+    let mut again = overloading.clone();
+    again["force"] = json!(true);
+    let error = refused(&mcp, t, &manager.access, "assign_resource", again).await;
+    assert_eq!(error["code"], "assignment.resource_taken", "{error}");
+    let mut unknown = overloading.clone();
+    unknown["resource"] = json!("Zoé");
+    let error = refused(&mcp, t, &manager.access, "assign_resource", unknown).await;
+    assert_eq!(error["code"], "not_found", "{error}");
+    let mut weekend = overloading.clone();
+    weekend["resource"] = json!("Nathan Roux");
+    weekend["segments"] = json!([{"start": "2027-01-16", "end": "2027-01-17", "total_hours": 2}]);
+    let other = story(&api, t, "Mail relay").await;
+    weekend["key"] = json!(other);
+    let error = refused(&mcp, t, &manager.access, "assign_resource", weekend).await;
+    assert_eq!(error["code"], "validation_failed", "{error}");
+    assert_eq!(
+        error["errors"],
+        json!([{"field": "segments.0.start", "code": "no_working_day"}]),
+        "{error}"
+    );
+
+    // A contributor may not assign; a client without the scope may not either.
+    let contributor = member_token(&db, &api, t, &plat, "Contributor", scope).await;
+    let free = json!({"key": key, "resource": "Nathan Roux", "segments": [
+        {"start": "2027-01-18", "end": "2027-01-18", "hours_per_day": 1}]});
+    let error = refused(&mcp, t, &contributor.access, "assign_resource", free.clone()).await;
+    assert_eq!(error["code"], "permission.denied", "{error}");
+    let unscoped = member_token(&db, &api, t, &plat, "Project manager", WRITE).await;
+    let error = refused(&mcp, t, &unscoped.access, "assign_resource", free).await;
+    assert_eq!(error["code"], "insufficient_scope", "{error}");
 }
