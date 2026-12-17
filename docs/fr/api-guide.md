@@ -35,7 +35,9 @@ curl --silent --show-error --fail-with-body \
   "$MLBPP_URL/api/v1/me" | jq '{name, email}'
 ```
 
-Un jeton expire toujours (son dernier jour est choisi à sa création) et peut être révoqué à tout moment. Il agit avec les permissions de son propriétaire, restreintes à ses **scopes**. Un jeton invalide, expiré ou révoqué reçoit `401` avec le code `token.invalid`.
+Un jeton expire toujours (son dernier jour est choisi à sa création) et peut être révoqué à tout moment. Il agit avec les permissions de son propriétaire, restreintes à ses **scopes**. Un jeton invalide, expiré ou révoqué reçoit `401` avec le code `token.invalid`. `GET /api/v1/me/token` indique ce qu'est le jeton de la requête : son type, ses scopes, son expiration et son organisation.
+
+Un client MCP demande son jeton avec la ressource `$MLBPP_URL/mcp`, l'adresse du serveur MCP : un tel jeton fonctionne aussi sur l'API, et ses modifications apparaissent dans l'historique comme faites via MCP.
 
 ### Scopes
 
@@ -88,7 +90,7 @@ curl --silent --show-error --fail-with-body -G \
 
 ## Recherche
 
-`POST /api/v1/search` trouve des tickets avec le langage de requête de l'interface, et les parcourt de la même façon : `query`, `fields` (les champs de chaque ticket ; `id` vient toujours), `expand` (`parent` : le ticket sous lequel chacun se trouve), `limit` (100 au plus) et `cursor`. La première page donne aussi `total`, le nombre de tickets trouvés.
+`POST /api/v1/search` trouve des tickets avec le langage de requête de l'interface, et les parcourt de la même façon : `query`, `fields` (les champs de chaque ticket ; `id` vient toujours), `expand` (`parent` : le ticket sous lequel chacun se trouve), `limit` (100 au plus) et `cursor`. La première page donne aussi `total`, le nombre de tickets trouvés. `GET /api/v1/projects/{key}/options` liste les clés qu'une requête peut utiliser dans un projet : types, statuts, transitions, champs et leurs valeurs.
 
 ```sh
 curl --silent --show-error --fail-with-body \

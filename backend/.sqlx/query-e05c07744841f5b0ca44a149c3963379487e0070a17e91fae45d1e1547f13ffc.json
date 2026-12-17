@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT c.id, c.grant_id, g.account_id, g.client_id AS client, c.redirect_uri, c.code_challenge,\n               c.scopes, c.expires_at, c.used_at IS NOT NULL AS \"used!\", g.revoked_at IS NOT NULL AS \"grant_revoked!\"\n        FROM oauth_code c JOIN oauth_grant g ON g.id = c.grant_id\n        WHERE c.code_hash = $1\n        FOR UPDATE OF c\n        ",
+  "query": "\n        SELECT c.id, c.grant_id, g.account_id, g.client_id AS client, c.redirect_uri, c.code_challenge,\n               c.scopes, c.audience, c.expires_at, c.used_at IS NOT NULL AS \"used!\",\n               g.revoked_at IS NOT NULL AS \"grant_revoked!\"\n        FROM oauth_code c JOIN oauth_grant g ON g.id = c.grant_id\n        WHERE c.code_hash = $1\n        FOR UPDATE OF c\n        ",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "audience",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "oauth_code",
+            "name": "audience"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,13 +103,13 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "used!",
         "type_info": "Bool",
         "origin": "Expression"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "grant_revoked!",
         "type_info": "Bool",
         "origin": "Expression"
@@ -118,9 +129,10 @@
       false,
       false,
       false,
+      false,
       null,
       null
     ]
   },
-  "hash": "3f0fe9b5055d2be17a028c57095fae13a85330bb4b8cd09324b346a8276750a1"
+  "hash": "e05c07744841f5b0ca44a149c3963379487e0070a17e91fae45d1e1547f13ffc"
 }

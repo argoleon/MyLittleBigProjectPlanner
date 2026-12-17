@@ -18,6 +18,12 @@ export interface ListNodes$Params {
   type?: NodeType;
 
 /**
+ * Only the node with this key (`PLAT`), if the member sees it: never a
+ * veiled one.
+ */
+  key?: string;
+
+/**
  * Only the ancestors of this node, at any depth.
  */
   ancestorOf?: string;
@@ -53,6 +59,7 @@ export function listNodes(http: HttpClient, rootUrl: string, params?: ListNodes$
   const rb = new RequestBuilder(rootUrl, listNodes.PATH, 'get');
   if (params) {
     rb.query('type', params.type, {});
+    rb.query('key', params.key, {});
     rb.query('ancestorOf', params.ancestorOf, {});
     rb.query('descendantOf', params.descendantOf, {});
     rb.query('archived', params.archived, {});

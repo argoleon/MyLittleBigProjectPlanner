@@ -7,7 +7,7 @@
       "name": "MIT",
       "identifier": "MIT"
     },
-    "version": "0.15.0"
+    "version": "0.16.0"
   },
   "paths": {
     "/api/v1/account/mfa": {
@@ -12319,6 +12319,77 @@
         ]
       }
     },
+    "/api/v1/me/token": {
+      "get": {
+        "tags": [
+          "me"
+        ],
+        "summary": "The credential of the request",
+        "description": "What the request authenticated with: a session, a personal or service account token, or an OAuth access token with the resource it is for, its scopes and expiry, and whom it acts as. The MCP server checks with it that a token was issued for it.\n\n**API token:** any scope.",
+        "operationId": "getCurrentCredential",
+        "parameters": [
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated fields to return, e.g. `audience,expiresAt`. Default: every field. An unknown name: 400 `invalid_query`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The credential",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentCredential"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: an unknown name in `fields`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`; `token.invalid`: unknown, expired or revoked",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: an external account (request portal only)",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/nodes": {
       "get": {
         "tags": [
@@ -12335,6 +12406,15 @@
             "required": false,
             "schema": {
               "$ref": "#/components/schemas/NodeType"
+            }
+          },
+          {
+            "name": "key",
+            "in": "query",
+            "description": "Only the node with this key (`PLAT`), if the member sees it: never a\nveiled one.",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -27305,6 +27385,100 @@
         ]
       }
     },
+    "/api/v1/projects/{key}/options": {
+      "get": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "The types, statuses, transitions and fields of a project's tickets",
+        "description": "Whoever sees the project. The published configuration it follows: its types, its workflows with their statuses and transitions (`allowed`: those the member may run, from a ticket in the status they leave), and its fields with their active values. The keys are those of the query language; the labels are in the language of the request.\n\n**API token:** scope `tickets:read`.",
+        "operationId": "getProjectOptions",
+        "parameters": [
+          {
+            "name": "key",
+            "in": "path",
+            "description": "Key of the project",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated fields to return, e.g. `fields,project`. Default: every field. An unknown name: 400 `invalid_query`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The options",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectOptions"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: an unknown name in `fields`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such project visible to the member",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:read"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/projects/{key}/people": {
       "get": {
         "tags": [
@@ -39822,7 +39996,7 @@
           "resources"
         ],
         "summary": "The workload heatmap",
-        "description": "Internal members: the active resources (of a team, or with load on a node's tickets), by name, and for each day, week or month of the range their load, its provisional part, its part on tickets the member does not see, and their capacity before and after absences.\n\n**API token:** scope `workload:read`.",
+        "description": "Internal members: the active resources (one, those of a team, or with load on a node's tickets), by name, and for each day, week or month of the range their load, its provisional part, its part on tickets the member does not see, and their capacity before and after absences.\n\n**API token:** scope `workload:read`.",
         "operationId": "getWorkloadHeatmap",
         "parameters": [
           {
@@ -39852,6 +40026,16 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "description": "Only this resource, if it is active.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {
@@ -44050,6 +44234,78 @@
             ],
             "description": "Only a hash of it is kept. `null` for a public client.",
             "example": "mlbpp_ocs_c2VjcmV0LW9mLWEtY29uZmlkZW50aWFsLWNsaWVudC1vbmx5"
+          }
+        }
+      },
+      "CredentialKind": {
+        "type": "string",
+        "description": "What a request's credential is (L16-US01).",
+        "enum": [
+          "session",
+          "personal_token",
+          "service_account_token",
+          "oauth"
+        ]
+      },
+      "CurrentCredential": {
+        "type": "object",
+        "description": "The credential of the request: what it is, for whom, until when.",
+        "required": [
+          "kind",
+          "tenantId",
+          "tenantSlug",
+          "principalId",
+          "principalName"
+        ],
+        "properties": {
+          "audience": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/TokenAudience",
+                "description": "The resource of an OAuth access token; `null` for anything else."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "expiresAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "When the token stops working; `null` for a session."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/CredentialKind"
+          },
+          "principalId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The member, or the service account, it acts as."
+          },
+          "principalName": {
+            "type": "string",
+            "example": "Camille Martin"
+          },
+          "scopes": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ApiScope"
+            },
+            "description": "What a token may do; `null` for a session, which scopes never restrict."
+          },
+          "tenantId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "tenantSlug": {
+            "type": "string",
+            "example": "acme"
           }
         }
       },
@@ -53533,6 +53789,209 @@
           }
         }
       },
+      "ProjectOptions": {
+        "type": "object",
+        "description": "What the tickets of a project can be.",
+        "required": [
+          "project",
+          "types",
+          "workflows",
+          "fields"
+        ],
+        "properties": {
+          "fields": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOptionsField"
+            }
+          },
+          "project": {
+            "$ref": "#/components/schemas/IssueProject"
+          },
+          "types": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/IssueTypeRef"
+            },
+            "description": "In the order of the configuration, like the rest."
+          },
+          "workflows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOptionsWorkflow"
+            }
+          }
+        }
+      },
+      "ProjectOptionsField": {
+        "type": "object",
+        "description": "A field of the tickets of a project.",
+        "required": [
+          "fieldId",
+          "key",
+          "kind",
+          "allTypes",
+          "typeIds",
+          "rules"
+        ],
+        "properties": {
+          "allTypes": {
+            "type": "boolean",
+            "description": "Applies to every type."
+          },
+          "fieldId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string",
+            "description": "Its name in the query language.",
+            "example": "story_points"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/FieldKind"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "multiple": {
+            "type": [
+              "boolean",
+              "null"
+            ]
+          },
+          "rules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FieldRule"
+            },
+            "description": "Where it is hidden or required: by type, at creation or at a status;\nvisible and optional elsewhere."
+          },
+          "typeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "The types it applies to, when not all."
+          },
+          "unit": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`hours`, `days` or `percent`."
+          },
+          "values": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/IssueFormValue"
+            },
+            "description": "The active values to pick from, for a list field."
+          }
+        }
+      },
+      "ProjectOptionsStatus": {
+        "type": "object",
+        "description": "A status of a workflow.",
+        "required": [
+          "status",
+          "isInitial"
+        ],
+        "properties": {
+          "isInitial": {
+            "type": "boolean",
+            "description": "New tickets start there."
+          },
+          "status": {
+            "$ref": "#/components/schemas/IssueStatusRef"
+          }
+        }
+      },
+      "ProjectOptionsTransition": {
+        "type": "object",
+        "description": "A transition of a workflow.",
+        "required": [
+          "id",
+          "fromStatusId",
+          "toStatusId",
+          "allowed"
+        ],
+        "properties": {
+          "allowed": {
+            "type": "boolean",
+            "description": "The member may run it: they have `edit` on the project, which is not\narchived, and meet its role or group condition."
+          },
+          "fromStatusId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The status it leaves; `null`: any."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "example": "Send to review"
+          },
+          "toStatusId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      },
+      "ProjectOptionsWorkflow": {
+        "type": "object",
+        "description": "A workflow, and the types that follow it.",
+        "required": [
+          "id",
+          "key",
+          "typeIds",
+          "statuses",
+          "transitions"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "key": {
+            "type": "string"
+          },
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOptionsStatus"
+            }
+          },
+          "transitions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectOptionsTransition"
+            }
+          },
+          "typeIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        }
+      },
       "PublicationBody": {
         "type": "object",
         "description": "Whether requesters reach the portal.",
@@ -58152,6 +58611,15 @@
             "description": "Its Monday."
           }
         }
+      },
+      "TokenAudience": {
+        "type": "string",
+        "description": "The resource an OAuth access token is for (RFC 8707).",
+        "enum": [
+          "tenant",
+          "api",
+          "mcp"
+        ]
       },
       "TrackedRequest": {
         "type": "object",

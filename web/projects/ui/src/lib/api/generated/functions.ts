@@ -87,6 +87,8 @@ export type { GetIssueForm$Params as GetIssueForm$Params } from './fn/issues/get
 export { getIssueForm as getIssueForm } from './fn/issues/get-issue-form';
 export type { CreateIssue$Params as CreateIssue$Params } from './fn/issues/create-issue';
 export { createIssue as createIssue } from './fn/issues/create-issue';
+export type { GetProjectOptions$Params as GetProjectOptions$Params } from './fn/issues/get-project-options';
+export { getProjectOptions as getProjectOptions } from './fn/issues/get-project-options';
 export type { ListProjectPeople$Params as ListProjectPeople$Params } from './fn/issues/list-project-people';
 export { listProjectPeople as listProjectPeople } from './fn/issues/list-project-people';
 export type { UpdateTimeEntry$Params as UpdateTimeEntry$Params } from './fn/issues/update-time-entry';
@@ -403,6 +405,8 @@ export type { RevokeMySession$Params as RevokeMySession$Params } from './fn/me/r
 export { revokeMySession as revokeMySession } from './fn/me/revoke-my-session';
 export type { SwitchTenant$Params as SwitchTenant$Params } from './fn/me/switch-tenant';
 export { switchTenant as switchTenant } from './fn/me/switch-tenant';
+export type { GetCurrentCredential$Params as GetCurrentCredential$Params } from './fn/me/get-current-credential';
+export { getCurrentCredential as getCurrentCredential } from './fn/me/get-current-credential';
 export type { ListMyOAuthGrants$Params as ListMyOAuthGrants$Params } from './fn/oauth/list-my-o-auth-grants';
 export { listMyOAuthGrants as listMyOAuthGrants } from './fn/oauth/list-my-o-auth-grants';
 export type { RevokeMyOAuthGrant$Params as RevokeMyOAuthGrant$Params } from './fn/oauth/revoke-my-o-auth-grant';

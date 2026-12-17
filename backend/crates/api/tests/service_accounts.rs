@@ -310,6 +310,14 @@ async fn a_disabled_service_account_is_refused_and_it_never_signs_in() {
     let (status, me) = send(with_token(&api, t, &value, Method::GET, "/api/v1/me")).await;
     assert_eq!(status, 200, "{me}");
     assert_eq!(me["displayName"], "Backup");
+    let (status, credential) = send(with_token(&api, t, &value, Method::GET, "/api/v1/me/token")).await;
+    assert_eq!(status, 200, "{credential}");
+    assert_eq!(credential["kind"], "service_account_token");
+    assert_eq!(credential["audience"], serde_json::Value::Null);
+    assert_eq!(credential["scopes"], json!(["tickets:read"]));
+    assert_eq!(credential["principalId"], id.as_str());
+    assert_eq!(credential["principalName"], "Backup");
+    assert!(credential["expiresAt"].is_string(), "{credential}");
     // Session-only operations stay out of reach.
     let (status, problem) = send(with_token(&api, t, &value, Method::GET, "/api/v1/me/api-tokens")).await;
     assert_eq!(

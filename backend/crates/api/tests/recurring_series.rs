@@ -1535,6 +1535,22 @@ async fn a_change_is_previewed_without_counting_the_series_twice() {
     assert_eq!(detached["capacity"]["conflictCount"], 0, "{detached}");
 }
 
+/// The tickets of `t` the hierarchy counts once its job has run, and those
+/// that are there.
+async fn counted(db: &TestDb, t: &SeedTenant) -> (i64, i64) {
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, t.id).await.unwrap();
+    infra::aggregates::recompute(&mut tx).await.unwrap();
+    let counts = infra::sqlx::query_as(
+        "SELECT (SELECT sum(tickets_todo + tickets_in_progress + tickets_done)::bigint FROM project_figure),
+                (SELECT count(*) FROM issue)",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    counts
+}
+
 #[tokio::test]
 async fn a_series_is_deleted_for_this_the_following_or_all_occurrences() {
     let db = TestDb::new().await;
@@ -1593,8 +1609,14 @@ async fn a_series_is_deleted_for_this_the_following_or_all_occurrences() {
     assert_eq!(series["endsOn"], day(at - time::Duration::days(1)));
 
     // All: the series goes; the open untouched tickets too; the others stay.
+    // The hierarchy counts the tickets left.
+    let (before, there) = counted(&db, t).await;
+    assert_eq!(before, there);
     let (status, _) = send(remove("scope=all".to_owned())).await;
     assert_eq!(status, 204);
+    let (after, there) = counted(&db, t).await;
+    assert_eq!(after, there);
+    assert!(after < before, "{after} of {before}");
     assert_eq!(
         send(admin(
             &api,

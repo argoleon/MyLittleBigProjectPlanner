@@ -6,7 +6,7 @@
 #![allow(clippy::unwrap_used)]
 
 use domain::api_tokens::Scope;
-use domain::oauth::{ClientKind, NewClient};
+use domain::oauth::{Audience, ClientKind, NewClient};
 use infra::accounts::TenantRole;
 use infra::db::{begin_tenant_tx, set_account};
 use infra::oauth;
@@ -36,6 +36,17 @@ async fn register(db: &TestDb, tenant: &SeedTenant) -> (Uuid, String) {
 
 /// `account` authorizes `client` in `tenant`: the code.
 async fn authorize(db: &TestDb, tenant: &SeedTenant, account: Uuid, client: Uuid) -> String {
+    authorize_for(db, tenant, account, client, Audience::Tenant).await
+}
+
+/// [`authorize`], for tokens of `audience`.
+async fn authorize_for(
+    db: &TestDb,
+    tenant: &SeedTenant,
+    account: Uuid,
+    client: Uuid,
+    audience: Audience,
+) -> String {
     let mut tx = begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
     set_account(&mut tx, account).await.unwrap();
     let code = oauth::authorize(
@@ -44,6 +55,7 @@ async fn authorize(db: &TestDb, tenant: &SeedTenant, account: Uuid, client: Uuid
         &[Scope::TicketsRead],
         "https://app.example/cb",
         CHALLENGE,
+        audience,
     )
     .await
     .unwrap();
@@ -69,9 +81,16 @@ async fn clients_codes_and_tokens_stay_in_their_tenant() {
 
     let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
     let taken = oauth::take_code(&mut tx, &code).await.unwrap().unwrap();
-    let tokens = oauth::issue_tokens(&mut tx, taken.grant_id, taken.id, &taken.scopes, &taken.scopes)
-        .await
-        .unwrap();
+    let tokens = oauth::issue_tokens(
+        &mut tx,
+        taken.grant_id,
+        taken.id,
+        &taken.scopes,
+        &taken.scopes,
+        taken.audience,
+    )
+    .await
+    .unwrap();
     tx.commit().await.unwrap();
     let now = time::OffsetDateTime::now_utc();
     let mut tx = begin_tenant_tx(&db.app_pool, b.id).await.unwrap();
@@ -161,5 +180,54 @@ async fn one_active_grant_per_member_and_client_revoked_by_its_member_only() {
     set_account(&mut tx, member.account_id).await.unwrap();
     assert!(oauth::revoke_my_grant(&mut tx, grants[0].id).await.unwrap());
     assert!(oauth::list_my_grants(&mut tx).await.unwrap().is_empty());
+    tx.commit().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_code_for_the_mcp_server_gives_tokens_for_it() {
+    let db = TestDb::new().await;
+    let t = &db.tenant_a;
+    let member = db.add_member(t, TenantRole::Member).await;
+    let (client, _) = register(&db, t).await;
+    let code = authorize_for(&db, t, member.account_id, client, Audience::Mcp).await;
+
+    let mut tx = begin_tenant_tx(&db.app_pool, t.id).await.unwrap();
+    let taken = oauth::take_code(&mut tx, &code).await.unwrap().unwrap();
+    assert_eq!(taken.audience, Audience::Mcp);
+    let tokens = oauth::issue_tokens(
+        &mut tx,
+        taken.grant_id,
+        taken.id,
+        &taken.scopes,
+        &taken.scopes,
+        taken.audience,
+    )
+    .await
+    .unwrap();
+    let refresh = oauth::find_refresh_token(&mut tx, &tokens.refresh_token)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(refresh.audience, Audience::Mcp);
+    tx.commit().await.unwrap();
+
+    let now = time::OffsetDateTime::now_utc();
+    let mut tx = begin_tenant_tx(&db.app_pool, t.id).await.unwrap();
+    let access = oauth::find_access_token(&mut tx, &tokens.access_token, now)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(access.audience, Audience::Mcp);
+    let lifetime = (access.expires_at - now).whole_seconds();
+    assert!(
+        (domain::oauth::ACCESS_TOKEN_LIFETIME_SECS - 60..=domain::oauth::ACCESS_TOKEN_LIFETIME_SECS)
+            .contains(&lifetime),
+        "{lifetime}"
+    );
+
+    // A code that named no resource is for the tenant as a whole.
+    let plain = authorize(&db, t, member.account_id, client).await;
+    let taken = oauth::take_code(&mut tx, &plain).await.unwrap().unwrap();
+    assert_eq!(taken.audience, Audience::Tenant);
     tx.commit().await.unwrap();
 }
