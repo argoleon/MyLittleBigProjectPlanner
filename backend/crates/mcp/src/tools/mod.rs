@@ -8,18 +8,23 @@
 //! the API with their code and detail (an invalid query with its position,
 //! a missing scope, a ticket out of sight).
 
+mod add_comment;
 mod browse_hierarchy;
 pub mod compact;
+mod create_ticket;
 mod find_availability;
 mod get_resource_load;
 mod get_ticket;
 mod list_options;
 mod lookup;
+mod project_options;
 mod search_tickets;
+mod transition_ticket;
+mod update_ticket;
 
 use domain::dates::Date;
 use reqwest::Method;
-use reqwest::header::RETRY_AFTER;
+use reqwest::header::{IF_MATCH, RETRY_AFTER};
 use rmcp::model::{CallToolResult, ContentBlock, JsonObject, Tool, ToolAnnotations};
 use rmcp::schemars::JsonSchema;
 use serde::de::DeserializeOwned;
@@ -27,6 +32,12 @@ use serde_json::{Value, json};
 
 use crate::api::ApiClient;
 use crate::auth::Caller;
+
+/// The header of the key that makes a creation happen once.
+const IDEMPOTENCY_KEY: &str = "Idempotency-Key";
+
+/// How long before a creation is sent again.
+const RETRY_AFTER_FAILURE: std::time::Duration = std::time::Duration::from_millis(500);
 
 /// Most characters in the answer of a tool: about 10,000 tokens, so that a
 /// few calls do not fill the context of a model.
@@ -47,6 +58,18 @@ impl ToolError {
 
     fn unavailable() -> Self {
         Self::new("unavailable", "the API is not available, try again later")
+    }
+
+    /// The error, the fields of its `errors` renamed by `name`.
+    fn with_fields_named(mut self, name: impl Fn(&str) -> String) -> Self {
+        if let Some(errors) = self.0.get_mut("errors").and_then(Value::as_array_mut) {
+            for error in errors {
+                if let Some(field) = error["field"].as_str().map(&name) {
+                    error["field"] = json!(field);
+                }
+            }
+        }
+        self
     }
 
     /// The code of the problem.
@@ -90,6 +113,10 @@ pub fn all() -> Vec<Tool> {
         browse_hierarchy::tool(),
         get_resource_load::tool(),
         find_availability::tool(),
+        create_ticket::tool(),
+        update_ticket::tool(),
+        transition_ticket::tool(),
+        add_comment::tool(),
     ]
 }
 
@@ -108,6 +135,10 @@ pub async fn call(
         browse_hierarchy::NAME => run(arguments, |a| browse_hierarchy::call(api, a)).await,
         get_resource_load::NAME => run(arguments, |a| get_resource_load::call(api, a)).await,
         find_availability::NAME => run(arguments, |a| find_availability::call(api, a)).await,
+        create_ticket::NAME => run(arguments, |a| create_ticket::call(api, a)).await,
+        update_ticket::NAME => run(arguments, |a| update_ticket::call(api, a)).await,
+        transition_ticket::NAME => run(arguments, |a| transition_ticket::call(api, a)).await,
+        add_comment::NAME => run(arguments, |a| add_comment::call(api, a)).await,
         _ => return None,
     };
     Some(answer(result))
@@ -157,6 +188,25 @@ fn read_tool<A: JsonSchema + 'static>(
         )
 }
 
+/// A tool that changes something, never deleting: the assistant asks the
+/// user before calling it.
+fn write_tool<A: JsonSchema + 'static>(
+    name: &'static str,
+    title: &'static str,
+    description: &'static str,
+) -> Tool {
+    Tool::new(name, description, JsonObject::new())
+        .with_title(title)
+        .with_input_schema::<A>()
+        .with_annotations(
+            ToolAnnotations::with_title(title)
+                .read_only(false)
+                .destructive(false)
+                .idempotent(false)
+                .open_world(false),
+        )
+}
+
 /// The public API, called as the caller of the tool.
 #[derive(Clone, Copy)]
 struct CallerApi<'a> {
@@ -173,6 +223,33 @@ impl CallerApi<'_> {
     /// `POST /api/v1{path}` with `body`.
     async fn post(self, path: &str, body: &Value) -> ToolResult {
         self.send(self.request(Method::POST, path).json(body)).await
+    }
+
+    /// A change of `/api/v1{path}` with `body`, made only if the ticket is
+    /// still at `version` (`None`: whatever its version).
+    async fn change(self, method: Method, path: &str, body: &Value, version: Option<i64>) -> ToolResult {
+        let if_match = version.map_or_else(|| "*".to_owned(), |v| format!("\"{v}\""));
+        self.send(self.request(method, path).header(IF_MATCH, if_match).json(body))
+            .await
+    }
+
+    /// `POST /api/v1{path}` creating something from `body`, with a key of
+    /// its own: when the API cannot be reached or fails, it is sent once
+    /// more with the same key, and the API creates it only once.
+    async fn create(self, path: &str, body: &Value) -> ToolResult {
+        let key = infra::id::new_id().to_string();
+        let attempt = || {
+            self.request(Method::POST, path)
+                .header(IDEMPOTENCY_KEY, &key)
+                .json(body)
+        };
+        match self.send(attempt()).await {
+            Err(error) if error.code() == "unavailable" => {
+                tokio::time::sleep(RETRY_AFTER_FAILURE).await;
+                self.send(attempt()).await
+            }
+            result => result,
+        }
     }
 
     fn request(self, method: Method, path: &str) -> reqwest::RequestBuilder {
@@ -274,7 +351,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_tools_are_read_only_and_describe_their_arguments() {
+    fn the_tools_are_annotated_and_describe_their_arguments() {
         let tools = all();
         let names: Vec<&str> = tools.iter().map(|t| t.name.as_ref()).collect();
         assert_eq!(
@@ -285,12 +362,21 @@ mod tests {
                 "list_options",
                 "browse_hierarchy",
                 "get_resource_load",
-                "find_availability"
+                "find_availability",
+                "create_ticket",
+                "update_ticket",
+                "transition_ticket",
+                "add_comment",
             ]
         );
-        for tool in tools {
+        for (index, tool) in tools.into_iter().enumerate() {
             let annotations = tool.annotations.clone().unwrap();
-            assert_eq!(annotations.read_only_hint, Some(true), "{}", tool.name);
+            let writes = index >= 6;
+            assert_eq!(annotations.read_only_hint, Some(!writes), "{}", tool.name);
+            if writes {
+                assert_eq!(annotations.destructive_hint, Some(false), "{}", tool.name);
+                assert_eq!(annotations.idempotent_hint, Some(false), "{}", tool.name);
+            }
             assert_eq!(annotations.open_world_hint, Some(false), "{}", tool.name);
             assert!(tool.description.is_some_and(|d| !d.is_empty()), "{}", tool.name);
             let properties = tool.input_schema["properties"].as_object().unwrap();
@@ -405,5 +491,90 @@ mod tests {
             text[0]["text"].as_str().unwrap().contains("response_too_large"),
             "{text}"
         );
+    }
+
+    /// A fake API on its own port: the creations of tickets fail once, then
+    /// succeed; comments are always refused. The keys it got, by path.
+    async fn flaky_api() -> (ApiClient, std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>) {
+        use axum::http::{HeaderMap, StatusCode, Uri};
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let app = axum::Router::new().fallback(move |uri: Uri, headers: HeaderMap| {
+            let log = log.clone();
+            async move {
+                let key = headers
+                    .get(IDEMPOTENCY_KEY)
+                    .and_then(|v| v.to_str().ok())
+                    .unwrap_or_default()
+                    .to_owned();
+                let tries = {
+                    let mut log = log.lock().unwrap();
+                    log.push((uri.path().to_owned(), key));
+                    log.iter().filter(|(path, _)| path == uri.path()).count()
+                };
+                if uri.path().ends_with("/comments") {
+                    (
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        axum::Json(json!({"code": "idempotency_key.reused"})),
+                    )
+                } else if tries == 1 {
+                    (
+                        StatusCode::SERVICE_UNAVAILABLE,
+                        axum::Json(json!({"code": "unavailable"})),
+                    )
+                } else {
+                    (StatusCode::CREATED, axum::Json(json!({"key": "PLAT-1"})))
+                }
+            }
+        });
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+        (ApiClient::new(&format!("http://{address}")).unwrap(), seen)
+    }
+
+    #[tokio::test]
+    async fn a_creation_that_fails_is_sent_once_more_with_the_same_key() {
+        let (client, seen) = flaky_api().await;
+        let caller = Caller {
+            token: "t".to_owned(),
+            host: "acme.example".to_owned(),
+            tenant_slug: "acme".to_owned(),
+            principal_id: "p".to_owned(),
+            principal_name: "Camille Martin".to_owned(),
+            scopes: Vec::new(),
+        };
+        let api = CallerApi {
+            api: &client,
+            caller: &caller,
+        };
+        assert_eq!(
+            api.create("/projects/PLAT/issues", &json!({})).await,
+            Ok(json!({"key": "PLAT-1"}))
+        );
+        // A refusal is the answer: not sent again.
+        let refused = api.create("/issues/PLAT-1/comments", &json!({})).await;
+        assert_eq!(refused.unwrap_err().code(), "idempotency_key.reused");
+        // Another creation has a key of its own.
+        api.create("/projects/PLAT/issues", &json!({})).await.unwrap();
+
+        let seen = seen.lock().unwrap().clone();
+        let paths: Vec<&str> = seen.iter().map(|(path, _)| path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "/api/v1/projects/PLAT/issues",
+                "/api/v1/projects/PLAT/issues",
+                "/api/v1/issues/PLAT-1/comments",
+                "/api/v1/projects/PLAT/issues"
+            ]
+        );
+        assert!(
+            seen.iter()
+                .all(|(_, key)| infra::uuid::Uuid::parse_str(key).is_ok()),
+            "{seen:?}"
+        );
+        assert_eq!(seen[0].1, seen[1].1, "the same creation, the same key");
+        assert_ne!(seen[1].1, seen[3].1, "another creation, another key");
     }
 }
