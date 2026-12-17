@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO project_ticket_stale (tenant_id, project_id)\n        SELECT app_current_tenant(), id FROM node WHERE id = ANY($1) AND node_type = 'project'\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "adabb20bddf260922641e5d97b09220734864c0f601bce49111e0eab735a22e4"
+}

@@ -5,9 +5,10 @@ A portfolio, program or project shows its planned load, consumed capacity, progr
 | Layer | File | Holds |
 | --- | --- | --- |
 | Rules | `backend/crates/domain/src/aggregates.rs` | The aggregation over the graph, the debounce, no I/O |
-| Tables | `backend/migrations/*_node_aggregates.sql` | `project_figure`, `node_aggregate`, `node_aggregate_stale` |
-| SQL | `backend/crates/infra/src/aggregates.rs` | `mark_stale`, `set_figures`, `recompute`, `find` |
+| Tables | `backend/migrations/*_node_aggregates.sql`, `*_hierarchy_ticket_counts.sql` | `project_figure`, `node_aggregate`, `node_aggregate_stale`; `project_ticket_stale`, `late_ticket_round` |
+| SQL | `backend/crates/infra/src/aggregates.rs` | `mark_stale`, `mark_tickets_stale`, `queue_late`, `recompute`, `find` |
 | Job | `backend/crates/worker/src/jobs.rs` | `node.aggregates` runs `recompute` in its tenant |
+| Round | `backend/crates/worker/src/lib.rs` | `count_late_tickets` looks for the tickets that became late |
 | HTTP | `backend/crates/api/src/hierarchy.rs` | `GET /hierarchy`, `GET /nodes/{id}/aggregate` |
 
 ## Rules
@@ -21,11 +22,20 @@ A portfolio, program or project shows its planned load, consumed capacity, progr
 
 ## Where the figures come from
 
-`project_figure` holds what is measured on a project by itself: planned minutes, capacity minutes, tickets by status category, late tickets. Nothing writes it yet: tickets (L05) and workload (L08) will, through `infra::aggregates::set_figures`. A project without a row counts as a project with nothing measured.
+`project_figure` holds what is measured on a project by itself: planned minutes, capacity minutes, tickets by status category, late tickets. A project without a row counts as a project with nothing measured.
+
+- **Load and capacity** are written by `infra::load_aggregates`, which then calls `mark_stale`.
+- **Tickets** are counted by the `node.aggregates` job itself, for the projects marked in `project_ticket_stale`. Whatever changes the number of tickets of a project, their status, their due date or what their statuses mean calls `infra::aggregates::mark_tickets_stale` in its own transaction: creating, editing, transitioning, moving or deleting a ticket, publishing a configuration, giving a project another one. The functions of `infra::issues`, `infra::series_edits` and `infra::configs` already do it. Marks are rows without a unique key, so two people changing tickets of the same project never wait for each other.
+
+A ticket is **open** until the category of its status is "done", and **late** when it is open and its due date is before today in the tenant's time zone. This is not the `late` field of the query language, which is about missed recurring occurrences.
+
+A ticket becomes late without being changed. Every five minutes, the worker calls `infra::aggregates::queue_late`: for each tenant whose day has changed since its last round (`late_ticket_round`), it marks the projects with tickets due in between. A worker that was stopped catches up.
+
+`infra::aggregates::set_figures` writes the figures of a project directly, for tests.
 
 ## Keeping aggregates up to date
 
-A change that may alter aggregates calls `infra::aggregates::mark_stale` **in its own transaction**: a link added or removed, a weighting, the confidentiality of a project, its archiving or restoring, its figures. The repository functions of `infra::nodes` already do it; a new kind of change (tickets, workload) must do the same.
+A change that may alter aggregates calls `infra::aggregates::mark_stale` **in its own transaction**: a link added or removed, a weighting, the confidentiality of a project, its archiving or restoring, its load. The repository functions of `infra::nodes` already do it; a new kind of change must do the same.
 
 `mark_stale` writes the changed nodes to `node_aggregate_stale` and makes sure a `node.aggregates` job is queued for the tenant:
 
