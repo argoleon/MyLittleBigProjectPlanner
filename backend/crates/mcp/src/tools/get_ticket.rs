@@ -25,7 +25,8 @@ const LIST_ITEMS: usize = 50;
 const DESCRIPTION: &str = "Read a ticket by its key: fields, description, parent, sub-tasks, links, \
 assignments (who works on it, when, for how many hours) and its latest comments, as far as the user may \
 see them. Texts are plain text; one ending with `…` was cut. Lists longer than what is shown give their \
-`…_total`. Read older comments with `comments_before`.";
+`…_total`. Read older comments with `comments_before`. `version` is what `update_ticket` and \
+`transition_ticket` take to change it only if nobody did meanwhile.";
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[schemars(crate = "rmcp::schemars")]
@@ -235,6 +236,7 @@ fn view(
         ),
         ("created", ticket["createdAt"].clone()),
         ("updated", ticket["updatedAt"].clone()),
+        ("version", ticket["version"].clone()),
         (
             "description",
             json!(rich_text(&ticket["description"]).map(|t| cut(&t, DESCRIPTION_CHARS / divisor))),
@@ -254,6 +256,26 @@ fn view(
 
 /// Who wrote or reported something: a member, or the email address of who
 /// sent a request without an account on a portal.
+/// A ticket just changed, in short: what tells the assistant the change was
+/// made, and its version for the next one.
+pub fn changed(ticket: &Value) -> Value {
+    object([
+        ("key", ticket["key"].clone()),
+        (
+            "summary",
+            json!(cut(ticket["summary"].as_str().unwrap_or_default(), NAME_CHARS)),
+        ),
+        ("type", ticket["type"]["key"].clone()),
+        ("status", ticket["status"]["key"].clone()),
+        ("status_category", ticket["status"]["category"].clone()),
+        ("priority", ticket["priority"].clone()),
+        ("assignee", person(ticket, "assignee")),
+        ("start", ticket["startDate"].clone()),
+        ("due", ticket["dueDate"].clone()),
+        ("version", ticket["version"].clone()),
+    ])
+}
+
 fn person(of: &Value, role: &str) -> Value {
     [&of[role]["name"], &of["anonymousRequester"]["email"]]
         .into_iter()
@@ -327,7 +349,7 @@ mod tests {
                 "key": "PLAT-142", "summary": "Migrate to OIDC", "project": "Identity platform", "type": "story",
                 "status": "in_progress", "status_category": "in_progress", "priority": "high",
                 "reporter": "m.roche@example.org", "due": "2026-12-18", "fix_versions": ["2.1"],
-                "created": "2026-12-01T08:30:00Z", "updated": "2026-12-16T08:30:00Z",
+                "created": "2026-12-01T08:30:00Z", "updated": "2026-12-16T08:30:00Z", "version": 3,
                 "description": "Replace LDAP",
                 "fields": {
                     "application": {"label": "Application", "value": "Directory"},
