@@ -943,3 +943,177 @@ async fn a_member_suspended_or_turned_external_loses_the_access() {
         "{error}"
     );
 }
+
+/// A project `key` with a story type, made by `tenant`'s admin: the type's id.
+async fn project(api: &TestApi, tenant: &SeedTenant, key: &str) -> String {
+    let session = admin(api, tenant);
+    let (status, node) = send(
+        with_session(api, tenant, &session, Method::POST, "/api/v1/nodes")
+            .json(&json!({"type": "project", "name": key, "key": key})),
+    )
+    .await;
+    assert_eq!(status, 201, "{node}");
+    let (_, form) = send(with_session(
+        api,
+        tenant,
+        &session,
+        Method::GET,
+        &format!("/api/v1/projects/{key}/issue-form"),
+    ))
+    .await;
+    form["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "story")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned()
+}
+
+#[tokio::test]
+async fn a_token_issued_for_the_mcp_server_says_so_and_its_changes_are_made_through_mcp() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let story = project(&api, t, "PLAT").await;
+    let (client_id, _) = register(&api, t, "public").await;
+    let session = admin(&api, t);
+    let issuer = format!("https://{}.example.test", t.slug);
+    let mut asked = request(&client_id, "tickets:write");
+    asked["resource"] = json!(format!("{issuer}/mcp"));
+
+    // At the token endpoint, a `resource` must be the one authorized.
+    let to = decide(&api, t, &session, &asked, true).await;
+    let mcp_code = param(&to, "code").unwrap();
+    let (status, error) = post_form(
+        &api,
+        t,
+        "/api/oauth/token",
+        &[
+            ("grant_type", "authorization_code"),
+            ("client_id", &client_id),
+            ("code", &mcp_code),
+            ("redirect_uri", REDIRECT),
+            ("code_verifier", VERIFIER),
+            ("resource", &format!("{issuer}/api/v1")),
+        ],
+    )
+    .await;
+    assert_eq!((status, error["error"].as_str()), (400, Some("invalid_target")));
+
+    let to = decide(&api, t, &session, &asked, true).await;
+    let mcp_code = param(&to, "code").unwrap();
+    let (status, tokens) = post_form(
+        &api,
+        t,
+        "/api/oauth/token",
+        &[
+            ("grant_type", "authorization_code"),
+            ("client_id", &client_id),
+            ("code", &mcp_code),
+            ("redirect_uri", REDIRECT),
+            ("code_verifier", VERIFIER),
+            ("resource", &format!("{issuer}/mcp/")),
+        ],
+    )
+    .await;
+    assert_eq!(status, 200, "{tokens}");
+    let access = tokens["access_token"].as_str().unwrap();
+
+    // The token tells what it is for.
+    let (status, credential) = send(with_token(&api, t, access, Method::GET, "/api/v1/me/token")).await;
+    assert_eq!(status, 200, "{credential}");
+    assert_eq!(credential["kind"], "oauth");
+    assert_eq!(credential["audience"], "mcp");
+    assert_eq!(credential["scopes"], json!(["tickets:write"]));
+    assert_eq!(credential["tenantSlug"], t.slug);
+    assert_eq!(
+        credential["principalId"],
+        api.session(t).member.account_id.to_string()
+    );
+    let expires = time::OffsetDateTime::parse(
+        credential["expiresAt"].as_str().unwrap(),
+        &time::format_description::well_known::Rfc3339,
+    )
+    .unwrap();
+    let left = (expires - time::OffsetDateTime::now_utc()).whole_seconds();
+    assert!((3500..=3600).contains(&left), "{left}");
+
+    // What it changes is recorded as done through MCP.
+    let (status, issue) = send(
+        with_token(&api, t, access, Method::POST, "/api/v1/projects/PLAT/issues")
+            .json(&json!({"typeId": story, "summary": "Asked to an assistant"})),
+    )
+    .await;
+    assert_eq!(status, 201, "{issue}");
+    let (_, activity) = send(with_token(
+        &api,
+        t,
+        access,
+        Method::GET,
+        "/api/v1/issues/PLAT-1/activity",
+    ))
+    .await;
+    assert_eq!(activity["items"][0]["action"], "created");
+    assert_eq!(activity["items"][0]["origin"], "mcp");
+
+    // A refresh keeps the resource, and cannot move to another one.
+    let refresh_token = tokens["refresh_token"].as_str().unwrap();
+    let (status, error) = post_form(
+        &api,
+        t,
+        "/api/oauth/token",
+        &[
+            ("grant_type", "refresh_token"),
+            ("client_id", &client_id),
+            ("refresh_token", refresh_token),
+            ("resource", &issuer),
+        ],
+    )
+    .await;
+    assert_eq!((status, error["error"].as_str()), (400, Some("invalid_target")));
+    let (status, refreshed) = refresh(&api, t, &client_id, refresh_token).await;
+    assert_eq!(status, 200, "{refreshed}");
+    let (_, credential) = send(with_token(
+        &api,
+        t,
+        refreshed["access_token"].as_str().unwrap(),
+        Method::GET,
+        "/api/v1/me/token",
+    ))
+    .await;
+    assert_eq!(credential["audience"], "mcp");
+
+    // Without a resource, a token is for the organization, and its changes
+    // come from the API.
+    let code = code(&api, t, &session, &client_id, "tickets:write").await;
+    let (_, tokens) = exchange(&api, t, &client_id, &code, VERIFIER).await;
+    let plain = tokens["access_token"].as_str().unwrap();
+    let (_, credential) = send(with_token(&api, t, plain, Method::GET, "/api/v1/me/token")).await;
+    assert_eq!(credential["audience"], "tenant");
+    send(
+        with_token(&api, t, plain, Method::PATCH, "/api/v1/issues/PLAT-1")
+            .header("if-match", "*")
+            .json(&json!({"summary": "Asked to a script"})),
+    )
+    .await;
+    let (_, activity) = send(with_token(
+        &api,
+        t,
+        plain,
+        Method::GET,
+        "/api/v1/issues/PLAT-1/activity",
+    ))
+    .await;
+    assert_eq!(activity["items"][0]["origin"], "api", "{activity}");
+
+    // A session says what it is too.
+    let (status, credential) = send(with_session(&api, t, &session, Method::GET, "/api/v1/me/token")).await;
+    assert_eq!(status, 200, "{credential}");
+    assert_eq!(credential["kind"], "session");
+    assert_eq!(credential["audience"], Value::Null);
+    assert_eq!(credential["scopes"], Value::Null);
+    assert_eq!(credential["expiresAt"], Value::Null);
+}

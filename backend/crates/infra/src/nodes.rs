@@ -324,6 +324,8 @@ pub struct NodeFilter<'a> {
     pub within: Option<&'a [Uuid]>,
     /// Archived nodes only; otherwise, active ones only.
     pub archived: bool,
+    /// Only the node with this key.
+    pub key: Option<&'a str>,
 }
 
 /// One page of the nodes of `filter`, in creation order.
@@ -350,6 +352,7 @@ pub async fn list(
               WHERE c.ancestor_id = $6 AND c.descendant_id = node.id AND c.descendant_id <> $6))
           AND ($7::uuid[] IS NULL OR node.id = ANY($7))
           AND (archived_at IS NOT NULL) = $8
+          AND ($9::text IS NULL OR node.key = $9)
         ORDER BY created_at, id
         LIMIT $4
         "#,
@@ -360,7 +363,8 @@ pub async fn list(
         filter.ancestor_of,
         filter.descendant_of,
         filter.within,
-        filter.archived
+        filter.archived,
+        filter.key
     )
     .fetch_all(&mut *conn)
     .await?;

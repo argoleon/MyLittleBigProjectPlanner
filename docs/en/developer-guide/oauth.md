@@ -48,6 +48,12 @@ the api; everything else under `/.well-known/` stays with the web.
 - **Grants**: one active grant per member and client. Revoking it in My
   account, deleting the client, or the member leaving the organization or
   becoming external stops every token at once.
+- **Audience** (RFC 8707, L16-US01): the `resource` of the authorization
+  request names what the tokens are for, under the tenant's address: none or
+  the address itself (`tenant`), `/api/v1` (`api`) or `/mcp` (`mcp`; a
+  trailing slash is ignored). Another resource is refused with
+  `invalid_target`. The code, the access token and the refresh token keep the
+  audience; a `resource` sent to the token endpoint must name the same one.
 - **Dynamic registration** is on by default; a tenant admin turns it off in
   Administration › Authentication. Self-registered clients are public and
   marked as such on the consent page, which also shows the host the browser
@@ -59,11 +65,21 @@ the api; everything else under `/.well-known/` stays with the web.
 the scopes of the grant are checked against the operation's `bearer` scopes,
 and endpoints marked "web front end only" answer 403 `session_required`.
 
+Changes made with a token issued for the MCP server are recorded with the
+origin `mcp` in the history (`TenantTx::author`), whether they go through the
+MCP server or straight to the API; every other token records `api`.
+
+`GET /api/v1/me/token` describes the credential of the request: its kind
+(`session`, `personal_token`, `service_account_token`, `oauth`), the audience
+of an OAuth token, its scopes, its expiry, its tenant and principal. The MCP
+server calls it on every request (see [mcp.md](mcp.md)).
+
 ## Tests
 
 - `crates/domain/src/oauth.rs`: redirect URIs, request checks, refresh outcomes.
 - `crates/infra/tests/oauth.rs`: row-level security, single-use codes, grants.
 - `crates/api/tests/oauth.rs`: the whole flow, wrong verifier, reused codes and
   refresh tokens, wrong redirect URI and tenant, revocation, dynamic
-  registration on and off, confidential clients, admin endpoints.
+  registration on and off, confidential clients, admin endpoints, audiences
+  and the `mcp` origin.
 - `web/e2e/oauth-stack.spec.ts`: an MCP client authorized on the stack, then revoked.

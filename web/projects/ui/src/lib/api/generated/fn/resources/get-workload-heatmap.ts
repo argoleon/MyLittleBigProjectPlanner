@@ -28,6 +28,11 @@ export interface GetWorkloadHeatmap$Params {
   to: string;
 
 /**
+ * Only this resource, if it is active.
+ */
+  resourceId?: string;
+
+/**
  * Only the members of this team.
  */
   teamId?: string;
@@ -55,6 +60,7 @@ export function getWorkloadHeatmap(http: HttpClient, rootUrl: string, params: Ge
     rb.query('scale', params.scale, {});
     rb.query('from', params.from, {});
     rb.query('to', params.to, {});
+    rb.query('resourceId', params.resourceId, {});
     rb.query('teamId', params.teamId, {});
     rb.query('nodeId', params.nodeId, {});
     rb.query('includeProvisional', params.includeProvisional, {});

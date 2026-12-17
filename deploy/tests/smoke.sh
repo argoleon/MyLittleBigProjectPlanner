@@ -57,12 +57,17 @@ pass "the OAuth metadata is served by the api"
 prm="$(curl_edge https://localhost/.well-known/oauth-protected-resource/mcp)"
 grep -q "\"resource\":\"https://localhost${MLBPP_PUBLIC_PORT}/mcp\"" <<< "$prm" || fail "the MCP resource metadata is not served: $prm"
 pass "the MCP resource metadata is served by the api"
-# The mcp service answers /mcp itself (404 until L16), not the web fallback.
-mcp="$(curl_edge --include https://localhost/mcp)"
-if ! grep -q '^HTTP/[0-9.]* 404' <<< "$mcp" || grep -q '<app-root>' <<< "$mcp"; then
-    fail "/mcp is not routed to the mcp service"
+# The mcp service answers /mcp itself, not the web fallback: without a token,
+# 401 pointing to its protected resource metadata (L16-US01).
+mcp="$(curl_edge --include -X POST -H 'Content-Type: application/json' \
+    -H 'Accept: application/json, text/event-stream' \
+    --data '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' https://localhost/mcp)"
+if ! grep -q '^HTTP/[0-9.]* 401' <<< "$mcp" || grep -q '<app-root>' <<< "$mcp"; then
+    fail "/mcp is not routed to the mcp service: $mcp"
 fi
-pass "/mcp is routed to the mcp service"
+grep -qi "^www-authenticate: Bearer resource_metadata=\"https://localhost${MLBPP_PUBLIC_PORT}/.well-known/oauth-protected-resource/mcp\"" <<< "$mcp" \
+    || fail "/mcp does not point to its resource metadata: $mcp"
+pass "/mcp is routed to the mcp service, which asks for a token"
 # Health probes are internal: /health/live is just a path of the application.
 ! curl_edge https://localhost/health/live | grep -q '"status":"ok"' || fail "a health endpoint is exposed publicly"
 pass "health endpoints are not exposed publicly"

@@ -38,5 +38,5 @@ example requiring `If-Match` on an operation that did not). List each one in
 `accepted-breaks.txt`, one line per oasdiff error (`METHOD /path` and the
 message it prints), and announce it in the release notes. The release branch and
 `main` are still compared with the previous release, so they keep the file;
-it is emptied in the merge of `main` back into `develop`, once the new
-version is tagged, so that it never covers a later change.
+once the new version is tagged and merged back into `develop`, a pull request
+to `develop` empties it, so that it never covers a later change.
