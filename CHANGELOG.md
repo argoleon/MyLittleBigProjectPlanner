@@ -4,6 +4,50 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-17
+
+Work package **L16 MCP server**: AI assistants that speak the Model Context Protocol search, read and change tickets, explore portfolios and workload, log time and assign people, in the name of the member who authorized them and with exactly their permissions. Twelve tools, none of which deletes or administers anything; every change shows in the history as made via MCP.
+
+### Added
+
+- **MCP server** (#428, #429, #430, #431)
+  - `/mcp` on each organization's address speaks MCP over Streamable HTTP. It keeps no state between requests, so any instance answers any request (`--scale mcp=N`).
+  - Clients authorize through the organization's OAuth 2.1 server (L15). They ask for a token for the MCP server (`resource`, RFC 8707), and the member grants it on the consent page with the scopes it needs. Without a valid token, `/mcp` answers `401` pointing to `/.well-known/oauth-protected-resource/mcp`.
+  - Every request is checked with the API (`GET /api/v1/me/token`, which describes the credential of a request) and every tool calls the public API as the member. A token issued for the MCP server records its changes with the origin `mcp`, shown as **via MCP** in a ticket's activity.
+
+- **Reading tickets** (#432, #433, #434)
+  - `search_tickets` (the query language, in pages), `get_ticket` (fields, description, sub-tasks, links, assignments and comments, with its `version`) and `list_options` (a project's types, statuses, transitions, fields and their values, by stable key).
+  - Answers are compact JSON within 40,000 characters, whatever the size of the project: long texts and lists are cut, say so, and can be read further. The API's problems reach the assistant as tool errors, an invalid query with its position, so that it can correct its call.
+  - `GET /api/v1/projects/{key}/options`: the types, workflows (statuses, transitions and whether the member may run them) and fields of a project's published configuration, for whoever sees the project.
+
+- **Exploring portfolios and workload** (#435, #436, #437)
+  - `browse_hierarchy` (a portfolio, program or project by its key, and its children with their figures; confidential projects counted, without a name), `get_resource_load` (load against capacity of a resource or a team, by day, week or month depending on the period) and `find_availability` (who has free hours or days, in a team or not). Teams and resources are found by name.
+  - `GET /api/v1/nodes?key=` finds a node by its key, never revealing a confidential project; `GET /api/v1/workload/heatmap?resourceId=` gives the row of one resource.
+
+- **Changing tickets** (#438, #439, #440)
+  - `create_ticket`, `update_ticket`, `transition_ticket` and `add_comment` (internal by default, or public). They take types, fields, list values and people by key, label or name (`me` for oneself), and plain text for descriptions and comments.
+  - They are annotated as writing, so the client asks the user to confirm. Workflows, conditions, validators, required fields and permissions are the API's: a refused transition comes back with the reason and the transitions the member may run. `update_ticket` needs the `version` read: a ticket changed meanwhile is a `conflict`, and nothing is written. A creation that fails on the way is sent once more with the same `Idempotency-Key`, and is created only once.
+
+- **Logging time and assigning resources** (#441, #442, #443)
+  - `log_time`: time spent by the member, as people write it (`1h30`, `1.5`, `90m`), with a comment, whether it is billable and the remaining work.
+  - `assign_resource`: a resource over one or more periods, in hours a day, percent of its capacity or total hours, provisional or firm. An overload refused in blocking mode comes back as its days in hours, with whether the member may force it.
+
+- **Guide**: the MCP tools for users ([English](docs/en/mcp.md), [French](docs/fr/mcp.md)), which tool for what, each argument and the refusals, checked against the tools by the tests. An end-to-end test on the stack authorizes a client and goes through a search, a transition, time logged and a refused overload.
+
+### Fixed
+
+- The figures of portfolios, programs and projects (progress, open and late tickets) stayed at zero: nothing counted the tickets. They are now counted after any change to a ticket or to what makes it done, and a ticket becomes late at the change of day in the organization's time zone (checked every five minutes).
+
+### Security
+
+- Vite updated to 8.3.8 (GHSA-p4f5-76q4-ffq7). Vite is a build tool and is not shipped.
+
+### Upgrading from 0.15.0
+
+- **Migrations**: two. OAuth codes and tokens now keep the resource they were issued for (`tenant`, `api` or `mcp`); those issued before stay `tenant`, so an MCP client authorized before must authorize again. The hierarchy's ticket counts come with their tables and the worker's job; every existing project is marked to be counted, and its figures appear within minutes of the upgrade.
+- **Configuration**: nothing new. The `mcp` service already had `MCP_BIND_ADDR` and `MCP_API_BASE_URL`. The bundled Traefik rules route `/mcp` to it, and `/.well-known/oauth-protected-resource/mcp` to the API. If you use your own `MLBPP_HOST_RULE` or another proxy, route `/mcp` to the `mcp` service.
+- **MCP clients**: the server's address is `https://<organization address>/mcp`; the user guide lists the scopes each tool needs.
+
 ## [0.15.0] - 2026-12-15
 
 Work package **L15 Public API and OAuth**: the REST API opens to scripts, automations and third-party applications, through personal API tokens with scopes, service accounts, and a built-in OAuth 2.1 server for applications and MCP clients. Bulk operations are idempotent and followed in real time, every caller has a rate limit, and the contract is published with its interactive documentation, a compatibility check and a guide.
