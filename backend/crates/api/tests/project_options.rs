@@ -270,6 +270,53 @@ async fn a_project_the_member_does_not_see_has_no_options() {
 }
 
 #[tokio::test]
+async fn a_confidential_project_gives_its_options_to_its_own_members_only() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let body = json!({"type": "portfolio", "name": "Digital", "key": "DIG"});
+    let portfolio = created(admin(&api, t, Method::POST, "/api/v1/nodes").json(&body)).await;
+    let portfolio = portfolio["id"].as_str().unwrap();
+    let plat = project(&api, t).await;
+    let path = format!("/api/v1/nodes/{plat}/parents/{portfolio}");
+    created(admin(&api, t, Method::PUT, &path).json(&json!({}))).await;
+
+    // Two members of the portfolio, who inherit their role on the project,
+    // and one of the project itself.
+    let (reader, reading) = member(&db, &api, t).await;
+    grant(&db, &api, t, portfolio, "Reader", reader).await;
+    let (manager, managing) = member(&db, &api, t).await;
+    grant(&db, &api, t, portfolio, "Node admin", manager).await;
+    let (direct, inside) = member(&db, &api, t).await;
+    grant(&db, &api, t, &plat, "Reader", direct).await;
+    for session in [&reading, &managing, &inside] {
+        let (status, options) = options_of(&api, t, session).await;
+        assert_eq!(status, 200, "{options}");
+    }
+
+    // Once confidential, it does not exist for those above it, even those
+    // who administer the portfolio.
+    let path = format!("/api/v1/nodes/{plat}/confidentiality");
+    created(
+        admin(&api, t, Method::PUT, &path)
+            .header("if-match", "*")
+            .json(&json!({"confidential": true})),
+    )
+    .await;
+    for session in [&reading, &managing] {
+        let (status, problem) = options_of(&api, t, session).await;
+        assert_eq!(
+            (status, &problem["code"]),
+            (404, &json!("not_found")),
+            "{problem}"
+        );
+        assert!(!problem.to_string().contains("Identity platform"), "{problem}");
+    }
+    let (status, options) = options_of(&api, t, &inside).await;
+    assert_eq!(status, 200, "{options}");
+}
+
+#[tokio::test]
 async fn nothing_moves_in_an_archived_project() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;
