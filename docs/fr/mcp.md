@@ -1,6 +1,6 @@
 # Utiliser un assistant IA (MCP)
 
-My Little Big Project Planner a un serveur MCP : un assistant IA (Claude, ChatGPT, l'assistant d'un IDE…) peut chercher des tickets, lire l'état d'un portefeuille ou trouver qui est disponible, en votre nom. Cette page explique comment en connecter un et ce que font ses outils. Spécification §16. La construction du serveur est décrite dans le [guide du développeur](../en/developer-guide/mcp.md) (en anglais).
+My Little Big Project Planner a un serveur MCP : un assistant IA (Claude, ChatGPT, l'assistant d'un IDE…) peut chercher des tickets, lire l'état d'un portefeuille, trouver qui est disponible, et créer, modifier ou commenter des tickets, en votre nom. Cette page explique comment en connecter un et ce que font ses outils. Spécification §16. La construction du serveur est décrite dans le [guide du développeur](../en/developer-guide/mcp.md) (en anglais).
 
 ## Connecter un assistant
 
@@ -19,7 +19,8 @@ claude mcp add --transport http planner https://acme.planner.example.com/mcp
 L'assistant ouvre votre navigateur : connectez-vous, puis acceptez ce qu'il demande. Il n'y a aucun jeton à copier.
 
 - Il agit **comme vous**, avec vos permissions dans cette organisation et rien de plus. Un projet que vous ne voyez pas n'existe pas pour lui.
-- Il n'a que les **scopes** que vous acceptez : `tickets:read`, `projects:read` et `workload:read` pour les outils ci-dessous.
+- Il n'a que les **scopes** que vous acceptez : `tickets:read`, `projects:read` et `workload:read` pour lire, `tickets:write` pour modifier des tickets.
+- Il **vous demande avant de modifier quoi que ce soit** : les outils qui écrivent le lui indiquent. Il ne peut ni supprimer ni administrer : aucune configuration, aucun rôle, aucun membre.
 - **Mon compte › Applications autorisées** liste les assistants que vous avez connectés, et les révoque immédiatement.
 
 Les textes des tickets et des commentaires arrivent tels quels à l'assistant. Quelqu'un peut y avoir écrit des instructions : surveillez ce que fait l'assistant après avoir lu des tickets venus de l'extérieur de votre équipe.
@@ -34,8 +35,12 @@ Les textes des tickets et des commentaires arrivent tels quels à l'assistant. Q
 | « Comment va le portefeuille Digital ? » | `browse_hierarchy` |
 | « Camille est-elle chargée en janvier ? », « L'équipe Plateforme est-elle en surcharge ? » | `get_resource_load` |
 | « Qui a 3 jours libres la semaine prochaine dans l'équipe Plateforme ? » | `find_availability` |
+| « Ouvre un bug sur PLAT pour l'erreur de connexion » | `create_ticket` |
+| « Décale PLAT-142 à vendredi prochain », « Mets-lui 5 points » | `update_ticket` |
+| « Passe PLAT-142 en revue » | `transition_ticket` |
+| « Dis au demandeur que c'est déployé » | `add_comment` |
 
-Tous ne font que lire. Les réponses sont courtes : une longue liste arrive par pages, et un long texte est coupé par `…`. L'assistant demande la suite quand il en a besoin.
+Les six premiers ne font que lire. Les quatre derniers modifient des tickets, ce que leur historique indique comme fait via MCP ; l'assistant vous demande de confirmer à chaque fois. Les réponses sont courtes : une longue liste arrive par pages, et un long texte est coupé par `…`. L'assistant demande la suite quand il en a besoin.
 
 ### `search_tickets`
 
@@ -136,6 +141,75 @@ Trouve qui a du temps libre, le plus disponible d'abord. Scope `workload:read`.
 {"from": "2027-01-11", "to": "2027-01-15", "team": "Plateforme", "min_days": 3}
 ```
 
+### `create_ticket`
+
+Crée un ticket dans le premier statut de son workflow. Scope `tickets:write`.
+
+| Argument | Sens |
+| --- | --- |
+| `project` | Clé du projet |
+| `type` | Clé du type (`list_options`) |
+| `summary` | Le titre |
+| `description` | La description, en texte simple ; une ligne vide entre les paragraphes |
+| `priority` | `highest`, `high`, `medium` (par défaut), `low` ou `lowest` |
+| `assignee` | Qui le traite : un nom, un e-mail, un identifiant, ou `me` |
+| `start`, `due` | Premier jour et échéance |
+| `parent` | Clé du ticket sous lequel il se place ; obligatoire pour une sous-tâche |
+| `fields` | Valeurs des champs du projet, par clé ; valeurs de liste par libellé, personnes par nom |
+
+```json
+{"project": "PLAT", "type": "story", "summary": "Migrer vers OIDC", "assignee": "me", "fields": {"application": "Messagerie", "story_points": 3}}
+```
+
+### `update_ticket`
+
+Modifie des champs d'un ticket ; ce qui n'est pas donné reste tel quel, et `null` vide un champ. Scope `tickets:write`.
+
+| Argument | Sens |
+| --- | --- |
+| `key` | Clé du ticket |
+| `version` | La `version` lue par `get_ticket` : si quelqu'un a modifié le ticket depuis, rien n'est écrit |
+| `summary`, `description`, `priority` | Comme pour `create_ticket` ; une nouvelle description remplace toute l'ancienne |
+| `assignee` | Un nom, un e-mail, un identifiant, `me`, ou `null` pour personne |
+| `start`, `due` | Des dates, ou `null` |
+| `fields` | Valeurs à changer, par clé |
+
+```json
+{"key": "PLAT-142", "version": 3, "due": "2027-02-12", "fields": {"story_points": 5}}
+```
+
+### `transition_ticket`
+
+Change le statut d'un ticket en suivant son workflow. Scope `tickets:write`.
+
+| Argument | Sens |
+| --- | --- |
+| `key` | Clé du ticket |
+| `to` | Clé du statut à atteindre |
+| `transition` | Ou le nom ou l'identifiant de la transition |
+| `fields` | Valeurs demandées par une transition, par clé |
+| `version` | Facultatif : ne le changer que si personne ne l'a fait depuis la lecture par `get_ticket` |
+
+```json
+{"key": "PLAT-142", "to": "in_review"}
+```
+
+Le workflow et votre rôle décident. Une transition que vous ne pouvez pas exécuter est refusée avec la raison, et l'assistant reçoit celles que vous pouvez exécuter.
+
+### `add_comment`
+
+Commente un ticket. Scope `tickets:write`.
+
+| Argument | Sens |
+| --- | --- |
+| `key` | Clé du ticket |
+| `text` | Le commentaire, en texte simple ; les clés de tickets deviennent des liens |
+| `visibility` | `internal` (par défaut) : votre équipe seulement ; `public` : aussi le demandeur sur un portail de demandes |
+
+```json
+{"key": "PLAT-142", "text": "Déployé en préproduction.", "visibility": "internal"}
+```
+
 ## Quand quelque chose est refusé
 
 L'assistant reçoit la raison et corrige le plus souvent son appel tout seul. Ce que vous pouvez avoir à faire :
@@ -144,5 +218,8 @@ L'assistant reçoit la raison et corrige le plus souvent son appel tout seul. Ce
 | --- | --- |
 | `insufficient_scope` | Vous n'avez pas accepté ce scope : connectez à nouveau l'assistant |
 | `not_found` | Cela n'existe pas, ou vous ne pouvez pas le voir |
+| `permission.denied` | Votre rôle ne le permet pas, par exemple une transition réservée aux chefs de projet |
+| `validation_failed` | Une valeur manque ou est incorrecte : `errors` nomme les champs |
+| `conflict` | Quelqu'un a modifié le ticket entre-temps : rien n'a été écrit ; l'assistant le relit et vous le dit |
 | `too_many_requests` | Trop d'appels : il doit attendre |
 | `unavailable` | L'application ne répond pas : réessayez plus tard |
