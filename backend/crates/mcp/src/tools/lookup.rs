@@ -14,19 +14,17 @@ const SEARCHED: usize = 200;
 /// Longest name shown in an error.
 const NAME_CHARS: usize = 80;
 
-fn is_id(text: &str) -> bool {
+pub fn is_id(text: &str) -> bool {
     Uuid::parse_str(text).is_ok()
 }
 
 /// The portfolio, program or project `node`: a key or an id.
 pub async fn node(api: CallerApi<'_>, node: &str) -> Result<Value, ToolError> {
     let node = key_argument("node", node)?;
-    if is_id(node) {
+    if is_id(&node) {
         return api.get(&format!("/nodes/{node}")).await;
     }
-    let found = api
-        .get(&format!("/nodes{}", query(&[("key", &node.to_uppercase())])))
-        .await?;
+    let found = api.get(&format!("/nodes{}", query(&[("key", &node)]))).await?;
     items(&found["items"]).first().cloned().ok_or_else(|| {
         ToolError::new(
             "not_found",
