@@ -1,6 +1,6 @@
 # Using an AI assistant (MCP)
 
-My Little Big Project Planner has an MCP server: an AI assistant (Claude, ChatGPT, an IDE assistant…) can search tickets, read the state of a portfolio, or find who is available, in your name. This page explains how to connect one and what its tools do. Specification §16. How the server is built is in the [developer guide](developer-guide/mcp.md).
+My Little Big Project Planner has an MCP server: an AI assistant (Claude, ChatGPT, an IDE assistant…) can search tickets, read the state of a portfolio, find who is available, and create, change or comment tickets, in your name. This page explains how to connect one and what its tools do. Specification §16. How the server is built is in the [developer guide](developer-guide/mcp.md).
 
 ## Connecting an assistant
 
@@ -19,7 +19,8 @@ claude mcp add --transport http planner https://acme.planner.example.com/mcp
 The assistant opens your browser: sign in, then accept what it asks for. There is no token to copy.
 
 - It acts **as you**, with your permissions in this organization and nothing more. A project you do not see does not exist for it.
-- It gets only the **scopes** you accept: `tickets:read`, `projects:read` and `workload:read` for the tools below.
+- It gets only the **scopes** you accept: `tickets:read`, `projects:read` and `workload:read` to read, `tickets:write` to change tickets.
+- It **asks you before changing anything**: the tools that write say so to the assistant. It can neither delete nor administer anything: no configuration, role or member.
 - **My account › Authorized applications** lists the assistants you connected, and revokes them at once.
 
 The texts of tickets and comments reach the assistant as they are. Someone may have written instructions in them: keep an eye on what the assistant does after reading tickets from outside your team.
@@ -34,8 +35,12 @@ The texts of tickets and comments reach the assistant as they are. Someone may h
 | "How is the Digital portfolio doing?" | `browse_hierarchy` |
 | "How busy is Camille in January?", "Is the Platform team overloaded?" | `get_resource_load` |
 | "Who has 3 free days next week in the Platform team?" | `find_availability` |
+| "Open a bug on PLAT for the login error" | `create_ticket` |
+| "Move PLAT-142 to next Friday", "Give it 5 points" | `update_ticket` |
+| "Send PLAT-142 to review" | `transition_ticket` |
+| "Tell the requester it is deployed" | `add_comment` |
 
-All of them only read. The answers are short: a long list comes in pages, and a long text is cut with `…`. The assistant asks for the rest when it needs it.
+The first six only read. The last four change tickets, recorded in their history as made through MCP; the assistant asks you to confirm each time. The answers are short: a long list comes in pages, and a long text is cut with `…`. The assistant asks for the rest when it needs it.
 
 ### `search_tickets`
 
@@ -136,6 +141,75 @@ Finds who has free time, most free time first. Scope `workload:read`.
 {"from": "2027-01-11", "to": "2027-01-15", "team": "Platform", "min_days": 3}
 ```
 
+### `create_ticket`
+
+Creates a ticket in the first status of its workflow. Scope `tickets:write`.
+
+| Argument | Meaning |
+| --- | --- |
+| `project` | Key of the project |
+| `type` | Key of the type (`list_options`) |
+| `summary` | The title |
+| `description` | The description, plain text; a blank line between paragraphs |
+| `priority` | `highest`, `high`, `medium` (by default), `low` or `lowest` |
+| `assignee` | Who works on it: a name, an email, an id, or `me` |
+| `start`, `due` | First day and due date |
+| `parent` | Key of the ticket it sits under; required for a sub-task |
+| `fields` | Values of the project's fields, by key; list values by label, people by name |
+
+```json
+{"project": "PLAT", "type": "story", "summary": "Migrate to OIDC", "assignee": "me", "fields": {"application": "Mail", "story_points": 3}}
+```
+
+### `update_ticket`
+
+Changes fields of a ticket; what is not given stays as it is, and `null` empties a field. Scope `tickets:write`.
+
+| Argument | Meaning |
+| --- | --- |
+| `key` | Key of the ticket |
+| `version` | The `version` that `get_ticket` read: if someone changed the ticket since, nothing is written |
+| `summary`, `description`, `priority` | As for `create_ticket`; a new description replaces the whole of it |
+| `assignee` | A name, an email, an id, `me`, or `null` for nobody |
+| `start`, `due` | Dates, or `null` |
+| `fields` | Values to change, by key |
+
+```json
+{"key": "PLAT-142", "version": 3, "due": "2027-02-12", "fields": {"story_points": 5}}
+```
+
+### `transition_ticket`
+
+Changes the status of a ticket through its workflow. Scope `tickets:write`.
+
+| Argument | Meaning |
+| --- | --- |
+| `key` | Key of the ticket |
+| `to` | Key of the status to reach |
+| `transition` | Or the name or id of the transition |
+| `fields` | Values a transition asks for, by key |
+| `version` | Optional: change it only if nobody did since `get_ticket` read it |
+
+```json
+{"key": "PLAT-142", "to": "in_review"}
+```
+
+The workflow and your role decide. A transition you may not run is refused with the reason, and the assistant gets those you may.
+
+### `add_comment`
+
+Comments on a ticket. Scope `tickets:write`.
+
+| Argument | Meaning |
+| --- | --- |
+| `key` | Key of the ticket |
+| `text` | The comment, plain text; ticket keys become links |
+| `visibility` | `internal` (by default): your team only; `public`: also the requester on a request portal |
+
+```json
+{"key": "PLAT-142", "text": "Deployed on staging.", "visibility": "internal"}
+```
+
 ## When something is refused
 
 The assistant gets the reason and usually corrects its call by itself. What you may have to do:
@@ -144,5 +218,8 @@ The assistant gets the reason and usually corrects its call by itself. What you 
 | --- | --- |
 | `insufficient_scope` | You did not accept this scope: connect the assistant again |
 | `not_found` | It does not exist, or you may not see it |
+| `permission.denied` | Your role does not allow it, such as a transition for project managers |
+| `validation_failed` | A value is missing or wrong: `errors` names the fields |
+| `conflict` | Someone changed the ticket meanwhile: nothing was written; the assistant reads it again and tells you |
 | `too_many_requests` | Too many calls: it has to wait |
 | `unavailable` | The application does not answer: try again later |

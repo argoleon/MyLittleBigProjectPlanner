@@ -43,6 +43,30 @@ pub fn rich_text(document: &Value) -> Option<String> {
     (!text.trim().is_empty()).then_some(text)
 }
 
+/// A rich text document (Tiptap JSON) of plain `text`: a paragraph for
+/// each block separated by a blank line, a line break for each other one.
+pub fn document(text: &str) -> Value {
+    let text = text.replace("\r\n", "\n");
+    let paragraphs: Vec<Value> = text
+        .split("\n\n")
+        .map(str::trim)
+        .filter(|block| !block.is_empty())
+        .map(|block| {
+            let mut inlines = Vec::new();
+            for (index, line) in block.split('\n').enumerate() {
+                if index > 0 {
+                    inlines.push(json!({"type": "hardBreak"}));
+                }
+                if !line.is_empty() {
+                    inlines.push(json!({"type": "text", "text": line}));
+                }
+            }
+            json!({"type": "paragraph", "content": inlines})
+        })
+        .collect();
+    json!({"type": "doc", "content": paragraphs})
+}
+
 /// An object of the `entries` that hold something: nulls, empty texts,
 /// lists and objects are left out.
 pub fn object<const N: usize>(entries: [(&str, Value); N]) -> Value {
@@ -139,5 +163,24 @@ mod tests {
         assert_eq!(size(&fit(300, build)), 252);
         // Nothing fits: the smallest.
         assert_eq!(size(&fit(1, build)), 1000 / 64 + 2);
+    }
+
+    #[test]
+    fn plain_text_becomes_paragraphs_and_line_breaks() {
+        let doc = document("Deployed.\r\nChecked on staging.\n\n\nNext: production.");
+        assert_eq!(
+            doc,
+            json!({"type": "doc", "content": [
+                {"type": "paragraph", "content": [
+                    {"type": "text", "text": "Deployed."}, {"type": "hardBreak"},
+                    {"type": "text", "text": "Checked on staging."}]},
+                {"type": "paragraph", "content": [{"type": "text", "text": "Next: production."}]},
+            ]})
+        );
+        assert_eq!(
+            rich_text(&doc).unwrap().trim(),
+            "Deployed.\nChecked on staging.\nNext: production."
+        );
+        assert_eq!(document("  "), json!({"type": "doc", "content": []}));
     }
 }
