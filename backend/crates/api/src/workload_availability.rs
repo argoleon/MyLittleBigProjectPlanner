@@ -156,6 +156,7 @@ pub async fn find(
     let resources = heatmap_repo::resources(
         &mut tx,
         &Filter {
+            resource_id: None,
             team_id: params.team_id,
             node_id: None,
             from: params.from,

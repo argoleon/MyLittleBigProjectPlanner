@@ -26,9 +26,10 @@ Angular with Material Design 3 · Rust (Axum, SQLx, Tokio) · PostgreSQL · Dock
 | [Functional and technical specification](docs/en/specification.md) | Decisions, data model, architecture, API, MCP, non-functional requirements, MVP work packages and schedule |
 | [Mockups](docs/mockups/README.md) | 25 screens covering the MVP scope (interface in French) |
 | [Public API guide](docs/en/api-guide.md) | Calling the REST API: tokens, scopes, pagination, field selection, idempotency, ETags, errors, rate limits, bulk operations, a BI extraction |
+| [Using an AI assistant (MCP)](docs/en/mcp.md) | Connecting an AI assistant, what each tool does, with examples |
 | [CLAUDE.md](CLAUDE.md) | Development guidelines for Claude Code and for contributors |
 
-All documentation is available in French: [specification](docs/fr/specification.md) (also as [PDF](docs/fr/specification.pdf), with the original diagrams), [mockups](docs/mockups/README.fr.md) and [API guide](docs/fr/api-guide.md). The French specification is the original; the English one is its translation.
+All documentation is available in French: [specification](docs/fr/specification.md) (also as [PDF](docs/fr/specification.pdf), with the original diagrams), [mockups](docs/mockups/README.fr.md), [API guide](docs/fr/api-guide.md) and [AI assistant guide](docs/fr/mcp.md). The French specification is the original; the English one is its translation.
 
 ## License
 

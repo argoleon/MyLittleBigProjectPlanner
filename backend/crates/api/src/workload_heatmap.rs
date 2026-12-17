@@ -66,6 +66,8 @@ pub struct HeatmapParams {
     /// Last day: its period is the last column.
     #[param(value_type = String, format = Date)]
     to: Date,
+    /// Only this resource, if it is active.
+    resource_id: Option<Uuid>,
     /// Only the members of this team.
     team_id: Option<Uuid>,
     /// Only those with load in the range on tickets of this project, or of
@@ -220,8 +222,8 @@ pub(crate) async fn sums_of(
     security(("session" = []), ("bearer" = ["workload:read"])),
     operation_id = "getWorkloadHeatmap",
     summary = "The workload heatmap",
-    description = "Internal members: the active resources (of a team, or with load on a node's \
-                   tickets), by name, and for each day, week or month of the range their load, its \
+    description = "Internal members: the active resources (one, those of a team, or with load on a \
+                   node's tickets), by name, and for each day, week or month of the range their load, its \
                    provisional part, its part on tickets the member does not see, and their capacity \
                    before and after absences.",
     params(HeatmapParams),
@@ -254,6 +256,7 @@ pub async fn heatmap(
     let resources = repo::resources(
         &mut tx,
         &Filter {
+            resource_id: params.resource_id,
             team_id: params.team_id,
             node_id: params.node_id,
             from: first,

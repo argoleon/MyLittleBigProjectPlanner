@@ -51,6 +51,9 @@ the consent page.
 | `search_tickets` | US02 | `POST /search` | `tickets:read` |
 | `get_ticket` | US02 | `GET /issues/{key}`, `…/comments`, `…/assignments` | `tickets:read`, and `workload:read` for the assignments |
 | `list_options` | US02 | `GET /projects/{key}/options` | `tickets:read` |
+| `browse_hierarchy` | US03 | `GET /hierarchy`, `GET /nodes?key=` or `/nodes/{id}`, `…/aggregate` | `projects:read` |
+| `get_resource_load` | US03 | `GET /workload/heatmap?resourceId=` or `?teamId=`, `/resources`, `/teams` | `workload:read` |
+| `find_availability` | US03 | `GET /workload/availability`, `/teams` | `workload:read` |
 
 The other tools of the specification arrive with the next stories. They live
 in `crates/mcp/src/tools/`, one module each: its `NAME`, its `Arguments`
@@ -66,7 +69,16 @@ answers. To add one:
 - Annotate it: `read_tool` for a tool that only reads (`readOnlyHint`), so
   that the client calls it without asking for a confirmation.
 - Describe it for a model: what it returns, examples, where the keys it takes
-  come from.
+  come from, and which other tool to use when it is not the right one.
+- Document it for its users in `docs/en/mcp.md` and `docs/fr/mcp.md`:
+  `tests/docs.rs` checks that both describe every tool and argument.
+
+`tools/lookup.rs` finds what people name: a node by its key, a team by its
+name in any language, a resource by its name or part of it (`me`: the user's
+own), each by its id too. Several matches answer `ambiguous` with their ids.
+
+`get_resource_load` chooses its scale when none is asked: days up to 31, weeks
+up to 53, then months. It only adds up what the heatmap gives.
 
 ### Answers
 
@@ -76,7 +88,9 @@ the key is enough, no nulls, rich text as plain text.
 An answer holds at most `MAX_RESPONSE_CHARS` (40,000 characters, about 10,000
 tokens). `compact::fit` halves the bounds of texts and lists until it fits;
 what is cut says so (a text ends with `…`, a list has its `…_total`), and a
-parameter gives the rest (`cursor`, `comments_before`, `field`). An answer
+parameter gives the rest (`cursor`, `offset`, `comments_before`, `field`).
+Lists that the API gives whole (the children of a node, the members of a team,
+who is available) are paged by the tool: `offset` and `next_offset`. An answer
 still too large is refused with `response_too_large`.
 
 ### Errors
@@ -88,6 +102,8 @@ object with a `code` and a `detail`:
 | --- | --- |
 | `invalid_arguments` | an argument missing, unknown or out of range |
 | the API's own (`query.invalid`, `not_found`, `insufficient_scope`, `too_many_requests`…) | the API refused: with its `errors`, the `query` position and reason, `retry_after_seconds` |
+| `ambiguous` | several teams or resources have the name asked: their ids are in the detail |
+| `resource_inactive` | the load of a resource no longer active |
 | `response_too_large` | see above |
 | `unavailable` | the API cannot be reached or failed |
 
@@ -106,5 +122,9 @@ place of its `assignments`. An unknown tool is a protocol error (`-32602`).
 - `crates/mcp/tests/read_tools.rs`: the read tools against a real API: pages,
   confidential projects, other tenants, invalid queries, missing scopes, and
   the size of the answers on a project of 5,000 tickets.
+- `crates/mcp/tests/explore_tools.rs`: the hierarchy with a confidential
+  project, loads by day, week and month, availability, missing scopes, and the
+  pages of a large portfolio and a large team.
+- `crates/mcp/tests/docs.rs`: the user guides describe every tool.
 - `crates/api/tests/oauth.rs`: audiences and the `mcp` origin in the history.
 - `deploy/tests/smoke.sh` and `scale.sh`: routing through Traefik, two instances.

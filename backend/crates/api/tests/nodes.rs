@@ -683,6 +683,15 @@ async fn a_project_gets_a_second_weighted_parent_but_never_a_cycle() {
         ]
     );
 
+    // One node by its key, exactly.
+    let (status, page) = send(get("/api/v1/nodes?key=PLAT".to_owned())).await;
+    assert_eq!(status, 200, "{page}");
+    assert_eq!(names(&page["items"]), ["Identity platform"]);
+    for key in ["plat", "PLA", "NOPE"] {
+        let (status, page) = send(get(format!("/api/v1/nodes?key={key}"))).await;
+        assert_eq!((status, &page["items"]), (200, &json!([])), "{key}");
+    }
+
     // Removing a parent link: the closure follows.
     let unlink = || {
         admin(

@@ -12409,6 +12409,15 @@
             }
           },
           {
+            "name": "key",
+            "in": "query",
+            "description": "Only the node with this key (`PLAT`), if the member sees it: never a\nveiled one.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "ancestorOf",
             "in": "query",
             "description": "Only the ancestors of this node, at any depth.",
@@ -39987,7 +39996,7 @@
           "resources"
         ],
         "summary": "The workload heatmap",
-        "description": "Internal members: the active resources (of a team, or with load on a node's tickets), by name, and for each day, week or month of the range their load, its provisional part, its part on tickets the member does not see, and their capacity before and after absences.\n\n**API token:** scope `workload:read`.",
+        "description": "Internal members: the active resources (one, those of a team, or with load on a node's tickets), by name, and for each day, week or month of the range their load, its provisional part, its part on tickets the member does not see, and their capacity before and after absences.\n\n**API token:** scope `workload:read`.",
         "operationId": "getWorkloadHeatmap",
         "parameters": [
           {
@@ -40017,6 +40026,16 @@
             "schema": {
               "type": "string",
               "format": "date"
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "query",
+            "description": "Only this resource, if it is active.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
             }
           },
           {

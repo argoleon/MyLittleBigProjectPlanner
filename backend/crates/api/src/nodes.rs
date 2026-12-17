@@ -456,7 +456,7 @@ pub struct NodePage {
     next_cursor: Option<String>,
 }
 
-/// `?type=&ancestorOf=&descendantOf=&archived=&limit=&cursor=` of the nodes list.
+/// `?type=&key=&ancestorOf=&descendantOf=&archived=&limit=&cursor=` of the nodes list.
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[serde(rename_all = "camelCase")]
 #[into_params(parameter_in = Query, rename_all = "camelCase")]
@@ -465,6 +465,9 @@ pub struct NodeListParams {
     #[serde(rename = "type")]
     #[param(rename = "type", value_type = Option<NodeTypeView>)]
     pub node_type: Option<NodeTypeView>,
+    /// Only the node with this key (`PLAT`), if the member sees it: never a
+    /// veiled one.
+    pub key: Option<String>,
     /// Only the ancestors of this node, at any depth.
     pub ancestor_of: Option<Uuid>,
     /// Only the descendants of this node, at any depth; a node reached by
@@ -664,13 +667,20 @@ pub async fn list(
     // Tenant admins see every node; the others, those where a role with
     // "view" reaches them, and the confidential ones under them, veiled.
     let sight = Sight::of(&mut tx).await?;
-    let listed = sight.listed();
+    let listed = if params.key.is_some() {
+        // Even veiled, a row would tell that a confidential project has
+        // this key.
+        sight.visible()
+    } else {
+        sight.listed()
+    };
     let filter = NodeFilter {
         node_type: params.node_type.map(NodeType::from),
         ancestor_of: params.ancestor_of,
         descendant_of: params.descendant_of,
         within: listed.as_deref(),
         archived: params.archived.unwrap_or(false),
+        key: params.key.as_deref(),
     };
     let page = repo::list(&mut tx, &filter, after, limit).await?;
     tx.commit().await?;
