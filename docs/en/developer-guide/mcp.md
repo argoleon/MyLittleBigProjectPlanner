@@ -58,9 +58,12 @@ the consent page.
 | `update_ticket` | US04 | `PATCH /issues/{key}` | `tickets:write` |
 | `transition_ticket` | US04 | `GET /issues/{key}/transitions`, `POST /issues/{key}/transitions` | `tickets:write` |
 | `add_comment` | US04 | `POST /issues/{key}/comments` | `tickets:write` |
+| `log_time` | US05 | `POST /issues/{key}/time-entries` | `time:write` |
+| `assign_resource` | US05 | `GET /resources`, `/resources/mine`, `POST /issues/{key}/assignments` | `workload:write` |
 
 The tools that write also read `GET /projects/{key}/options` and, for people,
-`GET /projects/{key}/people`. `log_time` and `assign_resource` arrive with US05.
+`GET /projects/{key}/people`. These are the 12 tools of the specification
+(§16).
 
 The tools live
 in `crates/mcp/src/tools/`, one module each: its `NAME`, its `Arguments`
@@ -114,6 +117,14 @@ own), each by its id too. Several matches answer `ambiguous` with their ids.
   for a condition, `validation_failed` when not from this status), with the
   transitions the user may run as `available`.
 
+- **Ticket keys** are sent upper case (`plat-142` finds `PLAT-142`): the API
+  takes them as written.
+- **Overloads.** `assign_resource` takes segments in hours (`hours_per_day`,
+  `total_hours`) or `percent`, sent in minutes and the API's modes. The
+  overload check stays in the API: a `workload.overload` refusal comes back
+  as its days in hours (planned, limit, capacity), at most 31 of them with
+  their count, and `forceable`.
+
 `get_resource_load` chooses its scale when none is asked: days up to 31, weeks
 up to 53, then months. It only adds up what the heatmap gives.
 
@@ -141,6 +152,7 @@ object with a `code` and a `detail`:
 | the API's own (`query.invalid`, `not_found`, `insufficient_scope`, `too_many_requests`…) | the API refused: with its `errors`, the `query` position and reason, `retry_after_seconds` |
 | `ambiguous` | several teams, resources or members have the name asked: their ids are in the detail or in `candidates` |
 | `conflict` | the ticket changed since the `version` given: nothing was written |
+| `workload.overload` | an assignment refused in blocking mode: `days` and `forceable` |
 | `resource_inactive` | the load of a resource no longer active |
 | `response_too_large` | see above |
 | `unavailable` | the API cannot be reached or failed |
@@ -166,7 +178,12 @@ place of its `assignments`. An unknown tool is a protocol error (`-32602`).
 - `crates/mcp/tests/write_tools.rs`: creation with a required field, a sub-task,
   stale versions, `null` emptying, transitions refused by the workflow or a
   role condition, comment visibility, missing scopes, another tenant, the
-  `mcp` origin in the history, and the exact tool list with its annotations.
+  `mcp` origin in the history, and the exact tool list with its annotations;
+  time logged with the API's rules, an overloading assignment refused with its
+  days then forced, and the roles and scopes they need.
+- `web/e2e/mcp-stack.spec.ts`: on the compose stack, a client authorized by
+  OAuth searches a ticket, moves it, logs time, is refused an overloading
+  assignment, and the ticket's history shows it was through MCP.
 - `crates/mcp/src/tools/mod.rs`: a creation sent again with the same key when
   a fake API fails, never after a refusal.
 - `crates/mcp/tests/docs.rs`: the user guides describe every tool.
