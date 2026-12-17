@@ -9,6 +9,7 @@
 //! a missing scope, a ticket out of sight).
 
 mod add_comment;
+mod assign_resource;
 mod browse_hierarchy;
 pub mod compact;
 mod create_ticket;
@@ -16,6 +17,7 @@ mod find_availability;
 mod get_resource_load;
 mod get_ticket;
 mod list_options;
+mod log_time;
 mod lookup;
 mod project_options;
 mod search_tickets;
@@ -85,6 +87,7 @@ impl ToolError {
             ("detail", "detail"),
             ("errors", "errors"),
             ("query", "query"),
+            ("overload", "overload"),
         ] {
             if let Some(value) = problem.get(from) {
                 error.insert(to.to_owned(), value.clone());
@@ -117,6 +120,8 @@ pub fn all() -> Vec<Tool> {
         update_ticket::tool(),
         transition_ticket::tool(),
         add_comment::tool(),
+        log_time::tool(),
+        assign_resource::tool(),
     ]
 }
 
@@ -139,6 +144,8 @@ pub async fn call(
         update_ticket::NAME => run(arguments, |a| update_ticket::call(api, a)).await,
         transition_ticket::NAME => run(arguments, |a| transition_ticket::call(api, a)).await,
         add_comment::NAME => run(arguments, |a| add_comment::call(api, a)).await,
+        log_time::NAME => run(arguments, |a| log_time::call(api, a)).await,
+        assign_resource::NAME => run(arguments, |a| assign_resource::call(api, a)).await,
         _ => return None,
     };
     Some(answer(result))
@@ -288,18 +295,20 @@ impl CallerApi<'_> {
 }
 
 /// `key` if it can be a ticket or project key (or an id): it goes into the
-/// path of a request.
-fn key_argument<'a>(name: &str, key: &'a str) -> Result<&'a str, ToolError> {
+/// path of a request. Keys are upper case, however the user wrote them.
+fn key_argument(name: &str, key: &str) -> Result<String, ToolError> {
     let key = key.trim();
     let valid = !key.is_empty()
         && key.len() <= 64
         && key
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
-    if valid {
-        Ok(key)
-    } else {
+    if !valid {
         Err(ToolError::arguments(format!("`{name}` is not a key")))
+    } else if lookup::is_id(key) {
+        Ok(key.to_owned())
+    } else {
+        Ok(key.to_uppercase())
     }
 }
 
@@ -367,6 +376,8 @@ mod tests {
                 "update_ticket",
                 "transition_ticket",
                 "add_comment",
+                "log_time",
+                "assign_resource",
             ]
         );
         for (index, tool) in tools.into_iter().enumerate() {
@@ -393,7 +404,10 @@ mod tests {
 
     #[test]
     fn keys_that_would_change_the_path_are_refused() {
-        assert_eq!(key_argument("key", " PLAT-12 "), Ok("PLAT-12"));
+        assert_eq!(key_argument("key", " PLAT-12 "), Ok("PLAT-12".to_owned()));
+        assert_eq!(key_argument("key", "plat-12"), Ok("PLAT-12".to_owned()));
+        let id = "0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b01";
+        assert_eq!(key_argument("key", id), Ok(id.to_owned()));
         for key in [
             "",
             "  ",

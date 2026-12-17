@@ -31,7 +31,7 @@ pub struct ProjectOptions<'a> {
 impl<'a> ProjectOptions<'a> {
     /// The options of the project `project` (its key).
     pub async fn of(api: CallerApi<'a>, project: &str) -> Result<Self, ToolError> {
-        let project = key_argument("project", project)?.to_uppercase();
+        let project = key_argument("project", project)?;
         let options = api.get(&format!("/projects/{project}/options")).await?;
         Ok(Self {
             api,

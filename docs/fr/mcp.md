@@ -1,6 +1,6 @@
 # Utiliser un assistant IA (MCP)
 
-My Little Big Project Planner a un serveur MCP : un assistant IA (Claude, ChatGPT, l'assistant d'un IDE…) peut chercher des tickets, lire l'état d'un portefeuille, trouver qui est disponible, et créer, modifier ou commenter des tickets, en votre nom. Cette page explique comment en connecter un et ce que font ses outils. Spécification §16. La construction du serveur est décrite dans le [guide du développeur](../en/developer-guide/mcp.md) (en anglais).
+My Little Big Project Planner a un serveur MCP : un assistant IA (Claude, ChatGPT, l'assistant d'un IDE…) peut chercher des tickets, lire l'état d'un portefeuille, trouver qui est disponible, créer, modifier ou commenter des tickets, saisir du temps et affecter des personnes, en votre nom. Cette page explique comment en connecter un et ce que font ses outils. Spécification §16. La construction du serveur est décrite dans le [guide du développeur](../en/developer-guide/mcp.md) (en anglais).
 
 ## Connecter un assistant
 
@@ -19,7 +19,7 @@ claude mcp add --transport http planner https://acme.planner.example.com/mcp
 L'assistant ouvre votre navigateur : connectez-vous, puis acceptez ce qu'il demande. Il n'y a aucun jeton à copier.
 
 - Il agit **comme vous**, avec vos permissions dans cette organisation et rien de plus. Un projet que vous ne voyez pas n'existe pas pour lui.
-- Il n'a que les **scopes** que vous acceptez : `tickets:read`, `projects:read` et `workload:read` pour lire, `tickets:write` pour modifier des tickets.
+- Il n'a que les **scopes** que vous acceptez : `tickets:read`, `projects:read` et `workload:read` pour lire, `tickets:write` pour modifier des tickets, `time:write` pour saisir du temps et `workload:write` pour affecter.
 - Il **vous demande avant de modifier quoi que ce soit** : les outils qui écrivent le lui indiquent. Il ne peut ni supprimer ni administrer : aucune configuration, aucun rôle, aucun membre.
 - **Mon compte › Applications autorisées** liste les assistants que vous avez connectés, et les révoque immédiatement.
 
@@ -39,8 +39,10 @@ Les textes des tickets et des commentaires arrivent tels quels à l'assistant. Q
 | « Décale PLAT-142 à vendredi prochain », « Mets-lui 5 points » | `update_ticket` |
 | « Passe PLAT-142 en revue » | `transition_ticket` |
 | « Dis au demandeur que c'est déployé » | `add_comment` |
+| « Saisis 1h30 sur PLAT-142 pour ce matin » | `log_time` |
+| « Mets Camille à mi-temps sur PLAT-142 la semaine prochaine » | `assign_resource` |
 
-Les six premiers ne font que lire. Les quatre derniers modifient des tickets, ce que leur historique indique comme fait via MCP ; l'assistant vous demande de confirmer à chaque fois. Les réponses sont courtes : une longue liste arrive par pages, et un long texte est coupé par `…`. L'assistant demande la suite quand il en a besoin.
+Les six premiers ne font que lire. Les six autres écrivent, ce que leur historique indique comme fait via MCP ; l'assistant vous demande de confirmer à chaque fois. Les réponses sont courtes : une longue liste arrive par pages, et un long texte est coupé par `…`. L'assistant demande la suite quand il en a besoin.
 
 ### `search_tickets`
 
@@ -210,6 +212,41 @@ Commente un ticket. Scope `tickets:write`.
 {"key": "PLAT-142", "text": "Déployé en préproduction.", "visibility": "internal"}
 ```
 
+### `log_time`
+
+Saisit du temps passé sur un ticket, pour vous-même. Scope `time:write`.
+
+| Argument | Sens |
+| --- | --- |
+| `key` | Clé du ticket |
+| `date` | Le jour, aujourd'hui au plus tard |
+| `duration` | Combien de temps : `1h30`, `1.5` (heures), `90m` ou `1:30` ; au plus 24 h dans votre journée |
+| `comment` | Ce qui a été fait |
+| `billable` | Facturable à un client (`false` par défaut) |
+| `remaining` | Le reste à faire du ticket ensuite ; absent, il baisse du temps saisi |
+
+```json
+{"key": "PLAT-142", "date": "2027-01-11", "duration": "1h30", "comment": "Client OIDC configuré"}
+```
+
+### `assign_resource`
+
+Affecte une ressource à un ticket sur une ou plusieurs périodes. Scope `workload:write`.
+
+| Argument | Sens |
+| --- | --- |
+| `key` | Clé du ticket |
+| `resource` | Nom (ou une partie), identifiant, ou `me` |
+| `segments` | Les périodes, qui ne partagent jamais un jour : chacune avec `start`, `end` et l'un de `hours_per_day`, `percent` (de la capacité) ou `total_hours` (réparties sur ses jours ouvrés) |
+| `provisional` | Prévisionnelle, pas ferme (`false` par défaut) |
+| `force` | L'écrire même au-delà de la capacité, si votre rôle le permet |
+
+```json
+{"key": "PLAT-142", "resource": "Camille Martin", "segments": [{"start": "2027-01-11", "end": "2027-01-15", "hours_per_day": 4}]}
+```
+
+L'application vérifie la charge de chaque jour par rapport à la capacité de la ressource, comme sur la page du ticket. En mode bloquant, une surcharge est refusée, et l'assistant reçoit les jours en excès, en heures : il peut proposer d'autres jours, quelqu'un d'autre, ou de forcer si votre rôle le permet. En mode avertissement, l'affectation est écrite et ces jours sont listés.
+
 ## Quand quelque chose est refusé
 
 L'assistant reçoit la raison et corrige le plus souvent son appel tout seul. Ce que vous pouvez avoir à faire :
@@ -220,6 +257,7 @@ L'assistant reçoit la raison et corrige le plus souvent son appel tout seul. Ce
 | `not_found` | Cela n'existe pas, ou vous ne pouvez pas le voir |
 | `permission.denied` | Votre rôle ne le permet pas, par exemple une transition réservée aux chefs de projet |
 | `validation_failed` | Une valeur manque ou est incorrecte : `errors` nomme les champs |
+| `workload.overload` | L'affectation surchargerait la ressource : `days` liste les jours, `forceable` dit si vous pouvez forcer |
 | `conflict` | Quelqu'un a modifié le ticket entre-temps : rien n'a été écrit ; l'assistant le relit et vous le dit |
 | `too_many_requests` | Trop d'appels : il doit attendre |
 | `unavailable` | L'application ne répond pas : réessayez plus tard |
