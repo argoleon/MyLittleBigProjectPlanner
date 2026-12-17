@@ -873,6 +873,9 @@ async fn a_confidential_project_is_closed_to_those_above_it_and_veiled_in_their_
     .await;
     no_secret("descendants", &below);
     assert_eq!(below["items"].as_array().unwrap().len(), 2, "{below}");
+    // Asked by its key, it does not show at all: not even veiled.
+    let (status, by_key) = send(get(&lucas_session, "/api/v1/nodes?key=PLAT".to_owned())).await;
+    assert_eq!((status, &by_key["items"]), (200, &json!([])), "{by_key}");
     for search in ["identity", "plat", "cyber"] {
         let (status, found) = send(get(
             &lucas_session,

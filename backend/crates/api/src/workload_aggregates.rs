@@ -230,6 +230,7 @@ pub async fn team(
     let members = infra::heatmap::resources(
         &mut tx,
         &Filter {
+            resource_id: None,
             team_id: Some(id),
             node_id: None,
             from: first,

@@ -75,7 +75,14 @@ async fn the_read_tools_are_annotated_read_only() {
     let t = &db.tenant_a;
     let granted = mcp_token(&api, t, READ).await;
     let listed = mcp.call(t, &granted.access, "tools/list", json!({})).await;
-    for name in ["search_tickets", "get_ticket", "list_options"] {
+    for name in [
+        "search_tickets",
+        "get_ticket",
+        "list_options",
+        "browse_hierarchy",
+        "get_resource_load",
+        "find_availability",
+    ] {
         let tool = listed["tools"]
             .as_array()
             .unwrap()

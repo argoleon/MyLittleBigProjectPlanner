@@ -29,6 +29,8 @@ pub struct HeatmapResource {
 /// Which resources the heatmap shows.
 #[derive(Debug, Clone, Copy)]
 pub struct Filter {
+    /// This resource only.
+    pub resource_id: Option<Uuid>,
     /// The members of this team.
     pub team_id: Option<Uuid>,
     /// Those with load from `from` to `to` on tickets of this node's
@@ -57,12 +59,14 @@ pub async fn resources(
                   LEFT JOIN recurring_series s ON s.id = l.series_id
                   JOIN node_closure c ON c.descendant_id = coalesce(i.project_id, s.project_id) AND c.ancestor_id = $2
                   WHERE l.resource_id = r.id AND l.day BETWEEN $3 AND $4))
+          AND ($5::uuid IS NULL OR r.id = $5)
         ORDER BY lower(coalesce(app_member_name(r.account_id), r.display_name)), r.id
         "#,
         filter.team_id,
         filter.node_id,
         filter.from,
-        filter.to
+        filter.to,
+        filter.resource_id
     )
     .fetch_all(conn)
     .await?;
