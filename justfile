@@ -212,6 +212,17 @@ web-lint: web-deps
 web-i18n: web-deps
     {{fe}} node scripts/check-i18n.mjs
 
+# (#474: the icons the code uses, web/scripts/icons.mjs; the font cut down
+# to them, web/scripts/subset-icons.py with fontTools; its record and the
+# names list of the fallback, projects/ui/src/lib/icons/icon-names.ts.)
+# Cut the self-hosted icon font down to the icons the code uses
+icons: web-deps
+    {{fe}} bash -c 'node scripts/icons.mjs --list | python3 scripts/subset-icons.py && node scripts/icons.mjs --write-ts'
+
+# Fail if the code uses an icon the font lacks, or the font is not the one recorded
+icons-check: web-deps
+    {{fe}} bash -c 'node --test scripts/icons.test.mjs && node scripts/icons.mjs --check'
+
 # Run the front-end unit and integration tests (Vitest)
 web-test: web-deps
     {{fe}} bash -c 'for project in ui app portal; do npx ng test "$project" --watch=false || exit 1; done'
@@ -229,19 +240,26 @@ web-licenses: web-build
 e2e *args: web-deps
     {{pw}} npx playwright test {{args}}
 
-# (L12: the real Gantt page, its API mocked, 5,000 tickets and 2,000
-# dependencies, every scale, medians of three runs; web/dist/bench/ gets
-# gantt.json, gantt.md, screenshots and a Chromium trace, gantt.md also the
-# CI job's summary. Fails when a median misses the gate, after the report.)
-# Measure the Gantt's rendering and check it against the gate
-gantt-bench: web-deps
+# (The real pages, their API mocked, medians of three runs: the Gantt with
+# 5,000 tickets and 2,000 dependencies (L12), the heatmap with 200 resources
+# and the cold initial load over a standard connection (L17-US01); FILTER
+# picks some, such as heatmap. web/dist/bench/ gets a JSON and a Markdown
+# report per bench, screenshots and a Chromium trace; the Markdown reports
+# are also the CI job's summary. Fails when a median misses its gate, after
+# the reports.)
+# Measure the front end's rendering and loading against the gates of §19
+web-bench *filter: web-deps
     rm -rf web/dist/bench
-    status=0; {{pw}} npx playwright test --config playwright.bench.config.ts || status=$?; \
-    if [ -f web/dist/bench/gantt.md ]; then \
-      cat web/dist/bench/gantt.md; \
-      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat web/dist/bench/gantt.md >> "$GITHUB_STEP_SUMMARY"; fi; \
-    fi; \
+    status=0; {{pw}} npx playwright test --config playwright.bench.config.ts {{filter}} || status=$?; \
+    for report in web/dist/bench/*.md; do \
+      [ -f "$report" ] || continue; \
+      cat "$report"; \
+      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi; \
+    done; \
     exit $status
+
+# Measure the Gantt's rendering alone
+gantt-bench: (web-bench "gantt")
 
 # (none allowed in what ships; none high or critical in the build and test
 # tools, but the dated exceptions of web/audit-exceptions.json)
@@ -254,8 +272,8 @@ web-audit: web-deps
 # Accessibility checks only (axe-core in the end-to-end tests)
 a11y: (e2e "--grep" "axe-core")
 
-# Front-end quality gates: lint, translations, client, licenses, tests, e2e
-web-check: web-lint web-i18n client-check web-licenses web-test e2e
+# Front-end quality gates: lint, translations, icons, client, licenses, tests, e2e
+web-check: web-lint web-i18n icons-check client-check web-licenses web-test e2e
 
 # --- Production stack (deploy/compose.yaml) ------------------------------------
 # Run locally with compose.local.yaml: images built from the sources,
@@ -335,6 +353,34 @@ compose-test: compose-up
     deploy/tests/profiles.sh
     just compose-e2e {{quote(stack_e2e)}}
 
+# CI reuses and saves its compiled dependencies like the Rust images'
+# (registry cache).
+# Build the load test tools (seed, load) in an image never published
+loadtest-image: ci-builder
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cache=()
+    if [ -n "${MLBPP_BUILD_CACHE:-}" ]; then
+        cache+=(--cache-from "type=registry,ref=$MLBPP_BUILD_CACHE:loadtest")
+        if [ "{{cache_write}}" = true ]; then
+            cache+=(--builder mlbpp-ci --cache-to "type=registry,ref=$MLBPP_BUILD_CACHE:loadtest,mode=max")
+        fi
+    fi
+    docker buildx build "${cache[@]}" --load -f deploy/docker/loadtest.Dockerfile -t mlbpp-local/loadtest:local .
+
+# SCALE full is the acceptance run of §19 (1,000 members, 300,000 tickets),
+# ci the reduced one of the CI (docs/en/developer-guide/load-tests.md).
+# THINK: how long a member waits between two requests, in seconds (people
+# at work: 5 to 15 s).
+# Load test on the local production stack; reports in deploy/build/loadtest/
+load-test scale="full" users="1000" rate="20" time="10m" think="5-15": compose-up loadtest-image
+    LOADTEST_THINK_TIME={{quote(think)}} deploy/tests/load.sh {{scale}} {{users}} {{rate}} {{time}}
+
+# The same scenarios and targets, with a small dataset and 30 members
+# who wait less, so that 90 s gather enough requests.
+# Reduced load test of the CI job "deploy"
+load-test-ci: (load-test "ci" "30" "10" "90s" "0.5-1.5")
+
 # --- Continuous integration ---------------------------------------------------
 # GitHub Actions runs one job per ci-* recipe (.github/workflows/ci.yml) and
 # nothing else: `just ci` reproduces the whole pipeline locally. The ci-disk-*
@@ -387,10 +433,10 @@ ci-builder:
 ci-backend: check deny contract-check-selftest contract-check
 
 # CI job "web": quality gates, vulnerabilities and accessibility of the front end
-ci-web: web-check web-audit gantt-bench
+ci-web: web-check web-audit web-bench
 
 # CI job "deploy": images, compose stack and end-to-end tests on it
-ci-deploy: ci-builder deploy-lint images-test compose-test
+ci-deploy: ci-builder deploy-lint images-test compose-test load-test-ci
 
 # CI job "security": secrets in the repository
 ci-security: gitleaks
