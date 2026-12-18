@@ -5,7 +5,7 @@
 //! always knows the tenant. See `backend/migrations/README.md`.
 
 use sqlx::migrate::Migrator;
-use sqlx::postgres::{PgConnection, PgPool, PgPoolOptions};
+use sqlx::postgres::{PgConnectOptions, PgConnection, PgPool, PgPoolOptions};
 use sqlx::{Connection, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -32,11 +32,21 @@ const TENANT_ID_EXEMPT: &[&str] = &[
 
 /// Pool for the runtime role. Connections open lazily, so the service starts
 /// even if the database is momentarily unavailable; readiness reports it.
+///
+/// Its sessions run without PostgreSQL's JIT compiler: it pays off on long
+/// analytical queries, never on short transactional ones, and the recursive
+/// queries of the hierarchy, whose row estimates are far too high, paid
+/// ~300 ms of compilation on each run (L17-US01 load test).
 pub fn connect_lazy(config: &DatabaseConfig) -> Result<PgPool, sqlx::Error> {
-    PgPoolOptions::new()
+    let options = config
+        .url
+        .expose()
+        .parse::<PgConnectOptions>()?
+        .options([("jit", "off")]);
+    Ok(PgPoolOptions::new()
         .max_connections(config.max_connections)
         .acquire_timeout(config.acquire_timeout)
-        .connect_lazy(config.url.expose())
+        .connect_lazy_with(options))
 }
 
 /// Applies pending migrations with the owner role. Already applied

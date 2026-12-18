@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tenant SET api_rate_limit_per_minute = $2, overload_mode = 'blocking',\n                  overload_tolerance_percent = 10\n           WHERE slug = $1 RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tenant",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "54c5c8e83773050a2598ac9015f8e9c4c493d980bcea7e1817e2838e94455bdb"
+}
