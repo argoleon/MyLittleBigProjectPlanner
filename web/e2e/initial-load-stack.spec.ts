@@ -10,15 +10,16 @@
  * the gate. Report in dist/bench/initial-load.md (and .json), with the
  * heaviest files.
  *
- * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the member
- * and passes E2E_MEMBER_EMAIL and E2E_MEMBER_SECRET.
+ * Runs with `just compose-e2e` only, signed in as the stack's admin
+ * (E2E_ADMIN_EMAIL, E2E_ADMIN_SECRET): auth-stack.spec.ts changes the
+ * password of E2E_MEMBER meanwhile.
  */
 import { expect, test } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-const email = process.env['E2E_MEMBER_EMAIL'];
-const secret = process.env['E2E_MEMBER_SECRET'];
+const email = process.env['E2E_ADMIN_EMAIL'];
+const secret = process.env['E2E_ADMIN_SECRET'];
 
 test.skip(!email || !secret, 'needs the compose stack (just compose-e2e)');
 
