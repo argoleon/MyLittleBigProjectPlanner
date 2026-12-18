@@ -345,14 +345,12 @@ async fn store_shares(
     let mut touched: HashSet<Uuid> = removed.into_iter().collect();
     let rows = sqlx::query!(
         r#"
-        SELECT l.resource_id, coalesce(i.project_id, s.project_id) AS "project_id!", l.day,
+        SELECT l.resource_id, l.project_id, l.day,
                sum(l.minutes)::integer AS "load!",
                coalesce(sum(l.minutes) FILTER (WHERE l.provisional), 0)::integer AS "provisional!"
         FROM resource_day_load l
-        LEFT JOIN issue i ON i.id = l.issue_id
-        LEFT JOIN recurring_series s ON s.id = l.series_id
         WHERE l.resource_id = ANY($1) AND l.day BETWEEN $2 AND $3
-        GROUP BY l.resource_id, coalesce(i.project_id, s.project_id), l.day
+        GROUP BY l.resource_id, l.project_id, l.day
         "#,
         &ids,
         from,
@@ -477,6 +475,48 @@ pub async fn project_shares(
             (
                 (r.project_id, r.period_start),
                 (read(r.load), read(r.provisional), read(r.capacity)),
+            )
+        })
+        .collect())
+}
+
+/// The load of `resources` on projects outside `visible`, over the stored
+/// periods of `kind` starting on `starts`, by resource and start: what the
+/// heatmap leaves out of what a member sees, from the project shares stored
+/// with the sums (`load_aggregate_project`), so that both tell the same
+/// state. A period not stored is not given. Reading the daily load instead
+/// took a quarter of a second for 500 resources over 3 months (L17-US01).
+pub async fn stored_hidden(
+    conn: &mut PgConnection,
+    resources: &[Uuid],
+    kind: &str,
+    starts: &[Date],
+    visible: &[Uuid],
+) -> Result<HashMap<(Uuid, Date), u32>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT a.resource_id, a.period_start,
+               coalesce(sum(p.load_minutes) FILTER (WHERE NOT (p.project_id = ANY($4))), 0)::integer AS "hidden!"
+        FROM load_aggregate a
+        LEFT JOIN load_aggregate_project p
+               ON p.tenant_id = a.tenant_id AND p.resource_id = a.resource_id
+              AND p.period_kind = a.period_kind AND p.period_start = a.period_start
+        WHERE a.resource_id = ANY($1) AND a.period_kind = $2 AND a.period_start = ANY($3)
+        GROUP BY a.resource_id, a.period_start
+        "#,
+        resources,
+        kind,
+        starts,
+        visible
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| {
+            (
+                (r.resource_id, r.period_start),
+                u32::try_from(r.hidden).unwrap_or(0),
             )
         })
         .collect())

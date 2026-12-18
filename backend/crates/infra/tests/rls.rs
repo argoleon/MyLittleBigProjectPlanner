@@ -271,3 +271,24 @@ async fn updated_at_is_maintained_by_the_standard_trigger() {
         .unwrap();
     assert!(newer);
 }
+
+/// L17-US01-T04: the JIT compiler costs ~300 ms on each run of the
+/// hierarchy's recursive queries, whose row estimates are far too high
+/// (`infra::grants::sight` took 300 ms instead of 5 under load): the
+/// application's connections run without it.
+#[tokio::test]
+async fn the_application_pools_run_without_the_jit_compiler() {
+    let db = TestDb::new().await;
+    let pool = db::connect_lazy(&infra::config::DatabaseConfig {
+        url: infra::config::Secret::new(db.app_url()),
+        max_connections: 2,
+        acquire_timeout: std::time::Duration::from_secs(5),
+    })
+    .unwrap();
+    let jit: String = sqlx::query_scalar("SHOW jit").fetch_one(&pool).await.unwrap();
+    assert_eq!(jit, "off");
+    // In a tenant transaction too, the way every request runs.
+    let mut tx = db::begin_tenant_tx(&pool, db.tenant_a.id).await.unwrap();
+    let jit: String = sqlx::query_scalar("SHOW jit").fetch_one(&mut *tx).await.unwrap();
+    assert_eq!(jit, "off");
+}

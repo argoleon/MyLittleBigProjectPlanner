@@ -26,6 +26,7 @@ import {
   translationsForm,
   translationsValue,
   updateIssueType,
+  IconPipe,
 } from 'ui';
 
 import { TYPE_COLORS, TYPE_ICONS, parentCandidates, typeFields } from './issue-types';
@@ -42,6 +43,7 @@ const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
 @Component({
   selector: 'app-type-editor',
   imports: [
+    IconPipe,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT l.resource_id, coalesce(i.project_id, s.project_id) AS \"project_id!\", l.day,\n               sum(l.minutes)::integer AS \"load!\",\n               coalesce(sum(l.minutes) FILTER (WHERE l.provisional), 0)::integer AS \"provisional!\"\n        FROM resource_day_load l\n        LEFT JOIN issue i ON i.id = l.issue_id\n        LEFT JOIN recurring_series s ON s.id = l.series_id\n        WHERE l.resource_id = ANY($1) AND l.day BETWEEN $2 AND $3\n        GROUP BY l.resource_id, coalesce(i.project_id, s.project_id), l.day\n        ",
+  "query": "\n        SELECT l.resource_id, l.project_id, l.day,\n               sum(l.minutes)::integer AS \"load!\",\n               coalesce(sum(l.minutes) FILTER (WHERE l.provisional), 0)::integer AS \"provisional!\"\n        FROM resource_day_load l\n        WHERE l.resource_id = ANY($1) AND l.day BETWEEN $2 AND $3\n        GROUP BY l.resource_id, l.project_id, l.day\n        ",
   "describe": {
     "columns": [
       {
@@ -16,9 +16,14 @@
       },
       {
         "ordinal": 1,
-        "name": "project_id!",
+        "name": "project_id",
         "type_info": "Uuid",
-        "origin": "Expression"
+        "origin": {
+          "Table": {
+            "table": "resource_day_load",
+            "name": "project_id"
+          }
+        }
       },
       {
         "ordinal": 2,
@@ -53,11 +58,11 @@
     },
     "nullable": [
       false,
-      null,
+      false,
       false,
       null,
       null
     ]
   },
-  "hash": "3194d87e567ff98d83b4592e9f0b46312124141e8362550945411d4cbb459a60"
+  "hash": "1d57f4190bdf63f0eb18031fb2c9a9be2dcf5ea84db6e562833a0cfb7fd6e449"
 }

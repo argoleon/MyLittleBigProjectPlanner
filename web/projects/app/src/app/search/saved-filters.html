@@ -24,7 +24,7 @@
                 [queryParams]="{ filter: filter.id, q: null }"
                 [attr.aria-current]="filter.id === active() ? 'page' : null"
               >
-                <mat-icon class="icon" aria-hidden="true">{{ filter.icon }}</mat-icon>
+                <mat-icon class="icon" aria-hidden="true">{{ filter.icon | uiIcon }}</mat-icon>
                 <span class="name">{{ filter.name }}</span>
                 @if (filter.mine && (filter.sharing.all || filter.sharing.groups.length > 0)) {
                   <mat-icon class="shared-mark" aria-hidden="true">group</mat-icon>
