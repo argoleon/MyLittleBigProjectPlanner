@@ -292,3 +292,96 @@ async fn the_application_pools_run_without_the_jit_compiler() {
     let jit: String = sqlx::query_scalar("SHOW jit").fetch_one(&mut *tx).await.unwrap();
     assert_eq!(jit, "off");
 }
+
+/// Partitions made after the migrations, by the functions that keep the
+/// partitioned tables ready (run by the worker under the application role),
+/// get row-level security like their parent (L17-US02-T02): every
+/// `app_ensure_*_partitions` function is run, found in the catalog so that
+/// a new one is covered.
+#[tokio::test]
+async fn partitions_made_later_follow_the_rls_rules() {
+    let db = TestDb::new().await;
+    let functions: Vec<(String, String)> = sqlx::query_as(
+        "SELECT p.proname::text, pg_get_function_identity_arguments(p.oid)
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND p.proname LIKE 'app\\_ensure\\_%\\_partitions'
+         ORDER BY 1",
+    )
+    .fetch_all(&db.owner_pool)
+    .await
+    .unwrap();
+    assert!(functions.len() >= 4, "{functions:?}");
+    let partitions = || async {
+        sqlx::query_scalar::<_, i64>("SELECT count(*) FROM pg_inherits")
+            .fetch_one(&db.owner_pool)
+            .await
+            .unwrap()
+    };
+    let before = partitions().await;
+    for (name, arguments) in &functions {
+        let call = match arguments.as_str() {
+            "months_ahead integer" => format!("SELECT {name}(30)"),
+            "first date, last date" => format!("SELECT {name}(current_date + 400, current_date + 900)"),
+            other => panic!("{name}({other}): say how to call it"),
+        };
+        // The names come from the catalog, the arguments are constants.
+        sqlx::query(sqlx::AssertSqlSafe(call))
+            .execute(&db.app_pool)
+            .await
+            .unwrap();
+    }
+    assert!(partitions().await > before, "no partition made");
+    let offenders = db::tables_breaking_rls_rules(&db.owner_pool).await.unwrap();
+    assert!(
+        offenders.is_empty(),
+        "partitions without row-level security: {offenders:?}"
+    );
+}
+
+/// The owner role, which runs the migrations and owns the `SECURITY DEFINER`
+/// functions, cannot bypass row-level security either: forced on every
+/// business table, it applies inside those functions too (L17-US02-T02).
+#[tokio::test]
+async fn the_owner_role_cannot_bypass_row_level_security() {
+    let db = TestDb::new().await;
+    let role = sqlx::query("SELECT rolsuper, rolbypassrls FROM pg_roles WHERE rolname = current_user")
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+    assert!(!role.get::<bool, _>("rolsuper"));
+    assert!(!role.get::<bool, _>("rolbypassrls"));
+}
+
+/// Every `SECURITY DEFINER` function belongs to the owner role (no other
+/// role's rights) and pins its `search_path`, so that the caller cannot
+/// make it run objects of its own (L17-US02-T02).
+#[tokio::test]
+async fn security_definer_functions_belong_to_the_owner_and_pin_their_search_path() {
+    let db = TestDb::new().await;
+    let functions: Vec<(String, String, Option<Vec<String>>)> = sqlx::query_as(
+        "SELECT p.proname::text, pg_get_userbyid(p.proowner)::text, p.proconfig
+         FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+         WHERE n.nspname = 'public' AND p.prosecdef
+         ORDER BY 1",
+    )
+    .fetch_all(&db.owner_pool)
+    .await
+    .unwrap();
+    assert!(!functions.is_empty());
+    let offenders: Vec<&str> = functions
+        .iter()
+        .filter(|(_, owner, config)| {
+            owner != "mlbpp_owner"
+                || !config
+                    .as_deref()
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|setting| setting.starts_with("search_path="))
+        })
+        .map(|(name, _, _)| name.as_str())
+        .collect();
+    assert!(
+        offenders.is_empty(),
+        "SECURITY DEFINER functions to fix: {offenders:?}"
+    );
+}
