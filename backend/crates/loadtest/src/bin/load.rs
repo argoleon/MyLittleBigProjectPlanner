@@ -570,8 +570,15 @@ async fn main() -> ExitCode {
         &checks,
     );
     if !probes.skipped.is_empty() {
-        let skipped: Vec<String> = probes.skipped.iter().map(|(why, n)| format!("{why} ({n})")).collect();
-        text.push_str(&format!("\nTickets the probe passed over: {}.\n", skipped.join(", ")));
+        let skipped: Vec<String> = probes
+            .skipped
+            .iter()
+            .map(|(why, n)| format!("{why} ({n})"))
+            .collect();
+        text.push_str(&format!(
+            "\nTickets the probe passed over: {}.\n",
+            skipped.join(", ")
+        ));
     }
     println!("{text}");
     if let Ok(path) = std::env::var("LOADTEST_SUMMARY")
