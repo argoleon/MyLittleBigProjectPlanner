@@ -14,7 +14,8 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use sqlx::postgres::PgPool;
+use sqlx::Connection as _;
+use sqlx::postgres::{PgConnection, PgPool};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpStream, ToSocketAddrs};
 
@@ -114,7 +115,10 @@ pub fn healthcheck_path(args: &[&str]) -> Option<&'static str> {
 /// A dependency a service needs to serve requests.
 #[derive(Debug, Clone)]
 pub enum Dependency {
-    /// PostgreSQL, through the service's pool: `SELECT 1`.
+    /// PostgreSQL, as the service's pool reaches it: `SELECT 1` on a
+    /// connection of its own, not one of the pool. Under load every
+    /// connection of the pool can be busy for a while: the database still
+    /// answers, and the instance must stay in the load balancer (L17-US01).
     Postgres(PgPool),
     /// A TCP service (Valkey, S3 storage): its port accepts connections.
     Tcp { name: &'static str, address: String },
@@ -133,11 +137,18 @@ impl Dependency {
     async fn check(&self) -> Result<(), String> {
         let check = async {
             match self {
-                Self::Postgres(pool) => sqlx::query("SELECT 1")
-                    .execute(pool)
-                    .await
-                    .map(|_| ())
-                    .map_err(|e| e.to_string()),
+                Self::Postgres(pool) => {
+                    let mut connection = PgConnection::connect_with(&pool.connect_options())
+                        .await
+                        .map_err(|e| e.to_string())?;
+                    let answered = sqlx::query("SELECT 1")
+                        .execute(&mut connection)
+                        .await
+                        .map(|_| ())
+                        .map_err(|e| e.to_string());
+                    let _ = connection.close().await;
+                    answered
+                }
                 Self::Tcp { address, .. } => TcpStream::connect(address.as_str())
                     .await
                     .map(|_| ())

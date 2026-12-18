@@ -4,7 +4,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Api, EmptyState, ErrorState, LocaleService, listPortalRequestTypes } from 'ui';
+import { Api, EmptyState, ErrorState, LocaleService, listPortalRequestTypes, IconPipe } from 'ui';
 
 import { CurrentPortal, translated } from '../current-portal';
 
@@ -16,7 +16,7 @@ import { CurrentPortal, translated } from '../current-portal';
  */
 @Component({
   selector: 'portal-home',
-  imports: [EmptyState, ErrorState, MatButtonModule, MatIconModule, MatProgressBarModule, RouterLink, TranslocoPipe],
+  imports: [IconPipe, EmptyState, ErrorState, MatButtonModule, MatIconModule, MatProgressBarModule, RouterLink, TranslocoPipe],
   styleUrl: './portal-home.scss',
   template: `
     <h1 class="title">{{ headline() }}</h1>
@@ -33,7 +33,7 @@ import { CurrentPortal, translated } from '../current-portal';
             @for (requestType of requestTypes.value().items; track requestType.id) {
               <li>
                 <a class="request-type" [routerLink]="['new', requestType.id]">
-                  <mat-icon class="request-type-icon" aria-hidden="true">{{ requestType.icon }}</mat-icon>
+                  <mat-icon class="request-type-icon" aria-hidden="true">{{ requestType.icon | uiIcon }}</mat-icon>
                   <span class="request-type-name">{{ requestType.name }}</span>
                   @if (requestType.description) {
                     <span class="request-type-description">{{ requestType.description }}</span>

@@ -33,6 +33,7 @@ import {
   submitAnonymousPortalRequest,
   submitPortalRequest,
   toLocalDate,
+  IconPipe,
 } from 'ui';
 import { FieldInput } from 'ui/field-input';
 import { RichTextDoc, RichTextEditor } from 'ui/rich-text';
@@ -77,6 +78,7 @@ export function formFieldOf(entry: PortalRequestField): IssueFormField | null {
 @Component({
   selector: 'portal-request-form-page',
   imports: [
+    IconPipe,
     EmptyState,
     ErrorState,
     FieldInput,

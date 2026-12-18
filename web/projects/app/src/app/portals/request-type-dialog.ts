@@ -24,6 +24,7 @@ import {
   translationsForm,
   translationsValue,
   updateRequestType,
+  IconPipe,
 } from 'ui';
 
 import { placeApiErrors } from '../configuration/form-errors';
@@ -82,7 +83,7 @@ function fieldRow(value: FieldRowValue): FieldRow {
  */
 @Component({
   selector: 'app-request-type-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatSelectModule, MatSlideToggleModule, ReactiveFormsModule, TranslatableInput, TranslocoPipe],
+  imports: [IconPipe, MatButtonModule, MatDialogModule, MatFormFieldModule, MatIconModule, MatSelectModule, MatSlideToggleModule, ReactiveFormsModule, TranslatableInput, TranslocoPipe],
   styleUrl: './request-type-dialog.scss',
   templateUrl: './request-type-dialog.html',
 })

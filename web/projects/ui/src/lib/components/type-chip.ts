@@ -2,6 +2,8 @@ import { Component, computed, input } from '@angular/core';
 import { MatIconModule } from '@angular/material/icon';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { iconOrFallback } from '../icons/icon';
+
 /** Kinds of work item with a dedicated color (`--app-type-*` tokens): a configured type's color. */
 export type WorkItemKind = 'story' | 'bug' | 'task' | 'epic';
 
@@ -28,8 +30,8 @@ export class TypeChip {
   readonly kind = input.required<WorkItemKind>();
   /** Name of the type as configured in the project; defaults to the kind name. */
   readonly label = input<string | null>(null);
-  /** Icon of the type as configured (Material Symbols); defaults to the kind's. */
+  /** Icon of the type as configured (Material Symbols); defaults to the kind's, and to a generic icon when the font lacks it. */
   readonly iconName = input<string | null>(null);
 
-  protected readonly icon = computed(() => this.iconName() ?? ICONS[this.kind()]);
+  protected readonly icon = computed(() => iconOrFallback(this.iconName() ?? ICONS[this.kind()]));
 }

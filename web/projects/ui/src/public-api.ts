@@ -45,6 +45,7 @@ export * from './lib/forms/date-range';
 export * from './lib/forms/custom-fields';
 export * from './lib/forms/form-errors';
 export * from './lib/components/type-chip';
+export * from './lib/icons/icon';
 export * from './lib/components/member-chips';
 export * from './lib/components/resource-chips';
 export * from './lib/components/node-chips';

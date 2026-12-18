@@ -165,7 +165,12 @@ pub fn push_matches(qb: &mut QueryBuilder<Postgres>, scope: Scope, terms: &[Term
     qb.push("(i.search_vector @@ ");
     push_tsquery(qb, &query);
     if scope == Scope::All {
-        qb.push(" OR i.id IN (SELECT c.issue_id FROM comment c WHERE c.deleted_at IS NULL");
+        // Correlated: PostgreSQL probes the comments of the tickets the other
+        // conditions keep, or hashes the matching comments when they are
+        // many. `i.id IN (SELECT c.issue_id …)` always read every matching
+        // comment of the tenant: 4 s for one project on a common word
+        // (L17-US01, docs/en/developer-guide/load-tests.md).
+        qb.push(" OR EXISTS (SELECT 1 FROM comment c WHERE c.issue_id = i.id AND c.deleted_at IS NULL");
         push_audience(qb, audience);
         qb.push(" AND c.search_vector @@ ");
         push_tsquery(qb, &query);
