@@ -538,14 +538,26 @@ pub async fn expire(conn: &mut PgConnection, id: Uuid) -> Result<bool, sqlx::Err
     Ok(true)
 }
 
-/// Removes from `storage` those of `keys` no attachment of the current
-/// tenant refers to (again) by now; how many.
+/// Removes from `storage` those of `keys` that are files of the current
+/// tenant and that no attachment of it refers to (again) by now; how many.
+/// Row-level security hides the attachments of the other tenants: their
+/// files would look unused, so they are never removed here (L17-US02).
 pub async fn delete_objects(
     conn: &mut PgConnection,
     storage: &crate::storage::Storage,
     keys: &[String],
 ) -> Result<usize, ScanError> {
-    let unused = unreferenced(conn, keys).await?;
+    let Some(tenant) = crate::db::current_tenant(conn).await? else {
+        return Ok(0);
+    };
+    let (mine, foreign): (Vec<String>, Vec<String>) = keys
+        .iter()
+        .cloned()
+        .partition(|key| crate::storage::of_tenant(tenant, key));
+    if !foreign.is_empty() {
+        tracing::warn!(?foreign, "files of another tenant left alone");
+    }
+    let unused = unreferenced(conn, &mine).await?;
     for key in &unused {
         storage.delete(key).await?;
     }
