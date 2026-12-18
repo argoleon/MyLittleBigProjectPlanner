@@ -129,11 +129,11 @@ jobs:
           name: e2e-results
           path: web/dist/e2e/
           retention-days: 14
-      - name: Keep the Gantt benchmark's results
+      - name: Keep the front-end benchmarks' results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gantt-bench
+          name: web-bench
           path: web/dist/bench/
           if-no-files-found: ignore
           retention-days: 30
