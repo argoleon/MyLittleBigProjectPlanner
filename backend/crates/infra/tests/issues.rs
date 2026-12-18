@@ -446,3 +446,42 @@ async fn a_requester_finds_the_tickets_they_reported_in_a_project_newest_first()
         .unwrap();
     assert!(page.items.is_empty());
 }
+
+#[tokio::test]
+async fn several_tickets_read_at_once_name_their_people_as_one_read_alone() {
+    let db = TestDb::new().await;
+    let (plat, admin) = project(&db, &db.tenant_a, "PLAT").await;
+    let other = db.add_member(&db.tenant_a, TenantRole::Member).await.account_id;
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let first = create(&mut tx, plat, "PLAT", admin, "First").await;
+    let second = create(&mut tx, plat, "PLAT", admin, "Second").await;
+    let third = create(&mut tx, plat, "PLAT", other, "Third").await;
+    // The second is assigned to the reporter of the third, the third to its own.
+    for (ticket, assignee) in [(second.id, other), (third.id, other)] {
+        sqlx::query("UPDATE issue SET assignee_id = $2 WHERE id = $1")
+            .bind(ticket)
+            .bind(assignee)
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    let mut many = issues::find_many(&mut tx, &[first.id, second.id, third.id])
+        .await
+        .unwrap();
+    many.sort_by_key(|issue| issue.key_number);
+    let mut alone = Vec::new();
+    for id in [first.id, second.id, third.id] {
+        alone.push(issues::find(&mut tx, id).await.unwrap().unwrap());
+    }
+    let names = |issues: &[Issue]| {
+        issues
+            .iter()
+            .map(|i| (i.reporter_name.clone(), i.assignee_name.clone()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(&many), names(&alone));
+    assert!(many[0].reporter_name.is_some() && many[0].assignee_name.is_none());
+    assert_eq!(many[1].assignee_name, many[2].reporter_name);
+    assert!(many[2].assignee_name.is_some());
+    tx.commit().await.unwrap();
+}

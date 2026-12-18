@@ -1426,7 +1426,7 @@ mod tests {
         ));
         assert!(sql("priority >= high").contains("WHEN 'high' THEN 4 ELSE 5 END >= $1"));
         assert!(sql("text ~ outage").contains(
-            "(i.search_vector @@ (to_tsquery('mlbpp_fr', $1) || to_tsquery('mlbpp_en', $2)) OR i.id IN (SELECT c.issue_id FROM comment c"
+            "(i.search_vector @@ (to_tsquery('mlbpp_fr', $1) || to_tsquery('mlbpp_en', $2)) OR EXISTS (SELECT 1 FROM comment c WHERE c.issue_id = i.id AND"
         ));
         assert!(sql("summary ~ outage").contains("(i.search_vector @@ (to_tsquery('mlbpp_fr', $1)"));
         assert!(sql("NOT key = PLAT-1").contains("NOT COALESCE(("));

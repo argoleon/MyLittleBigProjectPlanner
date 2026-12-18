@@ -258,26 +258,47 @@ pub async fn is_below(conn: &mut PgConnection, ancestor: Uuid, candidate: Uuid) 
 }
 
 /// The tickets `ids` that exist, in no given order.
+///
+/// The names of their reporters and assignees are read once per person: a
+/// board or a search reads hundreds of tickets of a few people, and
+/// `app_member_name` twice per ticket made most of the time of the query
+/// (L17-US01, docs/en/developer-guide/load-tests.md).
 pub async fn find_many(conn: &mut PgConnection, ids: &[Uuid]) -> Result<Vec<Issue>, sqlx::Error> {
     if ids.is_empty() {
         return Ok(Vec::new());
     }
-    sqlx::query_as!(
+    let mut issues: Vec<Issue> = sqlx::query_as!(
         Row,
         r#"
         SELECT i.id, i.project_id, i.key, i.key_number, i.type_id, i.status_id, i.parent_id, i.summary,
-               i.description, i.priority, i.reporter_id, app_member_name(i.reporter_id) AS "reporter_name?", i.anonymous_requester_id,
+               i.description, i.priority, i.reporter_id, NULL::text AS "reporter_name?", i.anonymous_requester_id,
                (SELECT r.email FROM anonymous_requester r WHERE r.id = i.anonymous_requester_id) AS "anonymous_requester_email?", i.assignee_id,
-               app_member_name(i.assignee_id) AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
+               NULL::text AS "assignee_name?", i.start_date, i.due_date, i.fields, i.created_at, i.updated_at,
                i.version
         FROM issue i
         WHERE i.id = ANY($1)
         "#,
         ids
     )
-    .fetch_all(conn)
-    .await
-    .map(|rows| rows.into_iter().map(Issue::from).collect())
+    .fetch_all(&mut *conn)
+    .await?
+    .into_iter()
+    .map(Issue::from)
+    .collect();
+    let people: Vec<Uuid> = issues
+        .iter()
+        .flat_map(|issue| [issue.reporter_id, issue.assignee_id])
+        .flatten()
+        .collect::<std::collections::BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    let names = crate::audit::names(conn, &people).await?;
+    let name_of = |id: Option<Uuid>| id.and_then(|id| names.get(&id).cloned());
+    for issue in &mut issues {
+        issue.reporter_name = name_of(issue.reporter_id);
+        issue.assignee_name = name_of(issue.assignee_id);
+    }
+    Ok(issues)
 }
 
 /// Tickets matching `text` (L05-US03, until the query language of L06):

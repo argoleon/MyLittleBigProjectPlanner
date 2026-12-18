@@ -97,3 +97,24 @@ async fn readiness_covers_the_shared_services() {
         serde_json::json!({"postgres": "up", "valkey": "down"})
     );
 }
+
+/// Under load every connection of the pool can be busy for a while: the
+/// database still answers, so the API stays in the load balancer, which
+/// otherwise answered 503 to every request until its next check (L17-US01).
+#[tokio::test]
+async fn ready_while_every_connection_of_the_pool_is_busy() {
+    let db = TestDb::new().await;
+    let options = (*db.app_pool.connect_options()).clone();
+    let pool = PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await
+        .unwrap();
+    let busy = pool.acquire().await.unwrap();
+    let base = serve(AppState::new(pool, single(), common::offline_auth(&single()))).await;
+
+    let (status, body) = json(reqwest::get(format!("{base}/health/ready")).await.unwrap()).await;
+    assert_eq!(status, 200);
+    assert_eq!(body["checks"], serde_json::json!({"postgres": "up"}));
+    drop(busy);
+}

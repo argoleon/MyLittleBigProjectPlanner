@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT id AS \"id!\", app_member_name(id) AS \"name?\" FROM unnest($1::uuid[]) AS ids (id)",
+  "query": "SELECT account_id AS \"id!\", name AS \"name?\" FROM app_member_names($1::uuid[])",
   "describe": {
     "columns": [
       {
@@ -26,5 +26,5 @@
       null
     ]
   },
-  "hash": "2dca5ea94df81a2c1f2f9b819b85b298399ff6c35ee42f9b69ed4618784694b5"
+  "hash": "e33b0ef087387b90ae49f2937d192c2437477ce00a1e53252e1f0de7401ad219"
 }
