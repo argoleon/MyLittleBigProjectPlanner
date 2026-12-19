@@ -163,6 +163,17 @@ async fn run_jobs(api: &TestApi, db: &TestDb) {
     while runner.next_batch(&jobs).await == worker::Batch::Processed {}
 }
 
+/// Runs the queued jobs, then those waiting for the presigned upload URLs
+/// to expire: the removal of the uploads, whose scanned copies are kept.
+async fn run_jobs_once_urls_expired(api: &TestApi, db: &TestDb) {
+    run_jobs(api, db).await;
+    infra::sqlx::query("UPDATE job SET run_at = now() WHERE kind = 'storage.delete' AND status = 'queued'")
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    run_jobs(api, db).await;
+}
+
 /// A request to the API that does not follow redirects: the Location of a
 /// download is the presigned URL itself.
 fn no_redirect(api: &TestApi, tenant: &SeedTenant, path: &str) -> reqwest::RequestBuilder {
@@ -367,7 +378,7 @@ async fn sizes_quotas_and_viruses_are_refused_and_the_same_file_is_stored_once()
     // The same content twice: one object.
     upload(&api, t, None, "a.txt", b"same content").await;
     upload(&api, t, None, "b.txt", b"same content").await;
-    run_jobs(&api, &db).await;
+    run_jobs_once_urls_expired(&api, &db).await;
     assert_eq!(objects_of(t).await, 1);
     let (_, listed) = send(admin(&api, t, Method::GET, ATTACHMENTS)).await;
     assert!(listed.as_array().unwrap().iter().all(|a| a["status"] == "clean"));
@@ -390,7 +401,7 @@ async fn sizes_quotas_and_viruses_are_refused_and_the_same_file_is_stored_once()
 
     // The test virus: infected, removed, never downloadable.
     let virus = upload(&api, t, None, "invoice.exe", &testkit::eicar()).await;
-    run_jobs(&api, &db).await;
+    run_jobs_once_urls_expired(&api, &db).await;
     let (_, listed) = send(admin(&api, t, Method::GET, ATTACHMENTS)).await;
     let infected = listed
         .as_array()
@@ -462,7 +473,7 @@ async fn editors_attach_their_uploaders_and_moderators_remove_and_readers_only_r
     // The admin moderates.
     let (status, _) = send(admin(&api, a, Method::DELETE, &path(&theirs))).await;
     assert_eq!(status, 204);
-    run_jobs(&api, &db).await;
+    run_jobs_once_urls_expired(&api, &db).await;
     assert_eq!(objects_of(a).await, 0, "their content left the storage");
     let (_, activity) = send(admin(&api, a, Method::GET, "/api/v1/issues/PLAT-1/activity")).await;
     let actions: Vec<&str> = activity["items"]

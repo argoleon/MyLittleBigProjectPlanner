@@ -412,19 +412,41 @@ pub fn thumbnail(bytes: &[u8], kind: domain::attachments::ImageKind) -> Option<V
 async fn refuse(
     conn: &mut PgConnection,
     id: Uuid,
-    own: &str,
+    keys: &ScanKeys,
     signature: Option<String>,
 ) -> Result<Scanned, ScanError> {
     mark_refused(conn, id, signature.as_deref()).await?;
-    delete_objects_later(conn, &[own.to_owned()]).await?;
+    delete_objects_later(conn, std::slice::from_ref(&keys.copy)).await?;
+    keys.forget_upload(conn).await?;
     Ok(signature.map_or(Scanned::Rejected, Scanned::Infected))
 }
 
-/// Scans the attachment `id` of the current tenant: streams its upload
-/// from `storage` to the antivirus at `clamav`, computing its SHA-256 and
-/// size; then keeps it clean (deduplicated, with a thumbnail if it is an
-/// image), or records it infected or rejected and queues the removal of its
-/// content. Runs in the job's transaction; idempotent.
+/// The objects of a scan: the upload, which its presigned URL may still
+/// write to, and the copy the scan reads, which nothing else writes to.
+struct ScanKeys {
+    upload: String,
+    copy: String,
+}
+
+impl ScanKeys {
+    /// Queues the removal of the upload once its URL no longer works: what
+    /// the browser could still put there goes too.
+    async fn forget_upload(&self, conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+        let payload = serde_json::to_value(DeleteObjects {
+            keys: vec![self.upload.clone()],
+        })
+        .map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        crate::jobs::enqueue_in(conn, DELETE_OBJECTS_JOB, &payload, crate::storage::URL_LIFETIME).await?;
+        Ok(())
+    }
+}
+
+/// Scans the attachment `id` of the current tenant: copies its upload to a
+/// key no browser writes to, and streams that copy from `storage` to the
+/// antivirus at `clamav`, computing its SHA-256 and size; then keeps it
+/// clean (deduplicated, with a thumbnail if it is an image), or records it
+/// infected or rejected and queues the removal of its content. Runs in the
+/// job's transaction; idempotent.
 pub async fn scan(
     conn: &mut PgConnection,
     storage: &crate::storage::Storage,
@@ -441,10 +463,22 @@ pub async fn scan(
     if attachment.status != Status::Scanning {
         return Ok(Scanned::Skipped);
     }
-    let own = attachment.object_key.clone();
+    let tenant: Uuid = sqlx::query_scalar!(r#"SELECT app_current_tenant() AS "tenant!""#)
+        .fetch_one(&mut *conn)
+        .await?;
+    let keys = ScanKeys {
+        upload: attachment.object_key.clone(),
+        copy: crate::storage::file_key(tenant, id),
+    };
+    let own = keys.copy.clone();
     let declared = u64::try_from(attachment.size).unwrap_or(0);
-    let Some(mut body) = storage.read(&attachment.object_key).await? else {
-        return refuse(conn, id, &own, None).await;
+    // Not uploaded, or not the size signed: nothing to copy. (Some storages
+    // answer a copy of a missing object with a 400, not a 404.)
+    if storage.size_of(&keys.upload).await? != Some(declared) || !storage.copy(&keys.upload, &keys.copy).await? {
+        return refuse(conn, id, &keys, None).await;
+    }
+    let Some(mut body) = storage.read(&keys.copy).await? else {
+        return refuse(conn, id, &keys, None).await;
     };
 
     let mut antivirus = crate::antivirus::Scan::start(clamav).await?;
@@ -460,7 +494,7 @@ pub async fn scan(
         read += chunk.len() as u64;
         if read > declared {
             // Larger than announced: not read further.
-            return refuse(conn, id, &own, None).await;
+            return refuse(conn, id, &keys, None).await;
         }
         hasher.update(&chunk);
         antivirus.send(&chunk).await?;
@@ -472,11 +506,12 @@ pub async fn scan(
     }
     let verdict = antivirus.finish().await?;
     if read != declared {
-        return refuse(conn, id, &own, None).await;
+        return refuse(conn, id, &keys, None).await;
     }
     if let crate::antivirus::Verdict::Infected(signature) = verdict {
-        return refuse(conn, id, &own, Some(signature)).await;
+        return refuse(conn, id, &keys, Some(signature)).await;
     }
+    keys.forget_upload(conn).await?;
 
     let sha256 = hex(&hasher.finalize());
     let image = ImageKind::sniff(&kept);
@@ -499,9 +534,6 @@ pub async fn scan(
             .ok()
             .flatten();
         if let Some(png) = made {
-            let tenant: Uuid = sqlx::query_scalar!(r#"SELECT app_current_tenant() AS "tenant!""#)
-                .fetch_one(&mut *conn)
-                .await?;
             let key = crate::storage::thumbnail_key(tenant, id);
             storage.write(&key, png.into(), "image/png").await?;
             thumbnail_key = Some(key);
