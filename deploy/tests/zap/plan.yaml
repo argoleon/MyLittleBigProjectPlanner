@@ -67,6 +67,15 @@ jobs:
         url: https://localhost:18443/api/v1/(auth/sign-in|portal/[^/]+/password-reset)
         urlRegex: true
         parameter: email
+      # Accepted risk (security audit, L17-US03): the Swagger UI the API
+      # serves at /api/v1/docs bundles a DOMPurify with known advisories, and
+      # no Swagger UI release bundles a fixed one yet. It only sanitizes the
+      # API's own contract (loading another one from the URL is off), under
+      # a CSP allowing the page's own scripts only. Lowered to Low, on this
+      # file only: remove once Swagger UI bundles DOMPurify 3.5 or later.
+      - ruleId: 10003
+        newRisk: Low
+        url: https://localhost:18443/api/v1/docs/swagger-ui-bundle.js
       # The API contract lists its error codes, "Internal server error" among
       # them.
       - ruleId: 10023
