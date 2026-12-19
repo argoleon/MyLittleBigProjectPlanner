@@ -11,8 +11,10 @@
 //! storage at `S3_ENDPOINT`, plain HTTP inside the backend network.
 //!
 //! Every object of a tenant sits under its id: `<tenant>/uploads/<id>`,
-//! `<tenant>/thumbnails/<id>.png`, so a tenant's files are removed with its
-//! prefix.
+//! `<tenant>/files/<id>`, `<tenant>/thumbnails/<id>.png`, so a tenant's files
+//! are removed with its prefix. Browsers write to `uploads/` only, through a
+//! URL that works [`URL_LIFETIME`]: the scan copies an upload to `files/`
+//! first, and what it checked is what is served (L17-US03).
 
 use std::time::Duration;
 
@@ -57,6 +59,12 @@ pub fn of_tenant(tenant: Uuid, key: &str) -> bool {
 /// The key of an uploaded file of `tenant`.
 pub fn upload_key(tenant: Uuid, attachment: Uuid) -> String {
     format!("{tenant}/uploads/{attachment}")
+}
+
+/// The key of the scanned copy of an uploaded file of `tenant`: no
+/// presigned URL ever writes to it.
+pub fn file_key(tenant: Uuid, attachment: Uuid) -> String {
+    format!("{tenant}/files/{attachment}")
 }
 
 /// The key of the thumbnail of an attachment of `tenant`.
@@ -290,6 +298,45 @@ impl Storage {
             Ok(())
         } else {
             Err(Self::failed(response).await)
+        }
+    }
+
+    /// Copies `from` to `to` within the bucket, on the storage's side;
+    /// whether `from` existed.
+    pub async fn copy(&self, from: &str, to: &str) -> Result<bool, StorageError> {
+        let source = format!("/{}/{from}", self.bucket.name());
+        let mut action = self.bucket.put_object(Some(&self.credentials), to);
+        action.headers_mut().insert("x-amz-copy-source", source.clone());
+        let url = action.sign(URL_LIFETIME);
+        let mut request = Self::request(Method::PUT, &url, Bytes::new())?;
+        request.headers_mut().insert(
+            "x-amz-copy-source",
+            source
+                .parse()
+                .map_err(|_| StorageError::Request(format!("invalid key {from}")))?,
+        );
+        let response = self.send(request).await?;
+        match response.status() {
+            StatusCode::NOT_FOUND => Ok(false),
+            status if status.is_success() => {
+                // A copy can fail after its 200: the error is in the body.
+                let body = response
+                    .into_body()
+                    .collect()
+                    .await
+                    .map_err(|e| StorageError::Request(e.to_string()))?
+                    .to_bytes();
+                let body = String::from_utf8_lossy(&body);
+                if body.contains("<Error>") {
+                    Err(StorageError::Status {
+                        status: status.as_u16(),
+                        body: body.into_owned(),
+                    })
+                } else {
+                    Ok(true)
+                }
+            }
+            _ => Err(Self::failed(response).await),
         }
     }
 
