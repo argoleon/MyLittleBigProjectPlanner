@@ -143,6 +143,8 @@ export const ICON_NAMES: ReadonlySet<string> = new Set([
   'pin',
   'play_arrow',
   'play_circle',
+  'public',
+  'public_off',
   'publish',
   'report',
   'rocket_launch',

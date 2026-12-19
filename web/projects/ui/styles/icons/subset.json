@@ -142,6 +142,8 @@
     "pin",
     "play_arrow",
     "play_circle",
+    "public",
+    "public_off",
     "publish",
     "report",
     "rocket_launch",
@@ -196,5 +198,5 @@
     "width_full",
     "width_normal"
   ],
-  "sha256": "edd5e3e29201755f4c2ad81d0c5fb95903465a35e2f6a130504e92ab795db62f"
+  "sha256": "40a6e05013ccfbac28f5390c3a0721f2163588f088a40531f18ec0dba605181f"
 }
