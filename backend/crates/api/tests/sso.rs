@@ -229,7 +229,14 @@ async fn an_invalid_used_or_foreign_state_is_rejected() {
     // A genuine answer, brought to another tenant: refused, and spent.
     let (login_page, cookie) = leave(&api, &db.tenant_a, &provider).await;
     let back = testkit::provider_login(&login_page, ALICE).await;
-    let foreign = landing(&visit(&api, &back.replace("alpha.example.test", "beta.example.test"), None).await);
+    let foreign = landing(
+        &visit(
+            &api,
+            &back.replace("alpha.example.test", "beta.example.test"),
+            None,
+        )
+        .await,
+    );
     assert_eq!(foreign.location, sign_in_error(&db.tenant_b, "auth.oidc_failed"));
     assert!(foreign.session.is_none());
     let replayed = landing(&visit(&api, &back, cookie.as_deref()).await);
@@ -242,7 +249,11 @@ async fn an_invalid_used_or_foreign_state_is_rejected() {
     // A fresh one works, once.
     let (login_page, cookie) = leave(&api, &db.tenant_a, &provider).await;
     let back = testkit::provider_login(&login_page, ALICE).await;
-    assert!(landing(&visit(&api, &back, cookie.as_deref()).await).session.is_some());
+    assert!(
+        landing(&visit(&api, &back, cookie.as_deref()).await)
+            .session
+            .is_some()
+    );
     let again = landing(&visit(&api, &back, cookie.as_deref()).await);
     assert_eq!(again.location, sign_in_error(&db.tenant_a, "auth.oidc_failed"));
     assert!(again.session.is_none());

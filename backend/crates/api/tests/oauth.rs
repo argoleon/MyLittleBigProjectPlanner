@@ -507,7 +507,10 @@ async fn a_loopback_address_never_hides_another_host() {
     let (client_id, _) = register(&api, t, "public").await;
     // `http://127.0.0.1/cb` is registered: a browser sent to this address
     // goes to evil.example, 127.0.0.1:1 being user info (L17-US03).
-    for evil in ["http://127.0.0.1:1@evil.example/cb", "http://[::1]:1@evil.example/cb"] {
+    for evil in [
+        "http://127.0.0.1:1@evil.example/cb",
+        "http://[::1]:1@evil.example/cb",
+    ] {
         let mut asked = request(&client_id, "tickets:read");
         asked["redirect_uri"] = json!(evil);
         let (status, problem) = send(with_session(
@@ -533,7 +536,10 @@ async fn a_loopback_address_never_hides_another_host() {
             &format!("/api/v1/oauth/authorization?{}", query(&asked)),
         ))
         .await;
-        assert!(!answer.to_string().contains("evil.example"), "{evil}: {status} {answer}");
+        assert!(
+            !answer.to_string().contains("evil.example"),
+            "{evil}: {status} {answer}"
+        );
         asked["response_type"] = json!("code");
         let (status, problem) = send(
             with_session(&api, t, &session, Method::POST, "/api/v1/oauth/authorization")
@@ -760,7 +766,9 @@ async fn an_address_registers_a_bounded_number_of_applications() {
         send(
             api.anonymous(Method::POST, t, "/api/oauth/register")
                 .header("x-forwarded-for", ip)
-                .json(&json!({"client_name": "Assistant", "redirect_uris": ["https://assistant.example/cb"]})),
+                .json(
+                    &json!({"client_name": "Assistant", "redirect_uris": ["https://assistant.example/cb"]}),
+                ),
         )
     };
     // Unbounded, anyone could fill a tenant with clients (L17-US03).
@@ -769,7 +777,11 @@ async fn an_address_registers_a_bounded_number_of_applications() {
         assert_eq!(status, 201, "{client}");
     }
     let (status, refused) = register("192.0.2.70").await;
-    assert_eq!((status, refused["code"].as_str()), (429, Some("too_many_requests")), "{refused}");
+    assert_eq!(
+        (status, refused["code"].as_str()),
+        (429, Some("too_many_requests")),
+        "{refused}"
+    );
     let (status, client) = register("192.0.2.71").await;
     assert_eq!(status, 201, "another address: {client}");
 }

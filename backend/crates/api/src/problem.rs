@@ -714,7 +714,9 @@ impl ErrorCode {
             Self::AuthOidcNoMember => "No member of this organization has this account's email",
             Self::AuthOidcEmailUnverified => "The identity provider does not vouch for this account's email",
             Self::AuthSwitchFailed => "This switch link is invalid, expired or already used; sign in again",
-            Self::AuthSwitchSignIn => "Sign in to this organization: the sign-in of the one you come from does not apply here",
+            Self::AuthSwitchSignIn => {
+                "Sign in to this organization: the sign-in of the one you come from does not apply here"
+            }
             Self::OidcProviderDuplicate => "This identity provider is already configured",
             Self::OidcProviderUnreachable => "The identity provider cannot be reached or answered badly",
             Self::IdempotencyKeyInvalid => "The Idempotency-Key header is invalid",
