@@ -528,7 +528,7 @@ Permissions rely on roles granted on hierarchy nodes and inherited downwards. Po
 - **Retention**: unlimited for business data.
 - **Technical logs** containing IP addresses: limited, configurable retention (6 months by default, in line with CNIL recommendations).
 - **Erasure through anonymization**: name, email and avatar removed; the author appears as "Deleted user #1234" everywhere, history included. Content is kept, with an option to purge comments.
-- **Who can erase**: a tenant admin removes a member; erasing the global account is up to the user or the super admin. Anonymous portal requesters can be erased by their email.
+- **Who can erase**: a tenant admin removes a member; erasing the global account is up to the user or the super admin. The user confirms with their password; without one, a recent sign-in through the organization's identity provider is enough, if the account belongs to that organization alone. Anonymous portal requesters can be erased by their email.
 - **Right of access**: users can export their personal data as JSON.
 - **Backups**: erased data remains in backups until they rotate, as the operations documentation states.
 

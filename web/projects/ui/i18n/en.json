@@ -676,6 +676,7 @@
     "account": {
       "no_password": "Your organization signs you in: your account has no password to change.",
       "reauthentication_required": "Sign in again through your organization, then delete your account within 10 minutes.",
+      "password_required": "This account also belongs to other organizations: set a password first (“Forgot your password?” on the sign-in page), then delete it, or ask the platform administrator.",
       "platform_admin": "A platform super admin cannot be erased: another one must remove the role first."
     },
     "session": {
