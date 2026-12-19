@@ -281,7 +281,7 @@ fn ticket_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(issue_attachments::uploaded))
         .routes(routes!(issue_attachments::content))
         .routes(routes!(issue_attachments::thumbnail))
-        .routes(routes!(issue_attachments::delete))
+        .routes(routes!(issue_attachments::update, issue_attachments::delete))
         .routes(routes!(issue_changes::move_plan))
         .routes(routes!(issue_changes::move_issue))
         .routes(routes!(issue_reschedule::reschedule))

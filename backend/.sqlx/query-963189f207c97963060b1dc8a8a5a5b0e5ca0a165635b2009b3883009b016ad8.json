@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,\n               signature, uploaded_by, app_member_name(uploaded_by) AS \"uploader_name?\", scanned_at, created_at,\n               version\n        FROM attachment\n        WHERE issue_id = $1 AND status <> 'pending'\n        ORDER BY created_at, id\n        ",
+  "query": "\n        SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,\n               signature, uploaded_by, app_member_name(uploaded_by) AS \"uploader_name?\", visibility, scanned_at,\n               created_at, version\n        FROM attachment\n        WHERE issue_id = $1 AND status <> 'pending'\n        ORDER BY created_at, id\n        ",
   "describe": {
     "columns": [
       {
@@ -143,6 +143,17 @@
       },
       {
         "ordinal": 13,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "scanned_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -153,7 +164,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -164,7 +175,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -194,10 +205,11 @@
       true,
       true,
       null,
+      false,
       true,
       false,
       false
     ]
   },
-  "hash": "202df20de41ad65552d53ffbf28e8a19a536118f347f048740c928ce1ebbdec3"
+  "hash": "963189f207c97963060b1dc8a8a5a5b0e5ca0a165635b2009b3883009b016ad8"
 }

@@ -39,7 +39,7 @@ use utoipa::ToSchema;
 
 use crate::auth::ClientIp;
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
-use crate::issue_attachments::{attachment_of, browser_host, download_url, storage_of};
+use crate::issue_attachments::{browser_host, download_url, storage_of};
 use crate::members::require_member_admin;
 use crate::portal_auth::{email_locale, limit_ip, portal_at};
 use crate::portal_requests::{
@@ -528,7 +528,8 @@ pub async fn download(
     let storage = storage_of(&state)?;
     limit_ip(&state, "portal-tracking", &ip).await?;
     let (_, _, issue) = tracked(&mut tx, &slug, &body.token).await?;
-    let attachment = attachment_of(&mut tx, &issue, attachment_id, false).await?;
+    let attachment =
+        crate::portal_requests::shown_attachment_of(&mut tx, &issue, attachment_id, false).await?;
     let url = download_url(storage, &browser_host(&state, tx.slug(), &headers), &attachment)?;
     tx.commit().await?;
     Ok(ApiJson(DownloadLink { url }))

@@ -51,7 +51,7 @@
   } @else {
     <ul class="files">
       @for (attachment of attachments.value(); track attachment.id) {
-        <li class="file" [attr.data-status]="attachment.status">
+        <li class="file" [attr.data-status]="attachment.status" [attr.data-visibility]="attachment.visibility">
           @if (attachment.hasThumbnail) {
             <img class="thumbnail" [src]="thumbnailUrl(attachment)" alt="" loading="lazy" />
           } @else {
@@ -73,6 +73,18 @@
             }
           </div>
           <span class="scan" role="status">{{ 'issue.attachments.status.' + attachment.status | transloco }}</span>
+          <span class="visibility">{{ 'issue.attachments.' + attachment.visibility | transloco }}</span>
+          @if (canAttach()) {
+            <button
+              matIconButton
+              type="button"
+              class="visibility-toggle"
+              [attr.aria-label]="(attachment.visibility === 'public' ? 'issue.attachments.hideOf' : 'issue.attachments.showOf') | transloco: { name: attachment.name }"
+              (click)="toggleVisibility(attachment)"
+            >
+              <mat-icon aria-hidden="true">{{ attachment.visibility === 'public' ? 'public_off' : 'public' }}</mat-icon>
+            </button>
+          }
           @if (attachment.canDelete) {
             <button matIconButton type="button" class="remove" [attr.aria-label]="'issue.attachments.removeOf' | transloco: { name: attachment.name }" (click)="remove(attachment)">
               <mat-icon aria-hidden="true">delete</mat-icon>
