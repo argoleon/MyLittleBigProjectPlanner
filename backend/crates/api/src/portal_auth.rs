@@ -640,13 +640,27 @@ pub async fn sign_in(
         tx.tenant_id(),
         email.as_deref().unwrap_or(body.email.trim())
     );
-    if auth.limits.count(&ip_key).await? >= MAX_SIGN_INS_PER_IP {
+    // Tries are counted before the password is checked: guesses sent at
+    // once get no more (L17-US03). A success gives them back.
+    if !auth.limits.take(&ip_key, SIGN_IN_WINDOW, MAX_SIGN_INS_PER_IP).await? {
         return Err(auth.too_many(&ip_key).await);
     }
-    if auth.limits.count(&email_key).await? >= MAX_FAILED_SIGN_INS_PER_EMAIL {
+    if !auth
+        .limits
+        .take(&email_key, SIGN_IN_WINDOW, MAX_FAILED_SIGN_INS_PER_EMAIL)
+        .await?
+    {
+        auth.limits.release(&ip_key).await?;
         return Err(auth.too_many(&email_key).await);
     }
-    let portal = portal_at(&mut tx, &slug, false).await?;
+    let portal = match portal_at(&mut tx, &slug, false).await {
+        Ok(portal) => portal,
+        Err(problem) => {
+            auth.limits.release(&ip_key).await?;
+            auth.limits.release(&email_key).await?;
+            return Err(problem);
+        }
+    };
     let candidate = match &email {
         Some(email) => accounts::find_by_email(&mut tx, email).await?,
         None => None,
@@ -661,6 +675,7 @@ pub async fn sign_in(
         .map(|m| (m.account_type.reaches_internal_app(), m.active));
     match (password_sign_in(who, matches), member) {
         (PasswordSignIn::SignedIn, Some(member)) => {
+            auth.limits.release(&ip_key).await?;
             auth.limits.clear(&email_key).await?;
             let cookies = open_session(&state, &headers, tx.tenant_id(), member.account_id).await?;
             tx.commit().await?;
@@ -668,14 +683,11 @@ pub async fn sign_in(
             Ok(entry_response(Joining::SignIn, Some(cookies)))
         }
         (PasswordSignIn::OrganizationSignIn, _) => {
+            auth.limits.release(&ip_key).await?;
             auth.limits.clear(&email_key).await?;
             Err(Problem::new(ErrorCode::PortalOrganizationSignIn))
         }
-        _ => {
-            auth.limits.hit(&ip_key, SIGN_IN_WINDOW).await?;
-            auth.limits.hit(&email_key, SIGN_IN_WINDOW).await?;
-            Err(Problem::new(ErrorCode::AuthInvalidCredentials))
-        }
+        _ => Err(Problem::new(ErrorCode::AuthInvalidCredentials)),
     }
 }
 

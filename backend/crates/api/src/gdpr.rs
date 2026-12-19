@@ -268,17 +268,23 @@ pub async fn erase_me(
         hash,
     ) {
         (Reauthentication::Password, Some(hash)) => {
-            if auth.limits.count(&failures_key).await? >= MAX_FAILED_SIGN_INS_PER_EMAIL {
-                return Err(auth.too_many(&failures_key).await);
-            }
             let password = body.password.unwrap_or_default();
             if password.is_empty() {
                 errors.push(FieldError::new("password", "required"));
-            } else if !tokio::task::spawn_blocking(move || credentials::verify_password(&password, &hash))
-                .await?
-            {
-                auth.limits.hit(&failures_key, SIGN_IN_WINDOW).await?;
-                errors.push(FieldError::new("password", "incorrect"));
+            } else {
+                // Counted before the check: guesses sent at once get no more.
+                if !auth
+                    .limits
+                    .take(&failures_key, SIGN_IN_WINDOW, MAX_FAILED_SIGN_INS_PER_EMAIL)
+                    .await?
+                {
+                    return Err(auth.too_many(&failures_key).await);
+                }
+                if tokio::task::spawn_blocking(move || credentials::verify_password(&password, &hash)).await? {
+                    auth.limits.release(&failures_key).await?;
+                } else {
+                    errors.push(FieldError::new("password", "incorrect"));
+                }
             }
         }
         (Reauthentication::RecentSso, _) => {}

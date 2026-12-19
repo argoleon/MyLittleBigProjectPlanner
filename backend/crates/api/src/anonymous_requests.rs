@@ -317,9 +317,14 @@ pub async fn submit(
         .ok_or_else(|| Problem::validation(vec![FieldError::new("email", "email")]))?;
     let limits = &state.auth.limits;
     let (ip_key, email_key) = (ip_key(tenant, &ip), email_key(tenant, &email));
-    let ip_count = limits.count(&ip_key).await?;
-    let email_count = limits.count(&email_key).await?;
+    // Counted before the request is made, given back if it is not:
+    // requests sent at once get no more than the limit (L17-US03).
+    let ip_count = limits.hit(&ip_key, ANONYMOUS_WINDOW).await?.saturating_sub(1);
+    let email_count = limits.hit(&email_key, ANONYMOUS_WINDOW).await?.saturating_sub(1);
     if screen(honeypot, solved, ip_count, email_count, state.anonymous_limit) == Screening::TooMany {
+        // A refused request does not count either.
+        limits.release(&ip_key).await?;
+        limits.release(&email_key).await?;
         let key = if ip_count >= state.anonymous_limit {
             &ip_key
         } else {
@@ -327,26 +332,36 @@ pub async fn submit(
         };
         return Err(state.auth.too_many(key).await);
     }
-    ensure_open(&portal)?;
-    let statuses = Statuses::of(&mut tx, &portal).await?;
-    let issue = create(&mut tx, &portal, &statuses, &body.request, None)
-        .await
-        .map_err(|mut problem| {
-            // The form's fields sit under `request` in this body.
-            for error in &mut problem.errors {
-                error.field = format!("request.{}", error.field);
-            }
-            problem
-        })?;
-    let requester = repo::requester_of(&mut tx, &email).await?;
-    repo::set_requester(&mut tx, issue.id, requester.id).await?;
-    // The worker emails the acknowledgment with a tracking link, in this
-    // language (L13-US06).
-    let locale = email_locale(None, &accept, tx.default_locale());
-    infra::portal_emails::set_requester_locale(&mut tx, requester.id, &locale).await?;
-    tx.commit().await?;
-    limits.hit(&ip_key, ANONYMOUS_WINDOW).await?;
-    limits.hit(&email_key, ANONYMOUS_WINDOW).await?;
+    let made: Result<_, Problem> = async {
+        ensure_open(&portal)?;
+        let statuses = Statuses::of(&mut tx, &portal).await?;
+        let issue = create(&mut tx, &portal, &statuses, &body.request, None)
+            .await
+            .map_err(|mut problem| {
+                // The form's fields sit under `request` in this body.
+                for error in &mut problem.errors {
+                    error.field = format!("request.{}", error.field);
+                }
+                problem
+            })?;
+        let requester = repo::requester_of(&mut tx, &email).await?;
+        repo::set_requester(&mut tx, issue.id, requester.id).await?;
+        // The worker emails the acknowledgment with a tracking link, in
+        // this language (L13-US06).
+        let locale = email_locale(None, &accept, tx.default_locale());
+        infra::portal_emails::set_requester_locale(&mut tx, requester.id, &locale).await?;
+        tx.commit().await?;
+        Ok((issue, requester))
+    }
+    .await;
+    let (issue, requester) = match made {
+        Ok(made) => made,
+        Err(problem) => {
+            limits.release(&ip_key).await?;
+            limits.release(&email_key).await?;
+            return Err(problem);
+        }
+    };
     tracing::info!(
         target: "audit",
         requester = %requester.id,
