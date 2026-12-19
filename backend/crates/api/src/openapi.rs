@@ -501,6 +501,10 @@ mod tests {
             "DELETE /api/v1/issues/{idOrKey}/attachments/{attachmentId}",
             IMMUTABLE,
         ),
+        (
+            "PATCH /api/v1/issues/{idOrKey}/attachments/{attachmentId}",
+            "an attachment's visibility, its only changeable value, set as a whole",
+        ),
         ("DELETE /api/v1/issues/{idOrKey}/links/{linkId}", IMMUTABLE),
         (
             "PATCH /api/v1/issues/{idOrKey}/links/{linkId}",
