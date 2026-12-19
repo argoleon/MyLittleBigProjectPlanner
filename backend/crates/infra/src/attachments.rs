@@ -192,6 +192,33 @@ pub async fn used_bytes(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
     .await
 }
 
+/// Serializes the announcements of the current tenant until the
+/// transaction ends: each one checks the quota once the previous one is
+/// recorded (L17-US03).
+pub async fn lock_quota(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended('attachment-quota:' || app_current_tenant()::text, 0))")
+        .execute(conn)
+        .await?;
+    Ok(())
+}
+
+/// The uploads of `account` in the current tenant: announced and not sent,
+/// and the bytes attached in the last 24 hours (not refused).
+pub async fn uploader_usage(conn: &mut PgConnection, account: Uuid) -> Result<(i64, i64), sqlx::Error> {
+    let row = sqlx::query!(
+        r#"
+        SELECT count(*) FILTER (WHERE status = 'pending') AS "pending!",
+               coalesce(sum(size) FILTER (WHERE status IN ('pending', 'scanning', 'clean')), 0)::bigint AS "bytes!"
+        FROM attachment
+        WHERE uploaded_by = $1 AND created_at > now() - interval '24 hours'
+        "#,
+        account
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok((row.pending, row.bytes))
+}
+
 /// The storage quota of the current tenant, in bytes; none: unlimited.
 pub async fn quota(conn: &mut PgConnection) -> Result<Option<i64>, sqlx::Error> {
     sqlx::query_scalar!(r#"SELECT storage_quota_bytes FROM tenant WHERE id = app_current_tenant()"#)

@@ -19,7 +19,10 @@
 use axum::extract::State;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use domain::attachments::{Acting, Status, UploadRefusal, can_delete, check_upload, clean_name};
+use domain::attachments::{
+    Acting, Status, UploadRefusal, UploaderRefusal, UploaderUsage, can_delete, check_upload, check_uploader,
+    clean_name,
+};
 use domain::permissions::Permission;
 use domain::validation::FieldError;
 use infra::attachments::{self as repo, Attachment, AttachmentJob, NewAttachment};
@@ -176,9 +179,11 @@ pub(crate) async fn attachment_of(
 }
 
 /// Records the file `body` announces for `issue`, uploaded by `uploader`,
-/// once its size fits the maximum and the tenant's quota: the attachment,
-/// pending, and the URL to `PUT` it to through `host`. Forgotten if the
-/// upload never comes.
+/// once its size fits the maximum and the tenant's quota, the uploader
+/// having few uploads waiting and, for a portal requester, room in its
+/// `daily_limit`: the attachment, pending, and the URL to `PUT` it to
+/// through `host`. Forgotten if the upload never comes.
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn announce(
     conn: &mut sqlx::PgConnection,
     storage: &Storage,
@@ -186,11 +191,34 @@ pub(crate) async fn announce(
     host: &str,
     issue: &Issue,
     uploader: Uuid,
+    daily_limit: Option<u64>,
     body: &NewAttachmentBody,
 ) -> Result<(Attachment, String), Problem> {
     let Some(name) = clean_name(&body.name) else {
         return Err(Problem::validation(vec![FieldError::new("name", "required")]));
     };
+    repo::lock_quota(conn).await?;
+    let (pending, last_day_bytes) = repo::uploader_usage(conn, uploader).await?;
+    let usage = UploaderUsage {
+        pending: u64::try_from(pending).unwrap_or(0),
+        last_day_bytes: u64::try_from(last_day_bytes).unwrap_or(0),
+    };
+    match check_uploader(body.size, usage, daily_limit) {
+        Ok(()) => {}
+        Err(UploaderRefusal::TooManyPending) => {
+            return Err(Problem::new(ErrorCode::TooManyRequests)
+                .with_detail(format!(
+                    "{} uploads announced and not sent: send them, or retry later",
+                    domain::attachments::MAX_PENDING_UPLOADS
+                ))
+                .with_retry_after(std::time::Duration::from_secs(60)));
+        }
+        Err(UploaderRefusal::DailyLimit) => {
+            return Err(Problem::new(ErrorCode::TooManyRequests)
+                .with_detail("the files attached in the last 24 hours reach the limit")
+                .with_retry_after(std::time::Duration::from_secs(3600)));
+        }
+    }
     let used = u64::try_from(repo::used_bytes(conn).await?).unwrap_or(0);
     let quota = repo::quota(conn).await?.and_then(|q| u64::try_from(q).ok());
     match check_upload(body.size, storage.max_attachment_bytes(), used, quota) {
@@ -397,6 +425,7 @@ pub async fn list(
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 413, description = "`attachment.too_large`, or `attachment.quota_exceeded`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 429, description = "`too_many_requests`: 10 files of this account announced and not uploaded yet", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 503, description = "`storage.unavailable`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -417,7 +446,7 @@ pub async fn create(
     let host = browser_host(&state, tx.slug(), &headers);
     let uploader = tx.account_id();
     let tenant = tx.tenant_id();
-    let (attachment, upload_url) = announce(&mut tx, storage, tenant, &host, &issue, uploader, &body).await?;
+    let (attachment, upload_url) = announce(&mut tx, storage, tenant, &host, &issue, uploader, None, &body).await?;
     tx.commit().await?;
     Ok((
         StatusCode::CREATED,

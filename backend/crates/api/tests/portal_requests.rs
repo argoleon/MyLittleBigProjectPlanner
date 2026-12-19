@@ -564,6 +564,41 @@ async fn run_jobs(api: &TestApi, db: &TestDb) {
 }
 
 #[tokio::test]
+async fn a_requester_attaches_a_bounded_volume_a_day() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let s = setup(&api, a).await;
+    let (_, me) = requester(&db, &api, a, AccountType::External).await;
+    let (status, created) = send(by(&api, a, &me, Method::POST, REQUESTS).json(&mailbox(&s))).await;
+    assert_eq!(status, 201, "{created}");
+    let attachments = format!("{REQUESTS}/SUP-1/attachments");
+    // The organization's storage is not a requester's to fill (L17-US03).
+    let largest = 50 * 1024 * 1024;
+    for i in 0..domain::attachments::REQUESTER_DAILY_BYTES / largest {
+        let (status, body) = send(
+            by(&api, a, &me, Method::POST, &attachments).json(&json!({"name": format!("{i}.bin"), "size": largest})),
+        )
+        .await;
+        assert_eq!(status, 201, "{body}");
+    }
+    let (status, refused) =
+        send(by(&api, a, &me, Method::POST, &attachments).json(&json!({"name": "more.txt", "size": 1}))).await;
+    assert_problem(status, &refused, 429, "too_many_requests");
+    // Another requester is not held back.
+    let (_, other) = requester(&db, &api, a, AccountType::External).await;
+    let (status, theirs) = send(by(&api, a, &other, Method::POST, REQUESTS).json(&mailbox(&s))).await;
+    assert_eq!(status, 201, "{theirs}");
+    let key = theirs["key"].as_str().unwrap();
+    let (status, body) = send(
+        by(&api, a, &other, Method::POST, &format!("{REQUESTS}/{key}/attachments"))
+            .json(&json!({"name": "a.txt", "size": 1})),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+}
+
+#[tokio::test]
 async fn a_requester_attaches_files_scanned_before_they_download() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;
