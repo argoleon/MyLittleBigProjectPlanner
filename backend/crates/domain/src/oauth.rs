@@ -44,6 +44,12 @@ pub const CLIENT_NAME_MAX_CHARS: usize = 100;
 /// Most redirect URIs of a client.
 pub const MAX_REDIRECT_URIS: usize = 10;
 
+/// Dynamic registrations from one address in [`REGISTRATION_WINDOW`]: an
+/// assistant registers once per user setup, a flood of clients is refused
+/// (L17-US03).
+pub const MAX_REGISTRATIONS_PER_ADDRESS: u32 = 20;
+pub const REGISTRATION_WINDOW: std::time::Duration = std::time::Duration::from_secs(3600);
+
 /// Longest redirect URI, in bytes.
 pub const REDIRECT_URI_MAX_LEN: usize = 2000;
 

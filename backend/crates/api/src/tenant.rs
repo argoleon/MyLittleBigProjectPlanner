@@ -225,7 +225,20 @@ impl DerefMut for PublicTenantTx {
 impl FromRequestParts<AppState> for PublicTenantTx {
     type Rejection = Problem;
 
+    /// The tenant of a public route. A request sent with a credential was
+    /// left uncounted by the quota middleware for that credential's check;
+    /// a public route checks none, so the request counts for its address,
+    /// as without one: a made-up header buys nothing (L17-US03).
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
+        let ip = crate::auth::client_ip_of(&parts.headers, &parts.extensions);
+        crate::api_quota::count(parts, state, &[crate::api_quota::Counter::Address(ip)]).await?;
+        Self::open(parts, state).await
+    }
+}
+
+impl PublicTenantTx {
+    /// The tenant of the request's host, in a transaction set to it.
+    async fn open(parts: &Parts, state: &AppState) -> Result<Self, Problem> {
         let host = parts
             .headers
             .get(HOST)
@@ -445,7 +458,7 @@ impl TenantTx {
     /// active internal member.
     async fn load(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
         // The tenant first: an unknown host is a 404 whoever asks.
-        let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
+        let mut inner = PublicTenantTx::open(parts, state).await?;
         let (session_token, session) = state.auth.session_of(parts, inner.tenant_id).await?;
         let member =
             active_internal_member(&mut inner, session.account_id, ErrorCode::Unauthenticated).await?;
@@ -471,7 +484,7 @@ impl TenantTx {
         if value.starts_with(domain::oauth::ACCESS_TOKEN_PREFIX) {
             return Self::load_oauth(parts, state, value).await;
         }
-        let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
+        let mut inner = PublicTenantTx::open(parts, state).await?;
         let invalid = || Problem::new(ErrorCode::TokenInvalid);
         let (lookup, secret) = parse_token(value).ok_or_else(invalid)?;
         // Row-level security: a token of another tenant is not found.
@@ -521,7 +534,7 @@ impl TenantTx {
     /// application of the OAuth access token `value` (L15-US03), if the
     /// operation of the request accepts the scopes they granted.
     async fn load_oauth(parts: &mut Parts, state: &AppState, value: &str) -> Result<Self, Problem> {
-        let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
+        let mut inner = PublicTenantTx::open(parts, state).await?;
         let now = time::OffsetDateTime::now_utc();
         // Row-level security: a token of another tenant is not found.
         let token = infra::oauth::find_access_token(&mut inner, value, now)
@@ -797,7 +810,7 @@ impl FromRequestParts<AppState> for PortalTx {
     type Rejection = Problem;
 
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
-        let mut inner = PublicTenantTx::from_request_parts(parts, state).await?;
+        let mut inner = PublicTenantTx::open(parts, state).await?;
         let (session_token, session) = match state.auth.session_of(parts, inner.tenant_id).await {
             Ok((token, session)) => (Some(token), Some(session)),
             // No session in this tenant: an anonymous visitor.

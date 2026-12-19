@@ -523,7 +523,23 @@ async fn revoke(mut tx: PublicTenantTx, headers: HeaderMap, body: Bytes) -> Resp
 // --- Dynamic registration --------------------------------------------------------------------------
 
 /// `POST /api/oauth/register` (RFC 7591).
-async fn register(mut tx: PublicTenantTx, body: Bytes) -> Response {
+async fn register(
+    State(state): State<AppState>,
+    crate::auth::ClientIp(ip): crate::auth::ClientIp,
+    mut tx: PublicTenantTx,
+    body: Bytes,
+) -> Response {
+    let key = format!("oauth-register:{}:{ip}", tx.tenant_id());
+    match state
+        .auth
+        .limits
+        .take(&key, domain::oauth::REGISTRATION_WINDOW, domain::oauth::MAX_REGISTRATIONS_PER_ADDRESS)
+        .await
+    {
+        Ok(true) => {}
+        Ok(false) => return state.auth.too_many(&key).await.into_response(),
+        Err(e) => return Problem::from(e).into_response(),
+    }
     let outcome = registration(&mut tx, &body).await;
     match outcome {
         Ok(response) => match tx.commit().await {
