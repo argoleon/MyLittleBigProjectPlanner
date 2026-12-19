@@ -461,3 +461,34 @@ async fn an_upload_that_never_came_is_forgotten() {
     assert_eq!(attachments::find(&mut tx, never.id).await.unwrap(), None);
     assert_eq!(queued_deletions(&mut tx).await, [never.object_key]);
 }
+
+/// A file of tenant B named in a deletion queued by tenant A stays: no
+/// attachment of A refers to it, but it is not A's (L17-US02-T02).
+#[tokio::test]
+async fn a_deletion_of_one_tenant_never_removes_the_files_of_another() {
+    let db = TestDb::new().await;
+    let storage = testkit::storage().await;
+    let foreign = upload_key(db.tenant_b.id, new_id());
+    storage
+        .write(&foreign, b"of tenant B".to_vec().into(), "text/plain")
+        .await
+        .unwrap();
+    let mine = upload_key(db.tenant_a.id, new_id());
+    storage
+        .write(&mine, b"of tenant A".to_vec().into(), "text/plain")
+        .await
+        .unwrap();
+
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let removed = attachments::delete_objects(&mut tx, &storage, &[foreign.clone(), mine.clone()])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(removed, 1);
+    assert!(
+        storage.size_of(&foreign).await.unwrap().is_some(),
+        "B's file removed"
+    );
+    assert!(storage.size_of(&mine).await.unwrap().is_none());
+}

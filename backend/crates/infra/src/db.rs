@@ -83,6 +83,14 @@ pub async fn set_tenant(conn: &mut PgConnection, tenant_id: Uuid) -> Result<(), 
     Ok(())
 }
 
+/// The tenant of the current transaction (`app_current_tenant()`), the one
+/// row-level security applies; `None` outside a tenant context.
+pub async fn current_tenant(conn: &mut PgConnection) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(r#"SELECT app_current_tenant() AS "tenant""#)
+        .fetch_one(conn)
+        .await
+}
+
 /// Records the signed-in account in the current transaction
 /// (`app.account_id`): `app_my_memberships()` answers for it only.
 pub async fn set_account(conn: &mut PgConnection, account_id: Uuid) -> Result<(), sqlx::Error> {

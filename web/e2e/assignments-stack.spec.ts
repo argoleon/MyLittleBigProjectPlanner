@@ -156,6 +156,20 @@ test('an overloading assignment is shown day by day, refused, then forced and tr
   expect(await accessibilityViolations(page), 'resource assignments').toEqual([]);
 
   // The heatmap, filtered on the project: the resource's week overloads (L08-US06).
+  // Its weeks are recomputed by the worker a few seconds after a change
+  // (specification §8): wait until the 8 h week is served.
+  const monday = new Date(wednesday - 2 * DAY).toISOString().slice(0, 10);
+  const sunday = new Date(wednesday + 4 * DAY).toISOString().slice(0, 10);
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (query) => {
+          const heatmap = (await (await fetch(`/api/v1/workload/heatmap?${query}`)).json()) as { rows: { load: number[] }[] };
+          return heatmap.rows[0]?.load[0];
+        }, `scale=week&from=${monday}&to=${sunday}&resourceId=${resource}`),
+      { timeout: 30_000 },
+    )
+    .toBe(480);
   await page.goto('/workload');
   await expect(page).toHaveURL(/\/workload\/heatmap$/);
   await expect(page.locator('ui-heatmap canvas')).toBeVisible();

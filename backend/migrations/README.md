@@ -36,7 +36,7 @@ SELECT app_setup_business_table('widget');
 
 `app_setup_business_table` enables and forces row-level security with the `tenant_isolation` policy, grants read and write access to `mlbpp_app`, and maintains `updated_at`.
 
-The `rls_check` integration test fails the build if a table in `public` lacks row-level security, a policy or a `tenant_id` column. Only `tenant` (keyed by its own id) and, later, `account` (global accounts, specification §3) are exempt from `tenant_id`.
+The integration tests of `crates/infra/tests/rls.rs` fail the build if a table in `public` (partitions made later included) lacks row-level security, a policy or a `tenant_id` column, if a role can bypass row-level security, or if a `SECURITY DEFINER` function does not pin its `search_path`. Only the global tables of `infra::db::TENANT_ID_EXEMPT` (`tenant`, keyed by its own id, `account` and the account's own data, specification §3) are exempt from `tenant_id`. See [Tenant isolation](../../docs/en/developer-guide/tenant-isolation.md).
 
 ## Tenant context
 

@@ -46,6 +46,14 @@ pub enum StorageError {
     Status { status: u16, body: String },
 }
 
+/// Whether `key` is a file of `tenant`: every key starts with its tenant's
+/// id (uploads, thumbnails, logos, exports). A job of one tenant deletes no
+/// other file, whatever its payload says (L17-US02).
+pub fn of_tenant(tenant: Uuid, key: &str) -> bool {
+    key.strip_prefix(&format!("{tenant}/"))
+        .is_some_and(|rest| !rest.is_empty() && !rest.split('/').any(|part| part == ".." || part.is_empty()))
+}
+
 /// The key of an uploaded file of `tenant`.
 pub fn upload_key(tenant: Uuid, attachment: Uuid) -> String {
     format!("{tenant}/uploads/{attachment}")
@@ -353,6 +361,27 @@ mod tests {
             "00000000-0000-0000-0000-000000000001/uploads/00000000-0000-0000-0000-000000000002"
         );
         assert!(thumbnail_key(tenant, file).starts_with(&format!("{tenant}/thumbnails/")));
+    }
+
+    #[test]
+    fn a_key_is_of_the_tenant_it_starts_with_and_of_no_other() {
+        let tenant = Uuid::now_v7();
+        let other = Uuid::now_v7();
+        let file = Uuid::now_v7();
+        assert!(of_tenant(tenant, &upload_key(tenant, file)));
+        assert!(of_tenant(tenant, &thumbnail_key(tenant, file)));
+        assert!(!of_tenant(other, &upload_key(tenant, file)));
+        for key in [
+            String::new(),
+            format!("{tenant}"),
+            format!("{tenant}/"),
+            format!("{tenant}x/uploads/{file}"),
+            format!("{tenant}/../{other}/uploads/{file}"),
+            format!("{tenant}//uploads"),
+            format!("/{tenant}/uploads/{file}"),
+        ] {
+            assert!(!of_tenant(tenant, &key), "{key}");
+        }
     }
 
     #[test]
