@@ -676,6 +676,7 @@
     "account": {
       "no_password": "Votre organisation vous connecte : votre compte n’a pas de mot de passe à changer.",
       "reauthentication_required": "Reconnectez-vous par votre organisation, puis supprimez votre compte dans les 10 minutes.",
+      "password_required": "Ce compte appartient aussi à d’autres organisations : définissez d’abord un mot de passe (« Mot de passe oublié ? » sur la page de connexion), puis supprimez-le, ou demandez-le à l’administrateur de la plateforme.",
       "platform_admin": "Un super administrateur de la plateforme ne peut pas être effacé : un autre doit d’abord lui retirer ce rôle."
     },
     "session": {

@@ -127,6 +127,7 @@ pub enum ErrorCode {
     AccountNoPassword,
     SessionCurrent,
     AccountReauthenticationRequired,
+    AccountPasswordRequired,
     AccountPlatformAdmin,
     ExportPending,
     NodeKeyTaken,
@@ -210,7 +211,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 152] = [
+    pub const ALL: [Self; 153] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -294,6 +295,7 @@ impl ErrorCode {
         Self::AccountNoPassword,
         Self::SessionCurrent,
         Self::AccountReauthenticationRequired,
+        Self::AccountPasswordRequired,
         Self::AccountPlatformAdmin,
         Self::ExportPending,
         Self::NodeKeyTaken,
@@ -450,6 +452,7 @@ impl ErrorCode {
             Self::AccountNoPassword => "account.no_password",
             Self::SessionCurrent => "session.current",
             Self::AccountReauthenticationRequired => "account.reauthentication_required",
+            Self::AccountPasswordRequired => "account.password_required",
             Self::AccountPlatformAdmin => "account.platform_admin",
             Self::ExportPending => "export.pending",
             Self::NodeKeyTaken => "node.key_taken",
@@ -551,6 +554,7 @@ impl ErrorCode {
             Self::Forbidden
             | Self::PermissionDenied
             | Self::AccountReauthenticationRequired
+            | Self::AccountPasswordRequired
             | Self::CsrfInvalid
             | Self::InsufficientScope
             | Self::SessionRequired
@@ -769,6 +773,9 @@ impl ErrorCode {
             Self::SessionCurrent => "This is the session of the request: sign out instead",
             Self::AccountReauthenticationRequired => {
                 "Sign in again through your organization, then erase your account within 10 minutes"
+            }
+            Self::AccountPasswordRequired => {
+                "This account also belongs to other organizations: set a password to erase it, or ask the platform administrator"
             }
             Self::AccountPlatformAdmin => {
                 "A platform super admin cannot be erased: another one removes the role first"
@@ -1289,7 +1296,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 145] = [
+        let expected: [(ErrorCode, u16); 146] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1361,6 +1368,7 @@ mod tests {
             (ErrorCode::AccountNoPassword, 409),
             (ErrorCode::SessionCurrent, 409),
             (ErrorCode::AccountReauthenticationRequired, 403),
+            (ErrorCode::AccountPasswordRequired, 403),
             (ErrorCode::AccountPlatformAdmin, 409),
             (ErrorCode::ExportPending, 409),
             (ErrorCode::NodeKeyTaken, 409),

@@ -90,6 +90,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'account.no_password',
   'session.current',
   'account.reauthentication_required',
+  'account.password_required',
   'account.platform_admin',
   'export.pending',
   'node.key_taken',
