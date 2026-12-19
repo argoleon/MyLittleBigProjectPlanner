@@ -17,7 +17,11 @@ pub mod tools;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::body::Body;
+use axum::extract::Request;
 use axum::http::{StatusCode, header};
+use axum::middleware::Next;
+use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use infra::health::Dependency;
 use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
@@ -58,6 +62,7 @@ pub fn app(api: ApiClient) -> Router {
     Router::new()
         .route_service(MCP_PATH, mcp)
         .route_layer(axum::middleware::from_fn_with_state(api, auth::authenticate))
+        .route_layer(axum::middleware::from_fn(read_body_first))
         .route(
             infra::health::LIVE_PATH,
             get(|| async {
@@ -83,4 +88,29 @@ pub fn app(api: ApiClient) -> Router {
                 }
             }),
         )
+}
+
+/// Reads the whole request body before authenticating, within
+/// [`MAX_REQUEST_BYTES`]. A request refused without its body being read (no
+/// token) would otherwise make the server drop the connection after the
+/// answer: the reverse proxy, which keeps connections open and reuses them
+/// for other requests, then fails the next one sent on it (502 or 500).
+async fn read_body_first(request: Request, next: Next) -> Response {
+    let (parts, body) = request.into_parts();
+    match axum::body::to_bytes(body, MAX_REQUEST_BYTES).await {
+        Ok(bytes) => next.run(Request::from_parts(parts, Body::from(bytes))).await,
+        Err(error) => {
+            let too_large = error
+                .into_inner()
+                .downcast_ref::<http_body_util::LengthLimitError>()
+                .is_some();
+            let status = if too_large {
+                StatusCode::PAYLOAD_TOO_LARGE
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            // The rest of the body is left unread: the connection ends.
+            (status, [(header::CONNECTION, "close")]).into_response()
+        }
+    }
 }

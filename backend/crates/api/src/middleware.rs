@@ -4,7 +4,8 @@
 //! request ID (generated if absent), tracing span carrying it (one INFO log
 //! line per request; trace continued from the caller's `traceparent`),
 //! request ID echoed on the response, request duration metric, Problem
-//! Details for framework errors, panic catcher, timeout, body size limit.
+//! Details for framework errors, panic catcher, timeout, body size limit,
+//! whole body read before routing.
 //! The tenant transaction is opened per handler by the `TenantTx` extractor.
 
 use std::time::{Duration, Instant};
@@ -90,6 +91,7 @@ pub fn with_middleware(router: Router, settings: &HttpSettings) -> Router {
         ));
 
     router
+        .layer(axum::middleware::from_fn(read_body_first))
         .layer(inner)
         .layer(axum::middleware::map_response(problem_for_framework_errors))
         .layer(outer)
@@ -193,6 +195,13 @@ async fn problem_for_framework_errors(response: Response) -> Response {
         return response;
     };
     let (mut parts, _) = response.into_parts();
+    if status == StatusCode::PAYLOAD_TOO_LARGE {
+        // Refused from its Content-Length, the body is left unread: the
+        // connection ends, and the reverse proxy must not reuse it.
+        parts
+            .headers
+            .insert(header::CONNECTION, HeaderValue::from_static("close"));
+    }
     let problem = Problem::new(code).into_response();
     parts.status = problem.status();
     parts.headers.remove(header::CONTENT_LENGTH);
@@ -200,6 +209,32 @@ async fn problem_for_framework_errors(response: Response) -> Response {
         .headers
         .insert(header::CONTENT_TYPE, HeaderValue::from_static(PROBLEM_JSON));
     Response::from_parts(parts, problem.into_body())
+}
+
+/// Reads the whole request body before routing, within the body size limit
+/// and the timeout around it. A request answered without its body being read
+/// (unknown route, refused session, quota) would otherwise make the server
+/// drop the connection after the answer: the reverse proxy, which keeps
+/// connections open and reuses them for other users' requests, then fails
+/// the next write sent on it (502 or 500). Every route buffers its body
+/// anyway: files go to the object storage, never through the API.
+async fn read_body_first(request: Request, next: Next) -> Response {
+    let (parts, body) = request.into_parts();
+    match axum::body::to_bytes(body, usize::MAX).await {
+        Ok(bytes) => next.run(Request::from_parts(parts, Body::from(bytes))).await,
+        Err(error) => {
+            let too_large = error
+                .into_inner()
+                .downcast_ref::<http_body_util::LengthLimitError>()
+                .is_some();
+            let status = if too_large {
+                StatusCode::PAYLOAD_TOO_LARGE
+            } else {
+                StatusCode::BAD_REQUEST
+            };
+            (status, [(header::CONNECTION, "close")]).into_response()
+        }
+    }
 }
 
 /// A panic in a handler is a bug: log it, answer a generic 500.

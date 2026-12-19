@@ -31,10 +31,10 @@ utoipa-swagger-ui = { version = "10.0.2", default-features = false, features = [
 opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics"] }
 tracing-opentelemetry = "0.34.0"
 tokio-stream = "0.1"
+http-body-util = "0.1.5"
 
 [dev-dependencies]
 tracing-subscriber = { version = "0.3.23", features = ["env-filter", "json"] }
-http-body-util = "0.1.5"
 jsonschema = { version = "0.61.0", default-features = false }
 reqwest = { version = "0.13.5", default-features = false, features = ["json"] }
 testkit.workspace = true
