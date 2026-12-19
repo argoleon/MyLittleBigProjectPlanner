@@ -530,7 +530,8 @@
       "oidc_failed": "La connexion par le fournisseur d’identité a échoué. Réessayez.",
       "oidc_no_member": "Aucun membre de cette organisation n’a l’e-mail de ce compte.",
       "oidc_email_unverified": "Le fournisseur d’identité ne confirme pas l’e-mail de ce compte.",
-      "switch_failed": "Ce lien de changement d’organisation est invalide, a expiré ou a déjà servi. Reconnectez-vous."
+      "switch_failed": "Ce lien de changement d’organisation est invalide, a expiré ou a déjà servi. Reconnectez-vous.",
+      "switch_sign_in": "Connectez-vous à cette organisation : le fournisseur d’identité de celle que vous quittez ne vous y connecte pas."
     },
     "mfa": {
       "already_enabled": "La vérification en deux étapes est déjà activée.",

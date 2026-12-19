@@ -55,6 +55,9 @@ pub struct Switch {
 pub enum SwitchOutcome {
     /// The target requires its own identity provider: sign in there.
     SignInThroughProvider,
+    /// The source session was opened through the source tenant's identity
+    /// provider, which its admins configure: sign in to the target.
+    SignIn,
     /// A session at this stage opens in the target tenant.
     Session(crate::mfa::SessionStage),
 }
@@ -71,6 +74,11 @@ pub fn after_switch(switch: Switch) -> SwitchOutcome {
     if !password_allowed(switch.policy, password_proof) {
         // Even after another tenant's SSO: this tenant trusts its own provider.
         return SwitchOutcome::SignInThroughProvider;
+    }
+    if switch.proof.sso {
+        // Another tenant's provider vouches for its own tenant only: its
+        // admins could otherwise open this one as any member of both.
+        return SwitchOutcome::SignIn;
     }
     let stage = if switch.account_mfa_enabled && !switch.proof.second_factor {
         SessionStage::MfaChallenge
@@ -106,6 +114,24 @@ mod tests {
     }
 
     #[test]
+    fn another_tenants_sso_opens_no_session() {
+        // That provider is configured by the other tenant's admins.
+        let from_sso = Switch {
+            proof: Proof {
+                second_factor: false,
+                sso: true,
+            },
+            ..switch()
+        };
+        assert_eq!(after_switch(from_sso), SwitchOutcome::SignIn);
+        let with_mfa = Switch {
+            account_mfa_enabled: true,
+            ..from_sso
+        };
+        assert_eq!(after_switch(with_mfa), SwitchOutcome::SignIn);
+    }
+
+    #[test]
     fn a_target_requiring_its_sso_asks_to_sign_in_there() {
         let policy = Policy {
             internal_accounts_require_sso: true,
@@ -130,12 +156,36 @@ mod tests {
                 local_account: true,
                 ..target
             }),
+            SwitchOutcome::SignIn,
+            "a local account signs in, not through another tenant's SSO"
+        );
+        assert_eq!(
+            after_switch(Switch {
+                local_account: true,
+                proof: Proof {
+                    second_factor: true,
+                    sso: false,
+                },
+                ..target
+            }),
             SwitchOutcome::Session(SessionStage::Complete),
             "a local account keeps its way in"
         );
         assert_eq!(
             after_switch(Switch {
                 tenant_has_sso: false,
+                ..target
+            }),
+            SwitchOutcome::SignIn,
+            "no provider: a password sign-in, not another tenant's SSO"
+        );
+        assert_eq!(
+            after_switch(Switch {
+                tenant_has_sso: false,
+                proof: Proof {
+                    second_factor: true,
+                    sso: false,
+                },
                 ..target
             }),
             SwitchOutcome::Session(SessionStage::Complete),

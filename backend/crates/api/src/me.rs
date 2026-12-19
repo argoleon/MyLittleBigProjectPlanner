@@ -446,6 +446,11 @@ pub async fn arrive(
             tx.commit().await?;
             return Ok(sign_in_error(auth, &slug, ErrorCode::AuthSsoRequired));
         }
+        SwitchOutcome::SignIn => {
+            tx.commit().await?;
+            tracing::info!(account = %member.account_id, "tenant switch after another tenant's SSO: sign in");
+            return Ok(sign_in_error(auth, &slug, ErrorCode::AuthSwitchSignIn));
+        }
         SwitchOutcome::Session(stage) => stage,
     };
     // A new token: a session planted on this host before is not reused.
