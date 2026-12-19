@@ -429,6 +429,56 @@ async fn sizes_quotas_and_viruses_are_refused_and_the_same_file_is_stored_once()
 }
 
 #[tokio::test]
+async fn announcements_never_overrun_the_quota_nor_pile_up() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let project = plat(&api, t).await;
+    infra::sqlx::query("UPDATE tenant SET storage_quota_bytes = 10 WHERE id = $1")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    // At once, room for one: checked then recorded one after another
+    // (L17-US03).
+    let mut announcements = tokio::task::JoinSet::new();
+    for i in 0..40 {
+        let request = admin(&api, t, Method::POST, ATTACHMENTS).json(&json!({"name": format!("{i}.txt"), "size": 10}));
+        announcements.spawn(async move { request.send().await.unwrap().status().as_u16() });
+    }
+    let mut statuses = Vec::new();
+    while let Some(status) = announcements.join_next().await {
+        statuses.push(status.unwrap());
+    }
+    let created = statuses.iter().filter(|s| **s == 201).count();
+    assert_eq!(created, 1, "{statuses:?}");
+    infra::sqlx::query("UPDATE tenant SET storage_quota_bytes = NULL WHERE id = $1")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+
+    // Announced and never sent, uploads hold the quota for an hour: one
+    // account keeps a few of them waiting at most.
+    for i in 1..domain::attachments::MAX_PENDING_UPLOADS {
+        let (status, body) =
+            send(admin(&api, t, Method::POST, ATTACHMENTS).json(&json!({"name": format!("p{i}.txt"), "size": 1}))).await;
+        assert_eq!(status, 201, "{body}");
+    }
+    let (status, refused) =
+        send(admin(&api, t, Method::POST, ATTACHMENTS).json(&json!({"name": "more.txt", "size": 1}))).await;
+    assert_problem(status, &refused, 429, "too_many_requests");
+    // Another account is not held back.
+    let (hugo, contributor) = member(&db, &api, t).await;
+    grant(&db, &api, t, &project, "Contributor", hugo).await;
+    let (status, body) = send(
+        as_member(&api, t, &contributor, Method::POST, ATTACHMENTS).json(&json!({"name": "hugo.txt", "size": 1})),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+}
+
+#[tokio::test]
 async fn editors_attach_their_uploaders_and_moderators_remove_and_readers_only_read() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;

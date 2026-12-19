@@ -7637,6 +7637,16 @@
               }
             }
           },
+          "429": {
+            "description": "`too_many_requests`: 10 files of this account announced and not uploaded yet",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "503": {
             "description": "`storage.unavailable`",
             "content": {
@@ -17293,7 +17303,7 @@
           "portals"
         ],
         "summary": "Announce a file to attach to a request",
-        "description": "The requester who reported it. As for a ticket (`createIssueAttachment`): checks the size against the maximum and the organization's quota, then answers the URL to `PUT` the file to; call `…/uploaded` once it is.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "The requester who reported it. As for a ticket (`createIssueAttachment`): checks the size against the maximum and the organization's quota, and the requester's volume (200 MiB in 24 hours), then answers the URL to `PUT` the file to; call `…/uploaded` once it is.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "createPortalRequestAttachment",
         "parameters": [
           {
@@ -17388,6 +17398,16 @@
           },
           "413": {
             "description": "`attachment.too_large`, or `attachment.quota_exceeded`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: 10 files announced and not uploaded yet, or 200 MiB attached in the last 24 hours",
             "content": {
               "application/problem+json": {
                 "schema": {

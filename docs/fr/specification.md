@@ -448,7 +448,7 @@ Toutes les modifications produisent un événement, écrit dans une table outbox
 - Upload et téléchargement directs par URL présignées : les fichiers ne transitent pas par l'API.
 - Déduplication par hash.
 - Traitements asynchrones par les workers : antivirus (ClamAV), miniatures et aperçus. Un fichier n'est téléchargeable qu'une fois analysé.
-- Taille maximale par fichier configurable (50 Mo par défaut), quota par tenant.
+- Taille maximale par fichier configurable (50 Mo par défaut), quota par tenant. Un compte garde au plus 10 fichiers annoncés et pas encore envoyés ; un demandeur du portail joint au plus 200 Mo par 24 heures.
 
 **Notifications**
 

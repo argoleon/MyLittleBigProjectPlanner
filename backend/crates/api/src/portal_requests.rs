@@ -710,8 +710,8 @@ pub async fn comment(
     security(("session" = [])),
     summary = "Announce a file to attach to a request",
     description = "The requester who reported it. As for a ticket (`createIssueAttachment`): checks the size \
-                   against the maximum and the organization's quota, then answers the URL to `PUT` the file \
-                   to; call `…/uploaded` once it is.",
+                   against the maximum and the organization's quota, and the requester's volume (200 MiB in \
+                   24 hours), then answers the URL to `PUT` the file to; call `…/uploaded` once it is.",
     params(
         ("slug" = String, Path, description = "Slug of the portal"),
         ("key" = String, Path, description = "Key of the ticket (`SUP-42`)"),
@@ -725,6 +725,7 @@ pub async fn comment(
         (status = 404, description = "No such portal, or no such request of the requester", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 413, description = "`attachment.too_large`, or `attachment.quota_exceeded`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 429, description = "`too_many_requests`: 10 files announced and not uploaded yet, or 200 MiB attached in the last 24 hours", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 503, description = "`storage.unavailable`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -742,7 +743,9 @@ pub async fn attach(
     ensure_open(&portal)?;
     let host = browser_host(&state, tx.slug(), &headers);
     let tenant = tx.tenant_id();
-    let (attachment, upload_url) = announce(&mut tx, storage, tenant, &host, &issue, account, &body).await?;
+    let daily_limit = Some(domain::attachments::REQUESTER_DAILY_BYTES);
+    let (attachment, upload_url) =
+        announce(&mut tx, storage, tenant, &host, &issue, account, daily_limit, &body).await?;
     tx.commit().await?;
     Ok((
         StatusCode::CREATED,

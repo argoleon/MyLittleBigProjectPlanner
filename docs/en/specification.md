@@ -448,7 +448,7 @@ Every change produces an event, written to an outbox table in the same transacti
 - Direct upload and download through presigned URLs: files never go through the API.
 - Deduplication by hash.
 - Asynchronous processing by the workers: antivirus (ClamAV), thumbnails and previews. A file can only be downloaded once scanned.
-- Maximum file size configurable (50 MB by default), quota per tenant.
+- Maximum file size configurable (50 MB by default), quota per tenant. An account keeps at most 10 files announced and not uploaded yet; a portal requester attaches at most 200 MB per 24 hours.
 
 **Notifications**
 
