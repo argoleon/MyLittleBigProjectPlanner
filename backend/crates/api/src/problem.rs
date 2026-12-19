@@ -71,6 +71,7 @@ pub enum ErrorCode {
     AuthOidcNoMember,
     AuthOidcEmailUnverified,
     AuthSwitchFailed,
+    AuthSwitchSignIn,
     OidcProviderDuplicate,
     OidcProviderUnreachable,
     // Idempotency-Key header.
@@ -209,7 +210,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 151] = [
+    pub const ALL: [Self; 152] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -241,6 +242,7 @@ impl ErrorCode {
         Self::AuthOidcNoMember,
         Self::AuthOidcEmailUnverified,
         Self::AuthSwitchFailed,
+        Self::AuthSwitchSignIn,
         Self::OidcProviderDuplicate,
         Self::OidcProviderUnreachable,
         Self::IdempotencyKeyInvalid,
@@ -396,6 +398,7 @@ impl ErrorCode {
             Self::AuthOidcNoMember => "auth.oidc_no_member",
             Self::AuthOidcEmailUnverified => "auth.oidc_email_unverified",
             Self::AuthSwitchFailed => "auth.switch_failed",
+            Self::AuthSwitchSignIn => "auth.switch_sign_in",
             Self::OidcProviderDuplicate => "oidc_provider.duplicate",
             Self::OidcProviderUnreachable => "oidc_provider.unreachable",
             Self::IdempotencyKeyInvalid => "idempotency_key.invalid",
@@ -536,6 +539,7 @@ impl ErrorCode {
             | Self::TenantConfirmationMismatch
             | Self::AuthOidcFailed
             | Self::AuthSwitchFailed
+            | Self::AuthSwitchSignIn
             | Self::OAuthInvalidClient
             | Self::OAuthInvalidRedirectUri
             | Self::InvitationInvalid => StatusCode::BAD_REQUEST,
@@ -710,6 +714,7 @@ impl ErrorCode {
             Self::AuthOidcNoMember => "No member of this organization has this account's email",
             Self::AuthOidcEmailUnverified => "The identity provider does not vouch for this account's email",
             Self::AuthSwitchFailed => "This switch link is invalid, expired or already used; sign in again",
+            Self::AuthSwitchSignIn => "Sign in to this organization: the sign-in of the one you come from does not apply here",
             Self::OidcProviderDuplicate => "This identity provider is already configured",
             Self::OidcProviderUnreachable => "The identity provider cannot be reached or answered badly",
             Self::IdempotencyKeyInvalid => "The Idempotency-Key header is invalid",
@@ -1282,7 +1287,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 144] = [
+        let expected: [(ErrorCode, u16); 145] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1314,6 +1319,7 @@ mod tests {
             (ErrorCode::AuthOidcNoMember, 403),
             (ErrorCode::AuthOidcEmailUnverified, 403),
             (ErrorCode::AuthSwitchFailed, 400),
+            (ErrorCode::AuthSwitchSignIn, 400),
             (ErrorCode::OidcProviderDuplicate, 409),
             (ErrorCode::OidcProviderUnreachable, 502),
             (ErrorCode::IdempotencyKeyInvalid, 400),
