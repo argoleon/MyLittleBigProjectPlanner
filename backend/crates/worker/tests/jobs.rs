@@ -445,6 +445,7 @@ async fn an_uploaded_file_is_scanned_by_the_queue_and_its_upload_removed_when_in
                 media_type: "text/plain",
                 object_key: &key,
                 uploaded_by: admin,
+                visibility: domain::comments::Visibility::Internal,
             },
         )
         .await
@@ -474,7 +475,10 @@ async fn an_uploaded_file_is_scanned_by_the_queue_and_its_upload_removed_when_in
         infra::storage::upload_key(tenant, ids[1]),
     ];
     expected.sort();
-    assert_eq!(stored, expected, "the infected copy is removed; the uploads wait for their URLs to expire");
+    assert_eq!(
+        stored, expected,
+        "the infected copy is removed; the uploads wait for their URLs to expire"
+    );
     // Once they have.
     sqlx::query("UPDATE job SET run_at = now() WHERE kind = 'storage.delete'")
         .execute(&db.owner_pool)

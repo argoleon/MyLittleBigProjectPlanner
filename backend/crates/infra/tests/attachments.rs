@@ -98,6 +98,7 @@ async fn attach(
             media_type: "application/octet-stream",
             object_key: &key,
             uploaded_by: by,
+            visibility: domain::comments::Visibility::Internal,
         },
     )
     .await
@@ -370,17 +371,36 @@ async fn an_upload_after_the_scan_never_replaces_the_scanned_content() {
     // (L17-US03).
     let virus = testkit::eicar();
     let clean = vec![b'a'; virus.len()];
-    let file = attach(&mut tx, &storage, tenant, (&issue, admin), "notes.txt", &clean, true).await;
+    let file = attach(
+        &mut tx,
+        &storage,
+        tenant,
+        (&issue, admin),
+        "notes.txt",
+        &clean,
+        true,
+    )
+    .await;
     assert!(matches!(
-        attachments::scan(&mut tx, &storage, &clamav, file.id).await.unwrap(),
+        attachments::scan(&mut tx, &storage, &clamav, file.id)
+            .await
+            .unwrap(),
         Scanned::Clean { .. }
     ));
     storage
-        .write(&upload_key(tenant, file.id), virus.into(), "application/octet-stream")
+        .write(
+            &upload_key(tenant, file.id),
+            virus.into(),
+            "application/octet-stream",
+        )
         .await
         .unwrap();
     let scanned = attachments::find(&mut tx, file.id).await.unwrap().unwrap();
-    assert_ne!(scanned.object_key, upload_key(tenant, file.id), "served from a key no URL writes to");
+    assert_ne!(
+        scanned.object_key,
+        upload_key(tenant, file.id),
+        "served from a key no URL writes to"
+    );
     assert_eq!(content_of(&storage, &scanned.object_key).await, clean);
     tx.commit().await.unwrap();
 }

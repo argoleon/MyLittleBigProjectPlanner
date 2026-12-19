@@ -134,7 +134,11 @@ pub enum UploaderRefusal {
 
 /// Whether an uploader using `usage` may announce `size` more bytes; a
 /// portal requester within its `daily_limit` ([`REQUESTER_DAILY_BYTES`]).
-pub fn check_uploader(size: u64, usage: UploaderUsage, daily_limit: Option<u64>) -> Result<(), UploaderRefusal> {
+pub fn check_uploader(
+    size: u64,
+    usage: UploaderUsage,
+    daily_limit: Option<u64>,
+) -> Result<(), UploaderRefusal> {
     if usage.pending >= MAX_PENDING_UPLOADS {
         return Err(UploaderRefusal::TooManyPending);
     }
@@ -302,7 +306,10 @@ mod tests {
 
     #[test]
     fn an_uploader_keeps_few_uploads_waiting_and_requesters_attach_a_daily_volume() {
-        let usage = |pending, last_day_bytes| UploaderUsage { pending, last_day_bytes };
+        let usage = |pending, last_day_bytes| UploaderUsage {
+            pending,
+            last_day_bytes,
+        };
         assert_eq!(check_uploader(1, usage(MAX_PENDING_UPLOADS - 1, 0), None), Ok(()));
         assert_eq!(
             check_uploader(1, usage(MAX_PENDING_UPLOADS, 0), None),
@@ -311,11 +318,17 @@ mod tests {
         // Members have no daily volume; requesters do, the new file included.
         assert_eq!(check_uploader(10, usage(0, u64::MAX), None), Ok(()));
         let limit = Some(REQUESTER_DAILY_BYTES);
-        assert_eq!(check_uploader(10, usage(0, REQUESTER_DAILY_BYTES - 10), limit), Ok(()));
+        assert_eq!(
+            check_uploader(10, usage(0, REQUESTER_DAILY_BYTES - 10), limit),
+            Ok(())
+        );
         assert_eq!(
             check_uploader(11, usage(0, REQUESTER_DAILY_BYTES - 10), limit),
             Err(UploaderRefusal::DailyLimit)
         );
-        assert_eq!(check_uploader(1, usage(0, u64::MAX), limit), Err(UploaderRefusal::DailyLimit));
+        assert_eq!(
+            check_uploader(1, usage(0, u64::MAX), limit),
+            Err(UploaderRefusal::DailyLimit)
+        );
     }
 }

@@ -23,6 +23,7 @@ use domain::attachments::{
     Acting, Status, UploadRefusal, UploaderRefusal, UploaderUsage, can_delete, check_upload, check_uploader,
     clean_name,
 };
+use domain::comments::Visibility;
 use domain::permissions::Permission;
 use domain::validation::FieldError;
 use infra::attachments::{self as repo, Attachment, AttachmentJob, NewAttachment};
@@ -35,6 +36,7 @@ use time::OffsetDateTime;
 use utoipa::ToSchema;
 
 use crate::extract::{ApiJson, ApiPath};
+use crate::issue_comments::VisibilityView;
 use crate::issues::{PersonView, TAG, person, visible_issue};
 use crate::nodes::{ensure_changeable, is_tenant_admin};
 use crate::permissions;
@@ -93,8 +95,19 @@ pub struct AttachmentView {
     created_at: OffsetDateTime,
     /// An image's thumbnail can be read (`…/thumbnail`).
     has_thumbnail: bool,
+    /// `public`: also shown to the requester on the portal. A member's file
+    /// is `internal` until made public; a requester's is `public`.
+    visibility: VisibilityView,
     /// The member reading may remove it.
     can_delete: bool,
+}
+
+/// What changes in an attachment.
+#[derive(Debug, Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = AttachmentChange, example = json!({"visibility": "public"}))]
+pub struct AttachmentChange {
+    visibility: VisibilityView,
 }
 
 /// A file to attach.
@@ -152,6 +165,7 @@ fn view(attachment: Attachment, acting: &Acting) -> AttachmentView {
         uploaded_by: person(attachment.uploaded_by, attachment.uploader_name.as_ref()),
         has_thumbnail: attachment.status.downloadable() && attachment.thumbnail_key.is_some(),
         status: attachment.status.into(),
+        visibility: attachment.visibility.into(),
         id: attachment.id,
         name: attachment.name,
         size: attachment.size,
@@ -178,32 +192,60 @@ pub(crate) async fn attachment_of(
         .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no such attachment"))
 }
 
-/// Records the file `body` announces for `issue`, uploaded by `uploader`,
-/// once its size fits the maximum and the tenant's quota, the uploader
-/// having few uploads waiting and, for a portal requester, room in its
-/// `daily_limit`: the attachment, pending, and the URL to `PUT` it to
-/// through `host`. Forgotten if the upload never comes.
-#[allow(clippy::too_many_arguments)]
+/// Who announces a file.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Uploader {
+    pub(crate) account: Uuid,
+    /// The bytes they may attach in 24 hours: a portal requester's.
+    pub(crate) daily_limit: Option<u64>,
+    /// Of their files: a member's are internal, a requester's public.
+    pub(crate) visibility: Visibility,
+}
+
+impl Uploader {
+    /// A member of the tenant, in the application or through the API.
+    pub(crate) const fn member(account: Uuid) -> Self {
+        Self {
+            account,
+            daily_limit: None,
+            visibility: Visibility::Internal,
+        }
+    }
+
+    /// A requester, on a portal.
+    pub(crate) const fn requester(account: Uuid) -> Self {
+        Self {
+            account,
+            daily_limit: Some(domain::attachments::REQUESTER_DAILY_BYTES),
+            visibility: Visibility::Public,
+        }
+    }
+}
+
+/// Records the file `body` announces for `issue`, by `uploader`, once its
+/// size fits the maximum and the tenant's quota, the uploader having few
+/// uploads waiting and room in its daily limit, if any: the attachment,
+/// pending, and the URL to `PUT` it to through `host`. Forgotten if the
+/// upload never comes.
 pub(crate) async fn announce(
     conn: &mut sqlx::PgConnection,
     storage: &Storage,
     tenant: Uuid,
     host: &str,
     issue: &Issue,
-    uploader: Uuid,
-    daily_limit: Option<u64>,
+    uploader: Uploader,
     body: &NewAttachmentBody,
 ) -> Result<(Attachment, String), Problem> {
     let Some(name) = clean_name(&body.name) else {
         return Err(Problem::validation(vec![FieldError::new("name", "required")]));
     };
     repo::lock_quota(conn).await?;
-    let (pending, last_day_bytes) = repo::uploader_usage(conn, uploader).await?;
+    let (pending, last_day_bytes) = repo::uploader_usage(conn, uploader.account).await?;
     let usage = UploaderUsage {
         pending: u64::try_from(pending).unwrap_or(0),
         last_day_bytes: u64::try_from(last_day_bytes).unwrap_or(0),
     };
-    match check_uploader(body.size, usage, daily_limit) {
+    match check_uploader(body.size, usage, uploader.daily_limit) {
         Ok(()) => {}
         Err(UploaderRefusal::TooManyPending) => {
             return Err(Problem::new(ErrorCode::TooManyRequests)
@@ -253,7 +295,8 @@ pub(crate) async fn announce(
             size,
             media_type,
             object_key: &object_key,
-            uploaded_by: uploader,
+            uploaded_by: uploader.account,
+            visibility: uploader.visibility,
         },
     )
     .await?;
@@ -446,7 +489,8 @@ pub async fn create(
     let host = browser_host(&state, tx.slug(), &headers);
     let uploader = tx.account_id();
     let tenant = tx.tenant_id();
-    let (attachment, upload_url) = announce(&mut tx, storage, tenant, &host, &issue, uploader, None, &body).await?;
+    let uploader = Uploader::member(uploader);
+    let (attachment, upload_url) = announce(&mut tx, storage, tenant, &host, &issue, uploader, &body).await?;
     tx.commit().await?;
     Ok((
         StatusCode::CREATED,
@@ -583,6 +627,58 @@ pub async fn thumbnail(
     )?;
     tx.commit().await?;
     redirect(&url)
+}
+
+/// `PATCH /api/v1/issues/{idOrKey}/attachments/{attachmentId}`.
+#[utoipa::path(
+    patch,
+    path = "/issues/{idOrKey}/attachments/{attachmentId}",
+    tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:write"])),
+    operation_id = "updateIssueAttachment",
+    summary = "Show a file of a ticket on the portal, or hide it",
+    description = "Those who may attach files (`edit` on the project). `public`: the requester sees \
+                   and downloads it on the portal; `internal`: the team only.",
+    params(
+        ("idOrKey" = String, Path, description = "Id, key or former key of the ticket"),
+        ("attachmentId" = Uuid, Path, description = "Id of the attachment"),
+    ),
+    request_body = AttachmentChange,
+    responses(
+        (status = 200, description = "The attachment", body = AttachmentView),
+        (status = 400, description = "`invalid_json`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`permission.denied`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such ticket visible to the member, or attachment of it", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn update(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    ApiPath((id_or_key, attachment_id)): ApiPath<(String, Uuid)>,
+    ApiJson(body): ApiJson<AttachmentChange>,
+) -> Result<ApiJson<AttachmentView>, Problem> {
+    let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
+    let acting = acting(&state, &mut tx, &project).await?;
+    let attachment = attachment_of(&mut tx, &issue, attachment_id, true).await?;
+    if !acting.edits {
+        return Err(Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: edit"));
+    }
+    ensure_changeable(&project)?;
+    let visibility: Visibility = body.visibility.into();
+    let changed = repo::set_visibility(&mut tx, attachment.id, visibility)
+        .await?
+        .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no such attachment"))?;
+    if attachment.visibility != visibility {
+        let actor = tx.account_id();
+        tracing::info!(
+            target: "audit", actor = %actor, issue = %issue.id, attachment = %attachment.id,
+            visibility = visibility.as_str(), "attachment visibility changed"
+        );
+    }
+    tx.commit().await?;
+    Ok(ApiJson(view(changed, &acting)))
 }
 
 /// `DELETE /api/v1/issues/{idOrKey}/attachments/{attachmentId}`.

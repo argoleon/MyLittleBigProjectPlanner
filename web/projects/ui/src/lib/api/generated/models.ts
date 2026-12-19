@@ -43,6 +43,7 @@ export type { AssignmentPreviewFields } from './models/assignment-preview-fields
 export type { AssignmentSegment } from './models/assignment-segment';
 export type { AssignmentSegmentFields } from './models/assignment-segment-fields';
 export type { AssignTarget } from './models/assign-target';
+export type { AttachmentChange } from './models/attachment-change';
 export type { AttachmentStatus } from './models/attachment-status';
 export type { AttachmentUpload } from './models/attachment-upload';
 export type { AuthPolicy } from './models/auth-policy';

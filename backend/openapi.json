@@ -7754,6 +7754,117 @@
             ]
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "issues"
+        ],
+        "summary": "Show a file of a ticket on the portal, or hide it",
+        "description": "Those who may attach files (`edit` on the project). `public`: the requester sees and downloads it on the portal; `internal`: the team only.\n\n**API token:** scope `tickets:write`.",
+        "operationId": "updateIssueAttachment",
+        "parameters": [
+          {
+            "name": "idOrKey",
+            "in": "path",
+            "description": "Id, key or former key of the ticket",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "description": "Id of the attachment",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AttachmentChange"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The attachment",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueAttachment"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_json`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`permission.denied`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such ticket visible to the member, or attachment of it",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "`node.archived`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "tickets:write"
+            ]
+          }
+        ]
       }
     },
     "/api/v1/issues/{idOrKey}/attachments/{attachmentId}/content": {
@@ -41552,6 +41663,22 @@
         },
         "additionalProperties": false
       },
+      "AttachmentChange": {
+        "type": "object",
+        "description": "What changes in an attachment.",
+        "required": [
+          "visibility"
+        ],
+        "properties": {
+          "visibility": {
+            "$ref": "#/components/schemas/CommentVisibility"
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "visibility": "public"
+        }
+      },
       "AttachmentStatus": {
         "type": "string",
         "description": "Where an attachment stands.",
@@ -47025,6 +47152,7 @@
           "uploadedBy",
           "createdAt",
           "hasThumbnail",
+          "visibility",
           "canDelete"
         ],
         "properties": {
@@ -47077,6 +47205,10 @@
                 "type": "null"
               }
             ]
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/CommentVisibility",
+            "description": "`public`: also shown to the requester on the portal. A member's file\nis `internal` until made public; a requester's is `public`."
           }
         }
       },
