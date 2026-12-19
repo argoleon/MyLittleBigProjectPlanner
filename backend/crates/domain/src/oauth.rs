@@ -169,17 +169,20 @@ pub fn validate_redirect_uri(uri: &str) -> Result<(), RedirectUriError> {
     Ok(())
 }
 
-/// `uri` without the port of its authority, for a loopback `http` URI.
+/// `uri` without the port of its authority, for a valid loopback `http`
+/// URI: an authority with user info, or a port that is not a number, is
+/// none (`http://127.0.0.1:1@evil.example/` goes to evil.example).
 fn without_loopback_port(uri: &str) -> Option<String> {
-    let rest = uri.strip_prefix("http://")?;
-    let end = rest.find(['/', '?']).unwrap_or(rest.len());
-    let (authority, path) = rest.split_at(end);
-    let host = if authority.starts_with('[') {
-        authority.split_inclusive(']').next()?
-    } else {
-        authority.split(':').next()?
-    };
-    is_loopback(host.trim_start_matches('[').trim_end_matches(']')).then(|| format!("http://{host}{path}"))
+    validate_redirect_uri(uri).ok()?;
+    let rest = uri.strip_prefix("http:")?;
+    let (host, port) = authority(rest)?;
+    if !is_loopback(host) || port.is_some_and(|p| p.is_empty() || !p.bytes().all(|b| b.is_ascii_digit())) {
+        return None;
+    }
+    let after = &rest[2..];
+    let path = &after[after.find(['/', '?']).unwrap_or(after.len())..];
+    let host = if host.contains(':') { format!("[{host}]") } else { host.to_owned() };
+    Some(format!("http://{host}{path}"))
 }
 
 /// Whether `requested` is one of the client's `registered` redirect URIs:
@@ -562,6 +565,20 @@ mod tests {
         ));
         assert!(redirect_uri_matches(&registered, "http://[::1]:1234/cb"));
         assert!(!redirect_uri_matches(&registered, "https://evil.example/cb"));
+        // The machine itself in user info: the browser goes to the host
+        // after the `@` (L17-US03).
+        for evil in [
+            "http://127.0.0.1:1@evil.example/callback",
+            "http://127.0.0.1@evil.example/callback",
+            "http://127.0.0.1:@evil.example/callback",
+            "http://[::1]:1@evil.example/cb",
+            "http://127.0.0.1:1\\@evil.example/callback",
+            "http://127.0.0.1:1%40evil.example/callback",
+            "http://127.0.0.1:80\\evil.example/callback",
+            "http://127.0.0.1:x/callback",
+        ] {
+            assert!(!redirect_uri_matches(&registered, evil), "{evil}");
+        }
     }
 
     #[test]
