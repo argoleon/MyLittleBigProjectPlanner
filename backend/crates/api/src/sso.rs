@@ -26,7 +26,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 
-use crate::auth::{Auth, isolated_return_url};
+use crate::auth::{Auth, OIDC_BROWSER_COOKIE, cookie, isolated_return_url};
 use crate::etag::{etag, if_none_match, require_if_match};
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
@@ -715,15 +715,23 @@ pub async fn start(
     };
     let started = infra::oidc::start(&metadata, &provider.client_id, &redirect_uri(auth, &slug))
         .map_err(|e| Problem::internal(&e))?;
+    // The answer will sign in this browser only: a callback URL brought to
+    // another one (login CSRF) finds no cookie there.
+    let browser = infra::credentials::random_token();
     let pending = PendingLogin {
         tenant_id,
         provider_id: provider.id,
         nonce: started.nonce,
         code_verifier: started.code_verifier,
         return_url: params.return_url.filter(|url| isolated_return_url(url)),
+        browser: infra::credentials::token_hash_hex(&browser),
     };
     auth.logins.save(&started.state, &pending).await?;
-    Ok(Redirect::to(&started.url).into_response())
+    Ok((
+        AppendHeaders([auth.oidc_browser_cookie(&browser)?]),
+        Redirect::to(&started.url),
+    )
+        .into_response())
 }
 
 /// What the provider sends back.
@@ -745,7 +753,7 @@ pub struct CallbackParams {
     summary = "Come back from the identity provider",
     description = "A browser navigation, the redirect URI registered at the provider. The state \
                    must be one this API issued for this tenant, unused and less than 10 minutes \
-                   old; the ID token is checked (signature, issuer, audience, expiry, nonce). Its \
+                   old, and the browser the one that left (its `mlbpp_oidc` cookie); the ID token is checked (signature, issuer, audience, expiry, nonce). Its \
                    verified email must be an active internal member's: a session opens (cookies) \
                    and the browser goes to the page it came from. Otherwise, to the sign-in page \
                    with `?error=auth.oidc_failed`, `auth.oidc_no_member` or \
@@ -762,6 +770,7 @@ pub struct CallbackParams {
 )]
 pub async fn callback(
     State(state): State<AppState>,
+    headers: HeaderMap,
     mut tx: PublicTenantTx,
     ApiQuery(params): ApiQuery<CallbackParams>,
 ) -> Result<Response, Problem> {
@@ -778,6 +787,13 @@ pub async fn callback(
         tracing::warn!("OIDC callback with an unknown, used or foreign state");
         return fail(ErrorCode::AuthOidcFailed);
     };
+    let left_from_here = cookie(&headers, OIDC_BROWSER_COOKIE).is_some_and(|value| {
+        infra::credentials::constant_time_eq(&infra::credentials::token_hash_hex(value), &pending.browser)
+    });
+    if !left_from_here {
+        tracing::warn!("OIDC callback in a browser that did not leave for the provider");
+        return fail(ErrorCode::AuthOidcFailed);
+    }
     let (Some(code), None) = (&params.code, &params.error) else {
         tracing::info!(error = ?params.error, "the identity provider returned no code");
         return fail(ErrorCode::AuthOidcFailed);
@@ -861,6 +877,7 @@ pub async fn callback(
     );
     Ok((
         AppendHeaders(auth.session_cookies(&opened.token, &opened.session)?),
+        AppendHeaders([auth.oidc_browser_cookie("")?]),
         Redirect::to(&target),
     )
         .into_response())
