@@ -752,6 +752,29 @@ async fn codes_and_tokens_work_in_their_tenant_only() {
 }
 
 #[tokio::test]
+async fn an_address_registers_a_bounded_number_of_applications() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let register = |ip: &'static str| {
+        send(
+            api.anonymous(Method::POST, t, "/api/oauth/register")
+                .header("x-forwarded-for", ip)
+                .json(&json!({"client_name": "Assistant", "redirect_uris": ["https://assistant.example/cb"]})),
+        )
+    };
+    // Unbounded, anyone could fill a tenant with clients (L17-US03).
+    for _ in 0..domain::oauth::MAX_REGISTRATIONS_PER_ADDRESS {
+        let (status, client) = register("192.0.2.70").await;
+        assert_eq!(status, 201, "{client}");
+    }
+    let (status, refused) = register("192.0.2.70").await;
+    assert_eq!((status, refused["code"].as_str()), (429, Some("too_many_requests")), "{refused}");
+    let (status, client) = register("192.0.2.71").await;
+    assert_eq!(status, 201, "another address: {client}");
+}
+
+#[tokio::test]
 async fn confidential_clients_authenticate_with_their_secret() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;
