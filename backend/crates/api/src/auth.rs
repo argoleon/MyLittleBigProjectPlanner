@@ -159,7 +159,10 @@ impl Auth {
 
     /// `Set-Cookie` header of the cookie binding an OIDC sign-in to the
     /// browser that left for the provider (`value` empty: removed).
-    pub(crate) fn oidc_browser_cookie(&self, value: &str) -> Result<(axum::http::HeaderName, HeaderValue), Problem> {
+    pub(crate) fn oidc_browser_cookie(
+        &self,
+        value: &str,
+    ) -> Result<(axum::http::HeaderName, HeaderValue), Problem> {
         let secure = if self.cookie_secure { "; Secure" } else { "" };
         let max_age = if value.is_empty() {
             0
@@ -591,7 +594,11 @@ pub async fn sign_in(
     );
     // Tries are counted before the password is checked: guesses sent at
     // once get no more (L17-US03). A success gives them back.
-    if !auth.limits.take(&ip_key, SIGN_IN_WINDOW, MAX_SIGN_INS_PER_IP).await? {
+    if !auth
+        .limits
+        .take(&ip_key, SIGN_IN_WINDOW, MAX_SIGN_INS_PER_IP)
+        .await?
+    {
         return Err(auth.too_many(&ip_key).await);
     }
     if !auth

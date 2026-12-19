@@ -187,7 +187,11 @@ fn without_loopback_port(uri: &str) -> Option<String> {
     }
     let after = &rest[2..];
     let path = &after[after.find(['/', '?']).unwrap_or(after.len())..];
-    let host = if host.contains(':') { format!("[{host}]") } else { host.to_owned() };
+    let host = if host.contains(':') {
+        format!("[{host}]")
+    } else {
+        host.to_owned()
+    };
     Some(format!("http://{host}{path}"))
 }
 

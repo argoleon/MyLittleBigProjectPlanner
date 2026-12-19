@@ -57,7 +57,10 @@ impl RateLimiter {
     /// Gives back a try taken with [`Self::take`], if its window is still
     /// on (never below zero, never without expiry).
     pub async fn release(&self, name: &str) -> Result<(), ValkeyError> {
-        let _: i64 = self.valkey.eval(RELEASE, vec![self.key(name)], Vec::<String>::new()).await?;
+        let _: i64 = self
+            .valkey
+            .eval(RELEASE, vec![self.key(name)], Vec::<String>::new())
+            .await?;
         Ok(())
     }
 

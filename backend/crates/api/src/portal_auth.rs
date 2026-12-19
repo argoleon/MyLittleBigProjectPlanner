@@ -642,7 +642,11 @@ pub async fn sign_in(
     );
     // Tries are counted before the password is checked: guesses sent at
     // once get no more (L17-US03). A success gives them back.
-    if !auth.limits.take(&ip_key, SIGN_IN_WINDOW, MAX_SIGN_INS_PER_IP).await? {
+    if !auth
+        .limits
+        .take(&ip_key, SIGN_IN_WINDOW, MAX_SIGN_INS_PER_IP)
+        .await?
+    {
         return Err(auth.too_many(&ip_key).await);
     }
     if !auth

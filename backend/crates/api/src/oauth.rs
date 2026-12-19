@@ -533,7 +533,11 @@ async fn register(
     match state
         .auth
         .limits
-        .take(&key, domain::oauth::REGISTRATION_WINDOW, domain::oauth::MAX_REGISTRATIONS_PER_ADDRESS)
+        .take(
+            &key,
+            domain::oauth::REGISTRATION_WINDOW,
+            domain::oauth::MAX_REGISTRATIONS_PER_ADDRESS,
+        )
         .await
     {
         Ok(true) => {}

@@ -280,7 +280,8 @@ pub async fn erase_me(
                 {
                     return Err(auth.too_many(&failures_key).await);
                 }
-                if tokio::task::spawn_blocking(move || credentials::verify_password(&password, &hash)).await? {
+                if tokio::task::spawn_blocking(move || credentials::verify_password(&password, &hash)).await?
+                {
                     auth.limits.release(&failures_key).await?;
                 } else {
                     errors.push(FieldError::new("password", "incorrect"));
