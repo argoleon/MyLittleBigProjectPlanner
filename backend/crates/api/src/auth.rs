@@ -450,7 +450,8 @@ pub(crate) async fn check_code(
     accept: Accept,
 ) -> Result<AcceptedStep, Problem> {
     let key = format!("mfa:account:{account_id}");
-    if auth.limits.count(&key).await? >= MAX_FAILED_CODES {
+    // The try is counted before the check: codes sent at once get no more.
+    if !auth.limits.take(&key, SIGN_IN_WINDOW, MAX_FAILED_CODES).await? {
         return Err(auth.too_many(&key).await);
     }
     let accepted = match (parse_code(raw), accept) {
@@ -465,10 +466,7 @@ pub(crate) async fn check_code(
             auth.limits.clear(&key).await?;
             Ok(step)
         }
-        None => {
-            auth.limits.hit(&key, SIGN_IN_WINDOW).await?;
-            Err(Problem::new(ErrorCode::AuthInvalidCode))
-        }
+        None => Err(Problem::new(ErrorCode::AuthInvalidCode)),
     }
 }
 
@@ -572,10 +570,17 @@ pub async fn sign_in(
         tx.tenant_id(),
         email.as_deref().unwrap_or(body.email.trim())
     );
-    if auth.limits.count(&ip_key).await? >= MAX_SIGN_INS_PER_IP {
+    // Tries are counted before the password is checked: guesses sent at
+    // once get no more (L17-US03). A success gives them back.
+    if !auth.limits.take(&ip_key, SIGN_IN_WINDOW, MAX_SIGN_INS_PER_IP).await? {
         return Err(auth.too_many(&ip_key).await);
     }
-    if auth.limits.count(&email_key).await? >= MAX_FAILED_SIGN_INS_PER_EMAIL {
+    if !auth
+        .limits
+        .take(&email_key, SIGN_IN_WINDOW, MAX_FAILED_SIGN_INS_PER_EMAIL)
+        .await?
+    {
+        auth.limits.release(&ip_key).await?;
         return Err(auth.too_many(&email_key).await);
     }
 
@@ -591,11 +596,10 @@ pub async fn sign_in(
     // Suspended and external members get the same answer as a wrong password.
     let member = member.filter(|m| matches && m.active && m.account_type == AccountType::Internal);
     let Some(member) = member else {
-        auth.limits.hit(&ip_key, SIGN_IN_WINDOW).await?;
-        auth.limits.hit(&email_key, SIGN_IN_WINDOW).await?;
         return Err(Problem::new(ErrorCode::AuthInvalidCredentials));
     };
 
+    auth.limits.release(&ip_key).await?;
     auth.limits.clear(&email_key).await?;
     // A new token on every sign-in: a token planted before cannot be reused.
     if let Some(previous) = cookie(&headers, SESSION_COOKIE) {

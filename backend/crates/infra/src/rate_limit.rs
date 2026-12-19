@@ -45,6 +45,22 @@ impl RateLimiter {
         Ok(count)
     }
 
+    /// Takes one of the `most` tries of `name` in its window, before the
+    /// try is checked: whether one was left. Counted first, so requests in
+    /// flight at once cannot all pass a check made before any is counted
+    /// (L17-US03). A try that turns out not to count is given back with
+    /// [`Self::release`], or all with [`Self::clear`].
+    pub async fn take(&self, name: &str, window: Duration, most: u32) -> Result<bool, ValkeyError> {
+        Ok(self.hit(name, window).await? <= most)
+    }
+
+    /// Gives back a try taken with [`Self::take`], if its window is still
+    /// on (never below zero, never without expiry).
+    pub async fn release(&self, name: &str) -> Result<(), ValkeyError> {
+        let _: i64 = self.valkey.eval(RELEASE, vec![self.key(name)], Vec::<String>::new()).await?;
+        Ok(())
+    }
+
     /// Time left before the window of `name` ends.
     pub async fn retry_after(&self, name: &str) -> Result<Duration, ValkeyError> {
         let ttl: i64 = self.valkey.ttl(self.key(name)).await?;
@@ -90,6 +106,16 @@ impl RateLimiter {
         Ok(())
     }
 }
+
+/// Decrements `KEYS[1]` if it holds a positive count: a key gone with its
+/// window is not recreated (without expiry) at -1.
+const RELEASE: &str = r"
+local count = tonumber(redis.call('GET', KEYS[1]) or '0')
+if count > 0 then
+  return redis.call('DECR', KEYS[1])
+end
+return 0
+";
 
 /// What [`RateLimiter::slide`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
