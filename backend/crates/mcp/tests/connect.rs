@@ -284,3 +284,21 @@ async fn a_request_refused_before_its_body_is_read_keeps_the_connection() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_request_over_the_size_limit_is_refused_and_ends_the_connection() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let host = format!("{}.example.test", db.tenant_a.slug);
+    let response = reqwest::Client::new()
+        .post(format!("{}/mcp", mcp.base))
+        .header("host", host)
+        .header("content-type", "application/json")
+        .body(vec![b' '; 1024 * 1024 + 1])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 413);
+    assert_eq!(response.headers()["connection"], "close");
+}
