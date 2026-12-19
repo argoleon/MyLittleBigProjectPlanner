@@ -223,11 +223,7 @@ async fn read_body_first(request: Request, next: Next) -> Response {
     match axum::body::to_bytes(body, usize::MAX).await {
         Ok(bytes) => next.run(Request::from_parts(parts, Body::from(bytes))).await,
         Err(error) => {
-            let too_large = error
-                .into_inner()
-                .downcast_ref::<http_body_util::LengthLimitError>()
-                .is_some();
-            let status = if too_large {
+            let status = if over_the_limit(error) {
                 StatusCode::PAYLOAD_TOO_LARGE
             } else {
                 StatusCode::BAD_REQUEST
@@ -235,6 +231,20 @@ async fn read_body_first(request: Request, next: Next) -> Response {
             (status, [(header::CONNECTION, "close")]).into_response()
         }
     }
+}
+
+/// Whether reading a body failed because it went over its size limit: the
+/// limit's error may come wrapped in one or more `axum::Error`s.
+fn over_the_limit(error: axum::Error) -> bool {
+    let inner = error.into_inner();
+    let mut current: Option<&(dyn std::error::Error + 'static)> = Some(inner.as_ref());
+    while let Some(error) = current {
+        if error.is::<http_body_util::LengthLimitError>() {
+            return true;
+        }
+        current = error.source();
+    }
+    false
 }
 
 /// A panic in a handler is a bug: log it, answer a generic 500.
