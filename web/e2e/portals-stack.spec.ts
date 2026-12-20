@@ -76,6 +76,9 @@ test('create a portal with a request type, publish it, set who reaches it, unpub
   const editor = admin.getByRole('dialog');
   await expect(editor.getByRole('heading', { name: 'New request type' })).toBeVisible();
   await expect(editor.locator('li.field[data-key="builtin:summary"]')).toContainText('Always required');
+  // Once opened, the dialog moves the focus to its first field: typing
+  // before that sent the English name into the French field.
+  await expect(editor.getByRole('textbox', { name: 'Name (Français)', exact: true })).toBeFocused();
   await editor.getByRole('textbox', { name: 'Name (Français)', exact: true }).fill('Signaler un incident');
   await editor.getByRole('textbox', { name: 'Name (English)', exact: true }).fill('Report an incident');
   await editor.getByRole('button', { name: 'Save' }).click();
