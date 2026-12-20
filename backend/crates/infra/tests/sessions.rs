@@ -132,6 +132,35 @@ async fn rate_limits_count_hits_in_a_fixed_window() {
 }
 
 #[tokio::test]
+async fn tries_are_taken_before_they_are_checked_and_given_back() {
+    let (valkey, prefix) = testkit::valkey().await;
+    let limiter = RateLimiter::new(valkey.clone(), prefix.clone());
+    let window = Duration::from_secs(60);
+    // Taken at once, as by requests in flight together: 3 of 10 get one.
+    let mut takes = tokio::task::JoinSet::new();
+    for _ in 0..10 {
+        let limiter = limiter.clone();
+        takes.spawn(async move { limiter.take("verify", window, 3).await.unwrap() });
+    }
+    let mut taken = 0;
+    while let Some(got) = takes.join_next().await {
+        taken += usize::from(got.unwrap());
+    }
+    assert_eq!(taken, 3);
+    // A try that does not count is given back, never below zero.
+    limiter.clear("verify").await.unwrap();
+    assert!(limiter.take("verify", window, 1).await.unwrap());
+    assert!(!limiter.take("verify", window, 1).await.unwrap());
+    limiter.release("verify").await.unwrap();
+    limiter.release("verify").await.unwrap();
+    assert_eq!(limiter.count("verify").await.unwrap(), 0);
+    // A window gone is not recreated without expiry.
+    limiter.release("gone").await.unwrap();
+    let ttl: i64 = valkey.ttl(format!("{prefix}rate:gone")).await.unwrap();
+    assert_eq!(ttl, -2, "no key");
+}
+
+#[tokio::test]
 async fn a_rate_limit_window_does_not_slide_with_new_hits() {
     let (valkey, prefix) = testkit::valkey().await;
     let limiter = RateLimiter::new(valkey, prefix);

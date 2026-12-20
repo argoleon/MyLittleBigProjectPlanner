@@ -445,6 +445,7 @@ async fn an_uploaded_file_is_scanned_by_the_queue_and_its_upload_removed_when_in
                 media_type: "text/plain",
                 object_key: &key,
                 uploaded_by: admin,
+                visibility: domain::comments::Visibility::Internal,
             },
         )
         .await
@@ -466,10 +467,28 @@ async fn an_uploaded_file_is_scanned_by_the_queue_and_its_upload_removed_when_in
     let clean = attachments::find(&mut tx, ids[0]).await.unwrap().unwrap();
     let infected = attachments::find(&mut tx, ids[1]).await.unwrap().unwrap();
     assert_eq!((clean.status, infected.status), (Status::Clean, Status::Infected));
+    let mut stored = storage.keys(&format!("{tenant}/")).await.unwrap();
+    stored.sort();
+    let mut expected = vec![
+        clean.object_key.clone(),
+        infra::storage::upload_key(tenant, ids[0]),
+        infra::storage::upload_key(tenant, ids[1]),
+    ];
+    expected.sort();
+    assert_eq!(
+        stored, expected,
+        "the infected copy is removed; the uploads wait for their URLs to expire"
+    );
+    // Once they have.
+    sqlx::query("UPDATE job SET run_at = now() WHERE kind = 'storage.delete'")
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    while runner.next_batch(&jobs().await).await == Batch::Processed {}
     assert_eq!(
         storage.keys(&format!("{tenant}/")).await.unwrap(),
         [clean.object_key],
-        "the infected upload was removed by its job"
+        "only the scanned copy of the clean file is left"
     );
     let left: Vec<(String, String, Option<String>)> = sqlx::query_as(
         "SELECT kind, status, last_error FROM job WHERE kind IN ('attachment.scan', 'storage.delete')",

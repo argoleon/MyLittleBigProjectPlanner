@@ -417,7 +417,7 @@ Le portail permet aux internes, clients et fournisseurs de soumettre et suivre d
 
 - Un ou plusieurs portails par tenant, chacun rattaché à un projet.
 - Types de demande, chacun avec son formulaire construit à partir des champs du projet (visibles et obligatoires), traduisible.
-- Le demandeur voit ses tickets, leur statut (libellé public par statut), et échange par commentaires. Les commentaires internes ne sont jamais visibles côté portail.
+- Le demandeur voit ses tickets, leur statut (libellé public par statut), et échange par commentaires. Les commentaires internes ne sont jamais visibles côté portail. Il en va de même des pièces jointes : le portail ne montre que les publiques, celles du demandeur et celles qu’un membre a rendues publiques.
 - Notifications email sortantes : accusé de réception, changement de statut, nouveau commentaire public.
 - Personnalisation : logo, couleurs, texte d'accueil.
 - Quotas et rate limiting propres au portail, pour qu'un pic côté support n'affecte pas les utilisateurs internes.
@@ -448,7 +448,8 @@ Toutes les modifications produisent un événement, écrit dans une table outbox
 - Upload et téléchargement directs par URL présignées : les fichiers ne transitent pas par l'API.
 - Déduplication par hash.
 - Traitements asynchrones par les workers : antivirus (ClamAV), miniatures et aperçus. Un fichier n'est téléchargeable qu'une fois analysé.
-- Taille maximale par fichier configurable (50 Mo par défaut), quota par tenant.
+- Pièces jointes internes ou publiques, comme les commentaires : celle d’un membre est interne jusqu’à ce qu’un membre qui peut joindre des fichiers la rende publique ; celle d’un demandeur du portail est publique.
+- Taille maximale par fichier configurable (50 Mo par défaut), quota par tenant. Un compte garde au plus 10 fichiers annoncés et pas encore envoyés ; un demandeur du portail joint au plus 200 Mo par 24 heures.
 
 **Notifications**
 
@@ -527,7 +528,7 @@ Les droits reposent sur des rôles attribués sur les nœuds de la hiérarchie e
 - **Conservation** : illimitée pour les données métier.
 - **Journaux techniques** contenant des adresses IP : durée limitée et configurable (6 mois par défaut, conformément aux recommandations de la CNIL).
 - **Effacement par anonymisation** : nom, email et avatar supprimés ; l'auteur apparaît comme « Utilisateur supprimé #1234 » partout, historique compris. Le contenu est conservé, avec une option de purge des commentaires.
-- **Qui peut effacer** : l'admin d'un tenant retire un membre ; l'effacement du compte global relève de l'utilisateur ou du super-admin. Les demandeurs anonymes du portail peuvent être effacés à partir de leur email.
+- **Qui peut effacer** : l'admin d'un tenant retire un membre ; l'effacement du compte global relève de l'utilisateur ou du super-admin. L'utilisateur confirme par son mot de passe ; sans mot de passe, une connexion récente par le fournisseur d'identité de l'organisation suffit, si le compte n'appartient qu'à elle. Les demandeurs anonymes du portail peuvent être effacés à partir de leur email.
 - **Droit d'accès** : export JSON des données personnelles par l'utilisateur.
 - **Sauvegardes** : les données effacées y subsistent jusqu'à leur rotation, ce que la documentation d'exploitation précise.
 

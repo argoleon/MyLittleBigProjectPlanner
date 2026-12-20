@@ -34,6 +34,14 @@ grep -q '<app-root>' <<< "$page" || fail "/ does not serve the internal applicat
 grep -qi "^content-security-policy: default-src 'self'" <<< "$page" || fail "/ has no Content-Security-Policy"
 grep -qi '^x-content-type-options: nosniff' <<< "$page" || fail "/ has no X-Content-Type-Options"
 pass "/ serves the internal application with its security headers"
+# HSTS on every route of the HTTPS entrypoint (deploy/traefik/dynamic.yaml).
+for path in / /portal/ /api/v1/ping /.well-known/oauth-authorization-server /mcp; do
+    headers="$(curl_edge --include --output /dev/null --dump-header - "https://localhost$path")"
+    grep -qi '^strict-transport-security: max-age=31536000; includeSubDomains' <<< "$headers" \
+        || fail "$path has no Strict-Transport-Security: $headers"
+    grep -qi '^x-content-type-options: nosniff' <<< "$headers" || fail "$path has no X-Content-Type-Options"
+done
+pass "every route sends HSTS (a year, subdomains included) and nosniff"
 curl_edge https://localhost/workload | grep -q '<app-root>' || fail "deep links do not fall back on index.html"
 pass "deep links fall back on the application"
 curl_edge https://localhost/portal/ | grep -q '<portal-root>' || fail "/portal/ does not serve the portal"
@@ -87,10 +95,13 @@ signed_in="$(curl_edge --include -X POST https://localhost/api/v1/auth/sign-in \
 grep -q '^HTTP/[0-9.]* 200' <<< "$signed_in" || fail "sign-in failed: $signed_in"
 grep -qi '^set-cookie: mlbpp_session=.*HttpOnly' <<< "$signed_in" || fail "no HttpOnly session cookie: $signed_in"
 grep -qi '^set-cookie: mlbpp_session=.*Secure' <<< "$signed_in" || fail "the session cookie is not Secure"
+grep -qi '^set-cookie: mlbpp_session=.*SameSite=\(Lax\|Strict\)' <<< "$signed_in" || fail "the session cookie has no SameSite"
+grep -qi '^set-cookie: mlbpp_csrf=.*Secure' <<< "$signed_in" || fail "the CSRF cookie is not Secure"
+grep -qi '^set-cookie: mlbpp_csrf=.*SameSite=\(Lax\|Strict\)' <<< "$signed_in" || fail "the CSRF cookie has no SameSite"
 sid="$(grep -i '^set-cookie: mlbpp_session=' <<< "$signed_in" | sed -E 's/^[^=]*=([^;]*);.*/\1/')"
 xsrf="$(grep -i '^set-cookie: mlbpp_csrf=' <<< "$signed_in" | sed -E 's/^[^=]*=([^;]*);.*/\1/')"
 [ -n "$sid" ] && [ -n "$xsrf" ] || fail "missing cookies: $signed_in"
-pass "signed in: HttpOnly, Secure session cookie and CSRF cookie"
+pass "signed in: HttpOnly, Secure, SameSite session cookie and Secure, SameSite CSRF cookie"
 # As a browser of the tenant: its session cookie, and its CSRF token on changes.
 as_member() { curl_edge -H "cookie: mlbpp_session=$sid" -H "x-csrf-token: $xsrf" "$@"; }
 

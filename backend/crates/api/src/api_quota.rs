@@ -45,7 +45,7 @@ use crate::tenant::{AppState, TenantTx};
 pub const TAG: &str = "quotas";
 
 /// A counter of requests.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Counter {
     /// An API token, of a member or of a service account.
     Token(Uuid),
@@ -55,11 +55,13 @@ pub enum Counter {
     User(Uuid),
     /// The token traffic of a tenant, with the quota it sets, if any.
     Tenant(Uuid, Option<i32>),
+    /// Requests without a valid credential from an address.
+    Address(String),
 }
 
 impl Counter {
     /// Its name in Valkey and its limit.
-    fn named(self, state: &AppState) -> (String, u32) {
+    fn named(&self, state: &AppState) -> (String, u32) {
         let limits = &state.api_limits;
         match self {
             Self::Token(id) => (format!("api:token:{id}"), limits.token),
@@ -69,6 +71,7 @@ impl Counter {
                 format!("api:tenant:{id}"),
                 limits.tenant_limit(own.map(i64::from)).0,
             ),
+            Self::Address(ip) => (format!("api:address:{ip}"), limits.address),
         }
     }
 }
@@ -163,6 +166,8 @@ pub async fn limit(State(state): State<AppState>, mut request: Request, next: Ne
         format!("api:address:{}", client_ip_of(headers, request.extensions())),
         state.api_limits.address,
     )];
+    // With a credential, its check counts the request; a public route,
+    // which checks none, counts it per address (`PublicTenantTx`).
     if !credential {
         let quota = slide(&state, &address).await;
         if let Some(quota) = quota.filter(|q| !q.allowed) {

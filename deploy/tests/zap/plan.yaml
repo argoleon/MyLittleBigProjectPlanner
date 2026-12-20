@@ -1,0 +1,155 @@
+# OWASP ZAP Automation Framework plan of the security scan (L17-US03,
+# `just dast`, deploy/tests/dast.sh): the local production stack through
+# Traefik, as a tenant administrator's browser (session cookie and CSRF
+# token from the environment), on the API (its OpenAPI contract), the
+# internal application, the portal and the MCP endpoint. Fails on any
+# High alert; the reports go to deploy/build/dast/.
+env:
+  contexts:
+    - name: mlbpp
+      urls:
+        - https://localhost:18443/
+        - https://localhost:18443/portal/
+      includePaths:
+        - https://localhost:18443/.*
+      # Also removed from the imported contract (contract.py).
+      excludePaths:
+        # What would end the scan's session or change its account.
+        - https://localhost:18443/api/v1/auth/sign-out.*
+        - https://localhost:18443/api/v1/account/.*
+        - https://localhost:18443/api/v1/me/(sessions|erasure|password|switch).*
+        - https://localhost:18443/api/v1/tenant/(auth-policy|oidc-providers).*
+        # Server-sent events: a stream that never ends.
+        - https://localhost:18443/api/v1/events.*
+        # The object storage, reached through presigned URLs only.
+        - https://localhost:18443/mlbpp-.*
+  parameters:
+    failOnError: true
+    failOnWarning: false
+    progressToStdout: true
+  vars: {}
+
+jobs:
+  # Every request as the signed-in administrator's browser.
+  - type: replacer
+    parameters:
+      deleteAllRules: true
+    rules:
+      - description: session cookie
+        matchType: req_header
+        matchString: Cookie
+        matchRegex: false
+        replacementString: mlbpp_session=${DAST_SESSION}; mlbpp_csrf=${DAST_CSRF}
+      - description: CSRF token
+        matchType: req_header
+        matchString: X-CSRF-Token
+        matchRegex: false
+        replacementString: ${DAST_CSRF}
+
+  # Alerts checked by hand and known to be false positives here; any other
+  # High alert fails the scan (docs/en/developer-guide/security-audit.md).
+  - type: alertFilter
+    alertFilters:
+      # Spring4Shell: a Java Spring flaw; the API is written in Rust (the
+      # "evidence" is a 400 answer).
+      - ruleId: 40045
+        newRisk: False Positive
+      # The CSRF cookie is read by the application, which sends it back in
+      # the X-CSRF-Token header: it cannot be HttpOnly. The session cookie is.
+      - ruleId: 10010
+        newRisk: False Positive
+        parameter: mlbpp_csrf
+      # Boolean SQL injection on the anonymous routes limited per address
+      # (sign-in, codes, invitations, password resets, portal sign-in and
+      # sign-up): ZAP compares the answers to two payloads, and the limit
+      # refuses one of them (401 or 400, then 429), whichever route it
+      # reaches first. Their queries are checked at compile time and bind
+      # every value.
+      - ruleId: 40018
+        newRisk: False Positive
+        url: https://localhost:18443/api/v1/(auth/(sign-in|password-reset|invitation)|portal/[^/]+/(sign-in|sign-up|password-reset|magic-link)).*
+        urlRegex: true
+      # Accepted risk (security audit, L17-US03): the Swagger UI the API
+      # serves at /api/v1/docs bundles a DOMPurify with known advisories, and
+      # no Swagger UI release bundles a fixed one yet. It only sanitizes the
+      # API's own contract (loading another one from the URL is off), under
+      # a CSP allowing the page's own scripts only. Lowered to Low, on this
+      # file only: remove once Swagger UI bundles DOMPurify 3.5 or later.
+      - ruleId: 10003
+        newRisk: Low
+        url: https://localhost:18443/api/v1/docs/swagger-ui-bundle.js
+      # The API contract lists its error codes, "Internal server error" among
+      # them.
+      - ruleId: 10023
+        newRisk: False Positive
+        url: https://localhost:18443/api/v1/openapi.json
+
+  # The contract without the excluded operations (dast.sh, contract.py).
+  # Its paths start with /api/v1.
+  - type: openapi
+    parameters:
+      apiFile: /zap/work/openapi.json
+      targetUrl: https://localhost:18443
+      context: mlbpp
+
+  # The MCP endpoint, without a token (it validates OAuth tokens of its
+  # own audience): its answers and headers are scanned.
+  - type: requestor
+    parameters:
+      user: ""
+    requests:
+      - url: https://localhost:18443/mcp
+        method: POST
+        headers:
+          - "Content-Type: application/json"
+          - "Accept: application/json, text/event-stream"
+        data: '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
+      - url: https://localhost:18443/.well-known/oauth-protected-resource/mcp
+      - url: https://localhost:18443/.well-known/oauth-authorization-server
+
+  - type: spider
+    parameters:
+      context: mlbpp
+      url: https://localhost:18443/
+      maxDuration: 3
+  - type: spider
+    parameters:
+      context: mlbpp
+      url: https://localhost:18443/portal/
+      maxDuration: 2
+
+  - type: passiveScan-wait
+    parameters:
+      maxDuration: 10
+
+  - type: activeScan
+    parameters:
+      context: mlbpp
+      maxRuleDurationInMins: 2
+      maxScanDurationInMins: 20
+      threadPerHost: 4
+
+  - type: report
+    parameters:
+      template: traditional-html
+      reportDir: /zap/wrk
+      reportFile: zap-report.html
+      reportTitle: My Little Big Project Planner, security scan
+  - type: report
+    parameters:
+      template: traditional-json
+      reportDir: /zap/wrk
+      reportFile: zap-report.json
+  - type: report
+    parameters:
+      template: traditional-md
+      reportDir: /zap/wrk
+      reportFile: zap-report.md
+
+  - type: exitStatus
+    parameters:
+      errorLevel: High
+      warnLevel: Medium
+      okExitValue: 0
+      warnExitValue: 0
+      errorExitValue: 1

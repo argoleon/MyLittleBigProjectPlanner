@@ -3,8 +3,8 @@
  * the storage mocked at the HTTP level and the real translations: the files
  * with their thumbnail, download link, size, uploader and scan status; a
  * dropped file sent with its progress, then listed and read again while it
- * is scanned; a refusal said; a removal once confirmed; readers who only
- * read; accessibility.
+ * is scanned; a refusal said; a removal once confirmed; a file shown on
+ * the portal or hidden from it; readers who only read; accessibility.
  */
 import { HttpBackend, HttpEventType } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -61,13 +61,14 @@ const file = (id: string, rest: Partial<IssueAttachment> = {}): IssueAttachment 
   uploadedBy: { id: 'a1', name: 'Lucas Bernard' },
   createdAt: '2026-11-10T09:00:00Z',
   hasThumbnail: false,
+  visibility: 'internal',
   canDelete: false,
   ...rest,
 });
 
 const FILES: IssueAttachment[] = [
   file('plan', { canDelete: true }),
-  file('screen', { name: 'screen.png', mediaType: 'image/png', size: 48_000, hasThumbnail: true }),
+  file('screen', { name: 'screen.png', mediaType: 'image/png', size: 48_000, hasThumbnail: true, visibility: 'public' }),
   file('invoice', { name: 'invoice.exe', mediaType: 'application/octet-stream', status: 'infected', signature: 'Eicar-Test-Signature' }),
 ];
 
@@ -147,7 +148,37 @@ describe('attachments on the ticket page', () => {
     expect(text(section().querySelector('.file .meta'))).toMatch(/^3\.1 MB · Lucas Bernard · Nov 10, 2026, \d{1,2}:\d{2}\s[AP]M$/);
     expect(texts('[data-status="infected"] .meta').at(-1)).toBe('Virus found: Eicar-Test-Signature');
     expect(Array.from(section().querySelectorAll('button.remove')).map((b) => b.getAttribute('aria-label'))).toEqual(['Remove the file plan.pdf']);
+    expect(texts('.file .visibility')).toEqual(['Internal', 'Public', 'Internal']);
+    expect(Array.from(section().querySelectorAll('button.visibility-toggle')).map((b) => b.getAttribute('aria-label'))).toEqual([
+      'Show plan.pdf on the portal',
+      'Hide screen.png from the portal',
+      'Show invoice.exe on the portal',
+    ]);
     expect(await axeViolations(section())).toEqual([]);
+  });
+
+  it('shows a file on the portal, or hides it', async () => {
+    const { section, click, reply, isList, texts } = await openTicket();
+    const toggles = () => section().querySelectorAll('button.visibility-toggle');
+    await click(toggles()[0]);
+    const shown = await reply((url, method) => url === '/api/v1/issues/i142/attachments/plan' && method === 'PATCH', file('plan', { visibility: 'public' }));
+    expect(shown.request.body).toEqual({ visibility: 'public' });
+    await reply(isList, [file('plan', { canDelete: true, visibility: 'public' }), ...FILES.slice(1)]);
+    expect(texts('.file .visibility')[0]).toBe('Public');
+    await click(toggles()[1]);
+    const hidden = await reply((url, method) => url === '/api/v1/issues/i142/attachments/screen' && method === 'PATCH', file('screen'));
+    expect(hidden.request.body).toEqual({ visibility: 'internal' });
+  });
+
+  it('says why a file could not be shown on the portal', async () => {
+    const { section, click, reply, text } = await openTicket();
+    await click(section().querySelectorAll('button.visibility-toggle')[0]);
+    await reply(
+      (url, method) => url === '/api/v1/issues/i142/attachments/plan' && method === 'PATCH',
+      { type: 'about:blank', title: 'Forbidden', status: 403, code: 'permission.denied' },
+      403,
+    );
+    expect(text(section().querySelector('.message.error'))).toBeTruthy();
   });
 
   it('sends a dropped file with its progress, then reads the list again while it is scanned', async () => {
@@ -204,8 +235,14 @@ describe('attachments on the ticket page', () => {
   });
 
   it('lets readers read and download, not attach', async () => {
-    const { section } = await openTicket(['view'], []);
+    const { section } = await openTicket(['view'], FILES);
     expect(section().querySelector('.drop')).toBeNull();
+    expect(section().querySelector('button.visibility-toggle')).toBeNull();
+    expect(section().querySelectorAll('.file .visibility')).toHaveLength(3);
+  });
+
+  it('says when nothing is attached', async () => {
+    const { section } = await openTicket(['view'], []);
     expect(section().querySelector('.empty')?.textContent?.trim()).toBe('No file attached.');
   });
 });

@@ -564,6 +564,49 @@ async fn run_jobs(api: &TestApi, db: &TestDb) {
 }
 
 #[tokio::test]
+async fn a_requester_attaches_a_bounded_volume_a_day() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let s = setup(&api, a).await;
+    let (_, me) = requester(&db, &api, a, AccountType::External).await;
+    let (status, created) = send(by(&api, a, &me, Method::POST, REQUESTS).json(&mailbox(&s))).await;
+    assert_eq!(status, 201, "{created}");
+    let attachments = format!("{REQUESTS}/SUP-1/attachments");
+    // The organization's storage is not a requester's to fill (L17-US03).
+    let largest = 50 * 1024 * 1024;
+    for i in 0..domain::attachments::REQUESTER_DAILY_BYTES / largest {
+        let (status, body) = send(
+            by(&api, a, &me, Method::POST, &attachments)
+                .json(&json!({"name": format!("{i}.bin"), "size": largest})),
+        )
+        .await;
+        assert_eq!(status, 201, "{body}");
+    }
+    let (status, refused) =
+        send(by(&api, a, &me, Method::POST, &attachments).json(&json!({"name": "more.txt", "size": 1})))
+            .await;
+    assert_problem(status, &refused, 429, "too_many_requests");
+    // Another requester is not held back.
+    let (_, other) = requester(&db, &api, a, AccountType::External).await;
+    let (status, theirs) = send(by(&api, a, &other, Method::POST, REQUESTS).json(&mailbox(&s))).await;
+    assert_eq!(status, 201, "{theirs}");
+    let key = theirs["key"].as_str().unwrap();
+    let (status, body) = send(
+        by(
+            &api,
+            a,
+            &other,
+            Method::POST,
+            &format!("{REQUESTS}/{key}/attachments"),
+        )
+        .json(&json!({"name": "a.txt", "size": 1})),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+}
+
+#[tokio::test]
 async fn a_requester_attaches_files_scanned_before_they_download() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;
@@ -632,4 +675,101 @@ async fn a_requester_attaches_files_scanned_before_they_download() {
         .find(|e| e["action"] == "attachment_added")
         .unwrap();
     assert_eq!(added["origin"], "portal");
+}
+
+#[tokio::test]
+async fn the_portal_shows_the_public_files_of_a_request_only() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let s = setup(&api, a).await;
+    let (_, me) = requester(&db, &api, a, AccountType::External).await;
+    let (status, created) = send(by(&api, a, &me, Method::POST, REQUESTS).json(&mailbox(&s))).await;
+    assert_eq!(status, 201, "{created}");
+    let attachments = format!("{REQUESTS}/SUP-1/attachments");
+
+    // The requester's file: public.
+    let (_, theirs) =
+        send(by(&api, a, &me, Method::POST, &attachments).json(&json!({"name": "theirs.txt", "size": 6})))
+            .await;
+    to_storage(a, Method::PUT, theirs["uploadUrl"].as_str().unwrap())
+        .body(b"theirs".to_vec())
+        .send()
+        .await
+        .unwrap();
+    let theirs_id = theirs["attachment"]["id"].as_str().unwrap().to_owned();
+    send(by(
+        &api,
+        a,
+        &me,
+        Method::POST,
+        &format!("{attachments}/{theirs_id}/uploaded"),
+    ))
+    .await;
+    // A member's file: internal, the team's only (L17-US03).
+    let team = "/api/v1/issues/SUP-1/attachments";
+    let (status, ours) =
+        send(admin(&api, a, Method::POST, team).json(&json!({"name": "notes.txt", "size": 5}))).await;
+    assert_eq!(status, 201, "{ours}");
+    assert_eq!(ours["attachment"]["visibility"], "internal");
+    to_storage(a, Method::PUT, ours["uploadUrl"].as_str().unwrap())
+        .body(b"notes".to_vec())
+        .send()
+        .await
+        .unwrap();
+    let ours_id = ours["attachment"]["id"].as_str().unwrap().to_owned();
+    let (status, _) = send(admin(
+        &api,
+        a,
+        Method::POST,
+        &format!("{team}/{ours_id}/uploaded"),
+    ))
+    .await;
+    assert_eq!(status, 200);
+    run_jobs(&api, &db).await;
+
+    let (_, listed) = send(admin(&api, a, Method::GET, team)).await;
+    let visibility =
+        |id: &str| listed.as_array().unwrap().iter().find(|f| f["id"] == id).unwrap()["visibility"].clone();
+    assert_eq!(
+        (visibility(&theirs_id), visibility(&ours_id)),
+        (json!("public"), json!("internal"))
+    );
+    let (_, request) = send(by(&api, a, &me, Method::GET, &format!("{REQUESTS}/SUP-1"))).await;
+    let names: Vec<&str> = request["attachments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|f| f["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["theirs.txt"]);
+    let (status, hidden) = send(by(
+        &api,
+        a,
+        &me,
+        Method::GET,
+        &format!("{attachments}/{ours_id}/content"),
+    ))
+    .await;
+    assert_problem(status, &hidden, 404, "not_found");
+
+    // Made public.
+    let (status, shown) = send(
+        admin(&api, a, Method::PATCH, &format!("{team}/{ours_id}")).json(&json!({"visibility": "public"})),
+    )
+    .await;
+    assert_eq!((status, &shown["visibility"]), (200, &json!("public")), "{shown}");
+    let (_, request) = send(by(&api, a, &me, Method::GET, &format!("{REQUESTS}/SUP-1"))).await;
+    assert_eq!(request["attachments"].as_array().unwrap().len(), 2);
+    let download = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap()
+        .get(format!("{}{attachments}/{ours_id}/content", api.base))
+        .header("host", format!("{}.example.test", a.slug))
+        .header("cookie", format!("mlbpp_session={}", me.0))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(download.status(), 303);
 }

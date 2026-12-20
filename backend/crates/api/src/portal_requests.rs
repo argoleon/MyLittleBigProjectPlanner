@@ -34,8 +34,8 @@ use utoipa::ToSchema;
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::idempotency::{self, Start};
 use crate::issue_attachments::{
-    NewAttachmentBody, StatusView as AttachmentStatusView, announce, attachment_of, browser_host, complete,
-    download_url, redirect, storage_of,
+    NewAttachmentBody, StatusView as AttachmentStatusView, Uploader, announce, attachment_of, browser_host,
+    complete, download_url, redirect, storage_of,
 };
 use crate::issues::{Creation, ListParams, PriorityView, insert};
 use crate::pagination::{PageParams, encode_cursor};
@@ -290,6 +290,22 @@ impl Statuses {
     }
 }
 
+/// The attachment `id` of `issue` the portal shows, a public one; 404
+/// otherwise.
+pub(crate) async fn shown_attachment_of(
+    tx: &mut infra::sqlx::PgConnection,
+    issue: &Issue,
+    id: Uuid,
+    lock: bool,
+) -> Result<Attachment, Problem> {
+    let attachment = attachment_of(tx, issue, id, lock).await?;
+    if attachment.visibility.on_portal() {
+        Ok(attachment)
+    } else {
+        Err(Problem::new(ErrorCode::NotFound).with_detail("no such attachment"))
+    }
+}
+
 /// Who reads a request on the portal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Viewer {
@@ -367,8 +383,10 @@ pub(crate) async fn request_view(
             .filter(|c| c.deleted_at.is_none())
             .map(|c| comment_view(c, viewer))
             .collect(),
+        // Public ones only: a member's files stay internal until made public.
         attachments: attachments
             .into_iter()
+            .filter(|a| a.visibility.on_portal())
             .map(|a| attachment_view(a, viewer))
             .collect(),
     })
@@ -710,8 +728,8 @@ pub async fn comment(
     security(("session" = [])),
     summary = "Announce a file to attach to a request",
     description = "The requester who reported it. As for a ticket (`createIssueAttachment`): checks the size \
-                   against the maximum and the organization's quota, then answers the URL to `PUT` the file \
-                   to; call `…/uploaded` once it is.",
+                   against the maximum and the organization's quota, and the requester's volume (200 MiB in \
+                   24 hours), then answers the URL to `PUT` the file to; call `…/uploaded` once it is.",
     params(
         ("slug" = String, Path, description = "Slug of the portal"),
         ("key" = String, Path, description = "Key of the ticket (`SUP-42`)"),
@@ -725,6 +743,7 @@ pub async fn comment(
         (status = 404, description = "No such portal, or no such request of the requester", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 413, description = "`attachment.too_large`, or `attachment.quota_exceeded`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 429, description = "`too_many_requests`: 10 files announced and not uploaded yet, or 200 MiB attached in the last 24 hours", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 503, description = "`storage.unavailable`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -742,7 +761,16 @@ pub async fn attach(
     ensure_open(&portal)?;
     let host = browser_host(&state, tx.slug(), &headers);
     let tenant = tx.tenant_id();
-    let (attachment, upload_url) = announce(&mut tx, storage, tenant, &host, &issue, account, &body).await?;
+    let (attachment, upload_url) = announce(
+        &mut tx,
+        storage,
+        tenant,
+        &host,
+        &issue,
+        Uploader::requester(account),
+        &body,
+    )
+    .await?;
     tx.commit().await?;
     Ok((
         StatusCode::CREATED,
@@ -787,7 +815,7 @@ pub async fn uploaded(
     let portal = open(&mut tx, &slug).await?;
     let account = requester(&tx)?;
     let issue = request_of(&mut tx, &portal, account, &key).await?;
-    let attachment = attachment_of(&mut tx, &issue, attachment_id, true).await?;
+    let attachment = shown_attachment_of(&mut tx, &issue, attachment_id, true).await?;
     if attachment.uploaded_by != Some(account) {
         return Err(
             Problem::new(ErrorCode::PermissionDenied).with_detail("only its uploader completes an upload")
@@ -836,7 +864,7 @@ pub async fn download(
     let portal = open(&mut tx, &slug).await?;
     let account = requester(&tx)?;
     let issue = request_of(&mut tx, &portal, account, &key).await?;
-    let attachment = attachment_of(&mut tx, &issue, attachment_id, false).await?;
+    let attachment = shown_attachment_of(&mut tx, &issue, attachment_id, false).await?;
     let url = download_url(storage, &browser_host(&state, tx.slug(), &headers), &attachment)?;
     tx.commit().await?;
     redirect(&url)

@@ -530,7 +530,8 @@
       "oidc_failed": "Sign-in through the identity provider failed. Try again.",
       "oidc_no_member": "No member of this organization has the email of this account.",
       "oidc_email_unverified": "The identity provider does not confirm the email of this account.",
-      "switch_failed": "This switch link is invalid, has expired or was already used. Sign in again."
+      "switch_failed": "This switch link is invalid, has expired or was already used. Sign in again.",
+      "switch_sign_in": "Sign in to this organization: the identity provider of the one you come from does not sign you in here."
     },
     "mfa": {
       "already_enabled": "Two-step verification is already enabled.",
@@ -675,6 +676,7 @@
     "account": {
       "no_password": "Your organization signs you in: your account has no password to change.",
       "reauthentication_required": "Sign in again through your organization, then delete your account within 10 minutes.",
+      "password_required": "This account also belongs to other organizations: set a password first (“Forgot your password?” on the sign-in page), then delete it, or ask the platform administrator.",
       "platform_admin": "A platform super admin cannot be erased: another one must remove the role first."
     },
     "session": {
@@ -2057,7 +2059,7 @@
       "title": "Attachments ({{ count }})",
       "drop": "Drop files here, or",
       "pick": "Choose files",
-      "hint": "Each file is scanned by the antivirus before it can be downloaded.",
+      "hint": "Each file is scanned by the antivirus before it can be downloaded. Files added here are internal: make them public to show them on the portal.",
       "sending": "Files being sent",
       "progressOf": "Sending {{ name }}",
       "dismissOf": "Dismiss {{ name }}",
@@ -2071,6 +2073,10 @@
         "infected": "Infected",
         "rejected": "Rejected"
       },
+      "internal": "Internal",
+      "public": "Public",
+      "showOf": "Show {{ name }} on the portal",
+      "hideOf": "Hide {{ name }} from the portal",
       "removeOf": "Remove the file {{ name }}",
       "removeTitle": "Remove the file?",
       "removeMessage": "{{ name }} is removed from the ticket; the ticket keeps a trace of it in its activity.",

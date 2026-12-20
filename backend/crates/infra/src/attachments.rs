@@ -3,6 +3,7 @@
 //! them and remove their content.
 
 use domain::attachments::Status;
+use domain::comments::Visibility;
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgConnection;
 use time::OffsetDateTime;
@@ -49,6 +50,8 @@ pub struct Attachment {
     pub uploaded_by: Option<Uuid>,
     /// "Deleted user #N" once erased, none when no longer a member.
     pub uploader_name: Option<String>,
+    /// Internal, or also shown on the portal (L17-US03).
+    pub visibility: Visibility,
     pub scanned_at: Option<OffsetDateTime>,
     pub created_at: OffsetDateTime,
     pub version: i64,
@@ -68,6 +71,7 @@ struct Row {
     signature: Option<String>,
     uploaded_by: Option<Uuid>,
     uploader_name: Option<String>,
+    visibility: String,
     scanned_at: Option<OffsetDateTime>,
     created_at: OffsetDateTime,
     version: i64,
@@ -90,6 +94,8 @@ impl From<Row> for Attachment {
             signature: r.signature,
             uploaded_by: r.uploaded_by,
             uploader_name: r.uploader_name,
+            // The table only holds known visibilities.
+            visibility: Visibility::parse(&r.visibility).unwrap_or_default(),
             scanned_at: r.scanned_at,
             created_at: r.created_at,
             version: r.version,
@@ -107,14 +113,15 @@ pub struct NewAttachment<'a> {
     pub media_type: &'a str,
     pub object_key: &'a str,
     pub uploaded_by: Uuid,
+    pub visibility: Visibility,
 }
 
 /// Records `new` in the current tenant, pending its upload; it as stored.
 pub async fn insert(conn: &mut PgConnection, new: &NewAttachment<'_>) -> Result<Attachment, sqlx::Error> {
     sqlx::query!(
         r#"
-        INSERT INTO attachment (id, tenant_id, issue_id, name, size, media_type, object_key, uploaded_by)
-        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7)
+        INSERT INTO attachment (id, tenant_id, issue_id, name, size, media_type, object_key, uploaded_by, visibility)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8)
         "#,
         new.id,
         new.issue_id,
@@ -122,7 +129,8 @@ pub async fn insert(conn: &mut PgConnection, new: &NewAttachment<'_>) -> Result<
         new.size,
         new.media_type,
         new.object_key,
-        new.uploaded_by
+        new.uploaded_by,
+        new.visibility.as_str()
     )
     .execute(&mut *conn)
     .await?;
@@ -135,8 +143,8 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Attachment
         Row,
         r#"
         SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,
-               signature, uploaded_by, app_member_name(uploaded_by) AS "uploader_name?", scanned_at, created_at,
-               version
+               signature, uploaded_by, app_member_name(uploaded_by) AS "uploader_name?", visibility, scanned_at,
+               created_at, version
         FROM attachment WHERE id = $1
         "#,
         id
@@ -146,6 +154,22 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Attachment
     .map(|row| row.map(Attachment::from))
 }
 
+/// Makes the attachment `id` `visibility`; it as stored.
+pub async fn set_visibility(
+    conn: &mut PgConnection,
+    id: Uuid,
+    visibility: Visibility,
+) -> Result<Option<Attachment>, sqlx::Error> {
+    sqlx::query!(
+        "UPDATE attachment SET visibility = $2, version = version + 1 WHERE id = $1 AND visibility <> $2",
+        id,
+        visibility.as_str()
+    )
+    .execute(&mut *conn)
+    .await?;
+    find(conn, id).await
+}
+
 /// The attachments of the ticket `issue` that were uploaded (pending ones
 /// left out), oldest first.
 pub async fn of_issue(conn: &mut PgConnection, issue: Uuid) -> Result<Vec<Attachment>, sqlx::Error> {
@@ -153,8 +177,8 @@ pub async fn of_issue(conn: &mut PgConnection, issue: Uuid) -> Result<Vec<Attach
         Row,
         r#"
         SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,
-               signature, uploaded_by, app_member_name(uploaded_by) AS "uploader_name?", scanned_at, created_at,
-               version
+               signature, uploaded_by, app_member_name(uploaded_by) AS "uploader_name?", visibility, scanned_at,
+               created_at, version
         FROM attachment
         WHERE issue_id = $1 AND status <> 'pending'
         ORDER BY created_at, id
@@ -190,6 +214,35 @@ pub async fn used_bytes(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
     )
     .fetch_one(conn)
     .await
+}
+
+/// Serializes the announcements of the current tenant until the
+/// transaction ends: each one checks the quota once the previous one is
+/// recorded (L17-US03).
+pub async fn lock_quota(conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('attachment-quota:' || app_current_tenant()::text, 0))"
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// The uploads of `account` in the current tenant: announced and not sent,
+/// and the bytes attached in the last 24 hours (not refused).
+pub async fn uploader_usage(conn: &mut PgConnection, account: Uuid) -> Result<(i64, i64), sqlx::Error> {
+    let row = sqlx::query!(
+        r#"
+        SELECT count(*) FILTER (WHERE status = 'pending') AS "pending!",
+               coalesce(sum(size) FILTER (WHERE status IN ('pending', 'scanning', 'clean')), 0)::bigint AS "bytes!"
+        FROM attachment
+        WHERE uploaded_by = $1 AND created_at > now() - interval '24 hours'
+        "#,
+        account
+    )
+    .fetch_one(conn)
+    .await?;
+    Ok((row.pending, row.bytes))
 }
 
 /// The storage quota of the current tenant, in bytes; none: unlimited.
@@ -412,19 +465,41 @@ pub fn thumbnail(bytes: &[u8], kind: domain::attachments::ImageKind) -> Option<V
 async fn refuse(
     conn: &mut PgConnection,
     id: Uuid,
-    own: &str,
+    keys: &ScanKeys,
     signature: Option<String>,
 ) -> Result<Scanned, ScanError> {
     mark_refused(conn, id, signature.as_deref()).await?;
-    delete_objects_later(conn, &[own.to_owned()]).await?;
+    delete_objects_later(conn, std::slice::from_ref(&keys.copy)).await?;
+    keys.forget_upload(conn).await?;
     Ok(signature.map_or(Scanned::Rejected, Scanned::Infected))
 }
 
-/// Scans the attachment `id` of the current tenant: streams its upload
-/// from `storage` to the antivirus at `clamav`, computing its SHA-256 and
-/// size; then keeps it clean (deduplicated, with a thumbnail if it is an
-/// image), or records it infected or rejected and queues the removal of its
-/// content. Runs in the job's transaction; idempotent.
+/// The objects of a scan: the upload, which its presigned URL may still
+/// write to, and the copy the scan reads, which nothing else writes to.
+struct ScanKeys {
+    upload: String,
+    copy: String,
+}
+
+impl ScanKeys {
+    /// Queues the removal of the upload once its URL no longer works: what
+    /// the browser could still put there goes too.
+    async fn forget_upload(&self, conn: &mut PgConnection) -> Result<(), sqlx::Error> {
+        let payload = serde_json::to_value(DeleteObjects {
+            keys: vec![self.upload.clone()],
+        })
+        .map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+        crate::jobs::enqueue_in(conn, DELETE_OBJECTS_JOB, &payload, crate::storage::URL_LIFETIME).await?;
+        Ok(())
+    }
+}
+
+/// Scans the attachment `id` of the current tenant: copies its upload to a
+/// key no browser writes to, and streams that copy from `storage` to the
+/// antivirus at `clamav`, computing its SHA-256 and size; then keeps it
+/// clean (deduplicated, with a thumbnail if it is an image), or records it
+/// infected or rejected and queues the removal of its content. Runs in the
+/// job's transaction; idempotent.
 pub async fn scan(
     conn: &mut PgConnection,
     storage: &crate::storage::Storage,
@@ -441,10 +516,24 @@ pub async fn scan(
     if attachment.status != Status::Scanning {
         return Ok(Scanned::Skipped);
     }
-    let own = attachment.object_key.clone();
+    let tenant: Uuid = sqlx::query_scalar!(r#"SELECT app_current_tenant() AS "tenant!""#)
+        .fetch_one(&mut *conn)
+        .await?;
+    let keys = ScanKeys {
+        upload: attachment.object_key.clone(),
+        copy: crate::storage::file_key(tenant, id),
+    };
+    let own = keys.copy.clone();
     let declared = u64::try_from(attachment.size).unwrap_or(0);
-    let Some(mut body) = storage.read(&attachment.object_key).await? else {
-        return refuse(conn, id, &own, None).await;
+    // Not uploaded, or not the size signed: nothing to copy. (Some storages
+    // answer a copy of a missing object with a 400, not a 404.)
+    if storage.size_of(&keys.upload).await? != Some(declared)
+        || !storage.copy(&keys.upload, &keys.copy).await?
+    {
+        return refuse(conn, id, &keys, None).await;
+    }
+    let Some(mut body) = storage.read(&keys.copy).await? else {
+        return refuse(conn, id, &keys, None).await;
     };
 
     let mut antivirus = crate::antivirus::Scan::start(clamav).await?;
@@ -460,7 +549,7 @@ pub async fn scan(
         read += chunk.len() as u64;
         if read > declared {
             // Larger than announced: not read further.
-            return refuse(conn, id, &own, None).await;
+            return refuse(conn, id, &keys, None).await;
         }
         hasher.update(&chunk);
         antivirus.send(&chunk).await?;
@@ -472,11 +561,12 @@ pub async fn scan(
     }
     let verdict = antivirus.finish().await?;
     if read != declared {
-        return refuse(conn, id, &own, None).await;
+        return refuse(conn, id, &keys, None).await;
     }
     if let crate::antivirus::Verdict::Infected(signature) = verdict {
-        return refuse(conn, id, &own, Some(signature)).await;
+        return refuse(conn, id, &keys, Some(signature)).await;
     }
+    keys.forget_upload(conn).await?;
 
     let sha256 = hex(&hasher.finalize());
     let image = ImageKind::sniff(&kept);
@@ -499,9 +589,6 @@ pub async fn scan(
             .ok()
             .flatten();
         if let Some(png) = made {
-            let tenant: Uuid = sqlx::query_scalar!(r#"SELECT app_current_tenant() AS "tenant!""#)
-                .fetch_one(&mut *conn)
-                .await?;
             let key = crate::storage::thumbnail_key(tenant, id);
             storage.write(&key, png.into(), "image/png").await?;
             thumbnail_key = Some(key);

@@ -163,6 +163,17 @@ async fn run_jobs(api: &TestApi, db: &TestDb) {
     while runner.next_batch(&jobs).await == worker::Batch::Processed {}
 }
 
+/// Runs the queued jobs, then those waiting for the presigned upload URLs
+/// to expire: the removal of the uploads, whose scanned copies are kept.
+async fn run_jobs_once_urls_expired(api: &TestApi, db: &TestDb) {
+    run_jobs(api, db).await;
+    infra::sqlx::query("UPDATE job SET run_at = now() WHERE kind = 'storage.delete' AND status = 'queued'")
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    run_jobs(api, db).await;
+}
+
 /// A request to the API that does not follow redirects: the Location of a
 /// download is the presigned URL itself.
 fn no_redirect(api: &TestApi, tenant: &SeedTenant, path: &str) -> reqwest::RequestBuilder {
@@ -367,7 +378,7 @@ async fn sizes_quotas_and_viruses_are_refused_and_the_same_file_is_stored_once()
     // The same content twice: one object.
     upload(&api, t, None, "a.txt", b"same content").await;
     upload(&api, t, None, "b.txt", b"same content").await;
-    run_jobs(&api, &db).await;
+    run_jobs_once_urls_expired(&api, &db).await;
     assert_eq!(objects_of(t).await, 1);
     let (_, listed) = send(admin(&api, t, Method::GET, ATTACHMENTS)).await;
     assert!(listed.as_array().unwrap().iter().all(|a| a["status"] == "clean"));
@@ -390,7 +401,7 @@ async fn sizes_quotas_and_viruses_are_refused_and_the_same_file_is_stored_once()
 
     // The test virus: infected, removed, never downloadable.
     let virus = upload(&api, t, None, "invoice.exe", &testkit::eicar()).await;
-    run_jobs(&api, &db).await;
+    run_jobs_once_urls_expired(&api, &db).await;
     let (_, listed) = send(admin(&api, t, Method::GET, ATTACHMENTS)).await;
     let infected = listed
         .as_array()
@@ -418,6 +429,60 @@ async fn sizes_quotas_and_viruses_are_refused_and_the_same_file_is_stored_once()
 }
 
 #[tokio::test]
+async fn announcements_never_overrun_the_quota_nor_pile_up() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let project = plat(&api, t).await;
+    infra::sqlx::query("UPDATE tenant SET storage_quota_bytes = 10 WHERE id = $1")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    // At once, room for one: checked then recorded one after another
+    // (L17-US03).
+    let mut announcements = tokio::task::JoinSet::new();
+    for i in 0..40 {
+        let request =
+            admin(&api, t, Method::POST, ATTACHMENTS).json(&json!({"name": format!("{i}.txt"), "size": 10}));
+        announcements.spawn(async move { request.send().await.unwrap().status().as_u16() });
+    }
+    let mut statuses = Vec::new();
+    while let Some(status) = announcements.join_next().await {
+        statuses.push(status.unwrap());
+    }
+    let created = statuses.iter().filter(|s| **s == 201).count();
+    assert_eq!(created, 1, "{statuses:?}");
+    infra::sqlx::query("UPDATE tenant SET storage_quota_bytes = NULL WHERE id = $1")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+
+    // Announced and never sent, uploads hold the quota for an hour: one
+    // account keeps a few of them waiting at most.
+    for i in 1..domain::attachments::MAX_PENDING_UPLOADS {
+        let (status, body) = send(
+            admin(&api, t, Method::POST, ATTACHMENTS).json(&json!({"name": format!("p{i}.txt"), "size": 1})),
+        )
+        .await;
+        assert_eq!(status, 201, "{body}");
+    }
+    let (status, refused) =
+        send(admin(&api, t, Method::POST, ATTACHMENTS).json(&json!({"name": "more.txt", "size": 1}))).await;
+    assert_problem(status, &refused, 429, "too_many_requests");
+    // Another account is not held back.
+    let (hugo, contributor) = member(&db, &api, t).await;
+    grant(&db, &api, t, &project, "Contributor", hugo).await;
+    let (status, body) = send(
+        as_member(&api, t, &contributor, Method::POST, ATTACHMENTS)
+            .json(&json!({"name": "hugo.txt", "size": 1})),
+    )
+    .await;
+    assert_eq!(status, 201, "{body}");
+}
+
+#[tokio::test]
 async fn editors_attach_their_uploaders_and_moderators_remove_and_readers_only_read() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;
@@ -429,6 +494,27 @@ async fn editors_attach_their_uploaders_and_moderators_remove_and_readers_only_r
     grant(&db, &api, a, &project, "Reader", lea).await;
 
     let mine = upload(&api, a, Some(&contributor), "mine.txt", b"by Hugo").await;
+    // Shown on the portal by those who may attach files, not readers.
+    assert_eq!(mine["visibility"], "internal");
+    let visibility_of = |file: &Value| format!("{ATTACHMENTS}/{}", file["id"].as_str().unwrap());
+    let (status, refused) = send(
+        as_member(&api, a, &reader, Method::PATCH, &visibility_of(&mine))
+            .json(&json!({"visibility": "public"})),
+    )
+    .await;
+    assert_problem(status, &refused, 403, "permission.denied");
+    let (status, shown) = send(
+        as_member(&api, a, &contributor, Method::PATCH, &visibility_of(&mine))
+            .json(&json!({"visibility": "public"})),
+    )
+    .await;
+    assert_eq!((status, &shown["visibility"]), (200, &json!("public")), "{shown}");
+    let (status, invalid) = send(
+        as_member(&api, a, &contributor, Method::PATCH, &visibility_of(&mine))
+            .json(&json!({"visibility": "everyone"})),
+    )
+    .await;
+    assert_eq!(status, 400, "{invalid}");
     let theirs = upload(&api, a, None, "admin.txt", b"by the admin").await;
     run_jobs(&api, &db).await;
     let path = |attachment: &Value| format!("{ATTACHMENTS}/{}", attachment["id"].as_str().unwrap());
@@ -462,7 +548,7 @@ async fn editors_attach_their_uploaders_and_moderators_remove_and_readers_only_r
     // The admin moderates.
     let (status, _) = send(admin(&api, a, Method::DELETE, &path(&theirs))).await;
     assert_eq!(status, 204);
-    run_jobs(&api, &db).await;
+    run_jobs_once_urls_expired(&api, &db).await;
     assert_eq!(objects_of(a).await, 0, "their content left the storage");
     let (_, activity) = send(admin(&api, a, Method::GET, "/api/v1/issues/PLAT-1/activity")).await;
     let actions: Vec<&str> = activity["items"]

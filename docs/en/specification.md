@@ -417,7 +417,7 @@ The portal lets internal users, customers and suppliers submit and track request
 
 - One or more portals per tenant, each attached to a project.
 - Request types, each with its form built from the project's fields (visible and required), translatable.
-- Requesters see their tickets and their status (public label per status), and exchange through comments. Internal comments are never visible on the portal.
+- Requesters see their tickets and their status (public label per status), and exchange through comments. Internal comments are never visible on the portal. Nor are internal attachments: the portal only shows public ones, the requester's and those a member made public.
 - Outgoing email notifications: acknowledgment, status change, new public comment.
 - Customization: logo, colors, welcome text.
 - Portal-specific quotas and rate limiting, so a support spike does not affect internal users.
@@ -448,7 +448,8 @@ Every change produces an event, written to an outbox table in the same transacti
 - Direct upload and download through presigned URLs: files never go through the API.
 - Deduplication by hash.
 - Asynchronous processing by the workers: antivirus (ClamAV), thumbnails and previews. A file can only be downloaded once scanned.
-- Maximum file size configurable (50 MB by default), quota per tenant.
+- Internal or public attachments, as for comments: a member's is internal until a member who may attach files makes it public; a portal requester's is public.
+- Maximum file size configurable (50 MB by default), quota per tenant. An account keeps at most 10 files announced and not uploaded yet; a portal requester attaches at most 200 MB per 24 hours.
 
 **Notifications**
 
@@ -527,7 +528,7 @@ Permissions rely on roles granted on hierarchy nodes and inherited downwards. Po
 - **Retention**: unlimited for business data.
 - **Technical logs** containing IP addresses: limited, configurable retention (6 months by default, in line with CNIL recommendations).
 - **Erasure through anonymization**: name, email and avatar removed; the author appears as "Deleted user #1234" everywhere, history included. Content is kept, with an option to purge comments.
-- **Who can erase**: a tenant admin removes a member; erasing the global account is up to the user or the super admin. Anonymous portal requesters can be erased by their email.
+- **Who can erase**: a tenant admin removes a member; erasing the global account is up to the user or the super admin. The user confirms with their password; without one, a recent sign-in through the organization's identity provider is enough, if the account belongs to that organization alone. Anonymous portal requesters can be erased by their email.
 - **Right of access**: users can export their personal data as JSON.
 - **Backups**: erased data remains in backups until they rotate, as the operations documentation states.
 

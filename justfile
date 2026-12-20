@@ -381,6 +381,14 @@ load-test scale="full" users="1000" rate="20" time="10m" think="5-15": compose-u
 # Reduced load test of the CI job "deploy"
 load-test-ci: (load-test "ci" "30" "10" "90s" "0.5-1.5")
 
+# Security scan of the stack (L17-US03): security headers and cookie flags,
+# then OWASP ZAP signed in as a tenant administrator (API from its OpenAPI
+# contract, application, portal, MCP), failing on any High alert. Reports in
+# deploy/build/dast/. It writes data into the stack: run it on one whose
+# data does not matter.
+dast: compose-up
+    deploy/tests/dast.sh
+
 # --- Continuous integration ---------------------------------------------------
 # GitHub Actions runs one job per ci-* recipe (.github/workflows/ci.yml) and
 # nothing else: `just ci` reproduces the whole pipeline locally. The ci-disk-*
@@ -436,7 +444,7 @@ ci-backend: check deny contract-check-selftest contract-check
 ci-web: web-check web-audit web-bench
 
 # CI job "deploy": images, compose stack and end-to-end tests on it
-ci-deploy: ci-builder deploy-lint images-test compose-test load-test-ci
+ci-deploy: ci-builder deploy-lint images-test compose-test load-test-ci dast
 
 # CI job "security": secrets in the repository
 ci-security: gitleaks

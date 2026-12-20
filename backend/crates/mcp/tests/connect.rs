@@ -205,3 +205,100 @@ async fn the_health_endpoints_tell_whether_the_api_answers() {
     let (status, body) = mcp.get("/health/ready").await;
     assert_eq!(status, 503, "{body}");
 }
+
+/// Reads one HTTP/1.1 response of `stream`: its status line, or `None` when
+/// the server closed the connection instead of answering.
+async fn read_response(stream: &mut tokio::net::TcpStream) -> Option<String> {
+    use tokio::io::AsyncReadExt;
+    let mut received = Vec::new();
+    let mut chunk = [0_u8; 4096];
+    loop {
+        if let Some(end) = received.windows(4).position(|w| w == b"\r\n\r\n") {
+            let head = String::from_utf8_lossy(&received[..end]).to_lowercase();
+            let length: usize = head
+                .lines()
+                .find_map(|line| line.strip_prefix("content-length:"))
+                .map_or(0, |value| value.trim().parse().unwrap());
+            if received.len() >= end + 4 + length {
+                return head.lines().next().map(str::to_owned);
+            }
+        }
+        match tokio::time::timeout(std::time::Duration::from_secs(5), stream.read(&mut chunk)).await {
+            Ok(Ok(0) | Err(_)) => return None,
+            Ok(Ok(read)) => received.extend_from_slice(&chunk[..read]),
+            Err(_) => panic!("no answer within 5 s"),
+        }
+    }
+}
+
+// A request refused before its body was read (no token) made the server
+// drop the connection after the answer: the reverse proxy, which reuses
+// connections, failed the next request sent on it with a 502 or a 500
+// (seen in the security scan, L17-US03). The connection stays usable.
+#[tokio::test]
+async fn a_request_refused_before_its_body_is_read_keeps_the_connection() {
+    use tokio::io::AsyncWriteExt;
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let host = format!("{}.example.test", db.tenant_a.slug);
+    let body = rpc("tools/list", json!({})).to_string();
+    let refused = format!(
+        "POST /mcp HTTP/1.1\r\nhost: {host}\r\ncontent-type: application/json\r\n\
+         accept: application/json, text/event-stream\r\ncontent-length: {}\r\n\r\n",
+        body.len()
+    );
+    let live = format!("GET /health/live HTTP/1.1\r\nhost: {host}\r\n\r\n");
+    let mut stream = tokio::net::TcpStream::connect(mcp.base.trim_start_matches("http://"))
+        .await
+        .unwrap();
+    // The body in the same packet as the headers, then some time after them
+    // (a proxy may write the headers first).
+    for round in 0..4 {
+        let body_later = round % 2 == 1;
+        if body_later {
+            // Long enough for a refusal to go out before the body comes.
+            stream.write_all(refused.as_bytes()).await.unwrap();
+            tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+            let _ = stream.write_all(body.as_bytes()).await;
+        } else {
+            stream
+                .write_all(format!("{refused}{body}").as_bytes())
+                .await
+                .unwrap();
+        }
+        let answer = read_response(&mut stream).await;
+        assert_eq!(
+            answer.as_deref(),
+            Some("http/1.1 401 unauthorized"),
+            "round {round}"
+        );
+        let answer = match stream.write_all(live.as_bytes()).await {
+            Ok(()) => read_response(&mut stream).await,
+            Err(_) => None,
+        };
+        assert_eq!(
+            answer.as_deref(),
+            Some("http/1.1 200 ok"),
+            "round {round}: the connection was dropped"
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_request_over_the_size_limit_is_refused_and_ends_the_connection() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let host = format!("{}.example.test", db.tenant_a.slug);
+    let response = reqwest::Client::new()
+        .post(format!("{}/mcp", mcp.base))
+        .header("host", host)
+        .header("content-type", "application/json")
+        .body(vec![b' '; 1024 * 1024 + 1])
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 413);
+    assert_eq!(response.headers()["connection"], "close");
+}

@@ -54,6 +54,10 @@ the api; everything else under `/.well-known/` stays with the web.
   trailing slash is ignored). Another resource is refused with
   `invalid_target`. The code, the access token and the refresh token keep the
   audience; a `resource` sent to the token endpoint must name the same one.
+  The REST API accepts a token of any of these audiences, its scopes
+  deciding: the MCP server calls it with the token it received. Only the MCP
+  server requires its own audience (`mcp`). An accepted deviation of the
+  security audit ([security-audit.md](security-audit.md)).
 - **Dynamic registration** is on by default; a tenant admin turns it off in
   Administration › Authentication. Self-registered clients are public and
   marked as such on the consent page, which also shows the host the browser

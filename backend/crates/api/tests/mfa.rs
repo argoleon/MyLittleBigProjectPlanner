@@ -379,6 +379,42 @@ async fn repeated_wrong_codes_are_rate_limited() {
 }
 
 #[tokio::test]
+async fn parallel_codes_get_no_more_tries_than_one_after_another() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
+    let (browser, _) = sign_in(&api, &db.tenant_a, &member).await;
+    let (secret, _) = enable(&api, &db.tenant_a, &browser).await;
+    let (pending, _) = sign_in(&api, &db.tenant_a, &member).await;
+    let right = code(&secret, 30);
+    // A burst of codes after the password: 5 tries, not one per request
+    // in flight (L17-US03).
+    let mut tries = tokio::task::JoinSet::new();
+    for i in 0..30 {
+        let guess = format!("{:06}", (i * 7919 + 13) % 1_000_000);
+        if guess == right {
+            continue;
+        }
+        let request = call(
+            &api,
+            &db.tenant_a,
+            &pending,
+            Method::POST,
+            "/api/v1/auth/sign-in/verify",
+        )
+        .json(&json!({"code": guess}));
+        tries.spawn(async move { request.send().await.unwrap().status().as_u16() });
+    }
+    let mut statuses = Vec::new();
+    while let Some(status) = tries.join_next().await {
+        statuses.push(status.unwrap());
+    }
+    let checked = statuses.iter().filter(|s| **s == 401).count();
+    assert!(checked <= 5, "{checked} codes checked: {statuses:?}");
+    assert!(statuses.iter().all(|s| *s == 401 || *s == 429), "{statuses:?}");
+}
+
+#[tokio::test]
 async fn the_tenant_policy_forces_members_without_mfa_to_enroll() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;

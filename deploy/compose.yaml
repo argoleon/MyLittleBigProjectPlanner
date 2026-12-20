@@ -56,6 +56,8 @@ services:
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:443
       - --entrypoints.websecure.http.tls=true
+      - --entrypoints.websecure.http.middlewares=security-headers@file
+      - --providers.file.filename=/etc/traefik/dynamic.yaml
       - --entrypoints.websecure.http.tls.certresolver=letsencrypt
       - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL:-}
       - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
@@ -73,6 +75,7 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock:ro
       - letsencrypt:/letsencrypt
+      - ./traefik/dynamic.yaml:/etc/traefik/dynamic.yaml:ro
     networks: [edge]
     healthcheck:
       test: ["CMD", "traefik", "healthcheck", "--ping"]

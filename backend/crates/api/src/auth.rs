@@ -54,6 +54,8 @@ pub const TAG: &str = "auth";
 
 /// Cookie holding the session token.
 pub const SESSION_COOKIE: &str = "mlbpp_session";
+/// Binds an OIDC sign-in to the browser that left for the provider.
+pub(crate) const OIDC_BROWSER_COOKIE: &str = "mlbpp_oidc";
 
 /// Cookie holding the CSRF token, for the front end to copy into
 /// [`CSRF_HEADER`].
@@ -153,6 +155,26 @@ impl Auth {
     fn cookie_attributes(&self, max_age_secs: u64) -> String {
         let secure = if self.cookie_secure { "; Secure" } else { "" };
         format!("Path=/; Max-Age={max_age_secs}; SameSite=Lax{secure}")
+    }
+
+    /// `Set-Cookie` header of the cookie binding an OIDC sign-in to the
+    /// browser that left for the provider (`value` empty: removed).
+    pub(crate) fn oidc_browser_cookie(
+        &self,
+        value: &str,
+    ) -> Result<(axum::http::HeaderName, HeaderValue), Problem> {
+        let secure = if self.cookie_secure { "; Secure" } else { "" };
+        let max_age = if value.is_empty() {
+            0
+        } else {
+            domain::oidc::LOGIN_LIFETIME.as_secs()
+        };
+        Ok((
+            SET_COOKIE,
+            header_value(&format!(
+                "{OIDC_BROWSER_COOKIE}={value}; Path=/api/v1/auth/oidc; Max-Age={max_age}; SameSite=Lax; HttpOnly{secure}"
+            ))?,
+        ))
     }
 
     /// `Set-Cookie` headers opening a session.
@@ -450,7 +472,8 @@ pub(crate) async fn check_code(
     accept: Accept,
 ) -> Result<AcceptedStep, Problem> {
     let key = format!("mfa:account:{account_id}");
-    if auth.limits.count(&key).await? >= MAX_FAILED_CODES {
+    // The try is counted before the check: codes sent at once get no more.
+    if !auth.limits.take(&key, SIGN_IN_WINDOW, MAX_FAILED_CODES).await? {
         return Err(auth.too_many(&key).await);
     }
     let accepted = match (parse_code(raw), accept) {
@@ -465,10 +488,7 @@ pub(crate) async fn check_code(
             auth.limits.clear(&key).await?;
             Ok(step)
         }
-        None => {
-            auth.limits.hit(&key, SIGN_IN_WINDOW).await?;
-            Err(Problem::new(ErrorCode::AuthInvalidCode))
-        }
+        None => Err(Problem::new(ErrorCode::AuthInvalidCode)),
     }
 }
 
@@ -572,10 +592,21 @@ pub async fn sign_in(
         tx.tenant_id(),
         email.as_deref().unwrap_or(body.email.trim())
     );
-    if auth.limits.count(&ip_key).await? >= MAX_SIGN_INS_PER_IP {
+    // Tries are counted before the password is checked: guesses sent at
+    // once get no more (L17-US03). A success gives them back.
+    if !auth
+        .limits
+        .take(&ip_key, SIGN_IN_WINDOW, MAX_SIGN_INS_PER_IP)
+        .await?
+    {
         return Err(auth.too_many(&ip_key).await);
     }
-    if auth.limits.count(&email_key).await? >= MAX_FAILED_SIGN_INS_PER_EMAIL {
+    if !auth
+        .limits
+        .take(&email_key, SIGN_IN_WINDOW, MAX_FAILED_SIGN_INS_PER_EMAIL)
+        .await?
+    {
+        auth.limits.release(&ip_key).await?;
         return Err(auth.too_many(&email_key).await);
     }
 
@@ -591,11 +622,10 @@ pub async fn sign_in(
     // Suspended and external members get the same answer as a wrong password.
     let member = member.filter(|m| matches && m.active && m.account_type == AccountType::Internal);
     let Some(member) = member else {
-        auth.limits.hit(&ip_key, SIGN_IN_WINDOW).await?;
-        auth.limits.hit(&email_key, SIGN_IN_WINDOW).await?;
         return Err(Problem::new(ErrorCode::AuthInvalidCredentials));
     };
 
+    auth.limits.release(&ip_key).await?;
     auth.limits.clear(&email_key).await?;
     // A new token on every sign-in: a token planted before cannot be reused.
     if let Some(previous) = cookie(&headers, SESSION_COOKIE) {

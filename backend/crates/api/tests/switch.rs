@@ -150,17 +150,24 @@ async fn start_switch(api: &TestApi, from: &SeedTenant, browser: &Browser, to: &
 /// Where a browser navigation to `url` (absolute, on a tenant host) lands:
 /// the `Location` and the new session cookie, if any.
 async fn visit(api: &TestApi, url: &str) -> (String, Option<String>) {
+    visit_from(api, url, None).await
+}
+
+/// [`visit`], the browser telling where the navigation came from
+/// (`Sec-Fetch-Site`).
+async fn visit_from(api: &TestApi, url: &str, site: Option<&str>) -> (String, Option<String>) {
     let rest = url.split_once("://").unwrap().1;
     let (host, path) = rest.split_at(rest.find('/').unwrap());
-    let res = reqwest::Client::builder()
+    let mut request = reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .build()
         .unwrap()
         .get(format!("{}{path}", api.base))
-        .header("host", host)
-        .send()
-        .await
-        .unwrap();
+        .header("host", host);
+    if let Some(site) = site {
+        request = request.header("sec-fetch-site", site);
+    }
+    let res = request.send().await.unwrap();
     assert_eq!(res.status(), 303);
     let location = res.headers()["location"].to_str().unwrap().to_owned();
     (location, set_cookie(&res, "mlbpp_session"))
@@ -306,6 +313,27 @@ async fn switching_opens_a_session_in_the_target_tenant_once() {
     // The session left behind stays open on its own host.
     let (status, _) = session_of(&api, &db.tenant_a, &browser.token).await;
     assert_eq!(status, 200);
+}
+
+#[tokio::test]
+async fn a_switch_link_brought_from_another_site_opens_nothing() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let (_, browser) = member_of_both(&api, &db).await;
+    // Someone issues a link for themselves and sends a victim to it from
+    // their site: the victim would work in their account (login CSRF,
+    // L17-US03). The tenant switcher navigates from a tenant of the same
+    // site; a bookmark or a typed address comes from none.
+    let link = start_switch(&api, &db.tenant_a, &browser, &db.tenant_b).await;
+    let (location, cookie) = visit_from(&api, &link, Some("cross-site")).await;
+    assert_eq!(location, sign_in_error(&db.tenant_b, "auth.switch_failed"));
+    assert_eq!(cookie, None);
+    for site in ["same-site", "same-origin", "none"] {
+        let link = start_switch(&api, &db.tenant_a, &browser, &db.tenant_b).await;
+        let (location, cookie) = visit_from(&api, &link, Some(site)).await;
+        assert_eq!(location, home(&db.tenant_b), "{site}");
+        assert!(cookie.is_some(), "{site}");
+    }
 }
 
 #[tokio::test]
@@ -521,6 +549,36 @@ async fn set_policy(api: &TestApi, tenant: &SeedTenant, require_mfa: bool, requi
 }
 
 #[tokio::test]
+async fn another_tenants_identity_provider_signs_in_to_that_tenant_only() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let (member, browser) = member_of_both(&api, &db).await;
+    // Signed in to alpha through alpha's provider, which alpha's admins
+    // configure: beta, with no requirement of its own, must not trust it
+    // (L17-US03). Otherwise alpha's admins open beta as any member of both.
+    let sso = open(
+        &api,
+        member.account_id,
+        &db.tenant_a,
+        SessionStage::Complete,
+        Proof {
+            second_factor: false,
+            sso: true,
+        },
+    )
+    .await;
+    let link = start_switch(&api, &db.tenant_a, &sso, &db.tenant_b).await;
+    let (location, cookie) = visit(&api, &link).await;
+    assert_eq!(location, sign_in_error(&db.tenant_b, "auth.switch_sign_in"));
+    assert_eq!(cookie, None);
+    // A password sign-in (the account's own, global) still switches.
+    let link = start_switch(&api, &db.tenant_a, &browser, &db.tenant_b).await;
+    let (location, cookie) = visit(&api, &link).await;
+    assert_eq!(location, home(&db.tenant_b));
+    assert!(cookie.is_some());
+}
+
+#[tokio::test]
 async fn the_target_tenant_requires_its_own_identity_provider() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;
@@ -625,10 +683,12 @@ async fn a_second_factor_is_asked_unless_the_session_left_checked_it() {
         },
     )
     .await;
+    // Alpha's provider vouches for alpha only: beta asks to sign in
+    // (L17-US03; it asked for the second factor before).
     let link = start_switch(&api, &db.tenant_a, &unproven, &db.tenant_b).await;
-    let (_, cookie) = visit(&api, &link).await;
-    let (_, session) = session_of(&api, &db.tenant_b, &cookie.unwrap()).await;
-    assert_eq!(session["stage"], "mfa_challenge");
+    let (location, cookie) = visit(&api, &link).await;
+    assert_eq!(location, sign_in_error(&db.tenant_b, "auth.switch_sign_in"));
+    assert_eq!(cookie, None);
 
     // Password then a code on alpha: the switch is complete.
     let (challenged, body) = sign_in(&api, &db.tenant_a, &member).await;
