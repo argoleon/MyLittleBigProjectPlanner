@@ -2400,6 +2400,7 @@
     "more": "Afficher {{ count }} tickets de plus",
     "empty": "Aucun ticket ne correspond à ce board.",
     "move": {
+      "done": "{{ key }} déplacé dans {{ column }}.",
       "noTransition": "{{ key }} est revenu à sa place : aucune transition de son workflow ne mène de {{ status }} à {{ column }}.",
       "restricted": "{{ key }} est revenu à sa place : vous ne pouvez pas lancer la transition vers {{ column }}.",
       "conflict": "{{ key }} a changé entre-temps : le board le montre tel qu’il est. Déplacez-le de nouveau si besoin."
@@ -4473,7 +4474,7 @@
   "portalAccount": {
     "email": "Adresse e-mail",
     "password": "Mot de passe",
-    "confirmation": "Confirmez le mot de passe",
+    "confirmation": "Confirmez le nouveau mot de passe",
     "mismatch": "Les deux mots de passe diffèrent.",
     "passwordHint": "Au moins 12 caractères.",
     "backToSignIn": "Retour à la connexion",

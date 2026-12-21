@@ -2400,6 +2400,7 @@
     "more": "Show {{ count }} more tickets",
     "empty": "No ticket matches this board.",
     "move": {
+      "done": "{{ key }} moved to {{ column }}.",
       "noTransition": "{{ key }} went back: no transition of its workflow leads from {{ status }} to {{ column }}.",
       "restricted": "{{ key }} went back: you may not run the transition to {{ column }}.",
       "conflict": "{{ key }} changed in the meantime: the board shows it as it is now. Move it again if needed."

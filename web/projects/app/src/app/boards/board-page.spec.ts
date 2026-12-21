@@ -7,6 +7,7 @@
  * transition with fields or several to choose from, others' moves read as
  * they happen, failures and accessibility.
  */
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDropList } from '@angular/cdk/drag-drop';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
@@ -294,6 +295,44 @@ describe('the Kanban board', () => {
     after.lanes[0].cells[3] = [...after.lanes[0].cells[3], card(2, 'done', { version: 2 })];
     await reply(cardsAsked(), after);
     expect(columns()[3]).toEqual(['PLAT-6', 'PLAT-2']);
+  });
+
+  // Moved from its menu, the card was drawn again in its new column: the
+  // focus fell back on the page and nothing said where it went (L17-US04).
+  it('announces where a card moved, and gives the focus back to its menu in its new column', async () => {
+    const { page, click, reply, cardsAsked, settle } = await open();
+    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce');
+    await click(page().querySelectorAll('app-board-card')[1].querySelector('button.move'));
+    await click(document.querySelectorAll('.move-to')[2]);
+    await reply((url, method) => url === '/api/v1/boards/b1/moves' && method === 'POST', {
+      outcome: 'moved',
+      issue: { ...ISSUE, status: STATUS.done, version: 2 },
+      transitions: [],
+    });
+    // The card's element goes away with the column it left.
+    (document.activeElement as HTMLElement | null)?.blur();
+    const after = cards();
+    after.lanes[0].cells[1] = after.lanes[0].cells[1].slice(1);
+    after.lanes[0].cells[3] = [...after.lanes[0].cells[3], card(2, 'done', { version: 2 })];
+    await reply(cardsAsked(), after);
+    await settle();
+    expect(announce).toHaveBeenCalledWith('PLAT-2 moved to Done.');
+    const moved = page().querySelectorAll('.lane:first-of-type .cell')[3].querySelectorAll('app-board-card')[1];
+    expect(document.activeElement).toBe(moved.querySelector('button.move'));
+  });
+
+  it('says nothing more when a move is refused: the reason is shown', async () => {
+    const { page, click, reply, cardsAsked } = await open();
+    const announce = vi.spyOn(TestBed.inject(LiveAnnouncer), 'announce');
+    await click(page().querySelectorAll('app-board-card')[1].querySelector('button.move'));
+    await click(document.querySelectorAll('.move-to')[2]);
+    await reply(
+      (url, method) => url === '/api/v1/boards/b1/moves' && method === 'POST',
+      { code: 'board.no_transition', status: 409, title: 'No transition' },
+      409,
+    );
+    await reply(cardsAsked(), cards());
+    expect(announce).not.toHaveBeenCalled();
   });
 
   it('moves a dropped card at once, and puts it back with the reason when refused', async () => {
