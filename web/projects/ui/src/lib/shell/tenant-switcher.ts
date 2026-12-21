@@ -3,6 +3,8 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { pickedFromList } from '../forms/picked-from-list';
+
 /** A tenant the user can switch to. */
 export interface TenantOption {
   readonly id: string;
@@ -52,6 +54,7 @@ export class TenantSwitcher {
   );
 
   protected pick(change: MatSelectChange<string>): void {
+    if (!pickedFromList(change, this.currentId())) return;
     const picked = change.value;
     // The current tenant stays selected until the page is left.
     change.source.value = this.currentId();

@@ -9,7 +9,7 @@
     @if (list.hasValue() && list.value().items.length > 0) {
       <mat-form-field appearance="outline" class="selector" subscriptSizing="dynamic">
         <mat-label>{{ 'dashboards.selector' | transloco }}</mat-label>
-        <mat-select [value]="selectedId()" (selectionChange)="open($event.value)">
+        <mat-select [value]="selectedId()" (selectionChange)="choose($event)">
           @for (group of groups(); track group.labelKey) {
             @if (group.labelKey; as labelKey) {
               <mat-optgroup [label]="labelKey | transloco">

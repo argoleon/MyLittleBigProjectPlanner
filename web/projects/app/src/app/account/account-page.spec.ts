@@ -8,7 +8,7 @@ import { TestBed } from '@angular/core/testing';
 import { MatDialog } from '@angular/material/dialog';
 import { provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { AccountSession, ApiToken, ApiTokenOptions, Me, OAuthGrant, provideApi, provideMaterialDefaults } from 'ui';
+import { AccountSession, ApiToken, ApiTokenOptions, LocaleService, Me, OAuthGrant, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { AccountPage } from './account-page';
@@ -180,6 +180,13 @@ async function open({
   return { http, reply, settle, get, root, page, text, click, dialog, type, choose };
 }
 
+/** An arrow key on a closed select, as a keyboard sends it. */
+function arrowDown(element: Element): void {
+  const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'keyCode', { get: () => 40 });
+  element.dispatchEvent(event);
+}
+
 describe('deviceName', () => {
   it('names what is known of the device', () => {
     expect(deviceName({ browser: 'Firefox', os: 'Linux' })).toBe('Firefox · Linux');
@@ -253,6 +260,20 @@ describe('AccountPage', () => {
       timeZone: null,
     });
     expect(reset.request.body).toEqual({ locale: 'fr', timeZone: null });
+  });
+
+  // An arrow key on a closed list saved, and switched the language, at once (RGAA 7.4, L17-US04).
+  it('opens the language and time zone lists on an arrow key instead of saving', async () => {
+    const { http, page, settle } = await open();
+    for (const select of Array.from(page().querySelectorAll('mat-select'))) {
+      arrowDown(select);
+      await settle();
+      expect(select.getAttribute('aria-expanded')).toBe('true');
+      document.querySelector<HTMLElement>('.cdk-overlay-backdrop')?.click();
+      await settle();
+    }
+    http.expectNone((request) => request.url === '/api/v1/me/preferences');
+    expect(TestBed.inject(LocaleService).language()).toBe('en');
   });
 
   it('says why preferences are refused', async () => {

@@ -45,6 +45,7 @@ export * from './lib/components/segmented-progress';
 export * from './lib/forms/date-range';
 export * from './lib/forms/custom-fields';
 export * from './lib/forms/form-errors';
+export * from './lib/forms/picked-from-list';
 export * from './lib/components/type-chip';
 export * from './lib/icons/icon';
 export * from './lib/components/member-chips';
