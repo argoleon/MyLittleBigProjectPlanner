@@ -269,7 +269,10 @@ async fn serves_ping_and_about_and_stops_cleanly_on_sigterm() {
         .json()
         .await
         .unwrap();
-    assert_eq!(about["userGuide"]["fr"], "https://intranet.example.test/guide/fr/");
+    assert_eq!(
+        about["userGuide"]["fr"],
+        "https://intranet.example.test/guide/fr/"
+    );
 
     let killed = Command::new("kill")
         .args(["-TERM", &child.id().to_string()])

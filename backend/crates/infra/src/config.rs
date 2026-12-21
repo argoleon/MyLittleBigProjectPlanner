@@ -521,7 +521,10 @@ impl ApiConfig {
         }
         let help_url: String = env.optional("HELP_URL", domain::help::DEFAULT_USER_GUIDE.to_owned())?;
         if !domain::help::valid_template(&help_url) {
-            return Err(invalid("HELP_URL", "must be an address starting with https:// or http://"));
+            return Err(invalid(
+                "HELP_URL",
+                "must be an address starting with https:// or http://",
+            ));
         }
         Ok(Self {
             common: CommonConfig::from_env(env)?,
@@ -899,7 +902,11 @@ mod tests {
         };
         let cfg = ApiConfig::from_env(&with(&[])).unwrap();
         assert_eq!(cfg.help_url, domain::help::DEFAULT_USER_GUIDE);
-        let cfg = ApiConfig::from_env(&with(&[("HELP_URL", "https://intranet.example.org/guide/{lang}/")])).unwrap();
+        let cfg = ApiConfig::from_env(&with(&[(
+            "HELP_URL",
+            "https://intranet.example.org/guide/{lang}/",
+        )]))
+        .unwrap();
         assert_eq!(cfg.help_url, "https://intranet.example.org/guide/{lang}/");
         for value in ["/guide", "javascript:alert(1)", "https://intranet/my guide"] {
             let err = ApiConfig::from_env(&with(&[("HELP_URL", value)])).unwrap_err();

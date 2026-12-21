@@ -25,7 +25,12 @@ pub fn valid_template(template: &str) -> bool {
 pub fn user_guide(template: &str, version: &str) -> BTreeMap<&'static str, String> {
     SUPPORTED_LOCALES
         .iter()
-        .map(|lang| (*lang, template.replace("{version}", version).replace("{lang}", lang)))
+        .map(|lang| {
+            (
+                *lang,
+                template.replace("{version}", version).replace("{lang}", lang),
+            )
+        })
         .collect()
 }
 
@@ -56,7 +61,11 @@ mod tests {
     #[test]
     fn a_template_without_placeholders_is_the_same_address_everywhere() {
         let guide = user_guide("https://intranet.example.org/guide.pdf", "1.0.0");
-        assert!(guide.values().all(|url| url == "https://intranet.example.org/guide.pdf"));
+        assert!(
+            guide
+                .values()
+                .all(|url| url == "https://intranet.example.org/guide.pdf")
+        );
     }
 
     #[test]
