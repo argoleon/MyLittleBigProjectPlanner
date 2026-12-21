@@ -7,15 +7,16 @@
     [opened]="!modal()"
     [fixedInViewport]="modal()"
   >
-    <div class="brand">
-      <mat-icon class="brand-icon" aria-hidden="true">{{ brandIcon() }}</mat-icon>
-      <span class="brand-name">{{ appNameKey() | transloco }}</span>
-    </div>
+    <!-- One landmark for the whole drawer: the list is not a second one. -->
+    <nav class="drawer-nav" [attr.aria-label]="'shell.mainNavigation' | transloco">
+      <div class="brand">
+        <mat-icon class="brand-icon" aria-hidden="true">{{ brandIcon() }}</mat-icon>
+        <span class="brand-name">{{ appNameKey() | transloco }}</span>
+      </div>
 
-    <ng-content select="[uiShellDrawerHeader]" />
+      <ng-content select="[uiShellDrawerHeader]" />
 
-    <nav [attr.aria-label]="'shell.mainNavigation' | transloco">
-      <mat-nav-list class="nav">
+      <mat-nav-list class="nav" role="none">
         @for (item of navItems(); track item.route) {
           <a
             mat-list-item

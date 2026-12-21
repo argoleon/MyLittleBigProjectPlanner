@@ -5,7 +5,7 @@ import { MatMenuHarness } from '@angular/material/menu/testing';
 
 import { LocaleService } from '../i18n/locale.service';
 import { AccountMenu } from '../shell/account-menu';
-import { axeViolations } from '../testing/axe';
+import { axeViolations, landmarkViolations } from '../testing/axe';
 import { provideI18nTesting } from '../testing/i18n-testing';
 import { AuthLayout } from './auth-layout';
 
@@ -67,5 +67,16 @@ describe('AccountMenu', () => {
     await menu.open();
     await menu.clickItem({ text: /Sign out/ });
     expect(signedOut).toBe(1);
+  });
+
+  // The product name sat outside every landmark (RGAA 12.6, L17-US04).
+  it('puts every content in a landmark: the product name in the banner', async () => {
+    TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
+    const fixture = TestBed.createComponent(Page);
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('header .brand-name')?.textContent).toBe('My Little Big Project Planner');
+    expect(await landmarkViolations(element)).toEqual([]);
   });
 });

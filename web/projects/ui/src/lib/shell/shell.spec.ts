@@ -7,7 +7,7 @@ import { MatSidenavHarness } from '@angular/material/sidenav/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
 import { of } from 'rxjs';
 
-import { axeViolations } from '../testing/axe';
+import { axeViolations, landmarkViolations } from '../testing/axe';
 import { provideI18nTesting } from '../testing/i18n-testing';
 import { NavItem } from './nav-item';
 import { Shell } from './shell';
@@ -76,6 +76,19 @@ describe('Shell', () => {
     expect(getComputedStyle(entry.querySelector('.mdc-list-item__primary-text')!).whiteSpace).toBe('normal');
     expect(getComputedStyle(entry).height).toBe('auto');
     expect(getComputedStyle(entry).minHeight).toBe('56px');
+  });
+
+  // The product name and the tenant were outside every landmark, and the
+  // list was a second, unnamed navigation in the first (RGAA 12.6, L17-US04).
+  it('holds the whole drawer in one named navigation landmark', async () => {
+    const fixture = await setUp();
+    const element = fixture.nativeElement as HTMLElement;
+    const navigations = element.querySelectorAll('nav, [role="navigation"]');
+    expect(navigations.length).toBe(1);
+    expect(navigations[0].getAttribute('aria-label')).toBe('Main navigation');
+    expect(navigations[0].querySelector('.brand-name')).not.toBeNull();
+    expect(navigations[0].querySelector('#drawer-header')).not.toBeNull();
+    expect(await landmarkViolations(element)).toEqual([]);
   });
 
   it('highlights the active entry and moves it on navigation', async () => {

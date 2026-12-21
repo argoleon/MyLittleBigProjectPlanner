@@ -22,10 +22,10 @@ import { LANGUAGES, LANGUAGE_NAMES, LocaleService } from '../i18n/locale.service
   styleUrl: './auth-layout.scss',
   template: `
     <div class="page">
-      <div class="brand">
+      <header class="brand">
         <mat-icon class="brand-icon" aria-hidden="true">{{ brandIcon() }}</mat-icon>
         <span class="brand-name">{{ appNameKey() | transloco }}</span>
-      </div>
+      </header>
       <main class="card">
         <ng-content />
       </main>
