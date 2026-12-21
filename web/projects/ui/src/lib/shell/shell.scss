@@ -52,6 +52,17 @@
   .mdc-list-item--activated .mat-icon {
     font-variation-settings: 'FILL' 1;
   }
+
+  // A long label wraps instead of being cut, the entry grows with it
+  // (RGAA 10.12, wider text spacing).
+  .mat-mdc-list-item {
+    height: auto;
+    min-height: 56px;
+  }
+
+  .label {
+    white-space: normal;
+  }
 }
 
 .top-bar {

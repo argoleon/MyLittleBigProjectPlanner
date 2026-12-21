@@ -63,6 +63,39 @@ for (const theme of ['light', 'dark'] as const) {
 }
 
 /**
+ * What does not fit the page: how far it scrolls sideways, the elements out
+ * of the screen (but in an area scrolled on its own) and the texts cut with
+ * an ellipsis. Tables and the tabs' paginated header are exempt.
+ */
+async function overflow(page: Page) {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    // Two-dimensional: a table, the tabs' paginated header; or not shown.
+    const exempt = (element: Element): boolean =>
+      element.closest('table, .mat-mdc-tab-header, .cdk-visually-hidden, [aria-hidden="true"]') !== null;
+    // Scrolled on its own: what it holds may be wider than the screen.
+    const scrolled = (element: Element): boolean => {
+      for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
+        if (['auto', 'scroll'].includes(getComputedStyle(parent).overflowX)) return true;
+      }
+      return false;
+    };
+    const describe = (element: Element) => `<${element.tagName.toLowerCase()} class="${element.className}"> "${element.textContent?.trim().slice(0, 40)}"`;
+    const candidates = [...document.querySelectorAll<HTMLElement>('body *')].filter((element) => element.checkVisibility() && !exempt(element));
+    // Out of the screen, or text cut with an ellipsis (even in an area scrolled on its own).
+    const wider = candidates
+      .filter((element) => element.getBoundingClientRect().right > width + 1 && !scrolled(element))
+      .slice(0, 5)
+      .map(describe);
+    const cut = candidates
+      .filter((element) => getComputedStyle(element).textOverflow === 'ellipsis' && element.scrollWidth > element.clientWidth + 1)
+      .slice(0, 5)
+      .map(describe);
+    return { scroll: document.documentElement.scrollWidth - width, wider, cut };
+  });
+}
+
+/**
  * RGAA 10.11 (WCAG 1.4.10): at 320 CSS pixels wide, the pages read in one
  * dimension need no horizontal scrolling. Tables, the board, the Gantt and
  * the heatmap are two-dimensional and exempt; the pages marked `reflow` in
@@ -79,27 +112,29 @@ test.describe('reflow at 320 px', () => {
       const page = await context.newPage();
       await page.goto(fill(entry.url, seed.values));
       await settled(page);
-      const overflow = await page.evaluate(() => {
-        const width = document.documentElement.clientWidth;
-        // Two-dimensional or scrolled on their own: a table, the tabs' paginated header, a scroll area.
-        const exempt = (element: Element): boolean => {
-          if (element.closest('table, .mat-mdc-tab-header, .cdk-visually-hidden, [aria-hidden="true"]')) return true;
-          for (let parent = element.parentElement; parent && parent !== document.body; parent = parent.parentElement) {
-            if (['auto', 'scroll'].includes(getComputedStyle(parent).overflowX)) return true;
-          }
-          return false;
-        };
-        const describe = (element: Element) => `<${element.tagName.toLowerCase()} class="${element.className}"> "${element.textContent?.trim().slice(0, 40)}"`;
-        const candidates = [...document.querySelectorAll<HTMLElement>('body *')].filter((element) => element.checkVisibility() && !exempt(element));
-        // Out of the screen, or text cut with an ellipsis.
-        const wider = candidates.filter((element) => element.getBoundingClientRect().right > width + 1).slice(0, 5).map(describe);
-        const cut = candidates
-          .filter((element) => getComputedStyle(element).textOverflow === 'ellipsis' && element.scrollWidth > element.clientWidth + 1)
-          .slice(0, 5)
-          .map(describe);
-        return { scroll: document.documentElement.scrollWidth - width, wider, cut };
+      expect(await overflow(page)).toEqual({ scroll: 0, wider: [], cut: [] });
+      await context.close();
+    });
+  }
+});
+
+/**
+ * RGAA 10.12 (WCAG 1.4.12): with the text spacing of the criterion, nothing
+ * is cut or pushed out of the screen, on the same pages, in French.
+ */
+test.describe('text spacing', () => {
+  for (const entry of pages.filter((p) => 'reflow' in p && p.reflow)) {
+    test(`${entry.label} keeps its text whole with wider spacing`, async ({ browser, seed }) => {
+      const context = await browser.newContext(entry.as === 'admin' ? { storageState: seed.storageState } : {});
+      await context.addInitScript(() => localStorage.setItem('mlbpp.language', 'fr'));
+      const page = await context.newPage();
+      await page.goto(fill(entry.url, seed.values));
+      await settled(page);
+      await page.addStyleTag({
+        content: `* { line-height: 1.5 !important; letter-spacing: 0.12em !important; word-spacing: 0.16em !important; }
+          p { margin-bottom: 2em !important; }`,
       });
-      expect(overflow).toEqual({ scroll: 0, wider: [], cut: [] });
+      expect(await overflow(page)).toEqual({ scroll: 0, wider: [], cut: [] });
       await context.close();
     });
   }

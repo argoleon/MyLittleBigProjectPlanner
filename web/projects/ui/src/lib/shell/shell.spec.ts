@@ -69,6 +69,15 @@ describe('Shell', () => {
     expect(element.querySelector('.brand-name')?.textContent).toBe('My Little Big Project Planner');
   });
 
+  // "Tableaux de bord" was cut with wider text spacing (RGAA 10.12, L17-US04).
+  it('lets a long navigation label wrap, its entry growing with it', async () => {
+    const fixture = await setUp();
+    const entry = links(fixture)[0];
+    expect(getComputedStyle(entry.querySelector('.mdc-list-item__primary-text')!).whiteSpace).toBe('normal');
+    expect(getComputedStyle(entry).height).toBe('auto');
+    expect(getComputedStyle(entry).minHeight).toBe('56px');
+  });
+
   it('highlights the active entry and moves it on navigation', async () => {
     const fixture = await setUp();
     let [home, workload] = links(fixture);
