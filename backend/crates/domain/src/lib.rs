@@ -33,6 +33,7 @@ pub mod export;
 pub mod fields;
 pub mod gantt;
 pub mod grants;
+pub mod help;
 pub mod hierarchy;
 pub mod holidays;
 pub mod i18n;

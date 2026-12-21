@@ -7,6 +7,7 @@ export { RequestBuilder } from './request-builder';
 export type { StrictHttpResponse } from './strict-http-response';
 export { Api } from './api';
 
+export type { About } from './models/about';
 export type { Absence } from './models/absence';
 export type { AbsenceDeclarer } from './models/absence-declarer';
 export type { AbsenceFields } from './models/absence-fields';
@@ -586,6 +587,12 @@ export type { WorkloadConflictStatus } from './models/workload-conflict-status';
 export type { WorkloadSettings } from './models/workload-settings';
 export type { WorkloadSettingsFields } from './models/workload-settings-fields';
 
+export type { About$Params as About$Params } from './fn/system/about';
+export { about as about } from './fn/system/about';
+export type { Ping$Params as Ping$Params } from './fn/system/ping';
+export { ping as ping } from './fn/system/ping';
+export type { GetCurrentTenant$Params as GetCurrentTenant$Params } from './fn/system/get-current-tenant';
+export { getCurrentTenant as getCurrentTenant } from './fn/system/get-current-tenant';
 export type { GetMfa$Params as GetMfa$Params } from './fn/account/get-mfa';
 export { getMfa as getMfa } from './fn/account/get-mfa';
 export type { ConfirmMfa$Params as ConfirmMfa$Params } from './fn/account/confirm-mfa';
@@ -1116,10 +1123,6 @@ export type { ListSeriesOccurrences$Params as ListSeriesOccurrences$Params } fro
 export { listSeriesOccurrences as listSeriesOccurrences } from './fn/recurring-series/list-series-occurrences';
 export type { ListResourceRecurringSeries$Params as ListResourceRecurringSeries$Params } from './fn/recurring-series/list-resource-recurring-series';
 export { listResourceRecurringSeries as listResourceRecurringSeries } from './fn/recurring-series/list-resource-recurring-series';
-export type { Ping$Params as Ping$Params } from './fn/system/ping';
-export { ping as ping } from './fn/system/ping';
-export type { GetCurrentTenant$Params as GetCurrentTenant$Params } from './fn/system/get-current-tenant';
-export { getCurrentTenant as getCurrentTenant } from './fn/system/get-current-tenant';
 export type { EraseAccount$Params as EraseAccount$Params } from './fn/platform/erase-account';
 export { eraseAccount as eraseAccount } from './fn/platform/erase-account';
 export type { ListTenants$Params as ListTenants$Params } from './fn/platform/list-tenants';

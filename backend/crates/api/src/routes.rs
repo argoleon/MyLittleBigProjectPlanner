@@ -6,6 +6,8 @@
 //! be served without appearing in the OpenAPI contract. The only exceptions
 //! are the health probes, meant for the platform, not for API clients.
 
+use std::collections::BTreeMap;
+
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
@@ -166,6 +168,7 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
 /// Accounts, sessions, members, groups and roles.
 fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     v1.routes(routes!(ping))
+        .routes(routes!(about))
         .routes(routes!(current_tenant))
         .routes(routes!(auth::sign_in))
         .routes(routes!(auth::sign_out))
@@ -547,6 +550,40 @@ async fn ping() -> Json<Ping> {
     Json(Ping {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
+    })
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct About {
+    /// Version of the installation.
+    #[schema(example = "0.17.0")]
+    version: &'static str,
+    /// The user guide in each language of the product (`HELP_URL`), opened
+    /// by the help menu.
+    #[schema(example = json!({
+        "en": "https://github.com/argoleon/MyLittleBigProjectPlanner/blob/v0.17.0/docs/en/user-guide/README.md",
+        "fr": "https://github.com/argoleon/MyLittleBigProjectPlanner/blob/v0.17.0/docs/fr/user-guide/README.md"
+    }))]
+    user_guide: BTreeMap<&'static str, String>,
+}
+
+/// The installation's version and where its help is; needs no tenant nor
+/// account (L17-US06).
+#[utoipa::path(
+    get,
+    path = "/about",
+    tag = SYSTEM_TAG,
+    operation_id = "about",
+    summary = "Version of the installation and address of its user guide",
+    security(()),
+    responses((status = 200, description = "The version and the user guide", body = About))
+)]
+async fn about(State(state): State<AppState>) -> Json<About> {
+    let version = env!("CARGO_PKG_VERSION");
+    Json(About {
+        version,
+        user_guide: domain::help::user_guide(&state.help_url, version),
     })
 }
 

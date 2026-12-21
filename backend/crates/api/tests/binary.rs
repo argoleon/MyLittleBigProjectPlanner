@@ -232,7 +232,7 @@ fn healthcheck_command_requires_the_bind_address() {
 
 #[cfg(unix)]
 #[tokio::test]
-async fn serves_ping_and_stops_cleanly_on_sigterm() {
+async fn serves_ping_and_about_and_stops_cleanly_on_sigterm() {
     let port = std::net::TcpListener::bind("127.0.0.1:0")
         .unwrap()
         .local_addr()
@@ -241,6 +241,7 @@ async fn serves_ping_and_stops_cleanly_on_sigterm() {
     let mut child = with_auth_settings(Command::new(BIN).env_clear())
         .env("API_BIND_ADDR", format!("127.0.0.1:{port}"))
         .env("SHUTDOWN_GRACE_SECS", "5")
+        .env("HELP_URL", "https://intranet.example.test/guide/{lang}/")
         // Connections open lazily: ping and shutdown need no database.
         .env("DATABASE_URL", "postgres://localhost/unused")
         .stdout(Stdio::null())
@@ -261,6 +262,14 @@ async fn serves_ping_and_stops_cleanly_on_sigterm() {
         }
     };
     assert_eq!(res.status(), 200);
+    // HELP_URL reaches the help menu's answer.
+    let about: serde_json::Value = reqwest::get(format!("http://127.0.0.1:{port}/api/v1/about"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(about["userGuide"]["fr"], "https://intranet.example.test/guide/fr/");
 
     let killed = Command::new("kill")
         .args(["-TERM", &child.id().to_string()])

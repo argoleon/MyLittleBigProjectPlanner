@@ -20,6 +20,12 @@
       "system": "System default",
       "light": "Light",
       "dark": "Dark"
+    },
+    "help": {
+      "label": "Help",
+      "userGuide": "User guide",
+      "apiDocs": "API documentation",
+      "newTab": "{{ name }} (opens in a new tab)"
     }
   },
   "nav": {

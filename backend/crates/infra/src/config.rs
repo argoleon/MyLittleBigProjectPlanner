@@ -395,6 +395,9 @@ pub struct ApiConfig {
     /// sessions, without a valid credential from one address, and of all
     /// the tokens of a tenant that sets no quota (L15-US06).
     pub api_limits: domain::api_quota::ApiLimits,
+    /// `HELP_URL` (default [`domain::help::DEFAULT_USER_GUIDE`]): the user
+    /// guide of the help menu, `{lang}` and `{version}` replaced (L17-US06).
+    pub help_url: String,
 }
 
 /// Public address of the front end, used to build the links of emails:
@@ -516,6 +519,10 @@ impl ApiConfig {
                 return Err(invalid(name, "must be between 1 and 1000000"));
             }
         }
+        let help_url: String = env.optional("HELP_URL", domain::help::DEFAULT_USER_GUIDE.to_owned())?;
+        if !domain::help::valid_template(&help_url) {
+            return Err(invalid("HELP_URL", "must be an address starting with https:// or http://"));
+        }
         Ok(Self {
             common: CommonConfig::from_env(env)?,
             bind_addr: env.required("API_BIND_ADDR")?,
@@ -536,6 +543,7 @@ impl ApiConfig {
             portal_anonymous_hourly_limit,
             portal_quota,
             api_limits,
+            help_url,
         })
     }
 }
@@ -879,6 +887,26 @@ mod tests {
                     "{name}={value}: {err:?}"
                 );
             }
+        }
+    }
+
+    #[test]
+    fn the_help_url_defaults_to_the_guide_on_github_and_must_be_an_address() {
+        let with = |pairs: &[(&'static str, &'static str)]| {
+            let mut all = api_required([("API_BIND_ADDR", "0.0.0.0:8080"), ("DATABASE_URL", DB_URL)]);
+            all.extend_from_slice(pairs);
+            Env::from_pairs(all)
+        };
+        let cfg = ApiConfig::from_env(&with(&[])).unwrap();
+        assert_eq!(cfg.help_url, domain::help::DEFAULT_USER_GUIDE);
+        let cfg = ApiConfig::from_env(&with(&[("HELP_URL", "https://intranet.example.org/guide/{lang}/")])).unwrap();
+        assert_eq!(cfg.help_url, "https://intranet.example.org/guide/{lang}/");
+        for value in ["/guide", "javascript:alert(1)", "https://intranet/my guide"] {
+            let err = ApiConfig::from_env(&with(&[("HELP_URL", value)])).unwrap_err();
+            assert!(
+                matches!(&err, ConfigError::Invalid { name, .. } if name == "HELP_URL"),
+                "{value}: {err:?}"
+            );
         }
     }
 
