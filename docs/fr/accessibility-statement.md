@@ -16,7 +16,7 @@ L’audit établit que **98,7 %** des critères applicables du RGAA sont respect
 
 ### Non-conformité
 
-- Une session se termine après 8 heures sans activité, sans avertissement ni moyen de la prolonger (critère 13.1). L’administrateur du déploiement peut porter cette limite au-delà de 20 heures (`SESSION_IDLE_MINUTES`, voir `deploy/README.md`).
+- Une session se termine après 8 heures sans activité, sans avertissement ni moyen de la prolonger (critère 13.1). L’administrateur du déploiement peut porter cette limite au-delà de 20 heures (`SESSION_IDLE_MINUTES`, voir la [référence de configuration](operations/configuration.md)).
 
 ### Contenus non soumis à l’obligation d’accessibilité
 

@@ -293,6 +293,15 @@ deploy-lint: compose-secrets
     docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 -x -P deploy/tests deploy/tests/*.sh deploy/scripts/*.sh deploy/postgres/*.sh deploy/files-backup/*.sh deploy/observability/*.sh scripts/*.sh backend/scripts/*.sh
     {{stack}} --profile sso --profile observability config --quiet
 
+# Every variable read by the code or compose.yaml is in the configuration
+# reference (English and French) and in deploy/.env.example; every English
+# page has its French page; the guides' links lead somewhere. The check's
+# own tests run first.
+# Check the documentation against the code
+docs-check:
+    scripts/check-docs-test.sh
+    scripts/check-docs.sh
+
 # The backup schedule and metrics, the alert rules (promtool) and the
 # Alertmanager configuration (amtool).
 # Unit tests of the deployment's scripts and alerts (no stack needed)
@@ -391,8 +400,8 @@ load-test scale="full" users="1000" rate="20" time="10m" think="5-15": compose-u
 load-test-ci: (load-test "ci" "30" "10" "90s" "0.5-1.5")
 
 # TARGET: a time ('2026-12-21 14:30:00+00') to restore to; empty: the latest
-# transaction archived. It REPLACES the stack's data: see deploy/README.md,
-# "Restore".
+# transaction archived. It REPLACES the stack's data: see
+# docs/en/operations/backup-and-restore.md, "Restore".
 # Restore the local stack's database and files from their backups
 restore target="": compose-up
     MLBPP_DOMAIN=localhost MLBPP_REGISTRY=mlbpp-local MLBPP_VERSION=local MLBPP_PUBLIC_PORT=:18443 BOOTSTRAP_ADMIN_EMAIL=root@example.test COMPOSE_FILE=deploy/compose.yaml:deploy/compose.local.yaml deploy/scripts/restore.sh {{ if target == "" { "" } else { "--target " + quote(target) } }} --yes
@@ -469,7 +478,7 @@ ci-backend: check deny contract-check-selftest contract-check
 ci-web: web-check web-audit web-bench
 
 # CI job "deploy": images, compose stack and end-to-end tests on it
-ci-deploy: ci-builder deploy-lint deploy-unit images-test compose-test load-test-ci dast restore-drill
+ci-deploy: ci-builder deploy-lint docs-check deploy-unit images-test compose-test load-test-ci dast restore-drill
 
 # CI job "security": secrets in the repository
 ci-security: gitleaks

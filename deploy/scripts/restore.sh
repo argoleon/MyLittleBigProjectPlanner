@@ -12,7 +12,7 @@
 # deploy/.env, and the pgbackrest-repo and files-backup volumes (copied, or
 # reached on their storage). It REPLACES the data of the postgres-data and
 # seaweedfs-data volumes. docker compose reads COMPOSE_FILE (default
-# deploy/compose.yaml). Procedure: deploy/README.md, "Restore".
+# deploy/compose.yaml). Procedure: docs/en/operations/backup-and-restore.md.
 #
 #   --target     restore to this time (PostgreSQL timestamp, UTC); default:
 #                the latest transaction in the archived WAL

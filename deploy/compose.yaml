@@ -1,5 +1,5 @@
 # Production stack of My Little Big Project Planner, on a single machine
-# (specification §17). Documentation: deploy/README.md.
+# (specification §17). Documentation: docs/en/operations/.
 #
 #   docker compose -f deploy/compose.yaml up -d --wait
 #   docker compose -f deploy/compose.yaml up -d --scale api=3 --scale worker=2
@@ -39,7 +39,7 @@ x-shared-services: &shared-services
 
 # Public routes answer on MLBPP_DOMAIN and its subdomains (one per tenant in
 # multi-tenant mode), unless MLBPP_HOST_RULE replaces that Traefik rule.
-# See "TLS" in deploy/README.md.
+# See "TLS" in docs/en/operations/installation.md.
 
 services:
   # --- Edge ------------------------------------------------------------------
@@ -113,6 +113,8 @@ services:
       # Links of emails and of attachments; multi-tenant mode needs
       # https://{tenant}.<domain>.
       PUBLIC_URL: ${PUBLIC_URL:-https://${MLBPP_DOMAIN}${MLBPP_PUBLIC_PORT:-}}
+      # User guide of the help menu; empty: the guide on GitHub.
+      HELP_URL: ${HELP_URL:-}
       # Attachments (S3_ENDPOINT above): browsers reach the bucket through
       # the route of the seaweedfs service below.
       S3_BUCKET: ${S3_BUCKET:-mlbpp-attachments}
@@ -208,7 +210,7 @@ services:
 
   # Applies pending database migrations, then exits; api and worker wait for
   # it. On the first start, it also creates the first tenant and its platform
-  # super admin when BOOTSTRAP_ADMIN_EMAIL is set (deploy/README.md).
+  # super admin when BOOTSTRAP_ADMIN_EMAIL is set (docs/en/operations/installation.md).
   migrate:
     image: ${MLBPP_REGISTRY:-ghcr.io/argoleon}/mlbpp-api:${MLBPP_VERSION:-latest}
     command: ["migrate"]
@@ -653,7 +655,7 @@ volumes:
   alloy-data:
   grafana-data:
 
-# Files created by `just compose-secrets` (or by hand, see deploy/README.md).
+# Files created by `just compose-secrets` (or by hand, see docs/en/operations/installation.md).
 secrets:
   postgres_password:
     file: ./secrets/postgres_password
@@ -667,7 +669,7 @@ secrets:
     file: ./secrets/database_migration_url
   valkey_url:
     file: ./secrets/valkey_url
-  # SMTP server of the emails: replace the placeholder (deploy/README.md).
+  # SMTP server of the emails: replace the placeholder (docs/en/operations/installation.md).
   smtp_url:
     file: ./secrets/smtp_url
   # Key encrypting the secrets stored in the database (32 random bytes, base64).
