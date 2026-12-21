@@ -395,7 +395,7 @@ load-test-ci: (load-test "ci" "30" "10" "90s" "0.5-1.5")
 # "Restore".
 # Restore the local stack's database and files from their backups
 restore target="": compose-up
-    COMPOSE_FILE=deploy/compose.yaml:deploy/compose.local.yaml deploy/scripts/restore.sh {{ if target == "" { "" } else { "--target " + quote(target) } }} --yes
+    MLBPP_DOMAIN=localhost MLBPP_REGISTRY=mlbpp-local MLBPP_VERSION=local MLBPP_PUBLIC_PORT=:18443 BOOTSTRAP_ADMIN_EMAIL=root@example.test COMPOSE_FILE=deploy/compose.yaml:deploy/compose.local.yaml deploy/scripts/restore.sh {{ if target == "" { "" } else { "--target " + quote(target) } }} --yes
 
 # Restore drill (L17-US05): to a point in time, then to the latest
 # transaction after PostgreSQL was killed, as on a new machine; RPO and RTO
