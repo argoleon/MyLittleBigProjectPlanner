@@ -1,0 +1,65 @@
+<ui-skip-link />
+<header>
+  <mat-toolbar class="top-bar">
+    @if (portal.appearance()?.logo; as logo) {
+      <img
+        class="brand-logo"
+        [src]="logo.url"
+        [width]="logo.width"
+        [height]="logo.height"
+        [alt]="'portalSite.logoAlt' | transloco: { name: brandName() }"
+      />
+    } @else {
+      <mat-icon class="brand-icon" aria-hidden="true">support_agent</mat-icon>
+    }
+    @if (brandName(); as name) {
+      <a class="brand-name" [routerLink]="['/', portal.slug()]">{{ name }}</a>
+    } @else {
+      <span class="brand-name">{{ 'app.portalName' | transloco }}</span>
+    }
+    <span class="spacer"></span>
+    <ui-language-menu />
+    <ui-theme-menu />
+    @if (portal.site(); as site) {
+      @if (portal.viewer(); as viewer) {
+        <button
+          matIconButton
+          type="button"
+          class="account"
+          [matMenuTriggerFor]="account"
+          [attr.aria-label]="'auth.account.menu' | transloco: { name: viewer.name }"
+        >
+          <mat-icon aria-hidden="true">account_circle</mat-icon>
+        </button>
+        <mat-menu #account="matMenu" xPosition="before">
+          <p class="who">{{ viewer.name }}</p>
+          <mat-divider />
+          <a mat-menu-item [routerLink]="['/', site.slug, 'requests']">
+            <mat-icon aria-hidden="true">list_alt</mat-icon>
+            <span>{{ 'portalRequests.title' | transloco }}</span>
+          </a>
+          <button mat-menu-item type="button" class="sign-out" (click)="signOut(site.slug)">
+            <mat-icon aria-hidden="true">logout</mat-icon>
+            <span>{{ 'auth.account.signOut' | transloco }}</span>
+          </button>
+        </mat-menu>
+      } @else {
+        <a matButton="filled" class="sign-in" [href]="portal.signInHref()">
+          <mat-icon aria-hidden="true">login</mat-icon>
+          {{ 'portalSite.signIn' | transloco }}
+        </a>
+      }
+    }
+  </mat-toolbar>
+</header>
+<main id="main" class="main" tabindex="-1">
+  <router-outlet />
+</main>
+<footer class="footer">
+  @if (portal.slug(); as slug) {
+    <a class="accessibility" [routerLink]="['/', slug, 'accessibility']">{{ 'accessibility.status' | transloco }}</a>
+  } @else {
+    <!-- No portal in the address: the application's statement, on the same host. -->
+    <a class="accessibility" href="/accessibility">{{ 'accessibility.status' | transloco }}</a>
+  }
+</footer>

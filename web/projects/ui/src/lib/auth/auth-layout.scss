@@ -45,9 +45,25 @@
   color: var(--mat-sys-on-surface);
 }
 
+.card.wide {
+  max-width: var(--app-reading-width);
+}
+
 .footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--app-space-2);
+}
+
+.languages {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--app-space-2);
+}
+
+.accessibility {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-primary);
 }

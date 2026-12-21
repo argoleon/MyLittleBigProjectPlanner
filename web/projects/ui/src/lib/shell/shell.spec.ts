@@ -91,6 +91,13 @@ describe('Shell', () => {
     expect(await landmarkViolations(element)).toEqual([]);
   });
 
+  it('links every page to the accessibility statement, below the main area', async () => {
+    const fixture = await setUp();
+    const link = (fixture.nativeElement as HTMLElement).querySelector('main + footer a.accessibility');
+    expect(link?.textContent).toBe('Accessibility: partially compliant');
+    expect(link?.getAttribute('href')).toBe('/accessibility');
+  });
+
   it('highlights the active entry and moves it on navigation', async () => {
     const fixture = await setUp();
     let [home, workload] = links(fixture);

@@ -14,3 +14,11 @@ describe('routes', () => {
     expect([...swept].sort()).toEqual(routePaths(routes).sort());
   });
 });
+
+describe('the accessibility statement', () => {
+  it('is open to anyone, signed in or not', () => {
+    const route = routes.find((r) => r.path === 'accessibility');
+    expect(route?.loadComponent).toBeDefined();
+    expect(route?.canActivate).toBeUndefined();
+  });
+});

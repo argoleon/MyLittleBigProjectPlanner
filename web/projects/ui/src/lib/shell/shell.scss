@@ -87,3 +87,16 @@
     outline: none;
   }
 }
+
+.footer {
+  padding: 0 var(--app-space-8) var(--app-space-6);
+  font: var(--mat-sys-body-medium);
+
+  @media (width <= 599px) {
+    padding-inline: var(--app-space-4);
+  }
+}
+
+.accessibility {
+  color: var(--mat-sys-primary);
+}

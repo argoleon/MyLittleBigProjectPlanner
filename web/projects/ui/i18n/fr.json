@@ -4569,5 +4569,35 @@
       "enabled": "Actif",
       "disabled": "Désactivé"
     }
+  },
+  "accessibility": {
+    "status": "Accessibilité : partiellement conforme",
+    "title": "Déclaration d’accessibilité",
+    "intro": "My Little Big Project Planner s’engage à rendre son application et ses portails de demandes accessibles, conformément au référentiel général d’amélioration de l’accessibilité RGAA 4.1.2, qui reprend le niveau AA des WCAG 2.1.",
+    "compliance": {
+      "title": "État de conformité",
+      "text": "Cette version est partiellement conforme au RGAA 4.1.2 : elle respecte 74 des 75 critères applicables, soit 98,7 %."
+    },
+    "gaps": {
+      "title": "Contenus non accessibles",
+      "session": "Une session se termine après 8 heures sans activité, sans avertissement ni moyen de la prolonger (critère 13.1). L’administrateur de votre organisation peut porter cette limite au-delà de 20 heures.",
+      "users": "Les contenus rédigés ou joints par les utilisateurs (descriptions de tickets, commentaires, pièces jointes) relèvent de leurs auteurs."
+    },
+    "method": {
+      "title": "Établissement de cette déclaration",
+      "date": "Audit réalisé le 21 décembre 2026 sur un échantillon de 15 écrans de l’application et du portail.",
+      "tools": "Contrôles automatiques avec axe-core sur chaque écran, en modes clair et sombre, en français et en anglais ; parcours clés réalisés au clavier seul ; revue du code.",
+      "technologies": "Technologies utilisées : HTML, CSS, JavaScript, WAI-ARIA, SVG."
+    },
+    "contact": {
+      "title": "Retour d’information et contact",
+      "text": "Si vous ne pouvez pas utiliser un contenu ou un service, signalez-le à l’administrateur de votre organisation, qui pourra vous proposer une alternative accessible.",
+      "project": "Signaler un défaut du logiciel lui-même sur le suivi des tickets du projet"
+    },
+    "remedies": {
+      "title": "Voies de recours",
+      "text": "En France, si vous avez signalé un défaut sans obtenir de réponse satisfaisante, vous pouvez saisir le Défenseur des droits en ligne ou par courrier : Défenseur des droits, Libre réponse 71120, 75342 Paris CEDEX 07.",
+      "link": "Formulaire de contact du Défenseur des droits"
+    }
   }
 }

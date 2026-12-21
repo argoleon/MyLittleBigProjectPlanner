@@ -13,6 +13,9 @@ export * from './lib/api/provide-api';
 export * from './lib/api/attachment-uploader';
 export * from './lib/api/realtime';
 
+// Accessibility statement.
+export * from './lib/accessibility/accessibility-statement';
+
 // Authentication: session, route guards, sign-in page frame.
 export * from './lib/auth/auth.service';
 export * from './lib/auth/auth.guards';

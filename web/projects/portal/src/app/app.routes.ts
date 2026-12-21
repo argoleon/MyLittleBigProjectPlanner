@@ -51,6 +51,12 @@ export const routes: Routes = [
     title: 'portalAccount.resetPassword.title',
     loadComponent: () => import('./account/password-pages').then((m) => m.ResetPasswordPage),
   },
+  // The accessibility statement (L17-US04), linked from every page.
+  {
+    path: ':slug/accessibility',
+    title: 'accessibility.title',
+    loadComponent: () => import('./accessibility/accessibility-page').then((m) => m.AccessibilityPage),
+  },
   // A request sent without an account, through its emailed link (L13-US05).
   {
     path: ':slug/track',

@@ -54,6 +54,25 @@ describe('Portal', () => {
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
+  // The accessibility statement (L17-US04), linked from every page.
+  it('links to the accessibility statement: the portal\'s, or the application\'s without a portal', async () => {
+    const home = await openPortal('/');
+    expect(home.element.querySelector('main + footer a.accessibility')?.getAttribute('href')).toBe('/accessibility');
+    TestBed.resetTestingModule();
+
+    const { element, text, router, settle } = await openSite(SIGNED_OUT);
+    const link = element.querySelector<HTMLAnchorElement>('main + footer a.accessibility')!;
+    expect(link.textContent?.trim()).toBe('Accessibility: partially compliant');
+    expect(link.getAttribute('href')).toBe('/it-support/accessibility');
+    link.click();
+    await settle();
+    expect(router.url).toBe('/it-support/accessibility');
+    expect(text('main h1')).toBe('Accessibility statement');
+    expect(text('header .brand-name')).toBe('IT support');
+    expect(document.title).toBe('Accessibility statement · Request portal');
+    expect(await axeViolations(element)).toEqual([]);
+  });
+
   it('follows the language of the user', async () => {
     const { fixture, text } = await openPortal('/');
     TestBed.inject(LocaleService).use('fr');
