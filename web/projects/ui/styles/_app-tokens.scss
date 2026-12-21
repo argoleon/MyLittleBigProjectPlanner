@@ -24,6 +24,12 @@
   --app-auth-card-width: 448px;
   --app-page-padding: 24px 32px 40px;
 
+  // Compact windows (M3): 16 px margins leave the width to the content at
+  // 320 px (RGAA 10.11).
+  @media (width <= 599px) {
+    --app-page-padding: 16px 16px 32px;
+  }
+
   // Code in rich text (M3 has no monospace typeface): the platform's own.
   --app-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
