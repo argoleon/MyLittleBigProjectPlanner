@@ -29,6 +29,7 @@
 
 .details {
   display: grid;
+
   // The terms take at most 40 % of a narrow screen and wrap; the values
   // fill the rest (RGAA 10.11: nothing cut at 320 px wide).
   grid-template-columns: fit-content(40%) minmax(0, 1fr);

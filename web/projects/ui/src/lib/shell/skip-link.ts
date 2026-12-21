@@ -10,24 +10,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
   selector: 'ui-skip-link',
   imports: [TranslocoPipe],
   template: `<a class="skip-link" [href]="'#' + target()" (click)="skip($event)">{{ 'shell.skipToContent' | transloco }}</a>`,
-  styles: `
-    .skip-link {
-      position: absolute;
-      z-index: 10;
-      top: var(--app-space-2);
-      left: var(--app-space-2);
-      padding: var(--app-space-2) var(--app-space-4);
-      border-radius: var(--mat-sys-corner-small);
-      background: var(--mat-sys-inverse-surface);
-      color: var(--mat-sys-inverse-on-surface);
-      font: var(--mat-sys-label-large);
-      transform: translateY(-200%);
-
-      &:focus {
-        transform: none;
-      }
-    }
-  `,
+  styleUrl: './skip-link.scss',
 })
 export class SkipLink {
   /** Id of the element the focus goes to. */
