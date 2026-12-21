@@ -342,12 +342,23 @@ pub async fn storage() -> infra::storage::Storage {
 
 /// [`storage`] accepting attachments of at most `max_attachment_bytes`.
 pub async fn storage_with(max_attachment_bytes: u64) -> infra::storage::Storage {
+    storage_of(TEST_BUCKET, max_attachment_bytes).await
+}
+
+/// A bucket of its own, `mlbpp-test-<random>`, for a test that reads or
+/// deletes every object of its bucket.
+pub async fn own_storage() -> infra::storage::Storage {
+    let bucket = format!("mlbpp-test-{}", &new_id().simple().to_string()[20..]);
+    storage_of(&bucket, infra::config::DEFAULT_MAX_ATTACHMENT_BYTES).await
+}
+
+async fn storage_of(bucket: &str, max_attachment_bytes: u64) -> infra::storage::Storage {
     let var = |name: &str, default: &str| std::env::var(name).unwrap_or_else(|_| default.to_owned());
     let config = infra::config::StorageConfig {
         endpoint: var("TEST_S3_ENDPOINT", "http://127.0.0.1:58333")
             .parse()
             .expect("TEST_S3_ENDPOINT is a URL"),
-        bucket: TEST_BUCKET.to_owned(),
+        bucket: bucket.to_owned(),
         region: "us-east-1".to_owned(),
         access_key: infra::config::Secret::new(var("TEST_S3_ACCESS_KEY", "mlbpp-dev")),
         secret_key: infra::config::Secret::new(var("TEST_S3_SECRET_KEY", "mlbpp-dev-only")),

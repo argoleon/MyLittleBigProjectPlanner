@@ -92,6 +92,7 @@ pub mod sessions;
 pub mod shutdown;
 pub mod sprints;
 pub mod storage;
+pub mod storage_check;
 pub mod teams;
 pub mod telemetry;
 pub mod tenant_switch;

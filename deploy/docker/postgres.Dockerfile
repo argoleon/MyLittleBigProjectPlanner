@@ -4,8 +4,9 @@
 #
 # - the `postgres` service archives every WAL segment to the pgBackRest
 #   repository (point-in-time recovery);
-# - the `backup` service, same image, takes the scheduled full and
-#   incremental backups (deploy/postgres/backup-scheduler.sh).
+# - the `backup` service, same image, takes the scheduled full,
+#   differential and incremental backups and writes their metrics
+#   (deploy/postgres/backup-scheduler.sh).
 #
 # The development environment (compose.dev.yaml) keeps the plain image.
 
@@ -21,9 +22,12 @@ RUN apt-get update \
     # Debian's self-signed "snakeoil" key: unused (TLS is off on the internal
     # network), and no private key ships in our images.
     && rm -f /etc/ssl/private/ssl-cert-snakeoil.key /etc/ssl/certs/ssl-cert-snakeoil.pem \
-    && install -d -o postgres -g postgres -m 0750 /var/lib/pgbackrest /var/log/pgbackrest /var/spool/pgbackrest /tmp/pgbackrest
+    && install -d -o postgres -g postgres -m 0750 /var/lib/pgbackrest /var/log/pgbackrest /var/spool/pgbackrest /tmp/pgbackrest \
+    # Metrics of the backups, a volume shared with the files-backup service
+    # (another user): both write there.
+    && install -d -m 1777 /var/lib/mlbpp-metrics
 COPY deploy/postgres/pgbackrest.conf /etc/pgbackrest/pgbackrest.conf
 COPY deploy/postgres/init-roles.sh /docker-entrypoint-initdb.d/10-init-roles.sh
-COPY deploy/postgres/with-backup-secrets.sh deploy/postgres/backup-scheduler.sh /usr/local/bin/
+COPY deploy/postgres/with-backup-secrets.sh deploy/postgres/backup-scheduler.sh deploy/postgres/backup-lib.sh /usr/local/bin/
 ENTRYPOINT ["with-backup-secrets.sh", "docker-entrypoint.sh"]
 CMD ["postgres"]

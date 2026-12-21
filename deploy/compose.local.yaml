@@ -75,6 +75,13 @@ services:
       mailpit:
         condition: service_healthy
 
+  # Alerts emailed to Mailpit, sent a few seconds after they fire.
+  alertmanager:
+    environment:
+      ALERT_SMTP_URL: smtp://mailpit:1025
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-operators@example.test}
+      ALERT_GROUP_WAIT: 5s
+
   mailpit:
     image: axllent/mailpit:v1.28
     # Edge too: the end-to-end tests read the emails from their container.

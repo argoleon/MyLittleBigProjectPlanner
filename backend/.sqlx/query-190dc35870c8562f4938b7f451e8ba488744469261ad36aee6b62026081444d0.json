@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT jsonb_array_elements_text(payload -> 'keys') AS \"key!\"\n        FROM job\n        WHERE kind = $1 AND status IN ('queued', 'running')\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "key!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "190dc35870c8562f4938b7f451e8ba488744469261ad36aee6b62026081444d0"
+}

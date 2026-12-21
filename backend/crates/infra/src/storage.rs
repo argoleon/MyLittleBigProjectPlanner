@@ -97,6 +97,13 @@ pub fn content_disposition(kind: &str, filename: &str) -> String {
 }
 
 /// The storage of attachments.
+/// An object of the bucket, as listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredObject {
+    pub key: String,
+    pub size: u64,
+}
+
 #[derive(Clone)]
 pub struct Storage {
     /// The bucket as the services reach it.
@@ -357,7 +364,12 @@ impl Storage {
 
     /// The keys under `prefix`.
     pub async fn keys(&self, prefix: &str) -> Result<Vec<String>, StorageError> {
-        let mut keys = Vec::new();
+        Ok(self.objects(prefix).await?.into_iter().map(|o| o.key).collect())
+    }
+
+    /// The objects under `prefix`, with their size.
+    pub async fn objects(&self, prefix: &str) -> Result<Vec<StoredObject>, StorageError> {
+        let mut objects = Vec::new();
         let mut token: Option<String> = None;
         loop {
             let mut action: ListObjectsV2<'_> = self.bucket.list_objects_v2(Some(&self.credentials));
@@ -378,10 +390,13 @@ impl Storage {
                 .to_bytes();
             let listed = ListObjectsV2::parse_response(&String::from_utf8_lossy(&body))
                 .map_err(|e| StorageError::Request(e.to_string()))?;
-            keys.extend(listed.contents.into_iter().map(|c| c.key));
+            objects.extend(listed.contents.into_iter().map(|c| StoredObject {
+                key: c.key,
+                size: c.size.unwrap_or(0),
+            }));
             match listed.next_continuation_token {
                 Some(next) => token = Some(next),
-                None => return Ok(keys),
+                None => return Ok(objects),
             }
         }
     }

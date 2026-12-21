@@ -21,13 +21,14 @@ The whole stack runs with Docker Compose on a single machine (specification §17
 | `mcp` | `mlbpp-mcp` | MCP server, under `/mcp`: stateless, every request is checked with the API (`MCP_API_BASE_URL`) | 1 or more |
 | `migrate` | `mlbpp-api` | Applies the database migrations, then exits; `api` and `worker` wait for it | one-shot |
 | `postgres` | `mlbpp-postgres` | PostgreSQL 18 with pgBackRest; archives every WAL segment | 1 |
-| `backup` | `mlbpp-postgres` | Scheduled pgBackRest backups | 1 |
+| `backup` | `mlbpp-postgres` | Scheduled pgBackRest backups; checks the repository for the alerts | 1 |
+| `files-backup` | `chrislusf/seaweedfs:4.05` | Continuous copy of the stored files to the `files-backup` volume | 1 |
 | `valkey` | `valkey/valkey:9.2-alpine` | Cache, sessions, pub/sub (used from L02) | 1 |
 | `seaweedfs` | `chrislusf/seaweedfs:4.05` | S3 storage for attachments (used from L05) | 1 |
 | `clamav` | `clamav/clamav:1.5` | Antivirus of attachments (used from L05); downloads its signatures on first start | 1 |
 
 Profile `sso`: `keycloak` (under `/auth`) and `keycloak-db-init`, which creates its database in the shared PostgreSQL.
-Profile `observability`: `alloy` (ships every container's logs to Loki; receives the services' traces and metrics), `loki` (logs), `tempo` (traces), `prometheus` (metrics of the services and of Traefik), `grafana` (under `/grafana`, data sources and the "Services" dashboard provisioned). See "Observability" below.
+Profile `observability`: `alloy` (ships every container's logs to Loki; receives the services' traces and metrics), `loki` (logs), `tempo` (traces), `prometheus` (metrics of the services, of Traefik and of the backups; alert rules), `alertmanager` (emails the alerts), `grafana` (under `/grafana`, data sources and the "Services" dashboard provisioned). See "Observability" below.
 
 Our images (`api`, `worker`, `mcp`: distroless; `web`: nginx-unprivileged) run as non-root, hold no secret, and check their own health with a Docker `HEALTHCHECK`. Each one gets an SBOM (`just images-test` writes them to `deploy/build/sbom/`; the Rust ones list every crate thanks to `cargo auditable`).
 
@@ -77,7 +78,7 @@ Files attached to tickets live in SeaweedFS (S3-compatible, volume `seaweedfs-da
 - **Direct upload and download.** Browsers send and fetch files with presigned URLs, never through the API. The URLs are paths on the address the browser uses, `/mlbpp-attachments/…`, signed for that host: Traefik routes that prefix (`S3_BUCKET`) to SeaweedFS, keeping the Host header, and SeaweedFS checks every signature and refuses anonymous requests. A proxy in front of Traefik must keep the Host header too. Files are served with `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'none'; sandbox`, and always as downloads (`Content-Disposition: attachment`), so nothing uploaded runs on the application's origin.
 - **Antivirus.** The worker streams each upload to ClamAV (`clamav` service); a file is downloadable only once clean, an infected file's content is deleted. On its first start, ClamAV downloads its signatures (a few minutes): uploads stay "Scanning" meanwhile, then are scanned.
 - **Limits.** `ATTACHMENT_MAX_BYTES` (50 MB by default, at most 100 MB) and each tenant's storage quota (`storage_quota_bytes`, set by the super admin) are checked before an upload starts. The same file uploaded twice in a tenant is stored once.
-- **Backups.** pgBackRest saves the database, not the files: back up the `seaweedfs-data` volume too.
+- **Backups.** The `files-backup` service copies the files as they are written; see "Backups" below.
 
 ## Sign-in and sessions
 
@@ -118,15 +119,61 @@ Traefik gets a Let's Encrypt certificate for `MLBPP_DOMAIN` (TLS-ALPN challenge 
 
 In multi-tenant mode (`TENANCY_MODE=multi`, one subdomain per tenant), the routes also answer on `*.MLBPP_DOMAIN`, but the TLS challenge cannot issue a wildcard certificate: configure a DNS challenge for your DNS provider in Traefik, or provide your own wildcard certificate. `MLBPP_HOST_RULE` replaces the host rule of every route if needed.
 
-## Backups (pgBackRest)
+## Backups
 
-- **WAL archiving**: PostgreSQL archives each WAL segment to the pgBackRest repository, at least every `POSTGRES_ARCHIVE_TIMEOUT` seconds (default 300): the data loss is bounded to minutes (target: 15 minutes, specification §19).
-- **Scheduled backups**: the `backup` service takes a full backup on `BACKUP_FULL_DAY` (default 7, Sunday) and an incremental backup the other days, at `BACKUP_TIME` (UTC, default 02:00). A first full backup is taken as soon as the stack starts.
+Target (specification §19): data loss under 15 minutes (RPO), service back in under 4 hours (RTO). Both are checked by a restore drill (`just restore-drill`, below).
+
+### Database (pgBackRest)
+
+- **WAL archiving**: PostgreSQL archives each WAL segment to the pgBackRest repository, at least every `POSTGRES_ARCHIVE_TIMEOUT` seconds (default 300): the data lost in a crash is bounded to minutes, and the database can be restored to any point in time covered by the backups.
+- **Scheduled backups**, by the `backup` service at `BACKUP_TIME` (UTC, default 02:00): a full backup on `BACKUP_FULL_DAY` (default 7, Sunday), a differential one (changes since the full backup) the other days, and an incremental one (changes since the last backup) every `BACKUP_INCR_HOURS` hours in between (default 6; 0 for none). A first full backup is taken as soon as the stack starts.
 - **Retention**: `BACKUP_RETENTION_FULL` full backups (default 4, so about a month of point-in-time recovery); older backups and their WAL are expired after each backup.
 - **Repository**: encrypted (AES-256, key `pgbackrest_cipher_pass`), compressed (zstd), on the `pgbackrest-repo` volume. To keep backups off the machine, use an S3 repository: set `PGBACKREST_REPO1_TYPE=s3`, `PGBACKREST_REPO1_S3_BUCKET`, `PGBACKREST_REPO1_S3_ENDPOINT`, `PGBACKREST_REPO1_S3_REGION`, `PGBACKREST_REPO1_PATH` on both `postgres` and `backup`, and provide the keys as secret files through `PGBACKREST_REPO1_S3_KEY_FILE` and `PGBACKREST_REPO1_S3_KEY_SECRET_FILE`.
-- **Checking**: `docker compose -f deploy/compose.yaml exec backup with-backup-secrets.sh pgbackrest --stanza=main info`. The `backup` service turns unhealthy when a scheduled backup fails.
+- **Checking**: `docker compose -f deploy/compose.yaml exec backup backup-scheduler.sh check` checks the repository and refreshes the metrics; `… exec backup with-backup-secrets.sh pgbackrest --stanza=main info` lists the backups. The `backup` service turns unhealthy when a scheduled backup fails.
 
-The restore procedure and its timed drill come with L17. Back up the files of SeaweedFS separately (replication or volume snapshots).
+### Files (SeaweedFS)
+
+The `files-backup` service follows the storage's changes and copies every file to the `files-backup` volume as soon as it is written (`weed filer.backup`). A deleted file is not deleted from the backup at once: once a day, after `BACKUP_TIME`, files gone from the storage are moved to `deleted/<day>/` in the volume and kept `FILES_BACKUP_RETENTION_DAYS` days (default 35, over the database's retention). A database restored to any point of its backups therefore finds its files. Every `FILES_BACKUP_CHECK_SECONDS` (300), it writes a canary file to the storage and checks it reaches the backup; it turns unhealthy when the canary has not arrived for 30 minutes.
+
+The volume is on the same machine as the storage: keep it on another disk, or copy it off the machine (`docker run --rm -v mlbpp_files-backup:/data:ro …`, rsync, a snapshot of the volume).
+
+### Alerts
+
+The `backup` and `files-backup` services write their state as metrics (`mlbpp_backup_*`, `mlbpp_wal_archive_*`, `mlbpp_files_backup_*`) to the `backup-metrics` volume. With the `observability` profile, Alloy sends them to Prometheus, which evaluates the rules of `deploy/observability/alerts/backups.yml`:
+
+| Alert | When |
+| --- | --- |
+| `BackupRepositoryUnavailable` (critical) | the repository does not answer (disk, share or bucket gone, key wrong) |
+| `BackupFailed` (critical) | the last scheduled backup failed |
+| `BackupTooOld` (critical) | no backup has ended for 26 hours |
+| `WalArchivingFailing` (critical) | PostgreSQL fails to archive its WAL (the RPO is no longer held) |
+| `FilesBackupBehind` (critical) | the canary has not reached the files' backup for 30 minutes |
+| `FilesBackupStopped` (critical) | the files' copy is not running |
+| `BackupMetricsMissing`, `FilesBackupMetricsMissing`, `FilesBackupPruneLate` (warning) | the checks themselves stopped |
+
+Alertmanager emails them through the stack's SMTP server (secret `smtp_url`) to `ALERT_EMAIL_TO` (comma-separated), from `ALERT_EMAIL_FROM`, and again once resolved. Without `ALERT_EMAIL_TO`, they are only shown by Prometheus and Alertmanager. `just deploy-unit` tests the rules (promtool) and the Alertmanager configuration (amtool); the profile test makes the repository unreadable and waits for the email.
+
+### Restore
+
+`deploy/scripts/restore.sh` **replaces** the stack's database and files with those of the backups. On a new machine: install the stack (same `deploy/.env`, and the secrets of the old one, `pgbackrest_cipher_pass` above all), put the `pgbackrest-repo` and `files-backup` volumes back (or point to the S3 repository), then:
+
+```sh
+COMPOSE_FILE=deploy/compose.yaml deploy/scripts/restore.sh --yes                                   # the latest transaction archived
+COMPOSE_FILE=deploy/compose.yaml deploy/scripts/restore.sh --target '2026-12-21 14:30:00+00' --yes # a point in time (UTC)
+```
+
+It stops the services, restores the database (`pgbackrest restore`, to the target if given), recreates the storage and copies the files back from the backup (deleted ones included), then runs `storage-check --delete-orphans`: every file the restored database names must be in the storage (it stops with an error otherwise, listing them), and the files it does not name (written after the target) are removed. It then starts the stack, prints the time taken, and takes a full backup of the restored database (`--no-backup` to skip it). Locally: `just restore` or `just restore '2026-12-21 14:30:00+00'`.
+
+`storage-check` also runs alone, read-only: `docker compose -f deploy/compose.yaml run --rm storage-check` (profile `tools`).
+
+### Restore drill
+
+`just restore-drill` restores the local stack twice, as on a new machine, and checks the targets:
+
+1. to a point in time: an attachment deleted after the target comes back with its row, a file written after it is removed;
+2. to the latest transaction after a crash: markers are written every second, PostgreSQL is killed and its volume deleted; the markers lost give the RPO, the restore's time the RTO.
+
+It writes its report to `deploy/build/restore/` and runs in the CI deployment job on a small dataset. Measured on the load test's full dataset (`just load-test`): see [the restore drill](../docs/en/developer-guide/restore-drill.md).
 
 ## Persistent data
 
@@ -135,10 +182,12 @@ The restore procedure and its timed drill come with L17. Back up the files of Se
 | `postgres-data` | Database |
 | `pgbackrest-repo` | Backups and archived WAL |
 | `seaweedfs-data` | Files |
+| `files-backup` | Backup of the files, and the files deleted within their retention |
+| `backup-metrics` | State of the backups, for the alerts |
 | `valkey-data` | Valkey append-only file |
 | `clamav-db` | Antivirus signatures |
 | `letsencrypt` | Certificates |
-| `prometheus-data`, `loki-data`, `tempo-data`, `alloy-data`, `grafana-data` | Profile `observability` |
+| `prometheus-data`, `alertmanager-data`, `loki-data`, `tempo-data`, `alloy-data`, `grafana-data` | Profile `observability` |
 
 `docker compose down` keeps them; only `down --volumes` deletes them.
 
