@@ -76,20 +76,3 @@
     outline: none;
   }
 }
-
-.skip-link {
-  position: absolute;
-  z-index: 10;
-  top: var(--app-space-2);
-  left: var(--app-space-2);
-  padding: var(--app-space-2) var(--app-space-4);
-  border-radius: var(--mat-sys-corner-small);
-  background: var(--mat-sys-inverse-surface);
-  color: var(--mat-sys-inverse-on-surface);
-  font: var(--mat-sys-label-large);
-  transform: translateY(-200%);
-
-  &:focus {
-    transform: none;
-  }
-}

@@ -8,6 +8,7 @@
  */
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { LocaleService } from 'ui';
 import { axeViolations } from 'ui/testing';
 
@@ -40,6 +41,17 @@ describe('Portal', () => {
     expect(document.title).toBe('Welcome to the portal · Request portal');
     expect(element.querySelector('header .sign-in, header .account')).toBeNull();
     expect(await axeViolations(element)).toEqual([]);
+  });
+
+  // The portal had none (RGAA 12.7, L17-US04).
+  it('starts with a skip link moving the focus to the main area, without navigating', async () => {
+    const { element } = await openPortal('/');
+    const skip = element.querySelector<HTMLAnchorElement>('a.skip-link')!;
+    expect(element.querySelector('a')).toBe(skip);
+    expect(skip.textContent).toBe('Skip to content');
+    skip.click();
+    expect(document.activeElement).toBe(element.querySelector('main'));
+    expect(TestBed.inject(Router).url).toBe('/');
   });
 
   it('follows the language of the user', async () => {

@@ -1,4 +1,4 @@
-<a class="skip-link" href="#main" (click)="skipToMain($event)">{{ 'shell.skipToContent' | transloco }}</a>
+<ui-skip-link />
 
 <mat-sidenav-container class="container">
   <mat-sidenav
@@ -49,7 +49,7 @@
       </mat-toolbar>
     </header>
 
-    <main #main id="main" class="main" tabindex="-1">
+    <main id="main" class="main" tabindex="-1">
       <ng-content />
     </main>
   </mat-sidenav-content>

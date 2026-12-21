@@ -7,7 +7,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Api, LEAVE_APPLICATION, LanguageMenu, ThemeMenu, signOutOfPortal } from 'ui';
+import { Api, LEAVE_APPLICATION, LanguageMenu, SkipLink, ThemeMenu, signOutOfPortal } from 'ui';
 
 import { CurrentPortal } from './current-portal';
 
@@ -21,9 +21,10 @@ import { CurrentPortal } from './current-portal';
  */
 @Component({
   selector: 'portal-root',
-  imports: [LanguageMenu, MatButtonModule, MatDividerModule, MatIconModule, MatMenuModule, MatToolbarModule, RouterLink, RouterOutlet, ThemeMenu, TranslocoPipe],
+  imports: [LanguageMenu, MatButtonModule, MatDividerModule, MatIconModule, MatMenuModule, MatToolbarModule, RouterLink, RouterOutlet, SkipLink, ThemeMenu, TranslocoPipe],
   styleUrl: './app.scss',
   template: `
+    <ui-skip-link />
     <header>
       <mat-toolbar class="top-bar">
         @if (portal.appearance()?.logo; as logo) {
@@ -77,7 +78,7 @@ import { CurrentPortal } from './current-portal';
         }
       </mat-toolbar>
     </header>
-    <main id="main" class="main">
+    <main id="main" class="main" tabindex="-1">
       <router-outlet />
     </main>
   `,

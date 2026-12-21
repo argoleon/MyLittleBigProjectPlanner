@@ -33,6 +33,7 @@ export * from './lib/theming/provide-material';
 // Application shell.
 export * from './lib/shell/nav-item';
 export * from './lib/shell/shell';
+export * from './lib/shell/skip-link';
 export * from './lib/shell/language-menu';
 export * from './lib/shell/theme-menu';
 export * from './lib/shell/tenant-switcher';
