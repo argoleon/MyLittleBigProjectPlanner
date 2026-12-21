@@ -356,6 +356,15 @@ compose-e2e *args: web-deps
     {{compose}} --profile e2e build e2e
     deploy/tests/e2e.sh "$@"
 
+# Screenshots of the user guide, in English and French, on the local
+# production stack started empty (just compose-reset, then compose-up):
+# demo members and data, then docs/<language>/user-guide/images/*.png.
+# Run again on the acceptance environment before a release.
+[positional-arguments]
+docs-screenshots *args: web-deps
+    {{compose}} --profile e2e build e2e
+    deploy/tests/docs-screenshots.sh "$@"
+
 # What compose-test runs on the stack: the tests that need it (*-stack), and
 # each screen's axe-core pass in one theme and language, which loads it
 # behind nginx and its Content-Security-Policy. Every test, in every theme

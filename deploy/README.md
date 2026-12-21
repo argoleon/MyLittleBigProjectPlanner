@@ -31,6 +31,7 @@ just compose-up        # builds the images, starts the stack: https://localhost:
 just compose-test      # smoke, backup, scaling and profile tests
 just images-test       # image tests and SBOMs
 just restore-drill     # restore drill (replaces the local stack's data)
+just docs-screenshots  # user guide screenshots, on a stack started empty (demo data)
 just compose-down      # stops it (data kept); just compose-reset deletes the data
 ```
 
