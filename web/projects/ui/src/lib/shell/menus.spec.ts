@@ -116,6 +116,31 @@ describe('TenantSwitcher', () => {
     expect(picked).toEqual(['t1']);
   });
 
+  // An arrow key on the closed list switched the tenant, leaving the page
+  // (RGAA 7.4, WCAG 3.2.2, L17-US04).
+  it('opens the list on an arrow key instead of switching', async () => {
+    TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
+    const fixture = TestBed.createComponent(TenantSwitcher);
+    fixture.componentRef.setInput('tenants', [
+      { id: 't1', name: 'Acme' },
+      { id: 't2', name: 'Globex' },
+    ]);
+    const picked: string[] = [];
+    fixture.componentInstance.switched.subscribe((id) => picked.push(id));
+    await fixture.whenStable();
+    const { MatSelectHarness } = await import('@angular/material/select/testing');
+    const select = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatSelectHarness);
+
+    await (await select.host()).dispatchEvent('keydown', { key: 'ArrowDown', keyCode: 40 });
+    expect(picked).toEqual([]);
+    expect(await select.getValueText()).toBe('Acme');
+    expect(await select.isOpen()).toBe(true);
+
+    // Chosen in the list, it switches.
+    await select.clickOptions({ text: 'Globex' });
+    expect(picked).toEqual(['t2']);
+  });
+
   it('shows a second line under each tenant, such as the role there', async () => {
     TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
     const fixture = TestBed.createComponent(TenantSwitcher);

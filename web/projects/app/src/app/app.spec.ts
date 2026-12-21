@@ -213,6 +213,17 @@ describe('App', () => {
     ]);
   });
 
+  // They were projected into the main content instead (L17-US04): the
+  // banner landmark must hold them, out of the screen's own content.
+  it('puts the notification bell and the account menu in the top app bar, out of the main content', async () => {
+    const { fixture } = await boot();
+    const header = query(fixture, 'header')!;
+    expect(header.querySelector('app-notification-bell')).not.toBeNull();
+    expect(header.querySelector('ui-account-menu')).not.toBeNull();
+    expect(query(fixture, 'main app-notification-bell')).toBeNull();
+    expect(query(fixture, 'main ui-account-menu')).toBeNull();
+  });
+
   it('shows the portals to tenant admins only (L13-US01)', async () => {
     const { fixture } = await boot();
     expect(query(fixture, 'nav a[href="/portals"]')).toBeNull();

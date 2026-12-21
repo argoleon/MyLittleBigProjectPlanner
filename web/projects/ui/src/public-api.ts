@@ -13,6 +13,9 @@ export * from './lib/api/provide-api';
 export * from './lib/api/attachment-uploader';
 export * from './lib/api/realtime';
 
+// Accessibility statement.
+export * from './lib/accessibility/accessibility-statement';
+
 // Authentication: session, route guards, sign-in page frame.
 export * from './lib/auth/auth.service';
 export * from './lib/auth/auth.guards';
@@ -33,6 +36,7 @@ export * from './lib/theming/provide-material';
 // Application shell.
 export * from './lib/shell/nav-item';
 export * from './lib/shell/shell';
+export * from './lib/shell/skip-link';
 export * from './lib/shell/language-menu';
 export * from './lib/shell/theme-menu';
 export * from './lib/shell/tenant-switcher';
@@ -44,6 +48,7 @@ export * from './lib/components/segmented-progress';
 export * from './lib/forms/date-range';
 export * from './lib/forms/custom-fields';
 export * from './lib/forms/form-errors';
+export * from './lib/forms/picked-from-list';
 export * from './lib/components/type-chip';
 export * from './lib/icons/icon';
 export * from './lib/components/member-chips';

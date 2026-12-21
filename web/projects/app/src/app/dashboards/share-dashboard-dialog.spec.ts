@@ -38,6 +38,13 @@ const CANDIDATES = [
   { target: 'team', id: 't1', name: 'Platform' },
 ];
 
+/** An arrow key on a closed select, as a keyboard sends it. */
+function arrowDown(element: Element): void {
+  const event = new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'keyCode', { get: () => 40 });
+  element.dispatchEvent(event);
+}
+
 describe('the Share dialog of a dashboard', () => {
   async function open(shares: DashboardShare[] = [TEAM]) {
     TestBed.configureTestingModule({
@@ -166,6 +173,15 @@ describe('the Share dialog of a dashboard', () => {
     removed.flush(dashboard([], 5));
     await settle();
     expect(texts('.share')).toEqual([]);
+  });
+
+  // An arrow key on the closed list saved a role at each press (RGAA 7.4, L17-US04).
+  it('opens the role of a share on an arrow key instead of saving it', async () => {
+    const { http, dialog, settle } = await open();
+    arrowDown(dialog().querySelector('.share-role mat-select')!);
+    await settle();
+    http.expectNone((request) => request.method === 'PUT');
+    expect(dialog().querySelector('.share-role mat-select')?.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('shows a refusal, and closes once the member no longer sees the dashboard', async () => {

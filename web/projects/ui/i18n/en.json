@@ -2400,6 +2400,7 @@
     "more": "Show {{ count }} more tickets",
     "empty": "No ticket matches this board.",
     "move": {
+      "done": "{{ key }} moved to {{ column }}.",
       "noTransition": "{{ key }} went back: no transition of its workflow leads from {{ status }} to {{ column }}.",
       "restricted": "{{ key }} went back: you may not run the transition to {{ column }}.",
       "conflict": "{{ key }} changed in the meantime: the board shows it as it is now. Move it again if needed."
@@ -4567,6 +4568,36 @@
     "status": {
       "enabled": "Enabled",
       "disabled": "Disabled"
+    }
+  },
+  "accessibility": {
+    "status": "Accessibility: partially compliant",
+    "title": "Accessibility statement",
+    "intro": "My Little Big Project Planner is committed to making its application and its request portals accessible, following the French accessibility framework RGAA 4.1.2, which applies WCAG 2.1 level AA.",
+    "compliance": {
+      "title": "Compliance status",
+      "text": "This version is partially compliant with RGAA 4.1.2: it meets 74 of the 75 applicable criteria, that is 98.7%."
+    },
+    "gaps": {
+      "title": "Content that is not accessible",
+      "session": "A session ends after 8 hours without activity, with no warning and no way to extend it (criterion 13.1). The administrator of your organization can raise this limit beyond 20 hours.",
+      "users": "Content written or attached by users (ticket descriptions, comments, attachments) is the responsibility of its authors."
+    },
+    "method": {
+      "title": "How this statement was prepared",
+      "date": "Audit carried out on 21 December 2026 on a sample of 15 screens of the application and of the portal.",
+      "tools": "Automated checks with axe-core on every screen, in light and dark modes, in French and in English; the key tasks completed with the keyboard alone and with the Orca screen reader; review of the code.",
+      "technologies": "Technologies used: HTML, CSS, JavaScript, WAI-ARIA, SVG."
+    },
+    "contact": {
+      "title": "Feedback and contact",
+      "text": "If you cannot use a content or a service, tell the administrator of your organization, who can give you an accessible alternative.",
+      "project": "Report a defect of the software itself on the project’s issue tracker"
+    },
+    "remedies": {
+      "title": "Remedies",
+      "text": "In France, if you reported a defect and did not get a satisfying answer, you can contact the Défenseur des droits online or by post: Défenseur des droits, Libre réponse 71120, 75342 Paris CEDEX 07.",
+      "link": "Contact form of the Défenseur des droits"
     }
   }
 }

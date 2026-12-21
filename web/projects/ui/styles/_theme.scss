@@ -34,6 +34,21 @@ html {
     density: 0,
   ));
   @include app-tokens.tokens;
+
+  // The focus shows as a primary-colored ring around the element reached
+  // with the keyboard (RGAA 10.7, at least 3:1 on the surfaces in both
+  // modes): Material's state layer alone is too faint (L17-US04).
+  @include mat.strong-focus-indicators((
+    border-color: var(--mat-sys-primary),
+  ));
+}
+
+// A selected value longer than its field wraps instead of being cut with an
+// ellipsis (RGAA 10.11: a long time zone at 320 px wide, L17-US04).
+.mat-mdc-select .mat-mdc-select-value,
+.mat-mdc-select .mat-mdc-select-value-text {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 // .cdk-visually-hidden: text for screen readers only.

@@ -64,7 +64,7 @@
               [value]="share.role"
               [aria-label]="'dashboards.share.roleOf' | transloco: { name: label(share) }"
               [disabled]="busy()"
-              (selectionChange)="changeRole(share, $event.value)"
+              (selectionChange)="changeRole(share, $event)"
             >
               @for (option of roles; track option) {
                 <mat-option [value]="option">{{ 'dashboards.share.roles.' + option | transloco }}</mat-option>

@@ -37,15 +37,17 @@ import { MfaDialog } from './mfa-dialog';
         (switched)="switchTo($event)"
       />
       @if (auth.session(); as session) {
-        <app-notification-bell uiShellTopBar />
-        <ui-account-menu
-          uiShellTopBar
-          [displayName]="session.account.displayName"
-          [email]="session.account.email"
-          (signOut)="auth.signOut()"
-          (account)="router.navigate(['/account'])"
-          (security)="openSecurity()"
-        />
+        <!-- One projected node: with two, both would land in the main content. -->
+        <ng-container uiShellTopBar>
+          <app-notification-bell />
+          <ui-account-menu
+            [displayName]="session.account.displayName"
+            [email]="session.account.email"
+            (signOut)="auth.signOut()"
+            (account)="router.navigate(['/account'])"
+            (security)="openSecurity()"
+          />
+        </ng-container>
       }
       <router-outlet />
     </ui-shell>

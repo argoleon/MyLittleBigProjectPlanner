@@ -59,15 +59,16 @@ jobs:
       - ruleId: 10010
         newRisk: False Positive
         parameter: mlbpp_csrf
-      # Boolean SQL injection on the anonymous routes limited per address
-      # (sign-in, codes, invitations, password resets, portal sign-in and
-      # sign-up): ZAP compares the answers to two payloads, and the limit
-      # refuses one of them (401 or 400, then 429), whichever route it
-      # reaches first. Their queries are checked at compile time and bind
-      # every value.
+      # Boolean SQL injection on the routes limited per address or per
+      # requester (sign-in, codes, invitations, password resets, portal
+      # sign-in and sign-up; a portal request's attachments, 10 announced and
+      # not uploaded at most): ZAP compares the answers to two payloads, and
+      # the limit refuses one of them (401, 400 or 404, then 429), whichever
+      # route it reaches first. Their queries are checked at compile time and
+      # bind every value (the ticket key: `infra::issues::id_of_key`).
       - ruleId: 40018
         newRisk: False Positive
-        url: https://localhost:18443/api/v1/(auth/(sign-in|password-reset|invitation)|portal/[^/]+/(sign-in|sign-up|password-reset|magic-link)).*
+        url: https://localhost:18443/api/v1/(auth/(sign-in|password-reset|invitation)|portal/[^/]+/(sign-in|sign-up|password-reset|magic-link|requests/[^/]+/attachments)).*
         urlRegex: true
       # Accepted risk (security audit, L17-US03): the Swagger UI the API
       # serves at /api/v1/docs bundles a DOMPurify with known advisories, and

@@ -56,7 +56,7 @@
       @if (account.preferences()) {
         <mat-form-field appearance="outline" class="field">
           <mat-label>{{ 'account.preferences.language' | transloco }}</mat-label>
-          <mat-select [value]="languageValue()" [disabled]="saving()" (selectionChange)="saveLanguage($event.value)">
+          <mat-select [value]="languageValue()" [disabled]="saving()" (selectionChange)="saveLanguage($event)">
             <mat-option [value]="auto">{{ 'account.preferences.languageAuto' | transloco }}</mat-option>
             @for (language of languages; track language) {
               <mat-option [value]="language" [attr.lang]="language">{{ languageNames[language] }}</mat-option>
@@ -65,7 +65,7 @@
         </mat-form-field>
         <mat-form-field appearance="outline" class="field">
           <mat-label>{{ 'account.preferences.timeZone' | transloco }}</mat-label>
-          <mat-select [value]="timeZoneValue()" [disabled]="saving()" (selectionChange)="saveTimeZone($event.value)">
+          <mat-select [value]="timeZoneValue()" [disabled]="saving()" (selectionChange)="saveTimeZone($event)">
             <mat-option [value]="auto">
               {{ 'account.preferences.timeZoneAuto' | transloco: { zone: account.tenant()?.timeZone ?? '' } }}
             </mat-option>

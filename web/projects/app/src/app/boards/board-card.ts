@@ -77,6 +77,7 @@ import { chipKind } from '../issues/issue-fields';
   host: {
     role: 'group',
     '[attr.aria-label]': 'card().key + " " + card().summary',
+    '[attr.data-issue]': 'card().id',
     '[class.busy]': 'busy()',
   },
 })

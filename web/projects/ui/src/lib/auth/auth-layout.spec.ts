@@ -2,10 +2,11 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
 import { MatMenuHarness } from '@angular/material/menu/testing';
+import { provideRouter } from '@angular/router';
 
 import { LocaleService } from '../i18n/locale.service';
 import { AccountMenu } from '../shell/account-menu';
-import { axeViolations } from '../testing/axe';
+import { axeViolations, landmarkViolations } from '../testing/axe';
 import { provideI18nTesting } from '../testing/i18n-testing';
 import { AuthLayout } from './auth-layout';
 
@@ -19,7 +20,7 @@ beforeEach(() => localStorage.clear());
 
 describe('AuthLayout', () => {
   it('frames the page with the product name and the language choice', async () => {
-    TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
+    TestBed.configureTestingModule({ providers: [provideI18nTesting(), provideRouter([])] });
     const fixture = TestBed.createComponent(Page);
     await fixture.whenStable();
     const element = fixture.nativeElement as HTMLElement;
@@ -41,7 +42,7 @@ describe('AuthLayout', () => {
 
 describe('AccountMenu', () => {
   it('names the member, opens their account and signs out', async () => {
-    TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
+    TestBed.configureTestingModule({ providers: [provideI18nTesting(), provideRouter([])] });
     const fixture = TestBed.createComponent(AccountMenu);
     fixture.componentRef.setInput('displayName', 'Lucas Bernard');
     fixture.componentRef.setInput('email', 'lucas@acme.example');
@@ -67,5 +68,31 @@ describe('AccountMenu', () => {
     await menu.open();
     await menu.clickItem({ text: /Sign out/ });
     expect(signedOut).toBe(1);
+  });
+
+  // The product name sat outside every landmark (RGAA 12.6, L17-US04).
+  it('puts every content in a landmark: the product name in the banner', async () => {
+    TestBed.configureTestingModule({ providers: [provideI18nTesting(), provideRouter([])] });
+    const fixture = TestBed.createComponent(Page);
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    expect(element.querySelector('header .brand-name')?.textContent).toBe('My Little Big Project Planner');
+    expect(await landmarkViolations(element)).toEqual([]);
+  });
+
+  it('links to the accessibility statement, and widens its card for a page to read', async () => {
+    TestBed.configureTestingModule({ providers: [provideI18nTesting(), provideRouter([])] });
+    const fixture = TestBed.createComponent(AuthLayout);
+    await fixture.whenStable();
+    const element = fixture.nativeElement as HTMLElement;
+
+    const link = element.querySelector('footer a.accessibility');
+    expect(link?.textContent).toBe('Accessibility: partially compliant');
+    expect(link?.getAttribute('href')).toBe('/accessibility');
+    expect(element.querySelector('main')?.classList).not.toContain('wide');
+    fixture.componentRef.setInput('wide', true);
+    await fixture.whenStable();
+    expect(element.querySelector('main')?.classList).toContain('wide');
   });
 });
