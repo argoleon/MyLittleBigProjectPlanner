@@ -275,6 +275,13 @@ describe('ResourcesPage', () => {
     await click(Array.from(root().querySelectorAll('mat-option')).find((o) => o.textContent?.includes('Camille Martin')) ?? null);
     // Linked: the name is the member's, no name field.
     expect(dialog().querySelectorAll('input[formcontrolname="displayName"]').length).toBe(0);
+    // The clear button at the end of the field and the hint under it, tied to
+    // the field (they were projected inside the input area, L17-US04).
+    const field = account!.closest('mat-form-field')!;
+    expect(field.querySelector('.mat-mdc-form-field-icon-suffix button')?.getAttribute('aria-label')).toBe('Remove the linked account');
+    const hint = field.querySelector('.mat-mdc-form-field-subscript-wrapper mat-hint');
+    expect(text(hint)).toBe('The resource shows the member’s name.');
+    expect(account!.getAttribute('aria-describedby')).toContain(hint!.id);
     await type(root().querySelector('input[formcontrolname="jobTitle"]'), 'Dev back');
     await click(dialog().querySelector('button[type="submit"]'));
     const created = await reply((url) => url === '/api/v1/resources', { ...CAMILLE, version: 1 }, 201);
