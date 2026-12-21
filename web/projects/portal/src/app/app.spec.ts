@@ -65,9 +65,12 @@ describe('Portal', () => {
     expect(link.textContent?.trim()).toBe('Accessibility: partially compliant');
     expect(link.getAttribute('href')).toBe('/it-support/accessibility');
     link.click();
-    await settle();
-    expect(router.url).toBe('/it-support/accessibility');
-    expect(text('main h1')).toBe('Accessibility statement');
+    // The page is loaded lazily: as long as it takes.
+    await vi.waitFor(async () => {
+      await settle();
+      expect(router.url).toBe('/it-support/accessibility');
+      expect(text('main h1')).toBe('Accessibility statement');
+    });
     expect(text('header .brand-name')).toBe('IT support');
     expect(document.title).toBe('Accessibility statement · Request portal');
     expect(await axeViolations(element)).toEqual([]);
