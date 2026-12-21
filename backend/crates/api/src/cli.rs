@@ -18,6 +18,9 @@ pub enum Command {
     Healthcheck { ready: bool },
     /// Add an internal member to a tenant (password on standard input).
     AddMember(MemberArgs),
+    /// Check that every file the database names is in the storage; delete
+    /// the objects no row references when asked (after a restore).
+    StorageCheck { delete_orphans: bool },
     /// Print usage, then exit.
     Help,
 }
@@ -40,6 +43,12 @@ Commands:
             existing account is linked and keeps its password. --local: signs in
             with a password even when the tenant requires SSO (a contractor
             outside the directory). Uses DATABASE_URL.
+  storage-check [--delete-orphans]
+            Check that every file the database names (attachments, thumbnails,
+            portal logos, exports) is in the S3 storage, at its size; exit 1 if
+            one is missing. Objects no row references are listed as orphans;
+            --delete-orphans deletes them (after a restore, with the API and the
+            worker stopped). Uses DATABASE_MIGRATION_URL and the S3_* settings.
   help      Print this message
 
 Configuration is read from environment variables; see deploy/.env.example.";
@@ -54,11 +63,17 @@ pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Command, String> 
             "migrate" => Ok(Command::Migrate),
             "openapi" => Ok(Command::OpenApi),
             "healthcheck" => Ok(Command::Healthcheck { ready: false }),
+            "storage-check" => Ok(Command::StorageCheck {
+                delete_orphans: false,
+            }),
             "help" | "--help" | "-h" => Ok(Command::Help),
             other => Err(format!("unknown command: {other}")),
         },
         [first, flag] if first == "healthcheck" && flag == "--ready" => {
             Ok(Command::Healthcheck { ready: true })
+        }
+        [first, flag] if first == "storage-check" && flag == "--delete-orphans" => {
+            Ok(Command::StorageCheck { delete_orphans: true })
         }
         [first, tenant, email, name, rest @ ..] if first == "add-member" => {
             let mut role = TenantRole::Member;
@@ -160,6 +175,17 @@ mod tests {
             Ok(Command::Healthcheck { ready: true })
         );
         assert!(parse(args(&["healthcheck", "--now"])).is_err());
+        assert_eq!(
+            parse(args(&["storage-check"])),
+            Ok(Command::StorageCheck {
+                delete_orphans: false
+            })
+        );
+        assert_eq!(
+            parse(args(&["storage-check", "--delete-orphans"])),
+            Ok(Command::StorageCheck { delete_orphans: true })
+        );
+        assert!(parse(args(&["storage-check", "--delete"])).is_err());
         for flag in ["help", "--help", "-h"] {
             assert_eq!(parse(args(&[flag])), Ok(Command::Help));
         }

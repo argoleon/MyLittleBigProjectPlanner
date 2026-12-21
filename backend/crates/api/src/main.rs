@@ -4,7 +4,7 @@ use std::process::ExitCode;
 use api::cli::{self, Command, MemberArgs};
 use infra::bootstrap::BootstrapOutcome;
 use infra::config::{
-    ApiConfig, BootstrapConfig, DatabaseConfig, Env, MigrateConfig, Secret, TelemetryConfig,
+    ApiConfig, BootstrapConfig, DatabaseConfig, Env, MigrateConfig, Secret, StorageConfig, TelemetryConfig,
 };
 use infra::telemetry::Telemetry;
 
@@ -17,6 +17,7 @@ fn main() -> ExitCode {
         Ok(Command::OpenApi) => openapi(),
         Ok(Command::Healthcheck { ready }) => runtime_block_on(healthcheck(ready)),
         Ok(Command::AddMember(args)) => runtime_block_on(add_member(args)),
+        Ok(Command::StorageCheck { delete_orphans }) => runtime_block_on(storage_check(delete_orphans)),
         Ok(Command::Help) => {
             println!("{}", cli::USAGE);
             ExitCode::SUCCESS
@@ -124,6 +125,71 @@ async fn add_member(args: MemberArgs) -> ExitCode {
             eprintln!("api: cannot add the member: {err}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Orphans listed by `storage-check`, at most (every missing file is).
+const ORPHANS_LISTED: usize = 50;
+
+async fn storage_check(delete_orphans: bool) -> ExitCode {
+    let env = Env::from_process();
+    let config = MigrateConfig::from_env(&env)
+        .and_then(|migrate| StorageConfig::from_env(&env).map(|storage| (migrate.migration_url, storage)));
+    let (owner_url, storage) = match config {
+        Ok((url, Some(storage))) => (url, storage),
+        Ok((_, None)) => {
+            eprintln!("api: configuration error: S3_ENDPOINT is not set");
+            return ExitCode::FAILURE;
+        }
+        Err(err) => {
+            eprintln!("api: configuration error: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let storage = match infra::storage::Storage::new(&storage) {
+        Ok(storage) => storage,
+        Err(err) => {
+            eprintln!("api: storage: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let report = match infra::storage_check::check(owner_url.expose(), &storage, delete_orphans).await {
+        Ok(report) => report,
+        Err(err) => {
+            eprintln!("api: storage check failed: {err}");
+            return ExitCode::FAILURE;
+        }
+    };
+    for file in &report.missing {
+        match (file.stored_size, file.expected_size) {
+            (Some(stored), Some(expected)) => {
+                println!(
+                    "missing  {} ({stored} bytes stored, {expected} expected)",
+                    file.key
+                );
+            }
+            _ => println!("missing  {}", file.key),
+        }
+    }
+    for orphan in report.orphans.iter().take(ORPHANS_LISTED) {
+        println!("orphan   {orphan}");
+    }
+    if report.orphans.len() > ORPHANS_LISTED {
+        println!("orphan   … and {} more", report.orphans.len() - ORPHANS_LISTED);
+    }
+    println!(
+        "{} tenants, {} files named by the database, {} objects stored: {} missing, {} orphans ({} deleted)",
+        report.tenants,
+        report.expected,
+        report.stored,
+        report.missing.len(),
+        report.orphans.len(),
+        report.deleted_orphans
+    );
+    if report.is_consistent() {
+        ExitCode::SUCCESS
+    } else {
+        ExitCode::FAILURE
     }
 }
 
