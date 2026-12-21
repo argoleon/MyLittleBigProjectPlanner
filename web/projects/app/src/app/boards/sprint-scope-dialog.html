@@ -1,6 +1,6 @@
 @if (scope.hasValue()) {
   @let s = scope.value();
-  <h2 mat-dialog-title>{{ s.sprint.name }}</h2>
+  <h2 mat-dialog-title id="sprint-scope-title">{{ s.sprint.name }}</h2>
   <mat-dialog-content class="content">
     <p class="totals">
       {{ 'backlog.scope.committed.' + data.estimation | transloco: { count: s.sprint.committedCount ?? 0, estimate: (s.sprint.committedEstimate ?? 0 | localNumber) } }}
@@ -8,7 +8,7 @@
         · {{ 'backlog.scope.completed.' + data.estimation | transloco: { count: s.sprint.completedCount, estimate: (s.sprint.completedEstimate ?? 0 | localNumber) } }}
       }
     </p>
-    <table mat-table [dataSource]="s.items" class="scope">
+    <table mat-table [dataSource]="s.items" class="scope" aria-labelledby="sprint-scope-title">
       <ng-container matColumnDef="key">
         <th mat-header-cell *matHeaderCellDef>{{ 'backlog.scope.key' | transloco }}</th>
         <td mat-cell *matCellDef="let item">
