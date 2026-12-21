@@ -3,7 +3,7 @@
 Avant la première mise en production, l’application interne et le portail de demandes ont été audités selon le RGAA 4.1.2, qui reprend le niveau AA des WCAG 2.1 (L17-US04, spécification §19). Cette page consigne l’échantillon, la méthode, le résultat de chaque critère et les corrections ; la [déclaration d’accessibilité](accessibility-statement.md) les résume pour les utilisateurs.
 
 - **Date et version** : 21 décembre 2026, branche `feature/L17-US04-rgaa-accessibility` issue de `develop` (v0.16.0 et les stories L17 précédentes).
-- **Méthode** : axe-core (règles WCAG 2.1 A et AA) sur chaque route de l’application et du portail, en modes clair et sombre, en français et en anglais, sur la stack de production avec des données réelles ; les pages lues dans une seule dimension à 320 px de large et avec l’espacement de texte du critère 10.12 ; les sept parcours clés au clavier seul, avec un focus visible à chaque étape ; une revue du code critère par critère ; les règles d’axe-core sur les repères, une fois sur chaque route. Un passage au lecteur d’écran Orca suit (voir plus bas).
+- **Méthode** : axe-core (règles WCAG 2.1 A et AA) sur chaque route de l’application et du portail, en modes clair et sombre, en français et en anglais, sur la stack de production avec des données réelles ; les pages lues dans une seule dimension à 320 px de large et avec l’espacement de texte du critère 10.12 ; les sept parcours clés au clavier seul, avec un focus visible à chaque étape ; une revue du code critère par critère ; les règles d’axe-core sur les repères, une fois sur chaque route ; puis les parcours clés au lecteur d’écran Orca (voir plus bas).
 - **Résultat** : 74 critères conformes, 1 non conforme, 31 non applicables : **98,7 %** des critères applicables sont respectés. L’application est **partiellement conforme**. Chaque correction s’accompagne d’un test qui échouait avant elle.
 
 ## Échantillon
@@ -133,11 +133,11 @@ Les intitulés sont des résumés ; voir le [RGAA 4.1.2](https://accessibilite.n
 
 | Critère | Résumé | Résultat | Preuve |
 | --- | --- | --- | --- |
-| 7.1 | Chaque script est compatible avec les technologies d’assistance | C | Composants Material et CDK avec leurs motifs ARIA ; la heatmap (`application` puis un tableau), le Gantt (`grid`) et le menu de déplacement du Kanban suivent les motifs ARIA. Corrigé : le focus se perdait après le déplacement d’une carte Kanban et à la fermeture du panneau de la heatmap. À confirmer avec Orca. |
+| 7.1 | Chaque script est compatible avec les technologies d’assistance | C | Composants Material et CDK avec leurs motifs ARIA ; la heatmap (`application` puis un tableau), le Gantt (`grid`) et le menu de déplacement du Kanban suivent les motifs ARIA. Corrigé : le focus se perdait après le déplacement d’une carte Kanban et à la fermeture du panneau de la heatmap. Confirmé avec Orca. |
 | 7.2 | Chaque alternative à un script est pertinente | C | Les vues tableau du Gantt et de la heatmap donnent les mêmes informations et actions. |
 | 7.3 | Chaque script est contrôlable au clavier et par tout dispositif de pointage | C | Les 7 parcours clés se font au clavier seul (`keyboard-stack.spec.ts`) ; chaque glisser-déposer a une alternative par menu ou bouton. |
 | 7.4 | L’utilisateur contrôle les changements de contexte | C | Corrigé : une flèche sur une liste déroulante fermée changeait d’organisation ou de tableau de bord, ou enregistrait une préférence ; ces listes n’agissent plus que sur un choix dans leur liste ouverte. |
-| 7.5 | Les messages de statut sont restitués par les technologies d’assistance | C | Zones `role="status"` et `role="alert"`, snack bars et `LiveAnnouncer`. Corrigé : déplacer une carte Kanban n’annonçait rien. À confirmer avec Orca. |
+| 7.5 | Les messages de statut sont restitués par les technologies d’assistance | C | Zones `role="status"` et `role="alert"`, snack bars et `LiveAnnouncer`. Corrigé : déplacer une carte Kanban n’annonçait rien. Confirmé avec Orca. |
 
 ### 8. Éléments obligatoires
 
@@ -254,7 +254,7 @@ Les intitulés sont des résumés ; voir le [RGAA 4.1.2](https://accessibilite.n
 ## Ce qui reste
 
 - **13.1, non conforme** : une session se termine après 8 heures sans activité, sans avertissement (`SESSION_IDLE_MINUTES`, voir `deploy/README.md`). Un avertissement avec un moyen de prolonger la session demande que l’API donne le temps restant ; il est prévu. D’ici là, les administrateurs peuvent porter la limite au-delà de 20 heures.
-- **Passage au lecteur d’écran** : 7.1 et 7.5 sont à confirmer avec Orca, selon la liste ci-dessous. Le champ de requête de la recherche et du Gantt est un `textarea` multiligne dont l’autocomplétion de Material fait une `combobox`, rôle qu’ARIA n’autorise pas sur un `textarea` (une bonne pratique d’axe-core, pas une règle WCAG) : à écouter avec Orca aussi.
+- **Champ de requête** : le champ de requête de la recherche et du Gantt est un `textarea` multiligne dont l’autocomplétion de Material fait une `combobox`, rôle qu’ARIA n’autorise pas sur un `textarea` (une bonne pratique d’axe-core, pas une règle WCAG). Orca le lit, avec ses suggestions, comme attendu ; il reste tel quel.
 
 ## Liste de contrôle au lecteur d’écran (Orca)
 
@@ -275,4 +275,4 @@ Orca sous Linux, avec Firefox puis Chromium ; l’application et un portail de l
 | Messages de statut | Mon compte : changer le fuseau horaire dans sa liste ouverte. | « Préférences enregistrées. » lu. |
 | Demande au portail | Accueil du portail, un type de demande, le formulaire, « Envoyer la demande ». | Champs et erreurs lus ; la page de la demande lue depuis son titre. |
 
-Résultats : à compléter après le passage ; la déclaration cite alors Orca parmi ses outils.
+Résultats (21 décembre 2026) : chaque étape conforme à l’attendu.

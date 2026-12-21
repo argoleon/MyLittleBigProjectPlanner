@@ -34,6 +34,7 @@ HTML, CSS, JavaScript, WAI-ARIA, SVG.
 
 - Chromium (Playwright) sous Linux, à 1280 et 320 pixels de large, en modes clair et sombre, en français et en anglais.
 - Clavier seul pour les parcours clés.
+- Le lecteur d’écran Orca sous Linux pour les parcours clés.
 
 ### Outils
 

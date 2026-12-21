@@ -4586,7 +4586,7 @@
     "method": {
       "title": "How this statement was prepared",
       "date": "Audit carried out on 21 December 2026 on a sample of 15 screens of the application and of the portal.",
-      "tools": "Automated checks with axe-core on every screen, in light and dark modes, in French and in English; the key tasks completed with the keyboard alone; review of the code.",
+      "tools": "Automated checks with axe-core on every screen, in light and dark modes, in French and in English; the key tasks completed with the keyboard alone and with the Orca screen reader; review of the code.",
       "technologies": "Technologies used: HTML, CSS, JavaScript, WAI-ARIA, SVG."
     },
     "contact": {

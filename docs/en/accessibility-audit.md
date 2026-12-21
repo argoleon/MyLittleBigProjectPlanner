@@ -3,7 +3,7 @@
 Before the first production release, the internal application and the request portal were audited against RGAA 4.1.2, the French accessibility framework, which applies WCAG 2.1 level AA (L17-US04, specification §19). This page records the sample, the method, the result of each criterion and the fixes; the [accessibility statement](accessibility-statement.md) sums it up for users.
 
 - **Date and version**: 2026-12-21, branch `feature/L17-US04-rgaa-accessibility` from `develop` (v0.16.0 and the L17 stories before it).
-- **Method**: axe-core (WCAG 2.1 A and AA rules) on every route of the application and the portal, in light and dark modes, in French and English, on the production stack with real data; the pages read in one dimension at 320 px wide and with the text spacing of criterion 10.12; the seven key tasks with the keyboard alone, checking a visible focus at each step; a review of the code criterion by criterion; axe-core's landmark rules once on every route. A screen reader pass with Orca follows (see below).
+- **Method**: axe-core (WCAG 2.1 A and AA rules) on every route of the application and the portal, in light and dark modes, in French and English, on the production stack with real data; the pages read in one dimension at 320 px wide and with the text spacing of criterion 10.12; the seven key tasks with the keyboard alone, checking a visible focus at each step; a review of the code criterion by criterion; axe-core's landmark rules once on every route; then the key tasks with the Orca screen reader (see below).
 - **Outcome**: 74 criteria met, 1 not met, 31 not applicable: **98.7%** of the applicable criteria are met. The application is **partially compliant**. Each fix came with a test that failed before it.
 
 ## Sample
@@ -133,11 +133,11 @@ Criterion titles are short summaries; see the [RGAA 4.1.2](https://accessibilite
 
 | Criterion | Summary | Result | Evidence |
 | --- | --- | --- | --- |
-| 7.1 | Each script is compatible with assistive technologies | C | Material and CDK components with their ARIA patterns; the heatmap (`application` then a table), the Gantt (`grid`) and the Kanban move menu follow ARIA patterns. Fixed: the focus was lost after moving a Kanban card and after closing the heatmap’s panel. To confirm with Orca. |
+| 7.1 | Each script is compatible with assistive technologies | C | Material and CDK components with their ARIA patterns; the heatmap (`application` then a table), the Gantt (`grid`) and the Kanban move menu follow ARIA patterns. Fixed: the focus was lost after moving a Kanban card and after closing the heatmap’s panel. Confirmed with Orca. |
 | 7.2 | Each script alternative is relevant | C | The table views of the Gantt and the heatmap give the same information and actions. |
 | 7.3 | Each script can be controlled with the keyboard and any pointer | C | The 7 key tasks are completed with the keyboard alone (`keyboard-stack.spec.ts`); every drag and drop has a menu or button alternative. |
 | 7.4 | The user controls changes of context | C | Fixed: an arrow key on a closed select switched the organization or the dashboard, or saved a preference; these selects now act only on a choice in their open list. |
-| 7.5 | Status messages are rendered by assistive technologies | C | `role="status"` and `role="alert"` regions, snack bars and `LiveAnnouncer`. Fixed: moving a Kanban card said nothing. To confirm with Orca. |
+| 7.5 | Status messages are rendered by assistive technologies | C | `role="status"` and `role="alert"` regions, snack bars and `LiveAnnouncer`. Fixed: moving a Kanban card said nothing. Confirmed with Orca. |
 
 ### 8. Mandatory elements
 
@@ -254,7 +254,7 @@ Criterion titles are short summaries; see the [RGAA 4.1.2](https://accessibilite
 ## What is left
 
 - **13.1, not met**: a session ends after 8 hours without activity with no warning (`SESSION_IDLE_MINUTES`, see `deploy/README.md`). A warning with a way to extend the session needs the API to tell the remaining time; it is planned. Until then, administrators can raise the limit beyond 20 hours.
-- **Screen reader pass**: 7.1 and 7.5 are to be confirmed with Orca, with the checklist below. The search and Gantt query field is a multi-line `textarea` that Material's autocomplete makes a `combobox`, a role ARIA does not allow on a `textarea` (an axe-core best practice, not a WCAG rule): to be heard with Orca too.
+- **Query field**: the search and Gantt query field is a multi-line `textarea` that Material's autocomplete makes a `combobox`, a role ARIA does not allow on a `textarea` (an axe-core best practice, not a WCAG rule). Orca reads it and its suggestions as expected; it stays as it is.
 
 ## Screen reader checklist (Orca)
 
@@ -275,4 +275,4 @@ Orca on Linux, with Firefox, then Chromium; the application and a portal of the 
 | Status messages | My account: change the time zone in its open list. | “Preferences saved.” read. |
 | Portal request | Portal home, a request type, the form, “Send the request”. | Fields and errors read; the request's page read from its heading. |
 
-Results: to be filled after the pass; the statement then names Orca among its tools.
+Results (2026-12-21): every step as expected.

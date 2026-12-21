@@ -34,6 +34,7 @@ HTML, CSS, JavaScript, WAI-ARIA, SVG.
 
 - Chromium (Playwright) on Linux, at 1280 and 320 pixels wide, light and dark modes, in French and in English.
 - Keyboard only for the key tasks.
+- The Orca screen reader on Linux for the key tasks.
 
 ### Tools
 

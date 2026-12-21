@@ -4586,7 +4586,7 @@
     "method": {
       "title": "Établissement de cette déclaration",
       "date": "Audit réalisé le 21 décembre 2026 sur un échantillon de 15 écrans de l’application et du portail.",
-      "tools": "Contrôles automatiques avec axe-core sur chaque écran, en modes clair et sombre, en français et en anglais ; parcours clés réalisés au clavier seul ; revue du code.",
+      "tools": "Contrôles automatiques avec axe-core sur chaque écran, en modes clair et sombre, en français et en anglais ; parcours clés réalisés au clavier seul et avec le lecteur d’écran Orca ; revue du code.",
       "technologies": "Technologies utilisées : HTML, CSS, JavaScript, WAI-ARIA, SVG."
     },
     "contact": {
