@@ -232,6 +232,26 @@ services:
       disable: true
     restart: "no"
 
+  # Consistency of the database and the files (L17-US05): run by the
+  # restore (deploy/scripts/restore.sh), or by hand:
+  #   docker compose -f deploy/compose.yaml run --rm storage-check
+  storage-check:
+    profiles: [tools]
+    image: ${MLBPP_REGISTRY:-ghcr.io/argoleon}/mlbpp-api:${MLBPP_VERSION:-latest}
+    command: ["storage-check"]
+    environment:
+      <<: *rust-logs
+      DATABASE_MIGRATION_URL_FILE: /run/secrets/database_migration_url
+      S3_ENDPOINT: http://seaweedfs:8333
+      S3_BUCKET: ${S3_BUCKET:-mlbpp-attachments}
+      S3_ACCESS_KEY_FILE: /run/secrets/s3_access_key
+      S3_SECRET_KEY_FILE: /run/secrets/s3_secret_key
+    secrets: [database_migration_url, s3_access_key, s3_secret_key]
+    networks: [backend]
+    healthcheck:
+      disable: true
+    restart: "no"
+
   # --- Data -------------------------------------------------------------------
 
   postgres:
@@ -272,8 +292,9 @@ services:
       retries: 10
       start_period: 30s
 
-  # Scheduled pgBackRest backups (full weekly, incremental daily); WAL
-  # archiving is done by the postgres service itself.
+  # Scheduled pgBackRest backups (full weekly, differential daily,
+  # incremental every few hours); WAL archiving is done by the postgres
+  # service itself. Writes the metrics of the backups for the alerts.
   backup:
     <<: *restart
     image: ${MLBPP_REGISTRY:-ghcr.io/argoleon}/mlbpp-postgres:${MLBPP_VERSION:-latest}
@@ -282,6 +303,8 @@ services:
     environment:
       BACKUP_TIME: ${BACKUP_TIME:-02:00}
       BACKUP_FULL_DAY: ${BACKUP_FULL_DAY:-7}
+      BACKUP_INCR_HOURS: ${BACKUP_INCR_HOURS:-6}
+      BACKUP_CHECK_SECONDS: ${BACKUP_CHECK_SECONDS:-300}
       PGBACKREST_REPO1_RETENTION_FULL: ${BACKUP_RETENTION_FULL:-4}
       PGBACKREST_REPO1_CIPHER_PASS_FILE: /run/secrets/pgbackrest_cipher_pass
     secrets: [pgbackrest_cipher_pass]
@@ -289,6 +312,7 @@ services:
       - postgres-data:/var/lib/postgresql:ro
       - postgres-run:/var/run/postgresql
       - pgbackrest-repo:/var/lib/pgbackrest
+      - backup-metrics:/var/lib/mlbpp-metrics
     networks: [backend]
     depends_on:
       postgres:
@@ -319,6 +343,34 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+  # Continuous copy of the storage's files to the files-backup volume
+  # (deploy/files-backup/files-backup.sh): deleted files kept
+  # FILES_BACKUP_RETENTION_DAYS, a canary checked every
+  # FILES_BACKUP_CHECK_SECONDS for the alerts.
+  files-backup:
+    <<: *restart
+    image: chrislusf/seaweedfs:4.05
+    entrypoint: ["/etc/mlbpp/files-backup.sh"]
+    environment:
+      BACKUP_TIME: ${BACKUP_TIME:-02:00}
+      FILES_BACKUP_RETENTION_DAYS: ${FILES_BACKUP_RETENTION_DAYS:-35}
+      FILES_BACKUP_CHECK_SECONDS: ${FILES_BACKUP_CHECK_SECONDS:-300}
+    volumes:
+      - ./files-backup:/etc/mlbpp:ro
+      - files-backup:/data
+      - backup-metrics:/metrics
+    networks: [backend]
+    depends_on:
+      seaweedfs:
+        condition: service_healthy
+    healthcheck:
+      # The canary reached the backup in the last three checks.
+      test: ["CMD-SHELL", "test $$(( $$(date +%s) - $$(cat /data/state/verified 2>/dev/null || echo 0) )) -lt $$(( 3 * $${FILES_BACKUP_CHECK_SECONDS} + 180 ))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 300s
 
   # S3-compatible file storage (attachments, L05).
   seaweedfs:
@@ -464,10 +516,34 @@ services:
       - --web.enable-remote-write-receiver
     volumes:
       - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/alerts:/etc/prometheus/alerts:ro
       - prometheus-data:/prometheus
     networks: [edge]
     healthcheck:
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  # Sends the alerts of Prometheus (backups, L17-US05) by email to
+  # ALERT_EMAIL_TO, through the stack's SMTP server
+  # (deploy/observability/alertmanager.sh).
+  alertmanager:
+    <<: *restart
+    profiles: [observability]
+    image: prom/alertmanager:v0.34.0
+    entrypoint: ["/bin/sh", "/etc/mlbpp/alertmanager.sh"]
+    environment:
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
+      ALERT_EMAIL_FROM: ${ALERT_EMAIL_FROM:-My Little Big Project Planner <alerts@${MLBPP_DOMAIN}>}
+      ALERT_SMTP_URL_FILE: /run/secrets/smtp_url
+    secrets: [smtp_url]
+    volumes:
+      - ./observability/alertmanager.sh:/etc/mlbpp/alertmanager.sh:ro
+      - alertmanager-data:/alertmanager
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -561,9 +637,15 @@ volumes:
   pgbackrest-repo:
   valkey-data:
   seaweedfs-data:
+  # Copy of the files (files-backup): put it on another disk, or copy it
+  # off the machine, like pgbackrest-repo.
+  files-backup:
+  # Metrics of the backups, read by Alloy (profile "observability").
+  backup-metrics:
   clamav-db:
   letsencrypt:
   prometheus-data:
+  alertmanager-data:
   loki-data:
   tempo-data:
   alloy-data:

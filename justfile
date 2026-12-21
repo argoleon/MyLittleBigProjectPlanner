@@ -290,8 +290,17 @@ stack := "MLBPP_DOMAIN=localhost MLBPP_REGISTRY=mlbpp-local MLBPP_VERSION=local 
 # Lint the scripts (shellcheck) and the CI workflows (actionlint), validate the compose files
 deploy-lint: compose-secrets
     docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -no-color
-    docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 -x -P deploy/tests deploy/tests/*.sh deploy/scripts/*.sh deploy/postgres/*.sh scripts/*.sh backend/scripts/*.sh
+    docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 -x -P deploy/tests deploy/tests/*.sh deploy/scripts/*.sh deploy/postgres/*.sh deploy/files-backup/*.sh deploy/observability/*.sh scripts/*.sh backend/scripts/*.sh
     {{stack}} --profile sso --profile observability config --quiet
+
+# The backup schedule and metrics, the alert rules (promtool) and the
+# Alertmanager configuration (amtool).
+# Unit tests of the deployment's scripts and alerts (no stack needed)
+deploy-unit:
+    docker run --rm -v "$PWD:/repo:ro" -w /repo postgres:18 bash deploy/tests/backup-schedule.sh
+    docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.11.0 check rules backups.yml
+    docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.11.0 test rules backups.test.yml
+    deploy/tests/alertmanager-config.sh
 
 # Create the missing secret files of the stack in deploy/secrets/
 compose-secrets:
@@ -381,6 +390,22 @@ load-test scale="full" users="1000" rate="20" time="10m" think="5-15": compose-u
 # Reduced load test of the CI job "deploy"
 load-test-ci: (load-test "ci" "30" "10" "90s" "0.5-1.5")
 
+# TARGET: a time ('2026-12-21 14:30:00+00') to restore to; empty: the latest
+# transaction archived. It REPLACES the stack's data: see deploy/README.md,
+# "Restore".
+# Restore the local stack's database and files from their backups
+restore target="": compose-up
+    COMPOSE_FILE=deploy/compose.yaml:deploy/compose.local.yaml deploy/scripts/restore.sh {{ if target == "" { "" } else { "--target " + quote(target) } }} --yes
+
+# Restore drill (L17-US05): to a point in time, then to the latest
+# transaction after PostgreSQL was killed, as on a new machine; RPO and RTO
+# checked and written to deploy/build/restore/. It REPLACES the stack's
+# data. On the load test dataset (`just load-test` first), it is the timed
+# drill of docs/en/developer-guide/restore-drill.md.
+# Restore drill on the local stack
+restore-drill: compose-up
+    deploy/tests/restore.sh
+
 # Security scan of the stack (L17-US03): security headers and cookie flags,
 # then OWASP ZAP signed in as a tenant administrator (API from its OpenAPI
 # contract, application, portal, MCP), failing on any High alert. Reports in
@@ -444,7 +469,7 @@ ci-backend: check deny contract-check-selftest contract-check
 ci-web: web-check web-audit web-bench
 
 # CI job "deploy": images, compose stack and end-to-end tests on it
-ci-deploy: ci-builder deploy-lint images-test compose-test load-test-ci dast
+ci-deploy: ci-builder deploy-lint deploy-unit images-test compose-test load-test-ci dast restore-drill
 
 # CI job "security": secrets in the repository
 ci-security: gitleaks
