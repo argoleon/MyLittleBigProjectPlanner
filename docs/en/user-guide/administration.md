@@ -1,0 +1,203 @@
+# Administration
+
+This page is for organization admins, and for configuration admins where it says so. It covers the members of the organization, their invitations and groups, the roles, the authentication settings, the project configurations (issue types, fields, workflows, screens, notifications), the workload settings, the forced overloads, the quotas and the service accounts. Installing the application, its environment variables and Keycloak are in the operations guide: see [Members and sign-in](../operations/members-and-sign-in.md).
+
+En français : [Administration](../../fr/user-guide/administration.md)
+
+## Who administers what
+
+Each member has one role in the organization, shown in the **Organization role** column of the members list:
+
+| Organization role | What they administer |
+| --- | --- |
+| **Member** | Nothing at the organization level. Their access to portfolios, programs and projects comes from the roles granted on them. |
+| **Configuration admin** | The project configurations, and which configuration a project uses. Not the members. |
+| **Resource manager** | Resources, teams, capacities, calendars and absences (see [Resources and workload](workload.md)). Not the members. |
+| **Organization admin** | Everything on this page, the request portals (see [Request portals](portals.md)), and the settings and access of every portfolio, program and project. Working on tickets still goes through node roles. |
+
+Open **Administration** from the navigation drawer. Organization admins see every tab; configuration admins only see **Project configurations**.
+
+## Members and invitations
+
+The **Members** tab lists the members and the pending invitations. Search by name or email, and narrow the list with the **Internal**, **External** and **Pending invitations** chips. The **MFA** column shows who has turned on two-step verification.
+
+![The Members tab: the members of the organization with their type, role, groups and status](images/members.png)
+
+### Invite someone
+
+1. Select **Invite**.
+2. Enter the **Email**.
+3. Choose the **Account type**: **Internal** for people who use the application, **External** for a customer or supplier who only uses the request portal. External accounts are always plain members.
+4. Choose the **Organization role**, then select **Send the invitation**.
+
+The person receives a link valid for 7 days. Opening it creates their account, or adds the organization to the account they already have. Until then the invitation shows as **Invitation sent**, then **Invitation expired**. Its **⋮** menu offers **Send the invitation again** and **Revoke the invitation**.
+
+### Change a member's access
+
+In the member's **⋮** menu, select **Change access**. You can change the account type, the organization role, and **Local account**: a local account signs in with a password even when the organization requires its identity provider, which suits contractors outside your directory.
+
+**Remove from the organization** takes the member out at once: they lose access and leave their groups. Their account and their other organizations stay.
+
+The organization always keeps an active organization admin: the last one cannot be demoted, made external or removed.
+
+## Groups
+
+Groups let you grant roles to several members at once. They also serve in the rules of the workflows (who may take a transition) and of the notifications (whom an event notifies).
+
+- **New group**: a name and an optional description.
+- **Members**: add members by name or email, or take them off the group.
+- Deleting a group removes the roles granted to it; its members stay in the organization.
+
+## Roles
+
+A node role is a set of permissions, granted to a member, a group or a service account on a portfolio, a program or a project, and inherited by everything below it. You grant roles from the settings of the node, tab **Attachments and permissions**, card **Effective access**: see [Portfolios, programs and projects](projects.md).
+
+The **Roles** tab lists the roles with their number of permissions and of grants. Every organization starts with four roles, which you can change or delete:
+
+| Role | Permissions |
+| --- | --- |
+| Reader | View |
+| Contributor | View, Create a ticket, Edit, Comment, Log time |
+| Project manager | All but Manage members and Administer the node |
+| Node admin | All |
+
+The permissions:
+
+| Permission | Lets the holder |
+| --- | --- |
+| **View** | See the node, its tickets and its figures |
+| **Create a ticket** | Create tickets in its projects |
+| **Edit** | Change tickets and take their transitions |
+| **Comment** | Comment tickets |
+| **Log time** | Log time on tickets |
+| **Assign resources** | Assign resources to tickets |
+| **Force an overload** | Save an assignment beyond a resource's capacity when the organization refuses overloads |
+| **Manage sprints** | Create, start and close sprints |
+| **Manage boards** | Create and change boards |
+| **Manage versions** | Create and release versions |
+| **Manage members** | Grant and remove roles on the node, within their own permissions |
+| **Administer the node** | Change the node's settings, add children under it, and moderate comments, attachments and time entries |
+
+To create a role, select **New role**, give its **Name in French** and **Name in English** (at least one), tick its **Permissions**, then **Save**. **Duplicate** starts a new role from the one selected. A change to a role applies at once to every grant of it. A role still granted somewhere cannot be deleted: remove its grants first.
+
+## Authentication
+
+The **Authentication** tab holds the authentication policy, the identity providers and the OAuth applications.
+
+### Authentication policy
+
+| Setting | Effect |
+| --- | --- |
+| **Internal accounts sign in through the identity provider** | Internal members must use an identity provider, except those marked as local accounts. It applies once a provider is enabled. |
+| **Local accounts need two-step verification** | Members signing in with a password must use two-step verification; those without it set it up at their next sign-in. |
+| **Portal: sign-in with a password** | External accounts of the request portal may sign in with a password. |
+| **Portal: sign-in with a link sent by email** | External accounts of the request portal may sign in with a link sent by email. |
+| **Applications may register themselves for OAuth** | Applications, such as AI assistants, may connect without you registering them first (on by default). Each member still authorizes each one. |
+| **Longest lifetime of API tokens** | From 1 to 365 days (365 by default). Tokens already created keep their expiry. |
+
+Select **Save** to apply the policy. Passwords need at least 12 characters; this is not a setting.
+
+### Identity providers
+
+To let members sign in with Entra ID, Google, Okta, Keycloak or another OIDC provider, select **Add a provider** and fill in:
+
+- **Name on the button**: the sign-in page shows "Continue with" followed by it;
+- **Issuer URL**, **Client ID** and **Client secret**, from the provider;
+- **Email claim**: `email` (verified by the provider), or a directory claim such as `upn`;
+- **Enabled on the sign-in page**.
+
+Register at the provider the redirect URI the dialog shows, then select **Test the connection** in the providers list. Members are recognized by their email: invite them first, nobody is created at sign-in. SAML and LDAP directories go through Keycloak, which the operator sets up: see [Members and sign-in](../operations/members-and-sign-in.md).
+
+### OAuth applications
+
+The **OAuth applications** card lists the applications allowed to ask members for access, including those that **Registered itself**. To add one, select **Register an application**: a **Name** shown to members, a **Type** (**Public** for a desktop, mobile or browser application or an MCP client; **Confidential** for a server application, which gets a secret shown once) and its **Redirect URIs**. Deleting an application stops every access members gave it. How members authorize applications is in [API and AI assistants](integrations.md).
+
+## Project configurations
+
+A project configuration gathers the issue types, fields, workflows, screens and notifications of the projects that share it. Organization admins and configuration admins manage them in **Administration** › **Project configurations**. Every organization has a **Default** configuration, which new projects get.
+
+The list shows each configuration with its published version, the number of projects using it, and a chip such as **Unpublished draft · 2 changes** when changes are waiting. **New configuration** creates one; a configuration can be deleted when no project uses it and it is not the default one.
+
+### Draft and published versions
+
+Projects always use the published version of their configuration. Every change you make goes to a draft first, so you can prepare several changes and publish them together.
+
+1. Open the configuration and make your changes in its tabs.
+2. Select **Publish the changes**. The dialog lists the projects the new version applies to.
+3. If the draft removes a type or a status that tickets still use, select **Map and migrate**, choose the new type or status of each, then confirm the migration. The migration runs in the background; the new version is published once every ticket has moved, and the history of each ticket keeps its former values.
+
+A workflow with a problem (no status, no initial status, a status nothing leads to, a repeated transition) shows **To fix before publishing**, and blocks publication until it is fixed. **Discard the draft** drops every unpublished change.
+
+**Duplicate** creates a new configuration from the published version, without its projects or its draft.
+
+### Issue types
+
+The **Types** tab lists the issue types in their order. Each type has a **Label**, an **Identifier** that cannot change later, an **Icon**, a **Color**, its **Allowed parent types** (none: its tickets stay at the top) and the **Workflow** it follows. A **Sub-task type** always sits under a ticket of a parent type. A **Milestone type** makes one-day tickets, shown as a diamond on the Gantt.
+
+### Fields
+
+The **Fields** tab lists the system fields and the custom fields. **New field** offers short text, rich long text, number, checkbox, date, date and time, single select, multi-select, cascading select, user, group, labels, URL and link to a ticket. Choose the issue types that show the field, then set its **Rules per type and per step**: click a cell to go from **Hidden** to **Visible**, then **Required**, at creation and in each status of the workflow. A list value you no longer offer can be deactivated: tickets that have it keep it.
+
+### Workflows
+
+The **Workflows** tab shows, for each workflow, the issue types that follow it, a read-only graph, and the tables of its statuses and transitions.
+
+![The Workflows tab of a project configuration: the standard workflow with its graph, statuses and transitions](images/workflows.png)
+
+- **Add a status**: a label, a **Category** (**To do**, **In progress** or **Done**, which boards, progress and burndown rely on), a **Label on the portal** that requesters see, and whether it is the initial status of new tickets.
+- **Add a transition**: its name, **From** (one status, or **All statuses**) and **To**.
+
+Each transition can carry rules:
+
+| Rule | Effect |
+| --- | --- |
+| **Who may take it** | Node roles on the project, or groups; one of them is enough. With none, whoever may edit the ticket takes it. |
+| **Required fields** | The transition is refused, naming them, while one of these fields is empty. |
+| **Post-functions** | Run in order when the transition is taken: **Assign the ticket**, **Set a field**, **Clear a field** or **Add a comment**. |
+| **Transition screen** | A screen shown before the transition runs. |
+
+The Standard workflow of the default configuration has five statuses, To do, In progress, In review, Done and Cancelled, and five transitions: Start (To do to In progress), Send to review (In progress to In review), Reject (back to In progress), Validate (In review to Done) and Cancel (from any status to Cancelled).
+
+### Screens
+
+The **Screens** tab sets the fields shown, in their order, when a ticket is created (**Creation**), viewed (**View**) or moved by a transition (**Transition**). A screen is general, or for one issue type, which then uses it instead of the general one. Drag fields onto the screen or add them from the list, and check the result in **Preview**. The field rules win: a hidden field is not shown, and a required field missing from the screen is added at the end.
+
+### Notifications
+
+The **Notifications** tab says whom each ticket event notifies on the projects using the configuration: the people of the ticket (reporter, assignee, watchers, people mentioned), node roles on the project, groups and members. The events are **Ticket created**, **Ticket assigned**, **Status changed**, **Comment added**, **Someone mentioned**, **Absence conflict** and **Late recurring occurrence**. Whoever makes a change is never notified of it, and each member can mute events in their own preferences.
+
+### Assign a configuration to a project
+
+The **Projects** tab of a configuration lists the projects using it. **Detach** gives a project its own copy of the configuration: later changes to the original no longer affect it.
+
+To move a project to another configuration, open the project's settings, tab **Configuration**, choose the **Configuration** and select **Move the project**. The project uses the published version of its new configuration at once. Only organization admins and configuration admins can do it; an archived project keeps its configuration until it is restored.
+
+## Workload settings
+
+The **Workload** tab applies to the whole organization:
+
+- **Default capacity**: hours per day of the week for every resource without a capacity period (7 hours Monday to Friday at first).
+- **Tolerance**: load accepted above capacity before a day counts as overloaded, from 0 to 100% (0% at first).
+- **When an assignment overloads a resource**: **Refuse it** (the default; members with **Force an overload** may override it) or **Accept it with a warning**.
+- **Count provisional assignments in the overload check** (on at first).
+- **Occurrences created ahead**: how many days ahead each occurrence of a recurring series becomes a ticket, from 7 to 365 (90 at first).
+
+How these settings play on assignments is in [Resources and workload](workload.md) and [Recurring tasks](recurring-tasks.md).
+
+## Forced overloads
+
+The **Forced overloads** tab lists, newest first, every assignment saved beyond a resource's capacity plus tolerance by a member allowed to force it: the date, the ticket, the resource, who forced it and the overloaded days. Each one is also in the ticket's history.
+
+## Quotas
+
+The **Quotas** tab shows the limits in force: API requests per minute (for all the organization's tokens and applications together, for each token or application, for each person in the web interface, and for requests without sign-in) and the attachment storage used. Beyond a limit, requests are refused for a moment. The platform administrator sets the quotas: ask them to change one.
+
+## Service accounts
+
+A service account lets an automation (an ERP import, a CI pipeline) call the API under its own name, rather than with a member's personal token. It never signs in to the application, and what it does shows under its name in the history.
+
+1. In **Service accounts**, select **New service account**: a **Name**, a **Description** and a **Role in the organization**, which limits the scopes of its tokens.
+2. Grant it roles on the nodes it works on, from their **Effective access** card, as for a member.
+3. Select **Tokens**, then **New token**: a name, its scopes and its last day. Copy the value at once: it is shown only once.
+
+Disabling a service account refuses its tokens from their next call; you can enable it again later. Revoking a token cannot be undone. Personal tokens are described in [API and AI assistants](integrations.md).
