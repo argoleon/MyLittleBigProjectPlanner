@@ -365,11 +365,14 @@ pub async fn seed(api: &TestApi, db: &TestDb, tenant: &SeedTenant, name: &str) -
         )
         .await;
     s.keep("otherVersion", &other_version["id"]);
+    // Forced: the absence and the non-working days above fall on a Monday
+    // when the suite runs on some days of the week, and an occurrence on
+    // one of them would be refused as an overload.
     let series = s
         .post(
             &format!("/api/v1/nodes/{project_id}/recurring-series"),
             json!({"summary": format!("{marker} on call"), "typeId": task, "duration": "1h", "frequency": "weekly",
-                   "weekdays": ["mo"], "startsOn": today.to_string(), "resourceIds": [resource_id]}),
+                   "weekdays": ["mo"], "startsOn": today.to_string(), "resourceIds": [resource_id], "force": true}),
         )
         .await;
     s.keep("series", &series["id"]);
