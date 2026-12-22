@@ -151,7 +151,8 @@ contract-check base="" revision="openapi.json":
     set -euo pipefail
     base="{{base}}"
     if [ -z "$base" ]; then
-        tag=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | sort -V | tail -n 1)
+        # Releases only: a release candidate (vX.Y.Z-rc.N) promises nothing.
+        tag=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
         if [ -z "$tag" ]; then
             echo "No release tag: nothing to compare with." >&2
             exit 0
@@ -302,14 +303,15 @@ docs-check:
     scripts/check-docs-test.sh
     scripts/check-docs.sh
 
-# The backup schedule and metrics, the alert rules (promtool) and the
-# Alertmanager configuration (amtool).
+# The backup schedule and metrics, the alert rules (promtool), the
+# Alertmanager configuration (amtool), and the upgrade and rollback scripts.
 # Unit tests of the deployment's scripts and alerts (no stack needed)
 deploy-unit:
     docker run --rm -v "$PWD:/repo:ro" -w /repo postgres:18 bash deploy/tests/backup-schedule.sh
     docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.11.0 check rules backups.yml
     docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.11.0 test rules backups.test.yml
     deploy/tests/alertmanager-config.sh
+    deploy/tests/upgrade-rollback.sh
 
 # Create the missing secret files of the stack in deploy/secrets/
 compose-secrets:
@@ -319,13 +321,21 @@ compose-secrets:
 images-build:
     {{stack}} build web api worker mcp postgres
 
-# Push the production images as VERSION and latest (release workflow; needs a registry login)
+# (A release candidate, vX.Y.Z-rc.N, is tested on the acceptance
+# environment before the release: it never becomes `latest`.)
+# Push the production images as VERSION, and latest for a release (release workflow; needs a registry login)
 images-publish version registry="ghcr.io/argoleon":
     #!/usr/bin/env bash
     set -euo pipefail
-    [[ "{{version}}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be vX.Y.Z, got '{{version}}'" >&2; exit 1; }
+    tags=("{{version}}")
+    if [[ "{{version}}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        tags+=(latest)
+    elif ! [[ "{{version}}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+        echo "version must be vX.Y.Z or vX.Y.Z-rc.N, got '{{version}}'" >&2
+        exit 1
+    fi
     for name in api worker mcp web postgres; do
-        for tag in "{{version}}" latest; do
+        for tag in "${tags[@]}"; do
             docker tag "mlbpp-local/mlbpp-$name:local" "{{registry}}/mlbpp-$name:$tag"
             docker push "{{registry}}/mlbpp-$name:$tag"
         done
@@ -375,10 +385,34 @@ stack_e2e := "--grep=-stack\\.spec\\.ts|light mode, fr .*axe-core"
 # Deployment tests: smoke, backups, scaling, optional profiles, end to end
 compose-test: compose-up
     deploy/tests/smoke.sh
+    deploy/scripts/environment.sh local check local
     deploy/tests/backup.sh
     deploy/tests/scale.sh
     deploy/tests/profiles.sh
     just compose-e2e {{quote(stack_e2e)}}
+
+# ENV is deploy/environments/ENV.conf (example.conf: SSH host, folder, URL,
+# profiles); VERSION a release (vX.Y.Z) or a release candidate (vX.Y.Z-rc.N),
+# whose images the release workflow published. On the machine,
+# deploy/scripts/upgrade.sh takes a backup and notes the restore point, then
+# deploys; the environment is checked from here afterwards.
+# See docs/en/operations/environments.md.
+# Deploy a version on an environment over SSH, then check it
+deploy env version:
+    deploy/scripts/environment.sh {{quote(env)}} deploy {{quote(version)}}
+
+# Goes back to the version before the last `just deploy`, data restored to
+# the restore point noted then: what was written since is LOST.
+# Roll an environment back to its previous version, then check it
+[confirm("Roll back, restoring the data of the last deployment's restore point? What was written since is lost. (y/N)")]
+rollback env:
+    deploy/scripts/environment.sh {{quote(env)}} rollback --yes
+
+# Services healthy on the images of VERSION (default: the deployed one),
+# version, TLS, security headers and routes, from outside.
+# Smoke test of an environment
+env-check env version="":
+    deploy/scripts/environment.sh {{quote(env)}} check {{quote(version)}}
 
 # CI reuses and saves its compiled dependencies like the Rust images'
 # (registry cache).

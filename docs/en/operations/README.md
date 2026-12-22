@@ -7,6 +7,7 @@ How to install, configure, upgrade and run My Little Big Project Planner with Do
 | [Installation](installation.md) | Requirements, first installation, first tenant and super admin, TLS, optional profiles |
 | [Configuration reference](configuration.md) | Every variable of the stack and of the services, and the secrets |
 | [Upgrades](upgrades.md) | Moving to a new release, database migrations, going back |
+| [Environments](environments.md) | Acceptance and production: release candidates, deploying, checking and rolling back from a workstation |
 | [Members and sign-in](members-and-sign-in.md) | Sessions, two-step verification, identity providers (OIDC, SAML, LDAP), members and invitations |
 | [Scaling and attachments](scaling.md) | Running more instances, attachment storage, antivirus and limits |
 | [Observability](observability.md) | Health endpoints, logs, traces, metrics, the dashboard, the alerts |
@@ -49,6 +50,8 @@ The images of the project (`api`, `worker`, `mcp`: distroless; `web`: nginx-unpr
 | `deploy/.env.example` | Every variable, with its default: copy it to `deploy/.env` |
 | `deploy/scripts/generate-secrets.sh` | Creates the secret files of `deploy/secrets/` |
 | `deploy/scripts/restore.sh` | Restores the database and the files from their backups |
+| `deploy/scripts/upgrade.sh`, `deploy/scripts/rollback.sh` | Deploy a version with a restore point, and go back to the previous one |
+| `deploy/scripts/environment.sh`, `deploy/environments/` | Deploy, check and roll back an environment from a workstation, over SSH |
 | `deploy/observability/` | Configuration of the `observability` profile: Alloy, Prometheus, alert rules, Grafana dashboards |
 | `deploy/compose.local.yaml`, `deploy/compose.dev.yaml` | Development only: the same stack built from the sources, and the development environment |
 

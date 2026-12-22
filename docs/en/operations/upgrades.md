@@ -12,6 +12,8 @@ Every release is tagged `vX.Y.Z` and publishes its images with the same version.
 
 ## Procedure
 
+`deploy/scripts/upgrade.sh VERSION` runs steps 2, 3 and 5 to 7, and sets `MLBPP_VERSION`; the new variables of step 4 stay yours, before it runs. It notes the restore point, and `just deploy` runs it from a workstation: see [Environments](environments.md). By hand:
+
 1. **Read the release notes** of every version between yours and the new one.
 2. **Take a full backup and note the time** (UTC). It is the point to come back to:
 
@@ -43,7 +45,7 @@ If `migrate` fails, `api` and `worker` do not start and the previous data is unt
 
 ## Going back to the previous version
 
-The new version's migrations may have changed the database, which the previous version does not know. Going back therefore means restoring the backup taken at step 2:
+The new version's migrations may have changed the database, which the previous version does not know. Going back therefore means restoring the backup taken at step 2. `deploy/scripts/rollback.sh --yes` does it for the last deployment of `upgrade.sh` ([Environments](environments.md#roll-back)). By hand:
 
 ```sh
 git checkout v0.17.0                # and MLBPP_VERSION=v0.17.0 in deploy/.env
