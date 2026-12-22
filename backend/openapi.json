@@ -10,6 +10,51 @@
     "version": "0.16.0"
   },
   "paths": {
+    "/api/v1/about": {
+      "get": {
+        "tags": [
+          "system"
+        ],
+        "summary": "Version of the installation and address of its user guide",
+        "operationId": "about",
+        "parameters": [
+          {
+            "name": "fields",
+            "in": "query",
+            "description": "Comma-separated fields to return, e.g. `userGuide,version`. Default: every field. An unknown name: 400 `invalid_query`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The version and the user guide",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/About"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`invalid_query`: an unknown name in `fields`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {}
+        ]
+      }
+    },
     "/api/v1/account/mfa": {
       "get": {
         "tags": [
@@ -40265,6 +40310,34 @@
   },
   "components": {
     "schemas": {
+      "About": {
+        "type": "object",
+        "required": [
+          "version",
+          "userGuide"
+        ],
+        "properties": {
+          "userGuide": {
+            "type": "object",
+            "description": "The user guide in each language of the product (`HELP_URL`), opened\nby the help menu.",
+            "additionalProperties": {
+              "type": "string"
+            },
+            "propertyNames": {
+              "type": "string"
+            },
+            "example": {
+              "en": "https://github.com/argoleon/MyLittleBigProjectPlanner/blob/v0.17.0/docs/en/user-guide/README.md",
+              "fr": "https://github.com/argoleon/MyLittleBigProjectPlanner/blob/v0.17.0/docs/fr/user-guide/README.md"
+            }
+          },
+          "version": {
+            "type": "string",
+            "description": "Version of the installation.",
+            "example": "0.17.0"
+          }
+        }
+      },
       "Absence": {
         "type": "object",
         "description": "An absence.",

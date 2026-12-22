@@ -78,6 +78,8 @@ pub struct AppState {
     /// The fields each `GET` lets select (`crate::fields`), read from the
     /// contract by the router; empty (`fields` ignored) until then.
     pub(crate) fields: Arc<crate::fields::FieldTable>,
+    /// The user guide of the help menu (`HELP_URL`, `crate::routes`).
+    pub(crate) help_url: Arc<str>,
 }
 
 impl AppState {
@@ -102,6 +104,7 @@ impl AppState {
             api_limits: domain::api_quota::ApiLimits::default(),
             scopes: Arc::default(),
             fields: Arc::default(),
+            help_url: Arc::from(domain::help::DEFAULT_USER_GUIDE),
         }
     }
 
@@ -150,6 +153,14 @@ impl AppState {
     #[must_use]
     pub fn with_captcha_difficulty(mut self, bits: u8) -> Self {
         self.captcha_difficulty = bits;
+        self
+    }
+
+    /// Opens the user guide at `template` (`HELP_URL`: `{lang}` and
+    /// `{version}` replaced).
+    #[must_use]
+    pub fn with_help_url(mut self, template: &str) -> Self {
+        self.help_url = Arc::from(template);
         self
     }
 

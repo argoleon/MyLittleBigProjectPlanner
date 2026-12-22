@@ -39,6 +39,7 @@ export * from './lib/shell/shell';
 export * from './lib/shell/skip-link';
 export * from './lib/shell/language-menu';
 export * from './lib/shell/theme-menu';
+export * from './lib/shell/help-menu';
 export * from './lib/shell/tenant-switcher';
 export * from './lib/shell/account-menu';
 

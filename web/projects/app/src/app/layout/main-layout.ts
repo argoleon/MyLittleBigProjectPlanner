@@ -9,6 +9,7 @@ import {
   Realtime,
   Api,
   AuthService,
+  HelpMenu,
   Language,
   LocaleService,
   Shell,
@@ -27,7 +28,7 @@ import { MfaDialog } from './mfa-dialog';
 /** Frame of the screens of signed-in members: navigation, top app bar, account. */
 @Component({
   selector: 'app-main-layout',
-  imports: [AccountMenu, NotificationBell, RouterOutlet, Shell, TenantSwitcher],
+  imports: [AccountMenu, HelpMenu, NotificationBell, RouterOutlet, Shell, TenantSwitcher],
   template: `
     <ui-shell [navItems]="navigation()">
       <ui-tenant-switcher
@@ -39,6 +40,7 @@ import { MfaDialog } from './mfa-dialog';
       @if (auth.session(); as session) {
         <!-- One projected node: with two, both would land in the main content. -->
         <ng-container uiShellTopBar>
+          <ui-help-menu />
           <app-notification-bell />
           <ui-account-menu
             [displayName]="session.account.displayName"

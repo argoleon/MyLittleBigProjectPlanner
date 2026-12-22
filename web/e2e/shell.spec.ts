@@ -1,4 +1,4 @@
-import { TENANT, accessibilityViolations, expect, test } from './fixtures';
+import { ABOUT, TENANT, accessibilityViolations, expect, test } from './fixtures';
 
 test.describe('application shell', () => {
   test('loads fonts and icons from its own origin only, without console error', async ({ page, baseURL }) => {
@@ -91,6 +91,22 @@ test.describe('application shell', () => {
     // The choice survives a reload.
     await page.reload();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tableaux de bord');
+  });
+
+  test('opens the user guide of the installation, in the interface language, from the help menu', async ({ page }) => {
+    await page.goto('/dashboards');
+    await page.getByRole('button', { name: 'Help' }).click();
+    const guide = page.getByRole('menuitem', { name: 'User guide (opens in a new tab)' });
+    await expect(guide).toHaveAttribute('href', ABOUT.userGuide.en);
+    await expect(guide).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('menuitem', { name: 'API documentation (opens in a new tab)' })).toHaveAttribute('href', '/api/v1/docs/');
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Language: English' }).click();
+    await page.getByRole('menuitemradio', { name: 'Français' }).click();
+    await page.getByRole('button', { name: 'Aide' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Guide utilisateur (nouvel onglet)' })).toHaveAttribute('href', ABOUT.userGuide.fr);
   });
 
   test('switches between light and dark mode, colors coming from the theme tokens', async ({ page }) => {

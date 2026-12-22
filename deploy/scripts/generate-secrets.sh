@@ -75,7 +75,7 @@ else
     echo "Created in $dir: ${created[*]}"
     echo "Keep a copy of pgbackrest_cipher_pass outside this machine: backups cannot be restored without it."
     case " ${created[*]} " in
-        *" smtp_url "*) echo "Write the URL of your SMTP server to $dir/smtp_url (see deploy/README.md)." ;;
+        *" smtp_url "*) echo "Write the URL of your SMTP server to $dir/smtp_url (see docs/en/operations/installation.md)." ;;
     esac
     case " ${created[*]} " in
         *" bootstrap_admin_password "*)

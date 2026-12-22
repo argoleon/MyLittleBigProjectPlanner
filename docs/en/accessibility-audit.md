@@ -253,7 +253,7 @@ Criterion titles are short summaries; see the [RGAA 4.1.2](https://accessibilite
 
 ## What is left
 
-- **13.1, not met**: a session ends after 8 hours without activity with no warning (`SESSION_IDLE_MINUTES`, see `deploy/README.md`). A warning with a way to extend the session needs the API to tell the remaining time; it is planned. Until then, administrators can raise the limit beyond 20 hours.
+- **13.1, not met**: a session ends after 8 hours without activity with no warning (`SESSION_IDLE_MINUTES`, see the [configuration reference](operations/configuration.md)). A warning with a way to extend the session needs the API to tell the remaining time; it is planned. Until then, administrators can raise the limit beyond 20 hours.
 - **Query field**: the search and Gantt query field is a multi-line `textarea` that Material's autocomplete makes a `combobox`, a role ARIA does not allow on a `textarea` (an axe-core best practice, not a WCAG rule). Orca reads it and its suggestions as expected; it stays as it is.
 
 ## Screen reader checklist (Orca)

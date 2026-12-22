@@ -253,7 +253,7 @@ Les intitulés sont des résumés ; voir le [RGAA 4.1.2](https://accessibilite.n
 
 ## Ce qui reste
 
-- **13.1, non conforme** : une session se termine après 8 heures sans activité, sans avertissement (`SESSION_IDLE_MINUTES`, voir `deploy/README.md`). Un avertissement avec un moyen de prolonger la session demande que l’API donne le temps restant ; il est prévu. D’ici là, les administrateurs peuvent porter la limite au-delà de 20 heures.
+- **13.1, non conforme** : une session se termine après 8 heures sans activité, sans avertissement (`SESSION_IDLE_MINUTES`, voir la [référence de configuration](operations/configuration.md)). Un avertissement avec un moyen de prolonger la session demande que l’API donne le temps restant ; il est prévu. D’ici là, les administrateurs peuvent porter la limite au-delà de 20 heures.
 - **Champ de requête** : le champ de requête de la recherche et du Gantt est un `textarea` multiligne dont l’autocomplétion de Material fait une `combobox`, rôle qu’ARIA n’autorise pas sur un `textarea` (une bonne pratique d’axe-core, pas une règle WCAG). Orca le lit, avec ses suggestions, comme attendu ; il reste tel quel.
 
 ## Liste de contrôle au lecteur d’écran (Orca)

@@ -1,0 +1,45 @@
+# Protection des données (RGPD)
+
+[Guide d’exploitation](README.md) › Protection des données
+
+Ce que l’application garde, combien de temps, et ce que l’exploitant doit savoir pour répondre aux personnes dont elle détient les données (spécification §14). L’organisation qui exploite l’installation est responsable de traitement de ces données.
+
+## Conservation
+
+| Données | Conservation | Réglage |
+| --- | --- | --- |
+| Données métier (tickets, commentaires, temps, pièces jointes…) | Sans limite, jusqu’à leur suppression par les utilisateurs ou l’organisation | |
+| Journaux techniques, qui contiennent les adresses IP des clients | 6 mois par défaut dans Loki (profil `observability`), puis supprimés ; sur l’hôte, rotation par taille | `LOG_RETENTION` ; `LOG_MAX_SIZE`, `LOG_MAX_FILES` |
+| Traces et métriques | 14 et 15 jours (profil `observability`) | `TRACE_RETENTION`, `PROMETHEUS_RETENTION` |
+| Limites de débit et tentatives de connexion par adresse (Valkey) | La durée de leur fenêtre, une heure au plus | |
+| Sessions (Valkey) | Jusqu’à leur fin : 8 heures d’inactivité, 7 jours au plus | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
+| Exports de données personnelles | 15 minutes | |
+| Exports de listes (CSV, Excel) | 24 heures | |
+| Sauvegardes de la base | `BACKUP_RETENTION_FULL` semaines (4), plus une semaine au plus | `BACKUP_RETENTION_FULL` |
+| Fichiers supprimés, dans la sauvegarde des fichiers | `FILES_BACKUP_RETENTION_DAYS` jours (35) | `FILES_BACKUP_RETENTION_DAYS` |
+
+La base ne contient aucune adresse IP. Gardez `LOG_RETENTION` limitée : 6 mois suivent la recommandation de la CNIL pour ces journaux.
+
+## Droit d’accès
+
+Les membres exportent leurs données personnelles en JSON dans Mon compte : le worker les rassemble, et l’export se télécharge pendant 15 minutes.
+
+## Droit à l’effacement
+
+L’effacement anonymise le compte : son nom, son email, son mot de passe et ses préférences sont supprimés, il quitte toutes ses organisations, et son auteur apparaît désormais comme « Utilisateur supprimé n° N », historique compris. Le contenu est gardé, sauf si la personne demande aussi la suppression de ses commentaires.
+
+- **Par le membre**, dans Mon compte : avec son mot de passe, ou, pour un compte qui n’en a pas, après s’être connecté par son organisation moins de 10 minutes avant, et en tapant son email.
+- **Par un administrateur de l’organisation**, dans Administration › Membres : retire le membre de cette organisation seulement.
+- **Par le super administrateur de la plateforme**, pour un compte global : `POST /api/v1/platform/accounts/{id}/erasure`.
+
+Chaque effacement est journalisé avec la cible de journal `audit`.
+
+## Ce qui reste dans les sauvegardes
+
+**Les données effacées ou supprimées restent dans les sauvegardes jusqu’à leur rotation.** Les sauvegardes de la base les gardent `BACKUP_RETENTION_FULL` semaines, un peu plus d’un mois avec les valeurs par défaut ; la sauvegarde des fichiers garde les fichiers supprimés `FILES_BACKUP_RETENTION_DAYS` jours (35). Informez de ce délai les personnes qui demandent l’effacement. Les sauvegardes sont chiffrées et seul l’exploitant peut les lire.
+
+Après une restauration, un compte effacé après l’instant de la sauvegarde revient. Effacez-le à nouveau : le journal d’audit (cible `audit`, gardé avec les journaux) liste les effacements depuis.
+
+## Supprimer une organisation
+
+Quand le super administrateur de la plateforme supprime une organisation, elle cesse aussitôt de répondre, puis le worker supprime toutes ses données en arrière-plan, et les comptes qui n’appartenaient qu’à elle. Ses données restent elles aussi dans les sauvegardes jusqu’à leur rotation.

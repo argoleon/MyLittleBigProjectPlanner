@@ -1,6 +1,6 @@
 # Restore drill
 
-Specification §19 sets two targets for an incident: at most 15 minutes of data lost (RPO), and the service back in under 4 hours (RTO). The restore drill checks both on a running stack. How the backups and the restore work is in `deploy/README.md`, "Backups".
+Specification §19 sets two targets for an incident: at most 15 minutes of data lost (RPO), and the service back in under 4 hours (RTO). The restore drill checks both on a running stack. How the backups and the restore work is in [Backups and restore](../operations/backup-and-restore.md).
 
 ## What it does
 

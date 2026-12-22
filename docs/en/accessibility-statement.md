@@ -16,7 +16,7 @@ The audit finds **98.7%** of the applicable RGAA criteria met: 74 criteria met, 
 
 ### Non-compliance
 
-- A session ends after 8 hours without activity, with no warning and no way to extend it (criterion 13.1). The administrator of the deployment can raise this limit beyond 20 hours (`SESSION_IDLE_MINUTES`, see `deploy/README.md`).
+- A session ends after 8 hours without activity, with no warning and no way to extend it (criterion 13.1). The administrator of the deployment can raise this limit beyond 20 hours (`SESSION_IDLE_MINUTES`, see the [configuration reference](operations/configuration.md)).
 
 ### Content not subject to the accessibility obligation
 

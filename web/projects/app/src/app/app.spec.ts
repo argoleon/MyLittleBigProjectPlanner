@@ -103,15 +103,22 @@ const ME = {
   accountType: 'internal',
 };
 
+/** `GET /api/v1/about`: the installation's user guide, for the help menu (L17-US06). */
+const ABOUT = {
+  version: '0.17.0',
+  userGuide: { en: 'https://guide.example/en/', fr: 'https://guide.example/fr/' },
+};
+
 /**
  * Answers what the frame of signed-in members asks once shown: the
- * account's tenants (`memberships`), the account and the tenant, whose
- * preferences apply (`tenant` null: the API answers 404).
+ * account's tenants (`memberships`), the account, the tenant, whose
+ * preferences apply (`tenant` null: the API answers 404), and the help.
  */
 async function answerFrame(memberships: object[], tenant: object | null = TENANT): Promise<TestRequest> {
   const request = await answer(MEMBERSHIPS_URL, memberships);
   await answer('/api/v1/me', ME);
   await answer('/api/v1/tenant', tenant, tenant ? 200 : 404);
+  await answer('/api/v1/about', ABOUT);
   return request;
 }
 
@@ -215,9 +222,11 @@ describe('App', () => {
 
   // They were projected into the main content instead (L17-US04): the
   // banner landmark must hold them, out of the screen's own content.
-  it('puts the notification bell and the account menu in the top app bar, out of the main content', async () => {
+  it('puts the help, the notification bell and the account menu in the top app bar, out of the main content', async () => {
     const { fixture } = await boot();
     const header = query(fixture, 'header')!;
+    expect(header.querySelector('ui-help-menu button[aria-label="Help"]')).not.toBeNull();
+    expect(query(fixture, 'main ui-help-menu')).toBeNull();
     expect(header.querySelector('app-notification-bell')).not.toBeNull();
     expect(header.querySelector('ui-account-menu')).not.toBeNull();
     expect(query(fixture, 'main app-notification-bell')).toBeNull();

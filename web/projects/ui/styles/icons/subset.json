@@ -7,6 +7,7 @@
     "add_task",
     "admin_panel_settings",
     "alternate_email",
+    "api",
     "apps",
     "archive",
     "arrow_back",
@@ -126,6 +127,7 @@
     "manage_accounts",
     "mark_email_read",
     "menu",
+    "menu_book",
     "more_time",
     "more_vert",
     "movie",
@@ -198,5 +200,5 @@
     "width_full",
     "width_normal"
   ],
-  "sha256": "40a6e05013ccfbac28f5390c3a0721f2163588f088a40531f18ec0dba605181f"
+  "sha256": "18cf2370d8b2814d3dd00c6837f6bbe2583f578c1aa86ccb915f062afd5bf122"
 }

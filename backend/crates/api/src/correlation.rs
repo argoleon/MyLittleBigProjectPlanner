@@ -6,7 +6,7 @@
 //! - **Trace context**: a W3C `traceparent` header makes the request's trace
 //!   continue the caller's (the MCP server calling the API, L16).
 //! - **Client IP**: the first `X-Forwarded-For` address, set by Traefik.
-//!   Technical logs holding it follow the log retention (deploy/README.md).
+//!   Technical logs holding it follow the log retention (docs/en/operations/data-protection.md).
 
 use axum::http::{HeaderMap, HeaderValue, Request};
 use opentelemetry::propagation::Extractor;

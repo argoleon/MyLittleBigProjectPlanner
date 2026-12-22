@@ -20,6 +20,12 @@
       "system": "Selon le système",
       "light": "Clair",
       "dark": "Sombre"
+    },
+    "help": {
+      "label": "Aide",
+      "userGuide": "Guide utilisateur",
+      "apiDocs": "Documentation de l’API",
+      "newTab": "{{ name }} (nouvel onglet)"
     }
   },
   "nav": {
