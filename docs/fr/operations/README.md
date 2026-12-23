@@ -8,6 +8,7 @@ Comment installer, configurer, mettre à jour et faire tourner My Little Big Pro
 | [Référence de configuration](configuration.md) | Toutes les variables de la stack et des services, et les secrets |
 | [Mises à jour](upgrades.md) | Passer à une nouvelle version, migrations de la base, retour en arrière |
 | [Environnements](environments.md) | Recette et production : versions candidates, déploiement, vérification et retour en arrière depuis un poste de travail |
+| [Mise en production](go-live.md) | De la branche de version à la production : tours de recette, liste de contrôle du go/no-go, retour en arrière |
 | [Membres et connexion](members-and-sign-in.md) | Sessions, vérification en deux étapes, fournisseurs d’identité (OIDC, SAML, LDAP), membres et invitations |
 | [Montée en charge et pièces jointes](scaling.md) | Plus d’instances, stockage des pièces jointes, antivirus et limites |
 | [Observabilité](observability.md) | Points de santé, journaux, traces, métriques, tableau de bord, alertes |

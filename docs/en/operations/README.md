@@ -8,6 +8,7 @@ How to install, configure, upgrade and run My Little Big Project Planner with Do
 | [Configuration reference](configuration.md) | Every variable of the stack and of the services, and the secrets |
 | [Upgrades](upgrades.md) | Moving to a new release, database migrations, going back |
 | [Environments](environments.md) | Acceptance and production: release candidates, deploying, checking and rolling back from a workstation |
+| [Going live](go-live.md) | From the release branch to production: acceptance rounds, go/no-go checklist, going back |
 | [Members and sign-in](members-and-sign-in.md) | Sessions, two-step verification, identity providers (OIDC, SAML, LDAP), members and invitations |
 | [Scaling and attachments](scaling.md) | Running more instances, attachment storage, antivirus and limits |
 | [Observability](observability.md) | Health endpoints, logs, traces, metrics, the dashboard, the alerts |

@@ -296,12 +296,34 @@ deploy-lint: compose-secrets
 
 # Every variable read by the code or compose.yaml is in the configuration
 # reference (English and French) and in deploy/.env.example; every English
-# page has its French page; the guides' links lead somewhere. The check's
+# page has its French page; the guides' links lead somewhere; the acceptance
+# catalog is complete in both languages and its tests exist. The checks'
 # own tests run first.
 # Check the documentation against the code
 docs-check:
     scripts/check-docs-test.sh
     scripts/check-docs.sh
+    scripts/acceptance-test.sh
+    scripts/acceptance.sh check
+
+# VERSION: the release candidate deployed on acceptance. PREVIOUS: the
+# number of the previous round's issue, whose passed scenarios stay ticked,
+# but those of RERUN (scenario ids such as L05-US03, or packages such as
+# L05) touched by the fixes since. See docs/en/acceptance/README.md.
+# Open the checklist issue of an acceptance round (gh)
+acceptance-round version previous="" *rerun:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    previous=()
+    if [ -n "{{previous}}" ]; then
+        gh issue view "{{previous}}" --json body --jq .body > "$work/previous.md"
+        previous=("$work/previous.md")
+    fi
+    scripts/acceptance.sh round "{{version}}" "${previous[@]}" {{rerun}} > "$work/body.md"
+    gh label create acceptance --color D4C5F9 --description "Acceptance campaign of a release candidate" --force > /dev/null
+    gh issue create --title "Acceptance round: {{version}}" --label acceptance --body-file "$work/body.md"
 
 # The backup schedule and metrics, the alert rules (promtool), the
 # Alertmanager configuration (amtool), and the upgrade and rollback scripts.
@@ -369,7 +391,7 @@ compose-e2e *args: web-deps
 # Screenshots of the user guide, in English and French, on the local
 # production stack started empty (just compose-reset, then compose-up):
 # demo members and data, then docs/<language>/user-guide/images/*.png.
-# Run again on the acceptance environment before a release.
+# Run again on the release branch before a release (docs/en/operations/go-live.md).
 [positional-arguments]
 docs-screenshots *args: web-deps
     {{compose}} --profile e2e build e2e
