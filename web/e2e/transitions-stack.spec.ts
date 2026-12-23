@@ -281,6 +281,16 @@ test('a transition restricted to project managers, one requiring a field, one wi
   await expect(remaining).toHaveAccessibleDescription('This field is required.');
   await expect(review).toBeVisible();
   await expect(contributor.locator('app-issue-status')).toContainText('In progress');
+  // The error fades in: axe would measure its contrast half transparent.
+  await expect
+    .poll(() =>
+      review.locator('mat-error').evaluate((error) => {
+        let opacity = 1;
+        for (let node: Element | null = error; node; node = node.parentElement) opacity *= Number(getComputedStyle(node).opacity);
+        return opacity;
+      }),
+    )
+    .toBe(1);
   expect(await accessibilityViolations(contributor), 'transition refused for an empty field').toEqual([]);
   await remaining.fill('3');
   await review.getByRole('button', { name: 'Send to review' }).click();
