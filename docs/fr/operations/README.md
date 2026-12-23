@@ -7,6 +7,8 @@ Comment installer, configurer, mettre à jour et faire tourner My Little Big Pro
 | [Installation](installation.md) | Prérequis, première installation, première organisation et super administrateur, TLS, profils optionnels |
 | [Référence de configuration](configuration.md) | Toutes les variables de la stack et des services, et les secrets |
 | [Mises à jour](upgrades.md) | Passer à une nouvelle version, migrations de la base, retour en arrière |
+| [Environnements](environments.md) | Recette et production : versions candidates, déploiement, vérification et retour en arrière depuis un poste de travail |
+| [Mise en production](go-live.md) | De la branche de version à la production : tours de recette, liste de contrôle du go/no-go, retour en arrière |
 | [Membres et connexion](members-and-sign-in.md) | Sessions, vérification en deux étapes, fournisseurs d’identité (OIDC, SAML, LDAP), membres et invitations |
 | [Montée en charge et pièces jointes](scaling.md) | Plus d’instances, stockage des pièces jointes, antivirus et limites |
 | [Observabilité](observability.md) | Points de santé, journaux, traces, métriques, tableau de bord, alertes |
@@ -49,6 +51,8 @@ Les images du projet (`api`, `worker`, `mcp` : distroless ; `web` : nginx-unpriv
 | `deploy/.env.example` | Toutes les variables, avec leur valeur par défaut : à copier en `deploy/.env` |
 | `deploy/scripts/generate-secrets.sh` | Crée les fichiers secrets de `deploy/secrets/` |
 | `deploy/scripts/restore.sh` | Restaure la base et les fichiers depuis leurs sauvegardes |
+| `deploy/scripts/upgrade.sh`, `deploy/scripts/rollback.sh` | Déploient une version avec un point de restauration, et reviennent à la précédente |
+| `deploy/scripts/environment.sh`, `deploy/environments/` | Déploient, vérifient et remettent en arrière un environnement depuis un poste de travail, par SSH |
 | `deploy/observability/` | Configuration du profil `observability` : Alloy, Prometheus, règles d’alerte, tableaux de bord Grafana |
 | `deploy/compose.local.yaml`, `deploy/compose.dev.yaml` | Développement seulement : la même stack construite depuis les sources, et l’environnement de développement |
 

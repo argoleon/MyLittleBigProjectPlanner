@@ -12,6 +12,8 @@ Chaque version est étiquetée `vX.Y.Z` et publie ses images avec le même numé
 
 ## Procédure
 
+`deploy/scripts/upgrade.sh VERSION` fait les étapes 2, 3 et 5 à 7, et écrit `MLBPP_VERSION` ; les nouvelles variables de l’étape 4 restent à vous, avant de le lancer. Il note le point de restauration, et `just deploy` le lance depuis un poste de travail : voir [Environnements](environments.md). À la main :
+
 1. **Lisez les notes de version** de chaque version entre la vôtre et la nouvelle.
 2. **Prenez une sauvegarde complète et notez l’heure** (UTC). C’est le point de retour :
 
@@ -43,7 +45,7 @@ Si `migrate` échoue, `api` et `worker` ne démarrent pas et les données préc�
 
 ## Revenir à la version précédente
 
-Les migrations de la nouvelle version ont pu changer la base, que la version précédente ne connaît pas. Revenir en arrière, c’est donc restaurer la sauvegarde prise à l’étape 2 :
+Les migrations de la nouvelle version ont pu changer la base, que la version précédente ne connaît pas. Revenir en arrière, c’est donc restaurer la sauvegarde prise à l’étape 2. `deploy/scripts/rollback.sh --yes` le fait pour le dernier déploiement d’`upgrade.sh` ([Environnements](environments.md#revenir-en-arrière)). À la main :
 
 ```sh
 git checkout v0.17.0                # et MLBPP_VERSION=v0.17.0 dans deploy/.env

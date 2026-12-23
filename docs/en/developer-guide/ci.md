@@ -38,7 +38,7 @@ The Gantt's (L12-US01, #348, ADR [0001](../adr/0001-gantt-rendering.md)) serves 
 
 It is a gate, on the medians of the three runs: at each scale, the rows drawn within 1.5 s of the API's answer, 95 % of the scrolled frame intervals within two refreshes at 60 Hz (34 ms, so that a frame one refresh late passes, timer jitter included), at most 2 % of them over 50 ms, and fewer than 100 rows in the page (only those in view). A missed gate fails the job after the report is written.
 
-`.github/workflows/release.yml` runs on a version tag (`vX.Y.Z`, set on `main` when a release is finished): it tests the images, publishes them to GitHub Container Registry (`ghcr.io/argoleon/mlbpp-*:vX.Y.Z` and `latest`) and keeps their SBOMs for a year.
+`.github/workflows/release.yml` runs on a version tag (`vX.Y.Z`, set on `main` when a release is finished) and on a release candidate (`vX.Y.Z-rc.N`, set on a `release/X.Y.Z` branch for the acceptance environment): it tests the images, publishes them to GitHub Container Registry (`ghcr.io/argoleon/mlbpp-*:vX.Y.Z`, plus `latest` for a release, never for a candidate) and keeps their SBOMs for a year. `just contract-check` compares with the last release, never with a candidate.
 
 ### Policies enforced
 
