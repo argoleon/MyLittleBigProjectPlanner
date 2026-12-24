@@ -492,6 +492,17 @@ async fn text_finds_tickets_despite_a_typo_best_matches_first() {
     assert_eq!(page["total"], 3);
     let page = search(&api, a, json!({"query": "text ~ outage ORDER BY key DESC"})).await;
     assert_eq!(keys(&page), ["PLAT-10", "PLAT-6", "PLAT-5"]);
+    // Counted in the page's own pass: every match, not only the page's.
+    let page = search(
+        &api,
+        a,
+        json!({"query": "text ~ outage ORDER BY key DESC", "limit": 2}),
+    )
+    .await;
+    assert_eq!(
+        (keys(&page), page["total"].clone()),
+        (vec!["PLAT-10", "PLAT-6"], json!(3))
+    );
     let page = search(&api, a, json!({"query": "text ~ printer AND text !~ floor"})).await;
     assert_eq!(page["total"], 0);
 }
@@ -564,6 +575,16 @@ async fn searching_a_hundred_thousand_tickets_answers_within_200_ms_at_the_95th_
             times.push(started.elapsed());
             assert_eq!(status, 200, "{page}");
         }
+    }
+    // Shown when the test fails: which query is slow.
+    for (index, query) in queries.iter().enumerate() {
+        let mut own: Vec<Duration> = times.iter().skip(index).step_by(queries.len()).copied().collect();
+        own.sort();
+        eprintln!(
+            "median {:?}, max {:?}: {query:?}",
+            own[own.len() / 2],
+            own[own.len() - 1]
+        );
     }
     let p95 = p95(times);
     assert!(p95 < Duration::from_millis(200), "95th percentile {p95:?}");
