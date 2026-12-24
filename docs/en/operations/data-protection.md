@@ -26,7 +26,7 @@ Members export their personal data as JSON in My account: the worker gathers it,
 
 ## Right to erasure
 
-Erasure anonymizes the account: its name, email, password and preferences are removed, it leaves every organization, and its author appears as "Deleted user #N" from then on, history included. The content is kept, unless the person asks to delete their comments too.
+Erasure anonymizes the account: its name, email, password, preferences and personal themes are removed, it leaves every organization, and its author appears as "Deleted user #N" from then on, history included. The content is kept, unless the person asks to delete their comments too.
 
 - **By the member**, in My account: with their password, or, for an account without one, after signing in through their organization less than 10 minutes before, and their email typed.
 - **By a tenant admin**, in Administration › Members: removes the member from that organization only.

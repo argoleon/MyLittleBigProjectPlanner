@@ -73,7 +73,7 @@ Sur un écran étroit, le panneau est masqué : ouvrez-le avec le bouton de menu
 **La barre du haut** contient, de gauche à droite :
 
 - la **langue** de l’interface (français ou anglais) ;
-- le **thème** : clair, sombre ou celui du système ;
+- le **thème** : le **mode** clair, sombre ou celui du système ; et le thème lui-même : **Standard**, **Anguleux** (les mêmes couleurs avec des angles presque droits), un thème de votre organisation ou l’un des vôtres (voir [Votre compte](#votre-compte)) ;
 - l’**Aide** : ce **Guide utilisateur**, dans la langue de l’interface, et la **Documentation de l’API**, chacun dans un nouvel onglet ;
 - la cloche des **Notifications**, avec le nombre de notifications non lues ;
 - le menu du compte : **Mon compte**, **Vérification en deux étapes** et **Se déconnecter**.
@@ -110,6 +110,10 @@ Sur la même page, les **Préférences de notification** activent ou coupent cha
 
 - **Mes organisations** : les organisations auxquelles vous appartenez, l’actuelle signalée.
 - **Préférences** : la **Langue** de l’interface (par défaut, celle de l’appareil) et votre **Fuseau horaire** (par défaut, celui de l’organisation). Les dates et heures s’affichent dans ce fuseau ; les dates de planification (début, échéance, absences) sont des jours du calendrier et ne se décalent jamais avec lui.
+- **Thème** : le thème que vous voyez dans cette organisation. **Par défaut de l’organisation** suit le choix de vos administrateurs. **Nouveau thème** crée l’un des vôtres, 10 au plus, que vous retrouvez dans toutes vos organisations :
+  - **Simple** : une **Couleur principale** et, si vous le souhaitez, un **Accent** ; les autres couleurs en sont déduites, en clair et en sombre.
+  - **Avancé** : chaque couleur, pour le mode clair et pour le mode sombre. Une couleur qui rendrait le texte difficile à lire est signalée, avec le contraste attendu, et le thème ne s’enregistre qu’une fois corrigé.
+  - **Angles** : arrondis ou anguleux.
 - **Sécurité** : la **Vérification en deux étapes**, votre **Mot de passe** (**Changer**) et vos **Sessions actives**, que vous pouvez consulter et déconnecter une à une (**Gérer**).
 - **Tokens d’API personnels** et **Applications autorisées** : voir [API et assistants IA](integrations.md).
 - **Mes données personnelles** : **Exporter (JSON)** télécharge tout ce que l’application détient sur vous. **Supprimer mon compte** efface votre compte dans toutes vos organisations : votre nom et votre e-mail sont remplacés partout par « Utilisateur supprimé n° N », vos sessions sont fermées, et le contenu que vous avez créé est conservé, sauf vos commentaires si vous cochez **Supprimer aussi mes commentaires**. C’est définitif ; votre mot de passe est demandé pour confirmer (ou, avec un fournisseur d’identité, une connexion de moins de 10 minutes).

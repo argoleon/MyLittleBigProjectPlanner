@@ -26,7 +26,7 @@ Les membres exportent leurs données personnelles en JSON dans Mon compte : le w
 
 ## Droit à l’effacement
 
-L’effacement anonymise le compte : son nom, son email, son mot de passe et ses préférences sont supprimés, il quitte toutes ses organisations, et son auteur apparaît désormais comme « Utilisateur supprimé n° N », historique compris. Le contenu est gardé, sauf si la personne demande aussi la suppression de ses commentaires.
+L’effacement anonymise le compte : son nom, son email, son mot de passe, ses préférences et ses thèmes personnels sont supprimés, il quitte toutes ses organisations, et son auteur apparaît désormais comme « Utilisateur supprimé n° N », historique compris. Le contenu est gardé, sauf si la personne demande aussi la suppression de ses commentaires.
 
 - **Par le membre**, dans Mon compte : avec son mot de passe, ou, pour un compte qui n’en a pas, après s’être connecté par son organisation moins de 10 minutes avant, et en tapant son email.
 - **Par un administrateur de l’organisation**, dans Administration › Membres : retire le membre de cette organisation seulement.

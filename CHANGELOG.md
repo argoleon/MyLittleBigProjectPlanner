@@ -4,6 +4,11 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- **Sharp theme**: the theme menu of the application and the portals now offers the **Sharp** theme next to the standard one, with the same colors and nearly square corners, in light and dark mode.
+- **Custom themes**: tenant admins create themes for their organization and choose its default (Administration › **Themes**); everyone can keep up to 10 of their own and choose the theme they see (**My account**, or the theme menu). A theme is made from a main color and an accent, or color by color for the light and dark modes; colors that would be unreadable are refused. The API has the matching operations (`/themes`, `/theme-default`, `/me/themes`, `/me/theme-choice`).
+
 ## [0.16.0] - 2026-12-17
 
 Work package **L16 MCP server**: AI assistants that speak the Model Context Protocol search, read and change tickets, explore portfolios and workload, log time and assign people, in the name of the member who authorized them and with exactly their permissions. Twelve tools, none of which deletes or administers anything; every change shows in the history as made via MCP.

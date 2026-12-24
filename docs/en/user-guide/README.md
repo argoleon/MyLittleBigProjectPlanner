@@ -73,7 +73,7 @@ On a narrow screen, the drawer is hidden: open it with the menu button at the le
 **The top bar** holds, from left to right:
 
 - the interface **language** (English or French);
-- the **theme**: light, dark, or the system's;
+- the **theme**: light, dark, or the system's **mode**; and the theme itself: **Standard**, **Sharp** (the same colors with nearly square corners), one of your organization's or one of your own (see [Your account](#your-account));
 - **Help**: this **User guide**, in the interface's language, and the **API documentation**, both in a new tab;
 - the **Notifications** bell, with the number of unread notifications;
 - the account menu: **My account**, **Two-step verification** and **Sign out**.
@@ -110,6 +110,10 @@ On the same page, **Notification preferences** turn each event on or off **In th
 
 - **My organizations**: the organizations you belong to, the current one marked.
 - **Preferences**: the interface **Language** (by default, the device's) and your **Time zone** (by default, the organization's). Dates and times are shown in this time zone; planning dates (start, due, absences) are calendar days and never shift with it.
+- **Theme**: the theme you see in this organization. **Organization default** follows your administrators' choice. **New theme** creates one of your own, up to 10, found in all your organizations:
+  - **Simple**: a **Main color** and, if you like, an **Accent**; the other colors are derived from them, light and dark.
+  - **Advanced**: each color, for the light mode and for the dark one. A color that would make the text hard to read is marked, with the contrast needed, and the theme cannot be saved until it is fixed.
+  - **Corners**: rounded or sharp.
 - **Security**: **Two-step verification**, your **Password** (**Change**), and your **Active sessions**, which you can review and end one by one (**Manage**).
 - **Personal API tokens** and **Authorized applications**: see [API and AI assistants](integrations.md).
 - **My personal data**: **Export (JSON)** downloads everything the application holds about you. **Delete my account** erases your account in all your organizations: your name and email are replaced everywhere by "Deleted user #N", your sessions end, and the content you created is kept, except your comments if you choose **Also delete my comments**. It cannot be undone; your password is asked to confirm (or, with an identity provider, a sign-in less than 10 minutes old).
