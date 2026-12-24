@@ -16,10 +16,19 @@
     },
     "language": "Language: {{ language }}",
     "theme": {
-      "label": "Theme: {{ mode }}",
+      "label": "Theme: {{ mode }}, {{ theme }}",
+      "mode": "Mode",
       "system": "System default",
       "light": "Light",
-      "dark": "Dark"
+      "dark": "Dark",
+      "default": "Organization default",
+      "standard": "Standard",
+      "sharp": "Sharp",
+      "groups": {
+        "product": "Theme",
+        "organization": "Organization themes",
+        "personal": "My themes"
+      }
     },
     "help": {
       "label": "Help",
@@ -178,6 +187,7 @@
       "roles": "Roles",
       "configurations": "Project configurations",
       "forcedOverloads": "Forced overloads",
+      "themes": "Themes",
       "quotas": "Quotas"
     },
     "auth": {
@@ -645,7 +655,10 @@
       "in_past": "Choose today or a later date.",
       "too_far": "Beyond the organization’s longest lifetime.",
       "fragment": "An address with a fragment (#) is not allowed.",
-      "insecure": "Only https, or http on 127.0.0.1 or localhost."
+      "insecure": "Only https, or http on 127.0.0.1 or localhost.",
+      "low_contrast": "The contrast is too low.",
+      "too_dark": "The color is too dark.",
+      "too_light": "The color is too light."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -843,6 +856,10 @@
       "not_allowed": "A service account cannot do this: it is for people only.",
       "name_taken": "Another service account already has this name.",
       "disabled": "This service account is disabled: enable it first."
+    },
+    "theme": {
+      "name_taken": "Another theme already has this name.",
+      "limit_reached": "The maximum number of themes is reached."
     }
   },
   "dialog": {
@@ -4604,6 +4621,94 @@
       "title": "Remedies",
       "text": "In France, if you reported a defect and did not get a satisfying answer, you can contact the Défenseur des droits online or by post: Défenseur des droits, Libre réponse 71120, 75342 Paris CEDEX 07.",
       "link": "Contact form of the Défenseur des droits"
+    }
+  },
+  "themes": {
+    "add": "New theme",
+    "editOf": "Edit {{ name }}",
+    "deleteOf": "Delete {{ name }}",
+    "saved": "Theme “{{ name }}” saved.",
+    "deleted": "Theme “{{ name }}” deleted.",
+    "limitReached": "You have reached the limit of {{ limit }} themes: delete one to create another.",
+    "deleteTitle": "Delete “{{ name }}”?",
+    "deleteConfirm": "Delete",
+    "deleteOrganizationMessage": "Members who use it go back to the organization’s default theme. If it is the default, the standard theme replaces it.",
+    "deletePersonalMessage": "Where you use it, you go back to the organization’s default theme.",
+    "modes": {
+      "simple": "Simple",
+      "advanced": "Advanced"
+    },
+    "corners": {
+      "round": "Rounded",
+      "sharp": "Sharp"
+    },
+    "colors": {
+      "background": "Background",
+      "navigation": "Navigation menu",
+      "panel": "Panels and dialogs",
+      "text": "Text",
+      "mutedText": "Secondary text",
+      "outline": "Field outline",
+      "primary": "Buttons and links",
+      "onPrimary": "Button text",
+      "highlight": "Highlight",
+      "onHighlight": "Highlighted text",
+      "selection": "Selection",
+      "onSelection": "Selection text",
+      "accent": "Accent",
+      "onAccent": "Text on accent"
+    },
+    "sample": {
+      "current": "Tickets",
+      "other": "Projects",
+      "title": "Website redesign",
+      "muted": "Updated yesterday",
+      "highlight": "In progress",
+      "accent": "Epic",
+      "link": "See details",
+      "save": "Save"
+    },
+    "editor": {
+      "createTitle": "New theme",
+      "editTitle": "Edit theme",
+      "name": "Name",
+      "mode": "Color settings",
+      "modeHint": {
+        "simple": "Choose a main color and, if you like, an accent: the other colors are derived from them, light and dark.",
+        "advanced": "Choose each color, light and dark. Colors that would make the screen unreadable are refused."
+      },
+      "corners": "Corners",
+      "primary": "Main color",
+      "accent": "Accent (optional)",
+      "accentHint": "Empty: derived from the main color",
+      "pick": "Pick the color: {{ color }}",
+      "palette": "Colors of the mode",
+      "toFix": "({{ count }} to fix)",
+      "derive": "Recalculate from the main color",
+      "preview": "Preview",
+      "format": "A color is # followed by six digits or letters from A to F, for example #2e7d32.",
+      "too_dark": "Too dark for the light mode.",
+      "too_light": "Too light for the dark mode.",
+      "low_contrast": "Contrast of {{ ratio }} with “{{ behind }}”: at least {{ needed }} is needed.",
+      "refused": "Fix the colors marked before saving.",
+      "save": "Save"
+    },
+    "mine": {
+      "title": "Theme",
+      "choice": "Theme in this organization",
+      "hint": "Your own themes follow you in all your organizations, {{ limit }} at most. Light or dark mode is chosen on each device, in the top bar.",
+      "inUse": "In use",
+      "chosen": "Theme applied.",
+      "created": "Theme “{{ name }}” created and applied."
+    },
+    "organization": {
+      "intro": "These themes are offered to every member of the organization. Everyone can also create their own in My account.",
+      "default": "Default theme",
+      "defaultHint": "For members who have not chosen a theme.",
+      "defaultSaved": "Default theme saved.",
+      "isDefault": "Default",
+      "empty": "No theme yet",
+      "emptyHint": "Create a theme in your organization’s colors."
     }
   }
 }

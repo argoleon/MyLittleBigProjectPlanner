@@ -1,0 +1,80 @@
+<h2 mat-dialog-title>{{ (data.theme ? 'themes.editor.editTitle' : 'themes.editor.createTitle') | transloco }}</h2>
+<form (ngSubmit)="save()" novalidate>
+  <mat-dialog-content class="content">
+    @if (errorKey(); as problem) {
+      <p class="message error" role="alert">{{ problem | transloco }}</p>
+    }
+    <div class="layout">
+      <div class="settings">
+        <mat-form-field appearance="outline">
+          <mat-label>{{ 'themes.editor.name' | transloco }}</mat-label>
+          <input matInput [formControl]="name" [maxlength]="nameMax" required data-field="name" />
+          <mat-error>{{ (name.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+        </mat-form-field>
+
+        <div class="choice">
+          <span id="theme-mode" class="choice-label">{{ 'themes.editor.mode' | transloco }}</span>
+          <mat-button-toggle-group [value]="mode()" (change)="setMode($event.value)" aria-labelledby="theme-mode" aria-describedby="theme-mode-hint">
+            <mat-button-toggle value="simple">{{ 'themes.modes.simple' | transloco }}</mat-button-toggle>
+            <mat-button-toggle value="advanced">{{ 'themes.modes.advanced' | transloco }}</mat-button-toggle>
+          </mat-button-toggle-group>
+          <p id="theme-mode-hint" class="choice-hint">{{ 'themes.editor.modeHint.' + mode() | transloco }}</p>
+        </div>
+
+        <div class="choice">
+          <span id="theme-corners" class="choice-label">{{ 'themes.editor.corners' | transloco }}</span>
+          <mat-button-toggle-group [value]="corners()" (change)="corners.set($event.value)" aria-labelledby="theme-corners">
+            <mat-button-toggle value="round">{{ 'themes.corners.round' | transloco }}</mat-button-toggle>
+            <mat-button-toggle value="sharp">{{ 'themes.corners.sharp' | transloco }}</mat-button-toggle>
+          </mat-button-toggle-group>
+        </div>
+
+        <div class="colors">
+          <app-color-field name="primaryColor" [label]="'themes.editor.primary' | transloco" [(value)]="primary" [problem]="primaryProblem()" />
+          <app-color-field
+            name="accentColor"
+            [label]="'themes.editor.accent' | transloco"
+            [hint]="'themes.editor.accentHint' | transloco"
+            [(value)]="accent"
+            [problem]="accentProblem()"
+          />
+        </div>
+
+        @if (mode() === 'advanced' && palettes(); as palettes) {
+          <div class="palette-bar">
+            <mat-button-toggle-group [value]="edited()" (change)="edited.set($event.value)" [attr.aria-label]="'themes.editor.palette' | transloco">
+              @for (scheme of schemes; track scheme) {
+                <mat-button-toggle [value]="scheme" [attr.data-palette]="scheme">
+                  {{ 'shell.theme.' + scheme | transloco }}
+                  @if (problems()[scheme].length; as count) {
+                    {{ 'themes.editor.toFix' | transloco: { count } }}
+                  }
+                </mat-button-toggle>
+              }
+            </mat-button-toggle-group>
+            <button matButton type="button" class="derive" (click)="derive()">{{ 'themes.editor.derive' | transloco }}</button>
+          </div>
+          <div class="colors">
+            @for (color of paletteColors; track color) {
+              <app-color-field
+                [name]="color"
+                [label]="'themes.colors.' + color | transloco"
+                [value]="palettes[edited()][color]"
+                (valueChange)="setColor(color, $event)"
+                [problem]="messages().get(color) ?? null"
+              />
+            }
+          </div>
+        }
+      </div>
+      <section class="preview" aria-labelledby="theme-preview">
+        <h3 id="theme-preview" class="preview-title">{{ 'themes.editor.preview' | transloco }}</h3>
+        <app-theme-preview [colors]="preview()" [corners]="corners()" />
+      </section>
+    </div>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" [disabled]="saving()">{{ 'themes.editor.save' | transloco }}</button>
+  </mat-dialog-actions>
+</form>

@@ -115,6 +115,7 @@ describe('GanttTimeline', () => {
 class RecordingPath {
   static shapes = 0;
   static segments = 0;
+  static corners: { height: number; corner: number }[] = [];
   moveTo(): void {
     RecordingPath.segments++;
   }
@@ -127,8 +128,9 @@ class RecordingPath {
   rect(): void {
     /* nothing to count */
   }
-  roundRect(): void {
+  roundRect(_x: number, _y: number, _width: number, height: number, radii: number | number[]): void {
     RecordingPath.shapes++;
+    RecordingPath.corners.push({ height, corner: Array.isArray(radii) ? radii[0] : radii });
   }
 }
 
@@ -445,6 +447,23 @@ describe('GanttEngine', () => {
     gantt.preview(null);
     expect(gantt.dragged).toBeNull();
     expect(gantt.busy).toBe(false);
+    gantt.destroy();
+  });
+
+  it('rounds the bars as the theme says, and again when it changes', () => {
+    const data = syntheticGantt({ rows: 100, links: 0 });
+    const { gantt, scroller } = engine();
+    gantt.setData(data.rows, data.links, data.today);
+    const corners = () => {
+      RecordingPath.corners = [];
+      gantt.refreshTheme();
+      gantt.draw();
+      expect(RecordingPath.corners.length).toBeGreaterThan(0);
+      return RecordingPath.corners;
+    };
+    for (const { height, corner } of corners()) expect(corner).toBe(Math.min(height / 2, 6));
+    scroller.style.setProperty('--app-gantt-bar-corner', '2px');
+    for (const { height, corner } of corners()) expect(corner).toBe(Math.min(height / 2, 2));
     gantt.destroy();
   });
 

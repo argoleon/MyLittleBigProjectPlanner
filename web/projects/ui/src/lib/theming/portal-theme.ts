@@ -25,26 +25,7 @@ import {
   SchemeTonalSpot,
 } from '@material/material-color-utilities';
 
-/** M3 color roles exposed by Angular Material as --mat-sys-<role>. */
-const ROLES = [
-  'primary', 'onPrimary', 'primaryContainer', 'onPrimaryContainer', 'inversePrimary',
-  'primaryFixed', 'primaryFixedDim', 'onPrimaryFixed', 'onPrimaryFixedVariant',
-  'secondary', 'onSecondary', 'secondaryContainer', 'onSecondaryContainer',
-  'secondaryFixed', 'secondaryFixedDim', 'onSecondaryFixed', 'onSecondaryFixedVariant',
-  'tertiary', 'onTertiary', 'tertiaryContainer', 'onTertiaryContainer',
-  'tertiaryFixed', 'tertiaryFixedDim', 'onTertiaryFixed', 'onTertiaryFixedVariant',
-  'background', 'onBackground', 'surface', 'surfaceDim', 'surfaceBright',
-  'surfaceContainerLowest', 'surfaceContainerLow', 'surfaceContainer',
-  'surfaceContainerHigh', 'surfaceContainerHighest', 'onSurface',
-  'surfaceVariant', 'onSurfaceVariant', 'inverseSurface', 'inverseOnSurface',
-  'outline', 'outlineVariant', 'surfaceTint', 'shadow', 'scrim',
-  'error', 'onError', 'errorContainer', 'onErrorContainer',
-] as const;
-
-type Role = (typeof ROLES)[number];
-
-const toCssName = (role: string): string =>
-  '--mat-sys-' + role.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase());
+import { ROLES, Role, toCssName } from './material-roles';
 
 /** Returns the --mat-sys-* declarations for a brand color, as light-dark() pairs. */
 export function portalThemeVariables(brandHex: string): Record<string, string> {

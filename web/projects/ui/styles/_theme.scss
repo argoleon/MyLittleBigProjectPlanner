@@ -62,6 +62,58 @@ html[data-theme='dark'] {
   color-scheme: dark;
 }
 
+// Sharp corners, whatever the colors: nearly square. Every component takes
+// its shape from these tokens, Material's included. What is round for a
+// meaning stays so: radio buttons (Material's own shape, not a token), told
+// from checkboxes by it, and the dot of unread notifications.
+$sharp-corner: 2px;
+
+[data-corners='sharp'] {
+  @include mat.theme-overrides((
+    corner-extra-small: $sharp-corner,
+    corner-extra-small-top: $sharp-corner $sharp-corner 0 0,
+    corner-small: $sharp-corner,
+    corner-medium: $sharp-corner,
+    corner-large: $sharp-corner,
+    corner-large-top: $sharp-corner $sharp-corner 0 0,
+    corner-large-start: $sharp-corner 0 0 $sharp-corner,
+    corner-large-end: 0 $sharp-corner $sharp-corner 0,
+    corner-extra-large: $sharp-corner,
+    corner-extra-large-top: $sharp-corner $sharp-corner 0 0,
+    corner-full: $sharp-corner,
+  ));
+  @include mat.badge-overrides((
+    container-shape: var(--app-corner-round),
+  ));
+
+  // Material gives these a fixed radius instead of the token of their size.
+  @include mat.chips-overrides((
+    container-shape-radius: var(--mat-sys-corner-small),
+  ));
+  @include mat.expansion-overrides((
+    container-shape: var(--mat-sys-corner-medium),
+  ));
+
+  --app-gantt-bar-corner: #{$sharp-corner};
+
+  // The days of a date picker: round in Material, without a token.
+  .mat-calendar-body-cell-content,
+  .mat-calendar-body-cell-content::before {
+    border-radius: var(--mat-sys-corner-full);
+  }
+}
+
+// Material's own corners again, for the preview of a round theme inside a
+// sharp one.
+[data-corners='round'] {
+  @include mat.theme-overrides((
+    corner-small: 8px,
+    corner-medium: 12px,
+    corner-large: 16px,
+    corner-full: 9999px,
+  ));
+}
+
 body {
   margin: 0;
   background: var(--mat-sys-surface);

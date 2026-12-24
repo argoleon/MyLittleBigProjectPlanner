@@ -15,6 +15,7 @@ svg {
 }
 
 .node {
+  rx: var(--mat-sys-corner-medium);
   fill: var(--app-status-todo-container);
   stroke: var(--mat-sys-outline-variant);
 }

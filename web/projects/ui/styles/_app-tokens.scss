@@ -32,6 +32,9 @@
     --app-page-padding: 16px 16px 32px;
   }
 
+  // Round in every theme, the sharp ones included (M3's corner-full is not).
+  --app-corner-round: 9999px;
+
   // Code in rich text (M3 has no monospace typeface): the platform's own.
   --app-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 
@@ -184,6 +187,7 @@
   --app-gantt-focus: var(--mat-sys-primary);
   --app-gantt-row-height: 36px;
   --app-gantt-week-width: 48px;
+  --app-gantt-bar-corner: 6px;
 }
 
 // Hatched background used by confidential and provisional cells:
