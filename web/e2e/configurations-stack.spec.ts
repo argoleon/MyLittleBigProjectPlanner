@@ -303,9 +303,12 @@ test('a transition restricted to a role, requiring a field and assigning its tak
   const role = admin.getByRole('listbox', { name: 'Roles' }).getByRole('option').first();
   const roleName = (await role.textContent())!.trim();
   await role.click();
-  // A multiple select stays open: Tab closes it and leaves the dialog open.
-  await admin.keyboard.press('Tab');
+  // A multiple select stays open: Escape closes it and leaves the dialog open.
+  // (Tab would move to "Add a group", whose suggestions open once the tenant
+  // has groups.)
+  await admin.keyboard.press('Escape');
   await expect(admin.getByRole('listbox')).toHaveCount(0);
+  await expect(edit).toBeVisible();
   await edit.getByRole('combobox', { name: 'Fields that must be filled in' }).click();
   await admin.getByRole('option', { name: 'Remaining work' }).click();
   await admin.keyboard.press('Tab');
@@ -408,8 +411,11 @@ test('ticket created notifies the reporter and the project managers once publish
   await edit.getByRole('checkbox', { name: 'Watchers' }).uncheck();
   await edit.getByRole('combobox', { name: 'Roles on the project' }).click();
   await admin.getByRole('option', { name: 'Project manager' }).click();
-  await admin.keyboard.press('Tab');
+  // Escape, not Tab: Tab would move to the groups field, whose suggestions
+  // open once the tenant has groups.
+  await admin.keyboard.press('Escape');
   await expect(admin.getByRole('listbox')).toHaveCount(0);
+  await expect(edit).toBeVisible();
   expect(await accessibilityViolations(admin), 'notification dialog').toEqual([]);
   await edit.getByRole('button', { name: 'Save' }).click();
   await expect(admin.getByRole('status')).toHaveText('Notifications of “Ticket created” saved in the draft.');

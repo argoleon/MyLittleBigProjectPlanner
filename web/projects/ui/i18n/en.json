@@ -628,6 +628,7 @@
       "not_internal_member": "Not an internal member of the organization.",
       "not_a_site": "Not a site of the organization.",
       "overlap": "Another absence takes this half day.",
+      "segment_overlap": "Another segment of the assignment takes one of these days.",
       "inactive": "This resource is deactivated.",
       "no_working_day": "The resource has no working day in this period.",
       "outside_issue_dates": "Outside the ticket’s dates.",

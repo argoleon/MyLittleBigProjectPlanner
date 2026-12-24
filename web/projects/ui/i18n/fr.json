@@ -628,6 +628,7 @@
       "not_internal_member": "Pas un membre interne de l’organisation.",
       "not_a_site": "Pas un site de l’organisation.",
       "overlap": "Une autre absence occupe cette demi-journée.",
+      "segment_overlap": "Un autre segment de l’affectation occupe l’un de ces jours.",
       "inactive": "Cette ressource est désactivée.",
       "no_working_day": "Aucun jour ouvré de la ressource sur cette période.",
       "outside_issue_dates": "En dehors des dates du ticket.",

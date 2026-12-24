@@ -159,9 +159,21 @@ pub async fn search(
         .map(|c| decode_cursor(c, &order_text, sort.len()))
         .transpose()?;
 
+    // The total in the page's own pass when the filter searches text, on the
+    // first page: matching a text reads every ticket of the tenant (a word
+    // in the title or the description, or in one of its comments, which
+    // keeps the text index out), so a separate count read them all a
+    // second time, 40 % of a search (L17-US01: 100,000 tickets, p95 within
+    // 200 ms). Without text, the page stops at its limit through an index
+    // and the separate count is cheaper.
+    let counted_with_page = count && after.is_none() && !searched.is_empty();
+
     // The page first, ids and sort values only: what a ticket shows (the
     // names of its people) is read for the page alone.
     let mut qb = QueryBuilder::new("SELECT i.id");
+    if counted_with_page {
+        qb.push(", count(*) OVER () AS total");
+    }
     for (index, key) in sort.iter().enumerate() {
         qb.push(", (");
         key.push(&mut qb);
@@ -216,7 +228,13 @@ pub async fn search(
         .collect();
     let items = ids.iter().filter_map(|id| found.remove(id)).collect();
 
-    let total = if count {
+    let total = if counted_with_page {
+        // No row: nothing matched.
+        Some(match rows.first() {
+            Some(row) => row.try_get::<i64, _>("total")?,
+            None => 0,
+        })
+    } else if count {
         let mut qb = QueryBuilder::new("SELECT count(*) FROM issue i WHERE ");
         compiler.push_filter(&mut qb, query.filter.as_ref())?;
         Some(qb.build_query_scalar::<i64>().fetch_one(&mut *conn).await?)
