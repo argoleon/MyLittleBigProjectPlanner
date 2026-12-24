@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE theme\n        SET name = $3, mode = $4, corners = $5, primary_color = $6, accent_color = $7, colors = $8,\n            version = version + 1\n        WHERE id = $1 AND ($2::bigint[] IS NULL OR version = ANY($2))\n        RETURNING id, name, mode, corners, primary_color, accent_color,\n                  colors AS \"colors: Json<StoredPalettes>\", version\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "theme",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "mode",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme",
+            "name": "mode"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "corners",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme",
+            "name": "corners"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "primary_color",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme",
+            "name": "primary_color"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "accent_color",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "theme",
+            "name": "accent_color"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "colors: Json<StoredPalettes>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "theme",
+            "name": "colors"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "theme",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8Array",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "3c6ee34defa1b27fcb462037a2b47821a92ddb08130f4ad7ed09133097e2f6f2"
+}

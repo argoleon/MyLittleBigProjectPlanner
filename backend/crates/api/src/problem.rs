@@ -93,6 +93,8 @@ pub enum ErrorCode {
     SavedFilterNameTaken,
     ResourceAccountTaken,
     TeamNameTaken,
+    ThemeNameTaken,
+    ThemeLimitReached,
     CapacityPatternDateTaken,
     CalendarExceptionDayTaken,
     AbsenceOverlap,
@@ -211,7 +213,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 153] = [
+    pub const ALL: [Self; 155] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -263,6 +265,8 @@ impl ErrorCode {
         Self::SavedFilterNameTaken,
         Self::ResourceAccountTaken,
         Self::TeamNameTaken,
+        Self::ThemeNameTaken,
+        Self::ThemeLimitReached,
         Self::CapacityPatternDateTaken,
         Self::CalendarExceptionDayTaken,
         Self::AbsenceOverlap,
@@ -420,6 +424,8 @@ impl ErrorCode {
             Self::SavedFilterNameTaken => "saved_filter.name_taken",
             Self::ResourceAccountTaken => "resource.account_taken",
             Self::TeamNameTaken => "team.name_taken",
+            Self::ThemeNameTaken => "theme.name_taken",
+            Self::ThemeLimitReached => "theme.limit_reached",
             Self::CapacityPatternDateTaken => "capacity_pattern.date_taken",
             Self::CalendarExceptionDayTaken => "calendar_exception.day_taken",
             Self::AbsenceOverlap => "absence.overlap",
@@ -589,6 +595,8 @@ impl ErrorCode {
             | Self::SavedFilterNameTaken
             | Self::ResourceAccountTaken
             | Self::TeamNameTaken
+            | Self::ThemeNameTaken
+            | Self::ThemeLimitReached
             | Self::CapacityPatternDateTaken
             | Self::CalendarExceptionDayTaken
             | Self::AbsenceOverlap
@@ -740,6 +748,8 @@ impl ErrorCode {
             Self::SavedFilterNameTaken => "You already have a saved filter with this name",
             Self::ResourceAccountTaken => "This member is already linked to another resource",
             Self::TeamNameTaken => "Another team already has this name",
+            Self::ThemeNameTaken => "Another theme already has this name",
+            Self::ThemeLimitReached => "No more themes can be created",
             Self::CapacityPatternDateTaken => "The resource already has a capacity period starting that day",
             Self::CalendarExceptionDayTaken => "There is already an exception that day",
             Self::AbsenceOverlap => "Another absence of the resource takes a same half day",
@@ -1296,7 +1306,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 146] = [
+        let expected: [(ErrorCode, u16); 148] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1346,6 +1356,8 @@ mod tests {
             (ErrorCode::MemberLastAdmin, 409),
             (ErrorCode::GroupNameTaken, 409),
             (ErrorCode::SavedFilterNameTaken, 409),
+            (ErrorCode::ThemeNameTaken, 409),
+            (ErrorCode::ThemeLimitReached, 409),
             (ErrorCode::BoardNameTaken, 409),
             (ErrorCode::BoardNoTransition, 409),
             (ErrorCode::BoardNotScrum, 409),

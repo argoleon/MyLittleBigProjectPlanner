@@ -86,6 +86,7 @@ use crate::sprints;
 use crate::sso;
 use crate::teams;
 use crate::tenant::{AppState, PublicTenantTx};
+use crate::themes;
 use crate::time_entries;
 use crate::transition_rules;
 use crate::versions;
@@ -182,6 +183,9 @@ fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(me::memberships))
         .routes(routes!(me::switch))
         .routes(routes!(account::update_preferences))
+        .routes(routes!(themes::list_mine, themes::create_mine))
+        .routes(routes!(themes::update_mine, themes::delete_mine))
+        .routes(routes!(themes::choose))
         .routes(routes!(account::change_password))
         .routes(routes!(account::sessions))
         .routes(routes!(account::revoke_session))
@@ -389,6 +393,9 @@ fn planning_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(teams::list, teams::create))
         .routes(routes!(teams::read, teams::update, teams::delete))
         .routes(routes!(teams::add_member, teams::remove_member))
+        .routes(routes!(themes::list, themes::create))
+        .routes(routes!(themes::update, themes::delete))
+        .routes(routes!(themes::set_default))
 }
 
 /// Portals and requests, saved filters, notification rules, screens and workflows.

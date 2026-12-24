@@ -138,6 +138,19 @@ fn adjust(operation: &str, body: &mut Value) {
         | "PUT /api/v1/resources/{id}/capacity-patterns/{patternId}" => {
             body["minutes"] = serde_json::json!([420, 420, 420, 420, 420, 0, 0]);
         }
+        // Colors, and none chosen one by one in the simple mode.
+        "POST /api/v1/themes"
+        | "PUT /api/v1/themes/{id}"
+        | "POST /api/v1/me/themes"
+        | "PUT /api/v1/me/themes/{id}" => {
+            body["primaryColor"] = Value::from("#336699");
+            body["accentColor"] = Value::Null;
+            body["colors"] = Value::Null;
+        }
+        // The kind that goes with the theme named.
+        "PUT /api/v1/theme-default" | "PUT /api/v1/me/theme-choice" => {
+            body["kind"] = Value::from("organization");
+        }
         _ => {}
     }
 }

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO theme_default (id, tenant_id, kind, theme_id)\n        SELECT $1, app_current_tenant(), $2, $3::uuid\n        WHERE $3::uuid IS NULL OR EXISTS (SELECT 1 FROM theme WHERE id = $3)\n        ON CONFLICT (tenant_id) DO UPDATE\n            SET kind = EXCLUDED.kind, theme_id = EXCLUDED.theme_id, version = theme_default.version + 1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "302fa2acfc3d89de10362114d12170d662999a32bd30dbbabcd68f4443e03e35"
+}
