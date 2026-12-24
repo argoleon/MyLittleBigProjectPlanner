@@ -9,20 +9,20 @@ Comment une version passe de sa branche de version à la production, et la liste
 | Lot | Niveau | Scénarios | Manuels | Automatisés | Preuves |
 | --- | --- | --- | --- | --- | --- |
 | [L01 Socle technique](l01.md) | essentiel | 8 | 0 | 2 | 6 |
-| [L02 Identités, rôles, droits](l02.md) | essentiel | 9 | 2 | 6 | 1 |
+| [L02 Identités, rôles, droits](l02.md) | essentiel | 9 | 1 | 7 | 1 |
 | [L03 Hiérarchie](l03.md) | essentiel | 6 | 1 | 5 | 0 |
-| [L04 Configuration de projet](l04.md) | essentiel | 8 | 1 | 7 | 0 |
+| [L04 Configuration de projet](l04.md) | essentiel | 8 | 0 | 8 | 0 |
 | [L05 Tickets et collaboration](l05.md) | essentiel | 9 | 1 | 8 | 0 |
 | [L06 Recherche et Kanban](l06.md) | essentiel, important | 8 | 0 | 8 | 0 |
 | [L07 Ressources et capacité](l07.md) | essentiel | 6 | 0 | 6 | 0 |
-| [L08 Affectations, workload](l08.md) | essentiel, important | 10 | 4 | 6 | 0 |
+| [L08 Affectations, workload](l08.md) | essentiel, important | 10 | 2 | 8 | 0 |
 | [L09 Scrum et versions](l09.md) | important | 7 | 3 | 4 | 0 |
 | [L10 Temps passés](l10.md) | important | 3 | 0 | 3 | 0 |
 | [L11 Récurrences, créneaux](l11.md) | essentiel | 6 | 2 | 4 | 0 |
 | [L12 Gantt](l12.md) | essentiel | 6 | 0 | 5 | 1 |
 | [L13 Portail](l13.md) | essentiel | 7 | 2 | 5 | 0 |
 | [L14 Tableaux de bord](l14.md) | important | 4 | 0 | 4 | 0 |
-| [L15 API publique et OAuth](l15.md) | essentiel | 7 | 4 | 3 | 0 |
+| [L15 API publique et OAuth](l15.md) | essentiel | 7 | 2 | 5 | 0 |
 | [L16 MCP](l16.md) | important | 5 | 3 | 2 | 0 |
 | [L17 Industrialisation, recette](l17.md) | essentiel | 7 | 0 | 0 | 7 |
 

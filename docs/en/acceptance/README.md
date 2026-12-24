@@ -9,20 +9,20 @@ How a release goes from its release branch to production, and the go/no-go check
 | Package | Level | Scenarios | Manual | Automated | Evidence |
 | --- | --- | --- | --- | --- | --- |
 | [L01 Technical foundation](l01.md) | essential | 8 | 0 | 2 | 6 |
-| [L02 Identities, roles, permissions](l02.md) | essential | 9 | 2 | 6 | 1 |
+| [L02 Identities, roles, permissions](l02.md) | essential | 9 | 1 | 7 | 1 |
 | [L03 Hierarchy](l03.md) | essential | 6 | 1 | 5 | 0 |
-| [L04 Project configuration](l04.md) | essential | 8 | 1 | 7 | 0 |
+| [L04 Project configuration](l04.md) | essential | 8 | 0 | 8 | 0 |
 | [L05 Tickets and collaboration](l05.md) | essential | 9 | 1 | 8 | 0 |
 | [L06 Search and Kanban](l06.md) | essential, important | 8 | 0 | 8 | 0 |
 | [L07 Resources and capacity](l07.md) | essential | 6 | 0 | 6 | 0 |
-| [L08 Assignments, workload](l08.md) | essential, important | 10 | 4 | 6 | 0 |
+| [L08 Assignments, workload](l08.md) | essential, important | 10 | 2 | 8 | 0 |
 | [L09 Scrum and versions](l09.md) | important | 7 | 3 | 4 | 0 |
 | [L10 Time tracking](l10.md) | important | 3 | 0 | 3 | 0 |
 | [L11 Recurrences, time slots](l11.md) | essential | 6 | 2 | 4 | 0 |
 | [L12 Gantt](l12.md) | essential | 6 | 0 | 5 | 1 |
 | [L13 Portal](l13.md) | essential | 7 | 2 | 5 | 0 |
 | [L14 Dashboards](l14.md) | important | 4 | 0 | 4 | 0 |
-| [L15 Public API and OAuth](l15.md) | essential | 7 | 4 | 3 | 0 |
+| [L15 Public API and OAuth](l15.md) | essential | 7 | 2 | 5 | 0 |
 | [L16 MCP](l16.md) | important | 5 | 3 | 2 | 0 |
 | [L17 Industrialization, acceptance](l17.md) | essential | 7 | 0 | 0 | 7 |
 
