@@ -324,6 +324,15 @@ pub async fn seed(api: &TestApi, db: &TestDb, tenant: &SeedTenant, name: &str) -
         204,
     )
     .await;
+    for (kind, path) in [("theme", "/api/v1/themes"), ("myTheme", "/api/v1/me/themes")] {
+        let theme = s
+            .post(
+                path,
+                json!({"name": format!("{marker} theme"), "mode": "simple", "corners": "round", "primaryColor": "#336699"}),
+            )
+            .await;
+        s.keep(kind, &theme["id"]);
+    }
     let assignment = s
         .post(
             &format!("/api/v1/issues/{issue_key}/assignments"),

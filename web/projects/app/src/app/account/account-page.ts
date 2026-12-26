@@ -28,6 +28,7 @@ import {
 import { MfaDialog } from '../layout/mfa-dialog';
 import { ApiTokensCard } from './api-tokens-card';
 import { OAuthGrantsCard } from './oauth-grants-card';
+import { MyThemesCard } from '../themes/my-themes-card';
 import { MyAccount } from './my-account';
 import { PasswordDialog } from './password-dialog';
 import { PersonalDataCard } from './personal-data-card';
@@ -39,7 +40,7 @@ const AUTO = 'auto';
 /**
  * My account (mockup 10, L02-US08, L02-US09, L15-US01): personal API
  * tokens, the applications authorized through OAuth, the account's
- * organizations, preferences, security (two-step
+ * organizations, preferences, theme, security (two-step
  * verification, password, sessions) and personal data (export, erasure).
  */
 @Component({
@@ -54,6 +55,7 @@ const AUTO = 'auto';
     MatProgressBarModule,
     MatSelectModule,
     MatSlideToggleModule,
+    MyThemesCard,
     OAuthGrantsCard,
     PersonalDataCard,
     RouterLink,

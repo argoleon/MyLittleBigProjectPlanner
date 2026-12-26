@@ -168,9 +168,12 @@ test('rescheduling a ticket on the Gantt', async ({ browser, seed }) => {
   const page = await open(browser, seed, `/gantt?q=${seed.values['projectQuery']}&scale=day`);
   const row = page.getByRole('grid', { name: 'Tickets of the Gantt' }).getByRole('row', { name: new RegExp(`^${key},`) });
   await tabTo(page, page.getByRole('grid', { name: 'Tickets of the Gantt' }));
-  // In the grid, the arrows go from row to row.
+  // In the grid, the arrows go from row to row. The focus follows at the next
+  // render: pressed again before, the key would go past the row.
   for (let press = 0; press < 30 && !(await row.evaluate((element) => element === document.activeElement)); press++) {
+    const from = await page.evaluate(() => document.activeElement?.getAttribute('data-index') ?? null);
     await page.keyboard.press('ArrowDown');
+    await page.waitForFunction((index) => document.activeElement?.getAttribute('data-index') !== index, from);
   }
   await expect(row).toBeFocused();
   await page.keyboard.press('ArrowRight');

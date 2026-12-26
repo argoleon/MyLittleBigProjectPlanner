@@ -55,6 +55,7 @@
     { "path": "admin/authentication", "url": "/admin/authentication", "as": "admin" },
     { "path": "admin/workload", "url": "/admin/workload", "as": "admin" },
     { "path": "admin/forced-overloads", "url": "/admin/forced-overloads", "as": "admin" },
+    { "path": "admin/themes", "url": "/admin/themes", "as": "admin" },
     { "path": "admin/quotas", "url": "/admin/quotas", "as": "admin" },
     { "path": "admin/configurations", "url": "/admin/configurations", "as": "admin" }
   ],

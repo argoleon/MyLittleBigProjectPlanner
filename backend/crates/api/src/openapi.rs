@@ -103,6 +103,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
                                                           endpoints are described by \
                                                           `/.well-known/oauth-authorization-server`"),
         (name = crate::api_quota::TAG, description = "Quotas of the tenant: rate limits of the API and storage, for its admins"),
+        (name = crate::themes::TAG, description = "Themes of the application shared by the members of the tenant, and its default"),
         (name = platform::TAG, description = "Platform administration, for the platform super admin"),
         (name = reference_items::TAG, description = "Reference resource showing every API convention; \
                                                      new endpoints copy it"),
@@ -445,6 +446,7 @@ mod tests {
         ("/api/v1/me/memberships", PER_USER),
         ("/api/v1/me/oauth-grants", PER_USER),
         ("/api/v1/me/sessions", PER_USER),
+        ("/api/v1/me/themes", PER_USER),
         ("/api/v1/nodes/{id}/access", PER_PARENT),
         ("/api/v1/nodes/{id}/children", PER_PARENT),
         ("/api/v1/nodes/{id}/grant-candidates", PICKER),
@@ -482,6 +484,7 @@ mod tests {
         ("/api/v1/saved-filters/share-groups", PICKER),
         ("/api/v1/sprints/{id}/scope", PER_PARENT),
         ("/api/v1/teams", PER_TENANT),
+        ("/api/v1/themes", PER_TENANT),
         ("/api/v1/tenant/oauth-clients", PER_TENANT),
         ("/api/v1/tenant/oidc-providers", PER_TENANT),
         ("/api/v1/tenant/service-accounts", PER_TENANT),
@@ -541,6 +544,8 @@ mod tests {
         ("PUT /api/v1/dashboards/last-viewed", WHOLE_VALUE),
         ("PUT /api/v1/me/notification-preferences", WHOLE_VALUE),
         ("PUT /api/v1/me/preferences", WHOLE_VALUE),
+        ("PUT /api/v1/me/theme-choice", WHOLE_VALUE),
+        ("PUT /api/v1/theme-default", WHOLE_VALUE),
     ];
 
     const UNIQUE: &str = "unique by nature: a replay answers 409 and creates nothing";

@@ -1,0 +1,27 @@
+@use '../admin/admin-shared';
+
+.card {
+  padding: var(--app-space-4) var(--app-space-5);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.card-title {
+  margin: 0 0 var(--app-space-3);
+  font: var(--mat-sys-title-medium);
+}
+
+.field {
+  width: 100%;
+}
+
+.hint {
+  margin: var(--app-space-2) 0 var(--app-space-3);
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.add {
+  margin-top: var(--app-space-2);
+}

@@ -1,11 +1,12 @@
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatMenuHarness } from '@angular/material/menu/testing';
 
 import { LocaleService } from '../i18n/locale.service';
 import { axeViolations } from '../testing/axe';
 import { provideI18nTesting } from '../testing/i18n-testing';
+import { PRODUCT_THEMES, ThemeService } from '../theming/theme.service';
 import { LanguageMenu } from './language-menu';
 import { TenantSwitcher } from './tenant-switcher';
 import { ThemeMenu } from './theme-menu';
@@ -19,6 +20,7 @@ class Menus {}
 async function setUp() {
   localStorage.clear();
   delete document.documentElement.dataset['theme'];
+  delete document.documentElement.dataset['corners'];
   TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
   const fixture = TestBed.createComponent(Menus);
   await fixture.whenStable();
@@ -29,10 +31,10 @@ async function setUp() {
 beforeEach(() => localStorage.clear());
 
 describe('ThemeMenu', () => {
-  it('offers the three modes as radio items and applies the one picked', async () => {
+  it('offers the modes and the themes as radio items, and applies those picked', async () => {
     const { fixture, theme } = await setUp();
     const button = await theme.host();
-    expect(await button.getAttribute('aria-label')).toBe('Theme: System default');
+    expect(await button.getAttribute('aria-label')).toBe('Theme: System default, Standard');
 
     await theme.open();
     const items = await theme.getItems();
@@ -40,19 +42,49 @@ describe('ThemeMenu', () => {
       'brightness_autoSystem default',
       'light_modeLight',
       'dark_modeDark',
+      'checkStandard',
+      'paletteSharp',
     ]);
     const roles = await Promise.all(items.map(async (i) => (await i.host()).getAttribute('role')));
-    expect(roles).toEqual(['menuitemradio', 'menuitemradio', 'menuitemradio']);
-    expect(await (await items[0].host()).getAttribute('aria-checked')).toBe('true');
+    expect(roles).toEqual(Array(5).fill('menuitemradio'));
+    const checked = await Promise.all(items.map(async (i) => (await i.host()).getAttribute('aria-checked')));
+    expect(checked).toEqual(['true', 'false', 'false', 'true', 'false']);
 
     await items[2].click();
     await fixture.whenStable();
     expect(document.documentElement.dataset['theme']).toBe('dark');
-    expect(await button.getAttribute('aria-label')).toBe('Theme: Dark');
+    expect(await button.getAttribute('aria-label')).toBe('Theme: Dark, Standard');
     expect(await button.text()).toBe('dark_mode');
 
-    await theme.clickItem({ text: /Light/ });
+    await theme.clickItem({ text: /Sharp/ });
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(document.documentElement.dataset['corners']).toBe('sharp');
+    expect(await button.getAttribute('aria-label')).toBe('Theme: Dark, Sharp');
+
+    await theme.clickItem({ text: /modeLight/ });
     expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(document.documentElement.dataset['corners']).toBe('sharp');
+    await theme.clickItem({ text: /Standard/ });
+    expect(document.documentElement.hasAttribute('data-corners')).toBe(false);
+  });
+
+  it('groups the themes of the organization and one’s own, by name', async () => {
+    const { fixture, theme } = await setUp();
+    TestBed.inject(ThemeService).manage({
+      options: signal([
+        ...PRODUCT_THEMES,
+        { id: 'organization:1', group: 'organization', name: 'Forest' },
+        { id: 'personal:2', group: 'personal', name: 'Night' },
+      ]),
+      selected: signal('personal:2'),
+      pick: () => undefined,
+    });
+    await fixture.whenStable();
+    expect(await (await theme.host()).getAttribute('aria-label')).toBe('Theme: System default, Night');
+    await theme.open();
+    const groups = [...document.querySelectorAll('.mat-mdc-menu-panel [role="group"]')];
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(['Mode', 'Theme', 'Organization themes', 'My themes']);
+    expect(groups[3].querySelector('[aria-checked="true"]')?.textContent).toContain('Night');
   });
 });
 

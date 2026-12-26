@@ -1,0 +1,21 @@
+:host {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+}
+
+mat-form-field {
+  flex: 1;
+  min-width: 0;
+}
+
+.picker {
+  flex: none;
+  inline-size: 3.5rem;
+  block-size: 3.5rem;
+  padding: 0;
+  border: 1px solid var(--mat-sys-outline);
+  border-radius: var(--mat-sys-corner-small);
+  background: none;
+  cursor: pointer;
+}

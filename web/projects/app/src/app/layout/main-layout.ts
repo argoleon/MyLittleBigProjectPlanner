@@ -23,6 +23,7 @@ import {
 import { MyAccount } from '../account/my-account';
 import { NAVIGATION } from '../navigation';
 import { NotificationBell } from '../notifications/notification-bell';
+import { AppThemes } from '../themes/app-themes';
 import { MfaDialog } from './mfa-dialog';
 
 /** Frame of the screens of signed-in members: navigation, top app bar, account. */
@@ -78,6 +79,10 @@ export class MainLayout {
     // The account's language and time zone; the device's until loaded, or
     // if the API cannot answer.
     this.myAccount.load().catch(() => undefined);
+    // The theme chosen in this organization; the last one shown until then.
+    inject(AppThemes)
+      .load()
+      .catch(() => undefined);
     inject(LocaleService)
       .picked.pipe(takeUntilDestroyed())
       .subscribe((language) => this.keepLanguage(language));

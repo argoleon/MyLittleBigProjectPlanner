@@ -16,10 +16,19 @@
     },
     "language": "Langue : {{ language }}",
     "theme": {
-      "label": "Thème : {{ mode }}",
+      "label": "Thème : {{ mode }}, {{ theme }}",
+      "mode": "Mode",
       "system": "Selon le système",
       "light": "Clair",
-      "dark": "Sombre"
+      "dark": "Sombre",
+      "default": "Par défaut de l’organisation",
+      "standard": "Standard",
+      "sharp": "Anguleux",
+      "groups": {
+        "product": "Thème",
+        "organization": "Thèmes de l’organisation",
+        "personal": "Mes thèmes"
+      }
     },
     "help": {
       "label": "Aide",
@@ -178,6 +187,7 @@
       "roles": "Rôles",
       "configurations": "Configurations de projet",
       "forcedOverloads": "Surcharges forcées",
+      "themes": "Thèmes",
       "quotas": "Quotas"
     },
     "auth": {
@@ -646,7 +656,10 @@
       "in_past": "Choisissez aujourd’hui ou une date future.",
       "too_far": "Plus loin que la durée maximale de l’organisation.",
       "fragment": "Une adresse avec un fragment (#) n’est pas acceptée.",
-      "insecure": "Uniquement https, ou http sur 127.0.0.1 ou localhost."
+      "insecure": "Uniquement https, ou http sur 127.0.0.1 ou localhost.",
+      "low_contrast": "Le contraste est insuffisant.",
+      "too_dark": "La couleur est trop foncée.",
+      "too_light": "La couleur est trop claire."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -844,6 +857,10 @@
       "not_allowed": "Un compte de service ne peut pas faire cela : c’est réservé aux personnes.",
       "name_taken": "Un autre compte de service porte déjà ce nom.",
       "disabled": "Ce compte de service est désactivé : réactivez-le d’abord."
+    },
+    "theme": {
+      "name_taken": "Un autre thème porte déjà ce nom.",
+      "limit_reached": "Le nombre maximal de thèmes est atteint."
     }
   },
   "dialog": {
@@ -4605,6 +4622,94 @@
       "title": "Voies de recours",
       "text": "En France, si vous avez signalé un défaut sans obtenir de réponse satisfaisante, vous pouvez saisir le Défenseur des droits en ligne ou par courrier : Défenseur des droits, Libre réponse 71120, 75342 Paris CEDEX 07.",
       "link": "Formulaire de contact du Défenseur des droits"
+    }
+  },
+  "themes": {
+    "add": "Nouveau thème",
+    "editOf": "Modifier {{ name }}",
+    "deleteOf": "Supprimer {{ name }}",
+    "saved": "Thème « {{ name }} » enregistré.",
+    "deleted": "Thème « {{ name }} » supprimé.",
+    "limitReached": "Vous avez atteint la limite de {{ limit }} thèmes : supprimez-en un pour en créer un autre.",
+    "deleteTitle": "Supprimer « {{ name }} » ?",
+    "deleteConfirm": "Supprimer",
+    "deleteOrganizationMessage": "Les membres qui l’utilisent retrouveront le thème par défaut de l’organisation. S’il s’agit du thème par défaut, le thème standard le remplacera.",
+    "deletePersonalMessage": "Là où vous l’utilisez, vous retrouverez le thème par défaut de l’organisation.",
+    "modes": {
+      "simple": "Simple",
+      "advanced": "Avancé"
+    },
+    "corners": {
+      "round": "Arrondis",
+      "sharp": "Anguleux"
+    },
+    "colors": {
+      "background": "Fond",
+      "navigation": "Menu de navigation",
+      "panel": "Panneaux et fenêtres",
+      "text": "Texte",
+      "mutedText": "Texte secondaire",
+      "outline": "Contour des champs",
+      "primary": "Boutons et liens",
+      "onPrimary": "Texte des boutons",
+      "highlight": "Mise en valeur",
+      "onHighlight": "Texte mis en valeur",
+      "selection": "Sélection",
+      "onSelection": "Texte de la sélection",
+      "accent": "Accent",
+      "onAccent": "Texte sur l’accent"
+    },
+    "sample": {
+      "current": "Tickets",
+      "other": "Projets",
+      "title": "Refonte du site",
+      "muted": "Mis à jour hier",
+      "highlight": "En cours",
+      "accent": "Épopée",
+      "link": "Voir le détail",
+      "save": "Enregistrer"
+    },
+    "editor": {
+      "createTitle": "Nouveau thème",
+      "editTitle": "Modifier le thème",
+      "name": "Nom",
+      "mode": "Réglage des couleurs",
+      "modeHint": {
+        "simple": "Choisissez une couleur principale et, si vous le souhaitez, un accent : les autres couleurs en sont déduites, en clair et en sombre.",
+        "advanced": "Choisissez chaque couleur, en clair et en sombre. Celles qui rendraient l’écran illisible sont refusées."
+      },
+      "corners": "Angles",
+      "primary": "Couleur principale",
+      "accent": "Accent (facultatif)",
+      "accentHint": "Vide : déduit de la couleur principale",
+      "pick": "Choisir la couleur : {{ color }}",
+      "palette": "Couleurs du mode",
+      "toFix": "({{ count }} à corriger)",
+      "derive": "Recalculer depuis la couleur principale",
+      "preview": "Aperçu",
+      "format": "Une couleur s’écrit # suivi de six chiffres ou lettres de A à F, par exemple #2e7d32.",
+      "too_dark": "Trop foncé pour le mode clair.",
+      "too_light": "Trop clair pour le mode sombre.",
+      "low_contrast": "Contraste de {{ ratio }} avec « {{ behind }} » : il faut au moins {{ needed }}.",
+      "refused": "Corrigez les couleurs signalées avant d’enregistrer.",
+      "save": "Enregistrer"
+    },
+    "mine": {
+      "title": "Thème",
+      "choice": "Thème dans cette organisation",
+      "hint": "Vos propres thèmes vous suivent dans toutes vos organisations, {{ limit }} au plus. Le mode clair ou sombre se choisit sur chaque appareil, dans la barre du haut.",
+      "inUse": "Utilisé",
+      "chosen": "Thème appliqué.",
+      "created": "Thème « {{ name }} » créé et appliqué."
+    },
+    "organization": {
+      "intro": "Ces thèmes sont proposés à tous les membres de l’organisation. Chacun peut aussi créer les siens dans Mon compte.",
+      "default": "Thème par défaut",
+      "defaultHint": "Pour les membres qui n’ont pas choisi de thème.",
+      "defaultSaved": "Thème par défaut enregistré.",
+      "isDefault": "Par défaut",
+      "empty": "Aucun thème pour l’instant",
+      "emptyHint": "Créez un thème aux couleurs de votre organisation."
     }
   }
 }

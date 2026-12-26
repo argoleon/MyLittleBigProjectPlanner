@@ -154,6 +154,8 @@ async function open({
   await reply(get('/api/v1/me/memberships'), MEMBERSHIPS);
   await reply(get('/api/v1/me/api-tokens'), tokens);
   await reply(get('/api/v1/me/oauth-grants'), grants);
+  await reply(get('/api/v1/themes'), { items: [], default: { kind: 'standard' }, limit: 50, canManage: false });
+  await reply(get('/api/v1/me/themes'), { items: [], choice: { kind: 'default' }, limit: 10 });
   // Linked to a resource, or not (404).
   if (myResource) await reply(get('/api/v1/resources/mine'), myResource);
   else await reply(get('/api/v1/resources/mine'), problem(404, 'not_found'), 404);
@@ -212,7 +214,7 @@ describe('AccountPage', () => {
       'Acme Services Member · Internal',
     ]);
     const selects = Array.from(page().querySelectorAll('mat-select')).map(text);
-    expect(selects).toEqual(['This device’s language', 'The organization’s (Europe/Paris)']);
+    expect(selects).toEqual(['This device’s language', 'The organization’s (Europe/Paris)', 'Organization default']);
     expect(text(page().querySelector('#mfa-detail'))).toBe('Authenticator app · backup codes left: 8');
     const mfaSwitch = page().querySelector('mat-slide-toggle button[role="switch"]')!;
     expect(mfaSwitch.getAttribute('aria-checked')).toBe('true');

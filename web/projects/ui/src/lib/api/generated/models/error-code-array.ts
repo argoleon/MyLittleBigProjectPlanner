@@ -58,6 +58,8 @@ export const ERROR_CODE: ErrorCode[] = [
   'saved_filter.name_taken',
   'resource.account_taken',
   'team.name_taken',
+  'theme.name_taken',
+  'theme.limit_reached',
   'capacity_pattern.date_taken',
   'calendar_exception.day_taken',
   'absence.overlap',

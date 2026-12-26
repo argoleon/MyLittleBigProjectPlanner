@@ -188,6 +188,12 @@ L’effet de ces réglages sur les affectations est décrit dans [Ressources et 
 
 L’onglet **Surcharges forcées** liste, des plus récentes aux plus anciennes, chaque affectation enregistrée au-delà de la capacité et de la tolérance d’une ressource par un membre autorisé à forcer la surcharge : la date, le ticket, la ressource, qui l’a forcée et les jours en surcharge. Chacune figure aussi dans l’historique du ticket.
 
+## Thèmes
+
+L’onglet **Thèmes** contient les thèmes proposés à tous les membres de l’organisation, 50 au plus. **Nouveau thème** en crée un à partir d’une couleur principale et d’un accent (**Simple**), ou couleur par couleur pour les modes clair et sombre (**Avancé**) ; les couleurs qui rendraient le texte difficile à lire sont refusées. Le **Thème par défaut** est celui que voient les membres qui n’ont pas choisi de thème : **Standard**, **Anguleux** ou l’un de vos thèmes. Chacun peut choisir un autre thème, ou créer les siens dans **Mon compte**.
+
+Une modification est visible à la prochaine ouverture de l’application. Quand vous supprimez un thème, ceux qui l’utilisaient retrouvent le thème par défaut ; s’il s’agissait du thème par défaut, le thème standard le remplace. Les portails de demandes gardent leur propre couleur de marque.
+
 ## Quotas
 
 L’onglet **Quotas** affiche les limites en vigueur : les requêtes à l’API par minute (pour tous les jetons et applications de l’organisation ensemble, pour chaque jeton ou application, pour chaque personne dans l’interface web, et pour les requêtes sans connexion) et le stockage des pièces jointes utilisé. Au-delà d’une limite, les requêtes sont refusées un moment. L’administrateur de la plateforme fixe les quotas : adressez-vous à lui pour en modifier un.

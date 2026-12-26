@@ -96,6 +96,7 @@ pub mod storage_check;
 pub mod teams;
 pub mod telemetry;
 pub mod tenant_switch;
+pub mod themes;
 pub mod tickets;
 pub mod time_entries;
 pub mod time_slots;

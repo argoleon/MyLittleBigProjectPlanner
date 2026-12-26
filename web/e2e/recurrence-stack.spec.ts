@@ -68,7 +68,7 @@ async function resource(page: Page, name: string): Promise<string> {
  * time `start`–`end`, from today.
  */
 async function dailySlot(page: Page, key: string, projectId: string, resourceId: string, summary: string, start: string, end: string) {
-  await page.evaluate(
+  const series = await page.evaluate(
     async ({ key, projectId, resourceId, summary, start, end }) => {
       const session = (await (await fetch('/api/v1/auth/session')).json()) as { csrfToken: string };
       const form = (await (await fetch(`/api/v1/projects/${key}/issue-form`)).json()) as { types: { id: string; key: string }[] };
@@ -86,9 +86,21 @@ async function dailySlot(page: Page, key: string, projectId: string, resourceId:
         }),
       });
       if (response.status >= 300) throw new Error(`series: ${response.status} ${await response.text()}`);
+      return ((await response.json()) as { id: string }).id;
     },
     { key, projectId, resourceId, summary, start, end },
   );
+  // Its tickets come from the worker: until then its slots bear no ticket key.
+  await expect
+    .poll(
+      () =>
+        page.evaluate(async (id) => {
+          const response = await fetch(`/api/v1/recurring-series/${id}/occurrences`);
+          return response.ok ? ((await response.json()) as { items: unknown[] }).items.length : 0;
+        }, series),
+      { timeout: 30_000 },
+    )
+    .toBeGreaterThanOrEqual(7);
 }
 
 /** The first Monday at least `days` days from today, `YYYY-MM-DD`. */

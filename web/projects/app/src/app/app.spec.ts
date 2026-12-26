@@ -112,12 +112,15 @@ const ABOUT = {
 /**
  * Answers what the frame of signed-in members asks once shown: the
  * account's tenants (`memberships`), the account, the tenant, whose
- * preferences apply (`tenant` null: the API answers 404), and the help.
+ * preferences apply (`tenant` null: the API answers 404), the themes and
+ * the help.
  */
 async function answerFrame(memberships: object[], tenant: object | null = TENANT): Promise<TestRequest> {
   const request = await answer(MEMBERSHIPS_URL, memberships);
   await answer('/api/v1/me', ME);
   await answer('/api/v1/tenant', tenant, tenant ? 200 : 404);
+  await answer('/api/v1/themes', { items: [], default: { kind: 'standard' }, limit: 50, canManage: false });
+  await answer('/api/v1/me/themes', { items: [], choice: { kind: 'default' }, limit: 10 });
   await answer('/api/v1/about', ABOUT);
   return request;
 }

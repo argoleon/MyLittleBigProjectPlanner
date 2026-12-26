@@ -188,6 +188,12 @@ How these settings play on assignments is in [Resources and workload](workload.m
 
 The **Forced overloads** tab lists, newest first, every assignment saved beyond a resource's capacity plus tolerance by a member allowed to force it: the date, the ticket, the resource, who forced it and the overloaded days. Each one is also in the ticket's history.
 
+## Themes
+
+The **Themes** tab holds the themes offered to every member of the organization, 50 at most. **New theme** creates one from a main color and an accent (**Simple**), or color by color for the light and dark modes (**Advanced**); colors that would make the text hard to read are refused. **Default theme** is what members who have not chosen a theme see: **Standard**, **Sharp** or one of your themes. Everyone can choose another theme, or create their own in **My account**.
+
+A change is seen the next time a member opens the application. When you delete a theme, those who used it go back to the default; if it was the default, the standard theme replaces it. The request portals keep their own brand color.
+
 ## Quotas
 
 The **Quotas** tab shows the limits in force: API requests per minute (for all the organization's tokens and applications together, for each token or application, for each person in the web interface, and for requests without sign-in) and the attachment storage used. Beyond a limit, requests are refused for a moment. The platform administrator sets the quotas: ask them to change one.
