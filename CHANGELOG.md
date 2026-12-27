@@ -4,10 +4,65 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-27
+
+Work package **L17 Industrialization and acceptance**, the last of the MVP: performance measured against the targets, tenant isolation proved on every operation, a security audit, accessibility, backups restored by a timed drill, the installation, operations and user guides, and the tools to deploy, accept and roll back a release. It also brings the sharp theme and custom themes.
+
 ### Added
 
-- **Sharp theme**: the theme menu of the application and the portals now offers the **Sharp** theme next to the standard one, with the same colors and nearly square corners, in light and dark mode.
-- **Custom themes**: tenant admins create themes for their organization and choose its default (Administration › **Themes**); everyone can keep up to 10 of their own and choose the theme they see (**My account**, or the theme menu). A theme is made from a main color and an accent, or color by color for the light and dark modes; colors that would be unreadable are refused. The API has the matching operations (`/themes`, `/theme-default`, `/me/themes`, `/me/theme-choice`).
+- **Themes**
+  - **Sharp theme**: the theme menu of the application and the portals now offers the **Sharp** theme next to the standard one, with the same colors and nearly square corners, in light and dark mode.
+  - **Custom themes**: tenant admins create themes for their organization and choose its default (Administration › **Themes**); everyone can keep up to 10 of their own and choose the theme they see (**My account**, or the theme menu). A theme is made from a main color and an accent, or color by color for the light and dark modes; colors that would be unreadable are refused. The API has the matching operations (`/themes`, `/theme-default`, `/me/themes`, `/me/theme-choice`).
+
+- **Load tests** (#444, #445, #446, #447)
+  - `just load-test` runs 1,000 members at work on 2,000 projects and 300,000 tickets against the production stack, and fails when a target of specification §19 is missed; the CI runs a reduced version. The heatmap, the Gantt and the initial load are measured too. Results: [load tests](docs/en/developer-guide/load-tests.md).
+
+- **Backups and restore** (#459, #460, #461)
+  - Database backups are now full weekly, differential daily and incremental every 6 hours. The new `files-backup` service copies the attachments continuously, and keeps deleted files 35 days.
+  - `just restore` (`deploy/scripts/restore.sh`) restores the database and the files to a point in time or to the latest transaction, then checks them against each other (`storage-check`). `just restore-drill` times it; the CI runs it on a small dataset. Results: [restore drill](docs/en/developer-guide/restore-drill.md).
+  - With the `observability` profile, failed or late backups raise alerts, which the new `alertmanager` service sends by email to `ALERT_EMAIL_TO`.
+
+- **Accessibility** (#456, #457, #458)
+  - An RGAA 4.1.2 (WCAG 2.1 AA) audit, and an accessibility statement linked from every page of the application and the portals. The version is partially compliant: a session ends after 8 hours without activity, with no warning. Every page is checked by axe-core in both modes and both languages.
+
+- **Documentation** (#462, #463, #464)
+  - The installation and operations guide ([English](docs/en/operations/README.md), [French](docs/fr/operations/README.md)) and the user guide with screenshots ([English](docs/en/user-guide/README.md), [French](docs/fr/user-guide/README.md)).
+  - A help menu in the top bar opens the user guide of the installed version, in the user's language; `HELP_URL` points it elsewhere. `GET /api/v1/about` gives the version and these addresses.
+
+- **Environments and acceptance** (part of #465, #466, #467, #468)
+  - `just deploy`, `just env-check` and `just rollback` deploy, check and roll back an environment over SSH. Tags `vX.Y.Z-rc.N` publish release candidates, never as `latest`.
+  - The acceptance catalog, one scenario per story ([English](docs/en/acceptance/README.md), [French](docs/fr/acceptance/README.md)), the checklist issue of each round (`just acceptance-round`) and the [go-live procedure](docs/en/operations/go-live.md).
+
+### Changed
+
+- **Files of a ticket are internal or public**, like comments. The team's files are internal until someone makes them public (`PATCH /api/v1/issues/{idOrKey}/attachments/{attachmentId}`); a requester's files are public. The portal shows the public ones only.
+- **Upload limits**: at most 10 files announced and not yet sent per account, and 200 MiB a day per portal requester.
+- **Faster**: searches, boards and the heatmap on large organizations. The icon font holds only the icons used: the first load goes from 4.4 MB to 524 KiB.
+
+### Fixed
+
+- Assigning a resource over periods that overlap said that it was absent; the message now names the other period.
+- The light or dark mode chosen now applies to every page, sign-in included.
+- Keyboard and screen readers: visible focus, skip link in the portals, focus kept after moving a Kanban card or closing a heatmap panel, pages usable 320 px wide, and lists that no longer act before a choice is made.
+
+### Security
+
+The [security audit](docs/en/developer-guide/security-audit.md) (#452, #453, #454, #455) found 2 high and 9 medium issues, all fixed with a test. Upgrade if you run an earlier version, in particular with several organizations or OAuth applications.
+
+- **High**: a loopback redirect address could hide another host and receive an OAuth authorization code.
+- **High**: a sign-in through one organization's identity provider also opened a session in the person's other organizations. Switching may now ask to sign in to the target organization.
+- **Medium**: tries of passwords and codes in parallel passed the limits; public routes could escape the limit per address; the single sign-on callback and the organization switch were not bound to the browser; a file could be replaced after its antivirus scan; the storage quota could be passed; the portal served the team's files; an account could be erased from every organization by one organization's identity provider; HSTS was missing; a write could fail with a 502 or a 500 after another request was refused.
+- Background jobs delete only the stored files of their own organization. Every operation of the API is now tested across organizations (#449, #450, #451).
+
+### Upgrading from 0.16.0
+
+- **Migrations**: six, applied by `migrate`. The first writes the project on every daily load row: it takes longer on a large installation. The others add the names read together, the index and visibility of attachments, the count of an account's organizations, and the themes.
+- **Files on the portals**: files already attached by a ticket's reporter become public, all the others internal. Requesters no longer see those the team had attached: make public the ones they need.
+- **Deployment files**: take those of this release, not only its images. `compose.yaml` now mounts `deploy/traefik/dynamic.yaml`, `deploy/files-backup/` and `deploy/observability/alerts/`.
+- **Disk**: `files-backup` keeps a second copy of the attachments. Plan the room, and put its volume on another disk or copy it off the machine.
+- **Configuration**: new optional variables, with their defaults: `BACKUP_INCR_HOURS` (6), `BACKUP_CHECK_SECONDS` (300), `FILES_BACKUP_RETENTION_DAYS` (35), `FILES_BACKUP_CHECK_SECONDS` (300), `ALERT_EMAIL_TO` and `ALERT_EMAIL_FROM` (no email unless the first is set), `HELP_URL`. If you raised `BACKUP_RETENTION_FULL` over 4 weeks, raise `FILES_BACKUP_RETENTION_DAYS` with it. No new secret.
+- **HTTPS**: every answer now carries HSTS for a year, **subdomains included** (`deploy/traefik/dynamic.yaml`). Check that every subdomain of `MLBPP_DOMAIN` is served over HTTPS before upgrading.
+- **API clients**: no operation is removed. Files uploaded to a ticket by a member are internal unless made public.
 
 ## [0.16.0] - 2026-12-17
 
@@ -791,6 +846,8 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.17.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.17.0
+[0.16.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.16.0
 [0.15.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.15.0
 [0.14.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.14.0
 [0.13.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.13.0
