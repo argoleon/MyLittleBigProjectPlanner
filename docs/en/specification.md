@@ -52,6 +52,7 @@ This table summarizes the choices made during scoping; the following sections de
 | Recurrences | RRULE, occurrences materialized over 90 days, future load computed, optional fixed time slot |
 | Portal | In the MVP, for all audiences, anonymous access can be enabled per portal |
 | Languages | FR and EN in the MVP, translatable configuration labels, time zones handled |
+| Themes | Standard and sharp built in, light and dark; custom themes per organization and per user; contrasts checked on save |
 | Accessibility | RGAA 4 / WCAG 2.1 AA |
 | GDPR | Anonymization on request, unlimited retention of business data, limited technical logs |
 | Import | Jira and OpenProject after the MVP; current state, comments, attachments, time |
@@ -72,12 +73,12 @@ A tenant is an isolated organization; a user account is global and can belong to
 - Every business table has a `tenant_id`. PostgreSQL enforces isolation with Row-Level Security: a query never sees another tenant's rows, even if the application has a bug.
 - The tenant is resolved by subdomain (`acme.example.org`). In single-tenant mode, one domain is enough.
 - Uniqueness constraints include the tenant: a project key (`PROJ`) is unique per tenant.
-- Each tenant has its default language and time zone, default working capacity, overload tolerance and quotas (storage, API rate).
+- Each tenant has its default language and time zone, default working capacity, overload tolerance, default theme and quotas (storage, API rate).
 - A tenant can be exported or deleted as a whole (portability, GDPR).
 
 **Accounts and memberships**
 
-- The account table is the only business table without a `tenant_id`. A membership table links it to tenants, with the account type and roles specific to each.
+- The account table and the personal theme table, which follow the user across tenants, are the only business tables without a `tenant_id`. A membership table links accounts to tenants, with the account type and roles specific to each.
 - Account types per tenant: internal, or external (portal only). An external account never reaches the internal application, whatever its role. The API checks this on every request.
 - The authentication policy is defined per tenant: a tenant can require its SSO or MFA. Users authenticate according to the policy of the tenant they enter.
 - A session holds a single tenant at a time. API and MCP tokens are issued for a given tenant. The interface offers a tenant switcher.
@@ -87,7 +88,7 @@ A tenant is an isolated organization; a user account is global and can belong to
 | Level | Role |
 | --- | --- |
 | Platform | Super admin: creates and deletes tenants, erases a global account, supervision |
-| Tenant | Tenant admin: members, roles, configurations, portals, authentication policy |
+| Tenant | Tenant admin: members, roles, configurations, portals, themes, authentication policy |
 | Tenant | Configuration admin: workflows, types and fields, without member management |
 | Tenant | Resource manager: resources, teams, capacities, calendars and absences, without member management |
 | Node | Node admin: members and roles of the node and its descendants, creation of child projects |
@@ -527,9 +528,9 @@ Permissions rely on roles granted on hierarchy nodes and inherited downwards. Po
 
 - **Retention**: unlimited for business data.
 - **Technical logs** containing IP addresses: limited, configurable retention (6 months by default, in line with CNIL recommendations).
-- **Erasure through anonymization**: name, email and avatar removed; the author appears as "Deleted user #1234" everywhere, history included. Content is kept, with an option to purge comments.
+- **Erasure through anonymization**: name, email, avatar and personal themes removed; the author appears as "Deleted user #1234" everywhere, history included. Content is kept, with an option to purge comments.
 - **Who can erase**: a tenant admin removes a member; erasing the global account is up to the user or the super admin. The user confirms with their password; without one, a recent sign-in through the organization's identity provider is enough, if the account belongs to that organization alone. Anonymous portal requesters can be erased by their email.
-- **Right of access**: users can export their personal data as JSON.
+- **Right of access**: users can export their personal data as JSON, personal themes included.
 - **Backups**: erased data remains in backups until they rotate, as the operations documentation states.
 
 ## 15. REST API
@@ -579,6 +580,7 @@ Fine-grained scopes, for example: `tickets:read`, `tickets:write`, `workload:rea
 - Portals, request types
 - Dashboards
 - Notifications and preferences
+- Organization themes, personal themes, chosen theme
 
 **After the MVP**: webhooks plugged into the outbox, with query filters, HMAC signatures, retries with backoff and replay. Native integrations (Git, iCal, Teams, Slack) and WASM extensions will build on the API and webhooks.
 
@@ -690,6 +692,21 @@ The browser uploads and downloads attachments directly to and from object storag
 - Material Design 3 interface with Angular Material and the CDK (MIT). The theme is generated from a seed color, through M3 system tokens: color roles, typography, shapes. Dark mode comes at no extra cost. Material Symbols icons (Apache-2.0), Roboto font (OFL). In-house components (Gantt, heatmap, board) use only these tokens, to stay consistent with the rest of the interface. Each portal generates its own M3 scheme from its brand color, with material-color-utilities (Apache-2.0).
 - Gantt and heatmap drawn on canvas for performance, with an accessible keyboard layer on top.
 
+**Themes of the internal application**
+
+- **Mode and theme are two separate settings.** The mode (light, dark or the system's) belongs to each device. The theme (colors and corners) is saved per user and per tenant.
+- **Built-in themes**: standard, and sharp (same colors, nearly square corners). Each comes in light and dark.
+- **Organization themes**: 50 at most per tenant, created by the tenant admin and offered to every internal member. The admin also chooses the default theme: standard, sharp or one of these themes.
+- **Personal themes**: 10 at most per account, created in "My account", visible to their author only and usable in all their tenants.
+- **User's choice**: the organization's default theme, a built-in theme, an organization theme or one of their own. Without a choice, they follow the default theme, even when it changes.
+- **Two ways to create a theme**:
+  - simple: a main color and an optional accent; the other colors are derived from them, light and dark, with sufficient contrast;
+  - advanced: 14 colors chosen one by one for the light mode, and as many for the dark mode (backgrounds, texts, outlines, main color, highlight, selection, accent).
+- **Corners**: rounded or sharp, whichever way the theme is created.
+- **Guaranteed readability**: the API refuses an advanced theme whose contrasts are too low (4.5:1 for text, 3:1 for outlines and graphics), or whose backgrounds are too dark in light mode or too light in dark mode. The editor reports these problems while the user is typing. The colors of errors, success and chart series cannot be changed.
+- **Deletion**: those who used the theme go back to the default theme; if it was the default, the standard theme replaces it.
+- **Portals**: they keep their brand color and do not use custom themes. Visitors only choose the mode and the corners (standard or sharp), on their device.
+
 **Scalability**
 
 - **Horizontal**: `docker compose up --scale api=3 --scale worker=2`; Traefik discovers the instances. Sessions live in Valkey, files in S3, real time goes through Valkey: any instance can serve any user.
@@ -704,7 +721,7 @@ The browser uploads and downloads attachments directly to and from object storag
 
 ## 18. Data model
 
-The model is relational, with JSONB for custom fields and translated labels. Every business table has `tenant_id` and is protected by RLS, except `account`.
+The model is relational, with JSONB for custom fields and translated labels. Every business table has `tenant_id` and is protected by RLS, except `account` and `account_theme`. The latter has its own RLS policy, based on the signed-in account.
 
 **Conventions**
 
@@ -719,6 +736,7 @@ The model is relational, with JSONB for custom fields and translated labels. Eve
 | Area | Tables | Key points |
 | --- | --- | --- |
 | Identity | `account`, `tenant`, `membership`, `group`, `group_member`, `api_token`, `oauth_client` | `account` outside RLS; authentication policy per tenant |
+| Themes | `theme`, `account_theme`, `theme_default`, `theme_choice` | Advanced colors in JSONB; `account_theme` belongs to the account, the others to the tenant |
 | Hierarchy | `node`, `node_edge`, `node_closure`, `node_role_grant` | Attachment matrix, cycle prevention, weighting on `node_edge` |
 | Configuration | `project_config`, `issue_type`, `field_def`, `field_rule`, `workflow`, `workflow_status`, `workflow_transition`, `screen` | One configuration shared by N projects |
 | Tickets | `issue`, `issue_link`, `comment`, `attachment`, `external_ref`, `issue_key_alias` | Custom fields as GIN-indexed JSONB |
