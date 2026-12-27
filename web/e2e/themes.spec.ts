@@ -56,6 +56,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.goto('/admin/themes');
       await page.getByRole('button', { name: 'New theme' }).click();
       const editor = page.getByRole('dialog');
+      // The dialog moves the focus to its first field once open.
+      await expect(editor.getByLabel('Name')).toBeFocused();
       await editor.getByLabel('Name').fill('Forest');
       await editor.getByRole('textbox', { name: 'Main color', exact: true }).fill('#2e7d32');
       await editor.getByRole('textbox', { name: 'Accent (optional)', exact: true }).fill('#ff8f00');
@@ -84,6 +86,8 @@ test('a member makes an advanced theme in My account; unreadable colors are refu
   await page.goto('/account');
   await page.getByRole('button', { name: 'New theme' }).click();
   const editor = page.getByRole('dialog');
+  // The dialog moves the focus to its first field once open.
+  await expect(editor.getByLabel('Name')).toBeFocused();
   await editor.getByLabel('Name').fill('Sand');
   await editor.getByRole('radio', { name: 'Advanced' }).click();
   const background = editor.getByRole('textbox', { name: 'Background', exact: true });
