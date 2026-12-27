@@ -1,4 +1,4 @@
-import { TENANT, accessibilityViolations, expect, test } from './fixtures';
+import { ABOUT, TENANT, accessibilityViolations, expect, test } from './fixtures';
 
 test.describe('application shell', () => {
   test('loads fonts and icons from its own origin only, without console error', async ({ page, baseURL }) => {
@@ -93,6 +93,22 @@ test.describe('application shell', () => {
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Tableaux de bord');
   });
 
+  test('opens the user guide of the installation, in the interface language, from the help menu', async ({ page }) => {
+    await page.goto('/dashboards');
+    await page.getByRole('button', { name: 'Help' }).click();
+    const guide = page.getByRole('menuitem', { name: 'User guide (opens in a new tab)' });
+    await expect(guide).toHaveAttribute('href', ABOUT.userGuide.en);
+    await expect(guide).toHaveAttribute('target', '_blank');
+    await expect(page.getByRole('menuitem', { name: 'API documentation (opens in a new tab)' })).toHaveAttribute('href', '/api/v1/docs/');
+    expect(await accessibilityViolations(page)).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    await page.getByRole('button', { name: 'Language: English' }).click();
+    await page.getByRole('menuitemradio', { name: 'Français' }).click();
+    await page.getByRole('button', { name: 'Aide' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Guide utilisateur (nouvel onglet)' })).toHaveAttribute('href', ABOUT.userGuide.fr);
+  });
+
   test('switches between light and dark mode, colors coming from the theme tokens', async ({ page }) => {
     await page.goto('/');
     const colors = () =>
@@ -106,12 +122,12 @@ test.describe('application shell', () => {
       });
 
     await page.getByRole('button', { name: /^Theme:/ }).click();
-    await page.getByRole('menuitemradio', { name: 'Light' }).click();
+    await page.getByRole('menuitemradio', { name: 'Light', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
     const light = await colors();
 
-    await page.getByRole('button', { name: 'Theme: Light' }).click();
-    await page.getByRole('menuitemradio', { name: 'Dark' }).click();
+    await page.getByRole('button', { name: 'Theme: Light, Organization default' }).click();
+    await page.getByRole('menuitemradio', { name: 'Dark', exact: true }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     const dark = await colors();
 
@@ -119,9 +135,48 @@ test.describe('application shell', () => {
     expect(dark.body).toBe(dark.surface);
     expect(dark.body).not.toBe(light.body);
   });
+
+  test('the sharp theme squares the corners and keeps the colors, in both modes and across reloads', async ({ page }) => {
+    await page.goto('/');
+    const html = page.locator('html');
+    const look = () =>
+      page.evaluate(() => {
+        const entry = document.querySelector('nav .mdc-list-item--activated, nav .mat-mdc-list-item')!;
+        return {
+          surface: getComputedStyle(document.body).backgroundColor,
+          corner: getComputedStyle(entry).borderTopLeftRadius,
+        };
+      });
+    const pick = async (name: string) => {
+      await page.getByRole('button', { name: /^Theme:/ }).click();
+      await page.getByRole('menuitemradio', { name, exact: true }).click();
+    };
+
+    await pick('Light');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    const light = await look();
+    await pick('Dark');
+    await expect(html).toHaveAttribute('data-theme', 'dark');
+    const dark = await look();
+    expect(parseFloat(light.corner)).toBeGreaterThan(20);
+
+    await pick('Sharp');
+    await expect(html).toHaveAttribute('data-corners', 'sharp');
+    expect(await look()).toEqual({ surface: dark.surface, corner: '2px' });
+    await pick('Light');
+    await expect(html).toHaveAttribute('data-theme', 'light');
+    expect(await look()).toEqual({ surface: light.surface, corner: '2px' });
+
+    await page.reload();
+    await expect(html).toHaveAttribute('data-corners', 'sharp');
+    // The round corners come back whole.
+    await pick('Standard');
+    await expect(html).not.toHaveAttribute('data-corners');
+    expect(await look()).toEqual(light);
+  });
 });
 
-for (const theme of ['light', 'dark'] as const) {
+for (const theme of ['light', 'dark', 'sharp-light', 'sharp-dark'] as const) {
   for (const language of ['fr', 'en'] as const) {
     test.describe(`accessibility, ${theme} mode, ${language}`, () => {
       test.use({ theme, language });

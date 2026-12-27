@@ -343,7 +343,9 @@ export class AssignmentDialog {
     for (const fieldError of error.fieldErrors) {
       const control = controlOf(fieldError.field, this.segments, this.resourceInput);
       if (control) {
-        control.setErrors({ api: fieldErrorTranslationKey(fieldError.code) });
+        // `overlap` is shared with absences: here it is another segment.
+        const key = fieldError.code === 'overlap' ? 'errors.field.segment_overlap' : fieldErrorTranslationKey(fieldError.code);
+        control.setErrors({ api: key });
         control.markAsTouched();
       } else {
         left = true;

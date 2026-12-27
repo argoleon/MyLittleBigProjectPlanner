@@ -52,6 +52,17 @@
   .mdc-list-item--activated .mat-icon {
     font-variation-settings: 'FILL' 1;
   }
+
+  // A long label wraps instead of being cut, the entry grows with it
+  // (RGAA 10.12, wider text spacing).
+  .mat-mdc-list-item {
+    height: auto;
+    min-height: 56px;
+  }
+
+  .label {
+    white-space: normal;
+  }
 }
 
 .top-bar {
@@ -77,19 +88,15 @@
   }
 }
 
-.skip-link {
-  position: absolute;
-  z-index: 10;
-  top: var(--app-space-2);
-  left: var(--app-space-2);
-  padding: var(--app-space-2) var(--app-space-4);
-  border-radius: var(--mat-sys-corner-small);
-  background: var(--mat-sys-inverse-surface);
-  color: var(--mat-sys-inverse-on-surface);
-  font: var(--mat-sys-label-large);
-  transform: translateY(-200%);
+.footer {
+  padding: 0 var(--app-space-8) var(--app-space-6);
+  font: var(--mat-sys-body-medium);
 
-  &:focus {
-    transform: none;
+  @media (width <= 599px) {
+    padding-inline: var(--app-space-4);
   }
+}
+
+.accessibility {
+  color: var(--mat-sys-primary);
 }

@@ -32,10 +32,13 @@
           [placeholder]="'resources.dialog.noAccount' | transloco"
           (input)="account.set(null)"
         />
+        <!-- One node per block: with more, Material would not place them at the end and under the field. -->
         @if (account()) {
           <button matIconButton matSuffix type="button" [attr.aria-label]="'resources.dialog.clearAccount' | transloco" (click)="clearAccount()">
             <mat-icon aria-hidden="true">close</mat-icon>
           </button>
+        }
+        @if (account()) {
           <mat-hint>{{ 'resources.dialog.accountHint' | transloco }}</mat-hint>
         } @else {
           <mat-hint>{{ 'resources.dialog.accountSearchHint' | transloco }}</mat-hint>

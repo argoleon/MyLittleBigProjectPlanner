@@ -114,6 +114,40 @@ test('the heatmap is drawn in the theme colors, its cells open by keyboard and f
   await expect(panel.locator('h2')).toHaveText('Camille Martin');
 });
 
+test('the cells drawn take the corners of the theme picked, without a reload', async ({ page }) => {
+  await mockHeatmap(page);
+  await page.goto('/workload/heatmap');
+  const pick = async (name: string) => {
+    await page.getByRole('button', { name: /^Theme:/ }).click();
+    await page.getByRole('menuitemradio', { name, exact: true }).click();
+  };
+  // Just inside the first cell's corner: the background shows there when it is round.
+  const cornerFilled = async () => (await pixel(page, 240 + 3, 64 + 3)) === (await pixel(page, 240 + 8, 64 + 28));
+  await pick('Light');
+  await expect.poll(cornerFilled).toBe(false);
+  await pick('Sharp');
+  await expect.poll(cornerFilled).toBe(true);
+  // Material gives the filter chips a radius of its own, not a token.
+  await expect(page.locator('mat-chip-option').first()).toHaveCSS('border-top-left-radius', '2px');
+  await pick('Standard');
+  await expect.poll(cornerFilled).toBe(false);
+});
+
+for (const [theme, square] of [['dark', false], ['sharp-dark', true]] as const) {
+  test.describe(`date picker, ${theme} theme`, () => {
+    test.use({ theme });
+
+    test(`its days are ${square ? 'square' : 'round'}`, async ({ page }) => {
+      await mockHeatmap(page);
+      await page.route('**/api/v1/workload/availability?*', (route) => route.fulfill({ json: { items: [], nextCursor: null } }));
+      await page.goto('/workload/availability');
+      await page.locator('mat-datepicker-toggle button').click();
+      const day = page.locator('.mat-calendar-body-cell-content').first();
+      await expect(day).toHaveCSS('border-top-left-radius', square ? '2px' : '999px');
+    });
+  });
+}
+
 for (const theme of ['light', 'dark'] as const) {
   for (const language of ['fr', 'en'] as const) {
     test.describe(`accessibility of the heatmap, ${theme} mode, ${language}`, () => {

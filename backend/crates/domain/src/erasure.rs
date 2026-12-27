@@ -62,18 +62,31 @@ pub enum Reauthentication {
     /// It types its password.
     Password,
     /// Its session comes from a sign-in through the identity provider within
-    /// [`RECENT_SSO_SIGN_IN`]: enough.
+    /// [`RECENT_SSO_SIGN_IN`], and it belongs to that organization alone:
+    /// enough.
     RecentSso,
+    /// No password, and it belongs to other organizations too, which that
+    /// identity provider does not vouch for (L17-US03): it sets a password
+    /// first, or asks the platform administrator.
+    SetPassword,
     /// No password, and no recent sign-in through the identity provider: it
     /// signs in again first.
     SignInAgain,
 }
 
-/// What an account with (or without) a password, whose session was opened
-/// through SSO (or not) `session_age` ago, must do to erase itself.
-pub fn reauthentication(has_password: bool, sso_session: bool, session_age: Duration) -> Reauthentication {
+/// What an account with (or without) a password, member of `tenants`
+/// organizations, whose session was opened through SSO (or not)
+/// `session_age` ago, must do to erase itself.
+pub fn reauthentication(
+    has_password: bool,
+    tenants: u64,
+    sso_session: bool,
+    session_age: Duration,
+) -> Reauthentication {
     if has_password {
         Reauthentication::Password
+    } else if tenants > 1 {
+        Reauthentication::SetPassword
     } else if sso_session && session_age <= RECENT_SSO_SIGN_IN {
         Reauthentication::RecentSso
     } else {
@@ -121,28 +134,46 @@ mod tests {
     fn a_password_is_asked_when_there_is_one_else_a_recent_sso_sign_in() {
         let minutes = |m: u64| Duration::from_secs(m * 60);
         assert_eq!(
-            reauthentication(true, true, minutes(1)),
+            reauthentication(true, 1, true, minutes(1)),
             Reauthentication::Password
         );
         assert_eq!(
-            reauthentication(true, false, minutes(500)),
+            reauthentication(true, 1, false, minutes(500)),
             Reauthentication::Password
         );
         assert_eq!(
-            reauthentication(false, true, minutes(9)),
+            reauthentication(false, 1, true, minutes(9)),
             Reauthentication::RecentSso
         );
         assert_eq!(
-            reauthentication(false, true, minutes(10)),
+            reauthentication(false, 1, true, minutes(10)),
             Reauthentication::RecentSso
         );
         assert_eq!(
-            reauthentication(false, true, minutes(11)),
+            reauthentication(false, 1, true, minutes(11)),
             Reauthentication::SignInAgain
         );
         assert_eq!(
-            reauthentication(false, false, minutes(0)),
+            reauthentication(false, 1, false, minutes(0)),
             Reauthentication::SignInAgain
+        );
+    }
+
+    #[test]
+    fn one_organizations_sign_in_never_erases_an_account_of_others() {
+        let minutes = |m: u64| Duration::from_secs(m * 60);
+        assert_eq!(
+            reauthentication(false, 2, true, minutes(1)),
+            Reauthentication::SetPassword
+        );
+        assert_eq!(
+            reauthentication(false, 2, false, minutes(1)),
+            Reauthentication::SetPassword
+        );
+        assert_eq!(
+            reauthentication(true, 2, true, minutes(1)),
+            Reauthentication::Password,
+            "a password vouches for every organization"
         );
     }
 

@@ -166,6 +166,45 @@ pub(crate) fn resource_view(resource: &HeatmapResource) -> ResourceRefView {
 /// The sums of `resources` over `columns`: stored ones for weeks and
 /// months, the others computed (and those of the horizon marked, for the
 /// worker to store).
+/// The load of `resources` on projects outside `visible`, by column: from
+/// the stored project shares for the weeks and months stored, from the
+/// daily load for the resources with a period that is not.
+async fn hidden_of(
+    tx: &mut TenantTx,
+    resources: &[HeatmapResource],
+    scale: Scale,
+    columns: &[Period],
+    (first, last): (Date, Date),
+    visible: &[Uuid],
+) -> Result<HashMap<Uuid, Vec<u32>>, Problem> {
+    let ids: Vec<Uuid> = resources.iter().map(|r| r.id).collect();
+    let mut hidden = HashMap::new();
+    let mut missing = ids.clone();
+    if let Some(kind) = aggregates::kind_of(scale) {
+        let starts: Vec<Date> = columns.iter().filter_map(|p| sql_date(p.start)).collect();
+        let stored = aggregates::stored_hidden(tx, &ids, kind, &starts, visible).await?;
+        missing.clear();
+        for id in &ids {
+            let row: Option<Vec<u32>> = starts
+                .iter()
+                .map(|start| stored.get(&(*id, *start)).copied())
+                .collect();
+            match row {
+                Some(row) if row.len() == columns.len() => {
+                    hidden.insert(*id, row);
+                }
+                _ => missing.push(*id),
+            }
+        }
+    }
+    if !missing.is_empty() {
+        for (id, days) in repo::hidden_by_day(tx, &missing, first, last, visible).await? {
+            hidden.insert(id, sum_by_period(&days, columns));
+        }
+    }
+    Ok(hidden)
+}
+
 pub(crate) async fn sums_of(
     tx: &mut TenantTx,
     resources: &[HeatmapResource],
@@ -268,10 +307,7 @@ pub async fn heatmap(
     let sight = Sight::of(&mut tx).await?;
     let hidden = match sight.visible() {
         None => HashMap::new(),
-        Some(visible) => {
-            let ids: Vec<Uuid> = resources.iter().map(|r| r.id).collect();
-            repo::hidden_by_day(&mut tx, &ids, first, last, &visible).await?
-        }
+        Some(visible) => hidden_of(&mut tx, &resources, scale, &columns, (first, last), &visible).await?,
     };
     let tolerance = infra::overload::policy(&mut tx).await?.tolerance_percent;
     tx.commit().await?;
@@ -281,9 +317,7 @@ pub async fn heatmap(
             let row = sums.get(&resource.id).cloned().unwrap_or_default();
             let at = |i: usize| row.get(i).copied().unwrap_or_default();
             let n = columns.len();
-            let hidden = hidden
-                .get(&resource.id)
-                .map_or_else(|| vec![0; n], |days| sum_by_period(days, &columns));
+            let hidden = hidden.get(&resource.id).cloned().unwrap_or_else(|| vec![0; n]);
             RowView {
                 resource: resource_view(resource),
                 load: (0..n)

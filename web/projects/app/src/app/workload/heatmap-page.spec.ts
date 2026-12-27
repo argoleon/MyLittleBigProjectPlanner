@@ -230,6 +230,38 @@ describe('HeatmapPage', () => {
     expect(host.querySelector('aside.panel')).toBeNull();
   });
 
+  // Closing the panel left the focus on the page (L17-US04): it goes back
+  // where it was when the cell opened, in the table or the drawn grid.
+  it('gives the focus back to the cell that opened the panel once closed', async () => {
+    const { host, reply, text, settle, grid } = await open();
+    const closePanel = async () => {
+      const close = host.querySelector<HTMLButtonElement>('aside.panel button.close')!;
+      close.focus();
+      close.click();
+      await settle();
+      expect(host.querySelector('aside.panel')).toBeNull();
+    };
+    // From the drawn grid, which has the focus while its cells are browsed.
+    const drawn = host.querySelector<HTMLElement>('ui-heatmap [role="application"]')!;
+    drawn.focus();
+    grid()?.activate.emit({ row: 0, column: 0 });
+    await settle();
+    await reply((url) => url.startsWith('/api/v1/workload/cell?'), CELL);
+    await closePanel();
+    expect(document.activeElement).toBe(drawn);
+
+    // From the table.
+    Array.from(host.querySelectorAll<HTMLButtonElement>('mat-button-toggle button')).find((b) => text(b) === 'Table')?.click();
+    await settle();
+    const cell = host.querySelector<HTMLButtonElement>('tr[mat-row] button.cell-button')!;
+    cell.focus();
+    cell.click();
+    await settle();
+    await reply((url) => url.startsWith('/api/v1/workload/cell?'), CELL);
+    await closePanel();
+    expect(document.activeElement).toBe(cell);
+  });
+
   it('opens on the scale, period, team and resource a link asks for (L08-US10)', async () => {
     const { reply, settle, text } = setup([{ path: 'heatmap', component: HeatmapPage }]);
     const harness = await RouterTestingHarness.create();

@@ -1,0 +1,19 @@
+# gitleaks configuration (`just gitleaks`): the default rules, and the
+# findings checked by hand and known to be false positives, allowed by file
+# and value rather than by commit, so that they hold whatever the commits'
+# ids (L17-US03). In new code, prefer an inline `gitleaks:allow` comment
+# with the reason.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "An Idempotency-Key (UUID) in a test, flagged as a generic API key"
+condition = "AND"
+paths = ['''^backend/crates/api/tests/reference_items\.rs$''']
+regexes = ['''^8b4f1c1e-6a0c-4a0e-9f55-0d5c2b8f9e11$''']
+
+[[allowlists]]
+description = "The public RFC 6238 test vector (base32 of \"12345678901234567890\") in an end-to-end test, flagged as a generic API key"
+condition = "AND"
+paths = ['''^web/e2e/mfa\.spec\.ts$''']
+regexes = ['''^GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ$''']

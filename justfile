@@ -151,7 +151,8 @@ contract-check base="" revision="openapi.json":
     set -euo pipefail
     base="{{base}}"
     if [ -z "$base" ]; then
-        tag=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | sort -V | tail -n 1)
+        # Releases only: a release candidate (vX.Y.Z-rc.N) promises nothing.
+        tag=$(git ls-remote --tags --refs origin 'v*' | sed 's|.*refs/tags/||' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1 || true)
         if [ -z "$tag" ]; then
             echo "No release tag: nothing to compare with." >&2
             exit 0
@@ -212,6 +213,17 @@ web-lint: web-deps
 web-i18n: web-deps
     {{fe}} node scripts/check-i18n.mjs
 
+# (#474: the icons the code uses, web/scripts/icons.mjs; the font cut down
+# to them, web/scripts/subset-icons.py with fontTools; its record and the
+# names list of the fallback, projects/ui/src/lib/icons/icon-names.ts.)
+# Cut the self-hosted icon font down to the icons the code uses
+icons: web-deps
+    {{fe}} bash -c 'node scripts/icons.mjs --list | python3 scripts/subset-icons.py && node scripts/icons.mjs --write-ts'
+
+# Fail if the code uses an icon the font lacks, or the font is not the one recorded
+icons-check: web-deps
+    {{fe}} bash -c 'node --test scripts/icons.test.mjs && node scripts/icons.mjs --check'
+
 # Run the front-end unit and integration tests (Vitest)
 web-test: web-deps
     {{fe}} bash -c 'for project in ui app portal; do npx ng test "$project" --watch=false || exit 1; done'
@@ -229,19 +241,26 @@ web-licenses: web-build
 e2e *args: web-deps
     {{pw}} npx playwright test {{args}}
 
-# (L12: the real Gantt page, its API mocked, 5,000 tickets and 2,000
-# dependencies, every scale, medians of three runs; web/dist/bench/ gets
-# gantt.json, gantt.md, screenshots and a Chromium trace, gantt.md also the
-# CI job's summary. Fails when a median misses the gate, after the report.)
-# Measure the Gantt's rendering and check it against the gate
-gantt-bench: web-deps
+# (The real pages, their API mocked, medians of three runs: the Gantt with
+# 5,000 tickets and 2,000 dependencies (L12), the heatmap with 200 resources
+# and the cold initial load over a standard connection (L17-US01); FILTER
+# picks some, such as heatmap. web/dist/bench/ gets a JSON and a Markdown
+# report per bench, screenshots and a Chromium trace; the Markdown reports
+# are also the CI job's summary. Fails when a median misses its gate, after
+# the reports.)
+# Measure the front end's rendering and loading against the gates of §19
+web-bench *filter: web-deps
     rm -rf web/dist/bench
-    status=0; {{pw}} npx playwright test --config playwright.bench.config.ts || status=$?; \
-    if [ -f web/dist/bench/gantt.md ]; then \
-      cat web/dist/bench/gantt.md; \
-      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat web/dist/bench/gantt.md >> "$GITHUB_STEP_SUMMARY"; fi; \
-    fi; \
+    status=0; {{pw}} npx playwright test --config playwright.bench.config.ts {{filter}} || status=$?; \
+    for report in web/dist/bench/*.md; do \
+      [ -f "$report" ] || continue; \
+      cat "$report"; \
+      if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then cat "$report" >> "$GITHUB_STEP_SUMMARY"; fi; \
+    done; \
     exit $status
+
+# Measure the Gantt's rendering alone
+gantt-bench: (web-bench "gantt")
 
 # (none allowed in what ships; none high or critical in the build and test
 # tools, but the dated exceptions of web/audit-exceptions.json)
@@ -254,8 +273,8 @@ web-audit: web-deps
 # Accessibility checks only (axe-core in the end-to-end tests)
 a11y: (e2e "--grep" "axe-core")
 
-# Front-end quality gates: lint, translations, client, licenses, tests, e2e
-web-check: web-lint web-i18n client-check web-licenses web-test e2e
+# Front-end quality gates: lint, translations, icons, client, licenses, tests, e2e
+web-check: web-lint web-i18n icons-check client-check web-licenses web-test e2e
 
 # --- Production stack (deploy/compose.yaml) ------------------------------------
 # Run locally with compose.local.yaml: images built from the sources,
@@ -272,8 +291,49 @@ stack := "MLBPP_DOMAIN=localhost MLBPP_REGISTRY=mlbpp-local MLBPP_VERSION=local 
 # Lint the scripts (shellcheck) and the CI workflows (actionlint), validate the compose files
 deploy-lint: compose-secrets
     docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -no-color
-    docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 -x -P deploy/tests deploy/tests/*.sh deploy/scripts/*.sh deploy/postgres/*.sh scripts/*.sh backend/scripts/*.sh
+    docker run --rm -v "$PWD:/mnt:ro" -w /mnt koalaman/shellcheck:v0.11.0 -x -P deploy/tests deploy/tests/*.sh deploy/scripts/*.sh deploy/postgres/*.sh deploy/files-backup/*.sh deploy/observability/*.sh scripts/*.sh backend/scripts/*.sh
     {{stack}} --profile sso --profile observability config --quiet
+
+# Every variable read by the code or compose.yaml is in the configuration
+# reference (English and French) and in deploy/.env.example; every English
+# page has its French page; the guides' links lead somewhere; the acceptance
+# catalog is complete in both languages and its tests exist. The checks'
+# own tests run first.
+# Check the documentation against the code
+docs-check:
+    scripts/check-docs-test.sh
+    scripts/check-docs.sh
+    scripts/acceptance-test.sh
+    scripts/acceptance.sh check
+
+# VERSION: the release candidate deployed on acceptance. PREVIOUS: the
+# number of the previous round's issue, whose passed scenarios stay ticked,
+# but those of RERUN (scenario ids such as L05-US03, or packages such as
+# L05) touched by the fixes since. See docs/en/acceptance/README.md.
+# Open the checklist issue of an acceptance round (gh)
+acceptance-round version previous="" *rerun:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    previous=()
+    if [ -n "{{previous}}" ]; then
+        gh issue view "{{previous}}" --json body --jq .body > "$work/previous.md"
+        previous=("$work/previous.md")
+    fi
+    scripts/acceptance.sh round "{{version}}" "${previous[@]}" {{rerun}} > "$work/body.md"
+    gh label create acceptance --color D4C5F9 --description "Acceptance campaign of a release candidate" --force > /dev/null
+    gh issue create --title "Acceptance round: {{version}}" --label acceptance --body-file "$work/body.md"
+
+# The backup schedule and metrics, the alert rules (promtool), the
+# Alertmanager configuration (amtool), and the upgrade and rollback scripts.
+# Unit tests of the deployment's scripts and alerts (no stack needed)
+deploy-unit:
+    docker run --rm -v "$PWD:/repo:ro" -w /repo postgres:18 bash deploy/tests/backup-schedule.sh
+    docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.11.0 check rules backups.yml
+    docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.11.0 test rules backups.test.yml
+    deploy/tests/alertmanager-config.sh
+    deploy/tests/upgrade-rollback.sh
 
 # Create the missing secret files of the stack in deploy/secrets/
 compose-secrets:
@@ -283,13 +343,21 @@ compose-secrets:
 images-build:
     {{stack}} build web api worker mcp postgres
 
-# Push the production images as VERSION and latest (release workflow; needs a registry login)
+# (A release candidate, vX.Y.Z-rc.N, is tested on the acceptance
+# environment before the release: it never becomes `latest`.)
+# Push the production images as VERSION, and latest for a release (release workflow; needs a registry login)
 images-publish version registry="ghcr.io/argoleon":
     #!/usr/bin/env bash
     set -euo pipefail
-    [[ "{{version}}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be vX.Y.Z, got '{{version}}'" >&2; exit 1; }
+    tags=("{{version}}")
+    if [[ "{{version}}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+        tags+=(latest)
+    elif ! [[ "{{version}}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+        echo "version must be vX.Y.Z or vX.Y.Z-rc.N, got '{{version}}'" >&2
+        exit 1
+    fi
     for name in api worker mcp web postgres; do
-        for tag in "{{version}}" latest; do
+        for tag in "${tags[@]}"; do
             docker tag "mlbpp-local/mlbpp-$name:local" "{{registry}}/mlbpp-$name:$tag"
             docker push "{{registry}}/mlbpp-$name:$tag"
         done
@@ -320,6 +388,15 @@ compose-e2e *args: web-deps
     {{compose}} --profile e2e build e2e
     deploy/tests/e2e.sh "$@"
 
+# Screenshots of the user guide, in English and French, on the local
+# production stack started empty (just compose-reset, then compose-up):
+# demo members and data, then docs/<language>/user-guide/images/*.png.
+# Run again on the release branch before a release (docs/en/operations/go-live.md).
+[positional-arguments]
+docs-screenshots *args: web-deps
+    {{compose}} --profile e2e build e2e
+    deploy/tests/docs-screenshots.sh "$@"
+
 # What compose-test runs on the stack: the tests that need it (*-stack), and
 # each screen's axe-core pass in one theme and language, which loads it
 # behind nginx and its Content-Security-Policy. Every test, in every theme
@@ -330,10 +407,86 @@ stack_e2e := "--grep=-stack\\.spec\\.ts|light mode, fr .*axe-core"
 # Deployment tests: smoke, backups, scaling, optional profiles, end to end
 compose-test: compose-up
     deploy/tests/smoke.sh
+    deploy/scripts/environment.sh local check local
     deploy/tests/backup.sh
     deploy/tests/scale.sh
     deploy/tests/profiles.sh
     just compose-e2e {{quote(stack_e2e)}}
+
+# ENV is deploy/environments/ENV.conf (example.conf: SSH host, folder, URL,
+# profiles); VERSION a release (vX.Y.Z) or a release candidate (vX.Y.Z-rc.N),
+# whose images the release workflow published. On the machine,
+# deploy/scripts/upgrade.sh takes a backup and notes the restore point, then
+# deploys; the environment is checked from here afterwards.
+# See docs/en/operations/environments.md.
+# Deploy a version on an environment over SSH, then check it
+deploy env version:
+    deploy/scripts/environment.sh {{quote(env)}} deploy {{quote(version)}}
+
+# Goes back to the version before the last `just deploy`, data restored to
+# the restore point noted then: what was written since is LOST.
+# Roll an environment back to its previous version, then check it
+[confirm("Roll back, restoring the data of the last deployment's restore point? What was written since is lost. (y/N)")]
+rollback env:
+    deploy/scripts/environment.sh {{quote(env)}} rollback --yes
+
+# Services healthy on the images of VERSION (default: the deployed one),
+# version, TLS, security headers and routes, from outside.
+# Smoke test of an environment
+env-check env version="":
+    deploy/scripts/environment.sh {{quote(env)}} check {{quote(version)}}
+
+# CI reuses and saves its compiled dependencies like the Rust images'
+# (registry cache).
+# Build the load test tools (seed, load) in an image never published
+loadtest-image: ci-builder
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cache=()
+    if [ -n "${MLBPP_BUILD_CACHE:-}" ]; then
+        cache+=(--cache-from "type=registry,ref=$MLBPP_BUILD_CACHE:loadtest")
+        if [ "{{cache_write}}" = true ]; then
+            cache+=(--builder mlbpp-ci --cache-to "type=registry,ref=$MLBPP_BUILD_CACHE:loadtest,mode=max")
+        fi
+    fi
+    docker buildx build "${cache[@]}" --load -f deploy/docker/loadtest.Dockerfile -t mlbpp-local/loadtest:local .
+
+# SCALE full is the acceptance run of §19 (1,000 members, 300,000 tickets),
+# ci the reduced one of the CI (docs/en/developer-guide/load-tests.md).
+# THINK: how long a member waits between two requests, in seconds (people
+# at work: 5 to 15 s).
+# Load test on the local production stack; reports in deploy/build/loadtest/
+load-test scale="full" users="1000" rate="20" time="10m" think="5-15": compose-up loadtest-image
+    LOADTEST_THINK_TIME={{quote(think)}} deploy/tests/load.sh {{scale}} {{users}} {{rate}} {{time}}
+
+# The same scenarios and targets, with a small dataset and 30 members
+# who wait less, so that 90 s gather enough requests.
+# Reduced load test of the CI job "deploy"
+load-test-ci: (load-test "ci" "30" "10" "90s" "0.5-1.5")
+
+# TARGET: a time ('2026-12-21 14:30:00+00') to restore to; empty: the latest
+# transaction archived. It REPLACES the stack's data: see
+# docs/en/operations/backup-and-restore.md, "Restore".
+# Restore the local stack's database and files from their backups
+restore target="": compose-up
+    MLBPP_DOMAIN=localhost MLBPP_REGISTRY=mlbpp-local MLBPP_VERSION=local MLBPP_PUBLIC_PORT=:18443 BOOTSTRAP_ADMIN_EMAIL=root@example.test COMPOSE_FILE=deploy/compose.yaml:deploy/compose.local.yaml deploy/scripts/restore.sh {{ if target == "" { "" } else { "--target " + quote(target) } }} --yes
+
+# Restore drill (L17-US05): to a point in time, then to the latest
+# transaction after PostgreSQL was killed, as on a new machine; RPO and RTO
+# checked and written to deploy/build/restore/. It REPLACES the stack's
+# data. On the load test dataset (`just load-test` first), it is the timed
+# drill of docs/en/developer-guide/restore-drill.md.
+# Restore drill on the local stack
+restore-drill: compose-up
+    deploy/tests/restore.sh
+
+# Security scan of the stack (L17-US03): security headers and cookie flags,
+# then OWASP ZAP signed in as a tenant administrator (API from its OpenAPI
+# contract, application, portal, MCP), failing on any High alert. Reports in
+# deploy/build/dast/. It writes data into the stack: run it on one whose
+# data does not matter.
+dast: compose-up
+    deploy/tests/dast.sh
 
 # --- Continuous integration ---------------------------------------------------
 # GitHub Actions runs one job per ci-* recipe (.github/workflows/ci.yml) and
@@ -387,10 +540,10 @@ ci-builder:
 ci-backend: check deny contract-check-selftest contract-check
 
 # CI job "web": quality gates, vulnerabilities and accessibility of the front end
-ci-web: web-check web-audit gantt-bench
+ci-web: web-check web-audit web-bench
 
 # CI job "deploy": images, compose stack and end-to-end tests on it
-ci-deploy: ci-builder deploy-lint images-test compose-test
+ci-deploy: ci-builder deploy-lint docs-check deploy-unit images-test compose-test load-test-ci dast restore-drill
 
 # CI job "security": secrets in the repository
 ci-security: gitleaks

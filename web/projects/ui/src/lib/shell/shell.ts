@@ -1,5 +1,5 @@
 import { BreakpointObserver } from '@angular/cdk/layout';
-import { Component, DestroyRef, ElementRef, inject, input, viewChild } from '@angular/core';
+import { Component, DestroyRef, inject, input, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
@@ -12,6 +12,7 @@ import { filter, map } from 'rxjs';
 
 import { LanguageMenu } from './language-menu';
 import { NavItem } from './nav-item';
+import { SkipLink } from './skip-link';
 import { ThemeMenu } from './theme-menu';
 
 /** Below this width (M3 "compact" and "medium"), the drawer is modal. */
@@ -40,6 +41,7 @@ export const MODAL_DRAWER_QUERY = '(max-width: 839.98px)';
     MatToolbarModule,
     RouterLink,
     RouterLinkActive,
+    SkipLink,
     ThemeMenu,
     TranslocoPipe,
   ],
@@ -62,7 +64,6 @@ export class Shell {
   );
 
   private readonly drawer = viewChild.required(MatSidenav);
-  private readonly main = viewChild.required<ElementRef<HTMLElement>>('main');
 
   constructor() {
     // A modal drawer closes once the user has picked a destination.
@@ -80,11 +81,5 @@ export class Shell {
 
   protected openDrawer(): void {
     void this.drawer().open();
-  }
-
-  /** The skip link moves the focus without changing the URL. */
-  protected skipToMain(event: Event): void {
-    event.preventDefault();
-    this.main().nativeElement.focus();
   }
 }

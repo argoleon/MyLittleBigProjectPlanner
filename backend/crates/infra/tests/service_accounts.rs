@@ -340,3 +340,26 @@ async fn a_service_account_owns_tokens_of_its_tenant() {
     );
     tx.commit().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_service_account_shows_under_its_name_one_account_or_many_at_a_time() {
+    let db = TestDb::new().await;
+    let a = &db.tenant_a;
+    let admin = db.add_member(a, TenantRole::TenantAdmin).await.account_id;
+    let bot = create(&db, a, "Deploy bot", admin).await;
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let alone: Option<String> = sqlx::query_scalar("SELECT app_member_name($1)")
+        .bind(bot)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(alone.as_deref(), Some("Deploy bot"));
+    let many = infra::audit::names(&mut tx, &[bot, admin, bot]).await.unwrap();
+    assert_eq!(many.get(&bot).map(String::as_str), Some("Deploy bot"));
+    assert_eq!(many.get(&admin).map(String::as_str), Some("Test Member"));
+    tx.commit().await.unwrap();
+    // Another tenant does not see it.
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_b.id).await.unwrap();
+    assert!(infra::audit::names(&mut tx, &[bot]).await.unwrap().is_empty());
+    tx.commit().await.unwrap();
+}

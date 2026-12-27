@@ -24,6 +24,7 @@ const ATTACHMENT: IssueAttachment = {
   uploadedBy: { id: 'a1', name: 'Lucas Bernard' },
   createdAt: '2026-11-15T09:00:00Z',
   hasThumbnail: false,
+  visibility: 'internal',
   canDelete: true,
 };
 

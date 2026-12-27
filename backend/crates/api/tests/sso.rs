@@ -72,16 +72,16 @@ struct Landing {
     session: Option<String>,
 }
 
-/// Calls the API at `url` (absolute, on a tenant host) through the test server.
-async fn visit(api: &TestApi, url: &str) -> reqwest::Response {
+/// Calls the API at `url` (absolute, on a tenant host) through the test
+/// server, with the cookie `start` left in the browser, if any.
+async fn visit(api: &TestApi, url: &str, cookie: Option<&str>) -> reqwest::Response {
     let rest = url.split_once("://").unwrap().1;
     let (host, path) = rest.split_at(rest.find('/').unwrap());
-    browser()
-        .get(format!("{}{path}", api.base))
-        .header("host", host)
-        .send()
-        .await
-        .unwrap()
+    let mut request = browser().get(format!("{}{path}", api.base)).header("host", host);
+    if let Some(cookie) = cookie {
+        request = request.header("cookie", cookie);
+    }
+    request.send().await.unwrap()
 }
 
 fn landing(res: &reqwest::Response) -> Landing {
@@ -98,8 +98,9 @@ fn landing(res: &reqwest::Response) -> Landing {
     }
 }
 
-/// Leaves `tenant` for the provider: the provider's login page URL.
-async fn leave(api: &TestApi, tenant: &SeedTenant, provider: &str) -> String {
+/// Leaves `tenant` for the provider: the provider's login page URL, and the
+/// cookie the browser keeps meanwhile (`name=value`), if any.
+async fn leave(api: &TestApi, tenant: &SeedTenant, provider: &str) -> (String, Option<String>) {
     let res = browser()
         .get(format!(
             "{}/api/v1/auth/oidc/{provider}/start?returnUrl=%2Fgantt",
@@ -112,7 +113,13 @@ async fn leave(api: &TestApi, tenant: &SeedTenant, provider: &str) -> String {
     assert_eq!(res.status(), 303);
     let location = res.headers()["location"].to_str().unwrap().to_owned();
     assert!(location.starts_with(&testkit::oidc_issuer()), "{location}");
-    location
+    let cookie = res
+        .headers()
+        .get_all("set-cookie")
+        .iter()
+        .map(|v| v.to_str().unwrap().split(';').next().unwrap().to_owned())
+        .next();
+    (location, cookie)
 }
 
 /// The whole round trip of `user` through the provider.
@@ -122,7 +129,7 @@ async fn sign_in_through_provider(
     provider: &str,
     user: OidcUser,
 ) -> Landing {
-    let login_page = leave(api, tenant, provider).await;
+    let (login_page, cookie) = leave(api, tenant, provider).await;
     let back = testkit::provider_login(&login_page, user).await;
     assert!(
         back.starts_with(&format!(
@@ -131,7 +138,7 @@ async fn sign_in_through_provider(
         )),
         "{back}"
     );
-    landing(&visit(api, &back).await)
+    landing(&visit(api, &back, cookie.as_deref()).await)
 }
 
 fn sign_in_error(tenant: &SeedTenant, code: &str) -> String {
@@ -212,6 +219,7 @@ async fn an_invalid_used_or_foreign_state_is_rejected() {
         &visit(
             &api,
             "https://alpha.example.test/api/v1/auth/oidc/callback?state=forged&code=x",
+            None,
         )
         .await,
     );
@@ -219,12 +227,19 @@ async fn an_invalid_used_or_foreign_state_is_rejected() {
     assert!(forged.session.is_none());
 
     // A genuine answer, brought to another tenant: refused, and spent.
-    let login_page = leave(&api, &db.tenant_a, &provider).await;
+    let (login_page, cookie) = leave(&api, &db.tenant_a, &provider).await;
     let back = testkit::provider_login(&login_page, ALICE).await;
-    let foreign = landing(&visit(&api, &back.replace("alpha.example.test", "beta.example.test")).await);
+    let foreign = landing(
+        &visit(
+            &api,
+            &back.replace("alpha.example.test", "beta.example.test"),
+            None,
+        )
+        .await,
+    );
     assert_eq!(foreign.location, sign_in_error(&db.tenant_b, "auth.oidc_failed"));
     assert!(foreign.session.is_none());
-    let replayed = landing(&visit(&api, &back).await);
+    let replayed = landing(&visit(&api, &back, cookie.as_deref()).await);
     assert_eq!(
         replayed.location,
         sign_in_error(&db.tenant_a, "auth.oidc_failed"),
@@ -232,12 +247,44 @@ async fn an_invalid_used_or_foreign_state_is_rejected() {
     );
 
     // A fresh one works, once.
-    let login_page = leave(&api, &db.tenant_a, &provider).await;
+    let (login_page, cookie) = leave(&api, &db.tenant_a, &provider).await;
     let back = testkit::provider_login(&login_page, ALICE).await;
-    assert!(landing(&visit(&api, &back).await).session.is_some());
-    let again = landing(&visit(&api, &back).await);
+    assert!(
+        landing(&visit(&api, &back, cookie.as_deref()).await)
+            .session
+            .is_some()
+    );
+    let again = landing(&visit(&api, &back, cookie.as_deref()).await);
     assert_eq!(again.location, sign_in_error(&db.tenant_a, "auth.oidc_failed"));
     assert!(again.session.is_none());
+}
+
+#[tokio::test]
+async fn the_answer_of_the_provider_signs_in_the_browser_that_left_only() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let provider = add_provider(&api, &db.tenant_a).await;
+    add_member(&db, &db.tenant_a, ALICE.email, AccountType::Internal).await;
+    // An attacker signs in to the provider as themselves and brings the
+    // answer to a victim's browser: it must not open the attacker's session
+    // there (login CSRF, L17-US03).
+    let (login_page, cookie) = leave(&api, &db.tenant_a, &provider).await;
+    let cookie = cookie.expect("the browser keeps a cookie while away");
+    assert!(cookie.starts_with("mlbpp_oidc="), "{cookie}");
+    let back = testkit::provider_login(&login_page, ALICE).await;
+    let victim = landing(&visit(&api, &back, None).await);
+    assert_eq!(victim.location, sign_in_error(&db.tenant_a, "auth.oidc_failed"));
+    assert!(victim.session.is_none());
+    // Nor with another browser's cookie.
+    let (login_page, _) = leave(&api, &db.tenant_a, &provider).await;
+    let back = testkit::provider_login(&login_page, ALICE).await;
+    let other = landing(&visit(&api, &back, Some(&cookie)).await);
+    assert!(other.session.is_none());
+    // The browser that left signs in.
+    let (login_page, cookie) = leave(&api, &db.tenant_a, &provider).await;
+    let back = testkit::provider_login(&login_page, ALICE).await;
+    let landed = landing(&visit(&api, &back, cookie.as_deref()).await);
+    assert!(landed.session.is_some(), "{}", landed.location);
 }
 
 #[tokio::test]

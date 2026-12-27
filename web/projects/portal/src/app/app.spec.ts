@@ -8,6 +8,7 @@
  */
 import { HttpTestingController } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { Router } from '@angular/router';
 import { LocaleService } from 'ui';
 import { axeViolations } from 'ui/testing';
 
@@ -39,6 +40,39 @@ describe('Portal', () => {
     expect(text('main h1')).toBe('Welcome to the portal');
     expect(document.title).toBe('Welcome to the portal · Request portal');
     expect(element.querySelector('header .sign-in, header .account')).toBeNull();
+    expect(await axeViolations(element)).toEqual([]);
+  });
+
+  // The portal had none (RGAA 12.7, L17-US04).
+  it('starts with a skip link moving the focus to the main area, without navigating', async () => {
+    const { element } = await openPortal('/');
+    const skip = element.querySelector<HTMLAnchorElement>('a.skip-link')!;
+    expect(element.querySelector('a')).toBe(skip);
+    expect(skip.textContent).toBe('Skip to content');
+    skip.click();
+    expect(document.activeElement).toBe(element.querySelector('main'));
+    expect(TestBed.inject(Router).url).toBe('/');
+  });
+
+  // The accessibility statement (L17-US04), linked from every page.
+  it('links to the accessibility statement: the portal\'s, or the application\'s without a portal', async () => {
+    const home = await openPortal('/');
+    expect(home.element.querySelector('main + footer a.accessibility')?.getAttribute('href')).toBe('/accessibility');
+    TestBed.resetTestingModule();
+
+    const { element, text, router, settle } = await openSite(SIGNED_OUT);
+    const link = element.querySelector<HTMLAnchorElement>('main + footer a.accessibility')!;
+    expect(link.textContent?.trim()).toBe('Accessibility: partially compliant');
+    expect(link.getAttribute('href')).toBe('/it-support/accessibility');
+    link.click();
+    // The page is loaded lazily: as long as it takes.
+    await vi.waitFor(async () => {
+      await settle();
+      expect(router.url).toBe('/it-support/accessibility');
+      expect(text('main h1')).toBe('Accessibility statement');
+    });
+    expect(text('header .brand-name')).toBe('IT support');
+    expect(document.title).toBe('Accessibility statement · Request portal');
     expect(await axeViolations(element)).toEqual([]);
   });
 

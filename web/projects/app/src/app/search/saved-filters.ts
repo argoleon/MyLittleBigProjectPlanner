@@ -15,6 +15,7 @@ import {
   errorTranslationKey,
   isApiProblem,
   listSavedFilters,
+  IconPipe,
 } from 'ui';
 
 /**
@@ -25,7 +26,7 @@ import {
  */
 @Component({
   selector: 'app-saved-filters',
-  imports: [MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, RouterLink, TranslocoPipe],
+  imports: [IconPipe, MatButtonModule, MatIconModule, MatMenuModule, MatProgressBarModule, RouterLink, TranslocoPipe],
   templateUrl: './saved-filters.html',
   styleUrl: './saved-filters.scss',
 })

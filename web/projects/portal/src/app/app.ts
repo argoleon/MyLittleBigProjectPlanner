@@ -7,7 +7,7 @@ import { MatMenuModule } from '@angular/material/menu';
 import { MatToolbarModule } from '@angular/material/toolbar';
 import { RouterLink, RouterOutlet } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Api, LEAVE_APPLICATION, LanguageMenu, ThemeMenu, signOutOfPortal } from 'ui';
+import { Api, LEAVE_APPLICATION, LanguageMenu, SkipLink, ThemeMenu, signOutOfPortal } from 'ui';
 
 import { CurrentPortal } from './current-portal';
 
@@ -21,66 +21,9 @@ import { CurrentPortal } from './current-portal';
  */
 @Component({
   selector: 'portal-root',
-  imports: [LanguageMenu, MatButtonModule, MatDividerModule, MatIconModule, MatMenuModule, MatToolbarModule, RouterLink, RouterOutlet, ThemeMenu, TranslocoPipe],
+  imports: [LanguageMenu, MatButtonModule, MatDividerModule, MatIconModule, MatMenuModule, MatToolbarModule, RouterLink, RouterOutlet, SkipLink, ThemeMenu, TranslocoPipe],
   styleUrl: './app.scss',
-  template: `
-    <header>
-      <mat-toolbar class="top-bar">
-        @if (portal.appearance()?.logo; as logo) {
-          <img
-            class="brand-logo"
-            [src]="logo.url"
-            [width]="logo.width"
-            [height]="logo.height"
-            [alt]="'portalSite.logoAlt' | transloco: { name: brandName() }"
-          />
-        } @else {
-          <mat-icon class="brand-icon" aria-hidden="true">support_agent</mat-icon>
-        }
-        @if (brandName(); as name) {
-          <a class="brand-name" [routerLink]="['/', portal.slug()]">{{ name }}</a>
-        } @else {
-          <span class="brand-name">{{ 'app.portalName' | transloco }}</span>
-        }
-        <span class="spacer"></span>
-        <ui-language-menu />
-        <ui-theme-menu />
-        @if (portal.site(); as site) {
-          @if (portal.viewer(); as viewer) {
-            <button
-              matIconButton
-              type="button"
-              class="account"
-              [matMenuTriggerFor]="account"
-              [attr.aria-label]="'auth.account.menu' | transloco: { name: viewer.name }"
-            >
-              <mat-icon aria-hidden="true">account_circle</mat-icon>
-            </button>
-            <mat-menu #account="matMenu" xPosition="before">
-              <p class="who">{{ viewer.name }}</p>
-              <mat-divider />
-              <a mat-menu-item [routerLink]="['/', site.slug, 'requests']">
-                <mat-icon aria-hidden="true">list_alt</mat-icon>
-                <span>{{ 'portalRequests.title' | transloco }}</span>
-              </a>
-              <button mat-menu-item type="button" class="sign-out" (click)="signOut(site.slug)">
-                <mat-icon aria-hidden="true">logout</mat-icon>
-                <span>{{ 'auth.account.signOut' | transloco }}</span>
-              </button>
-            </mat-menu>
-          } @else {
-            <a matButton="filled" class="sign-in" [href]="portal.signInHref()">
-              <mat-icon aria-hidden="true">login</mat-icon>
-              {{ 'portalSite.signIn' | transloco }}
-            </a>
-          }
-        }
-      </mat-toolbar>
-    </header>
-    <main id="main" class="main">
-      <router-outlet />
-    </main>
-  `,
+  templateUrl: './app.html',
 })
 export class App {
   protected readonly portal = inject(CurrentPortal);

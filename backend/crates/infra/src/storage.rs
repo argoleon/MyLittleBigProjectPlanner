@@ -11,8 +11,10 @@
 //! storage at `S3_ENDPOINT`, plain HTTP inside the backend network.
 //!
 //! Every object of a tenant sits under its id: `<tenant>/uploads/<id>`,
-//! `<tenant>/thumbnails/<id>.png`, so a tenant's files are removed with its
-//! prefix.
+//! `<tenant>/files/<id>`, `<tenant>/thumbnails/<id>.png`, so a tenant's files
+//! are removed with its prefix. Browsers write to `uploads/` only, through a
+//! URL that works [`URL_LIFETIME`]: the scan copies an upload to `files/`
+//! first, and what it checked is what is served (L17-US03).
 
 use std::time::Duration;
 
@@ -46,9 +48,23 @@ pub enum StorageError {
     Status { status: u16, body: String },
 }
 
+/// Whether `key` is a file of `tenant`: every key starts with its tenant's
+/// id (uploads, thumbnails, logos, exports). A job of one tenant deletes no
+/// other file, whatever its payload says (L17-US02).
+pub fn of_tenant(tenant: Uuid, key: &str) -> bool {
+    key.strip_prefix(&format!("{tenant}/"))
+        .is_some_and(|rest| !rest.is_empty() && !rest.split('/').any(|part| part == ".." || part.is_empty()))
+}
+
 /// The key of an uploaded file of `tenant`.
 pub fn upload_key(tenant: Uuid, attachment: Uuid) -> String {
     format!("{tenant}/uploads/{attachment}")
+}
+
+/// The key of the scanned copy of an uploaded file of `tenant`: no
+/// presigned URL ever writes to it.
+pub fn file_key(tenant: Uuid, attachment: Uuid) -> String {
+    format!("{tenant}/files/{attachment}")
 }
 
 /// The key of the thumbnail of an attachment of `tenant`.
@@ -81,6 +97,13 @@ pub fn content_disposition(kind: &str, filename: &str) -> String {
 }
 
 /// The storage of attachments.
+/// An object of the bucket, as listed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StoredObject {
+    pub key: String,
+    pub size: u64,
+}
+
 #[derive(Clone)]
 pub struct Storage {
     /// The bucket as the services reach it.
@@ -285,6 +308,45 @@ impl Storage {
         }
     }
 
+    /// Copies `from` to `to` within the bucket, on the storage's side;
+    /// whether `from` existed.
+    pub async fn copy(&self, from: &str, to: &str) -> Result<bool, StorageError> {
+        let source = format!("/{}/{from}", self.bucket.name());
+        let mut action = self.bucket.put_object(Some(&self.credentials), to);
+        action.headers_mut().insert("x-amz-copy-source", source.clone());
+        let url = action.sign(URL_LIFETIME);
+        let mut request = Self::request(Method::PUT, &url, Bytes::new())?;
+        request.headers_mut().insert(
+            "x-amz-copy-source",
+            source
+                .parse()
+                .map_err(|_| StorageError::Request(format!("invalid key {from}")))?,
+        );
+        let response = self.send(request).await?;
+        match response.status() {
+            StatusCode::NOT_FOUND => Ok(false),
+            status if status.is_success() => {
+                // A copy can fail after its 200: the error is in the body.
+                let body = response
+                    .into_body()
+                    .collect()
+                    .await
+                    .map_err(|e| StorageError::Request(e.to_string()))?
+                    .to_bytes();
+                let body = String::from_utf8_lossy(&body);
+                if body.contains("<Error>") {
+                    Err(StorageError::Status {
+                        status: status.as_u16(),
+                        body: body.into_owned(),
+                    })
+                } else {
+                    Ok(true)
+                }
+            }
+            _ => Err(Self::failed(response).await),
+        }
+    }
+
     /// Removes `key`; nothing if it does not exist.
     pub async fn delete(&self, key: &str) -> Result<(), StorageError> {
         let url = self
@@ -302,7 +364,12 @@ impl Storage {
 
     /// The keys under `prefix`.
     pub async fn keys(&self, prefix: &str) -> Result<Vec<String>, StorageError> {
-        let mut keys = Vec::new();
+        Ok(self.objects(prefix).await?.into_iter().map(|o| o.key).collect())
+    }
+
+    /// The objects under `prefix`, with their size.
+    pub async fn objects(&self, prefix: &str) -> Result<Vec<StoredObject>, StorageError> {
+        let mut objects = Vec::new();
         let mut token: Option<String> = None;
         loop {
             let mut action: ListObjectsV2<'_> = self.bucket.list_objects_v2(Some(&self.credentials));
@@ -323,10 +390,13 @@ impl Storage {
                 .to_bytes();
             let listed = ListObjectsV2::parse_response(&String::from_utf8_lossy(&body))
                 .map_err(|e| StorageError::Request(e.to_string()))?;
-            keys.extend(listed.contents.into_iter().map(|c| c.key));
+            objects.extend(listed.contents.into_iter().map(|c| StoredObject {
+                key: c.key,
+                size: c.size.unwrap_or(0),
+            }));
             match listed.next_continuation_token {
                 Some(next) => token = Some(next),
-                None => return Ok(keys),
+                None => return Ok(objects),
             }
         }
     }
@@ -353,6 +423,27 @@ mod tests {
             "00000000-0000-0000-0000-000000000001/uploads/00000000-0000-0000-0000-000000000002"
         );
         assert!(thumbnail_key(tenant, file).starts_with(&format!("{tenant}/thumbnails/")));
+    }
+
+    #[test]
+    fn a_key_is_of_the_tenant_it_starts_with_and_of_no_other() {
+        let tenant = Uuid::now_v7();
+        let other = Uuid::now_v7();
+        let file = Uuid::now_v7();
+        assert!(of_tenant(tenant, &upload_key(tenant, file)));
+        assert!(of_tenant(tenant, &thumbnail_key(tenant, file)));
+        assert!(!of_tenant(other, &upload_key(tenant, file)));
+        for key in [
+            String::new(),
+            format!("{tenant}"),
+            format!("{tenant}/"),
+            format!("{tenant}x/uploads/{file}"),
+            format!("{tenant}/../{other}/uploads/{file}"),
+            format!("{tenant}//uploads"),
+            format!("/{tenant}/uploads/{file}"),
+        ] {
+            assert!(!of_tenant(tenant, &key), "{key}");
+        }
     }
 
     #[test]

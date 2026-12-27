@@ -6,7 +6,7 @@ import { MAT_DIALOG_DATA, MatDialogModule, MatDialogRef } from '@angular/materia
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
   Api,
@@ -19,6 +19,7 @@ import {
   fieldErrorTranslationKey,
   isApiProblem,
   listDashboardShareCandidates,
+  pickedFromList,
   removeDashboardShare,
   updateDashboardShare,
 } from 'ui';
@@ -135,8 +136,10 @@ export class ShareDashboardDialog {
     }
   }
 
-  protected async changeRole(share: DashboardShare, role: DashboardShareRole): Promise<void> {
-    if (role === share.role) return;
+  /** Saved only from its open list, not at each arrow key (RGAA 7.4). */
+  protected async changeRole(share: DashboardShare, change: MatSelectChange<DashboardShareRole>): Promise<void> {
+    const role = change.value;
+    if (!pickedFromList(change, share.role) || role === share.role) return;
     await this.run((saved) =>
       this.api.invoke(updateDashboardShare, { id: saved.id, shareId: share.id, 'If-Match': ifMatch(saved.version), body: { role } }),
     );

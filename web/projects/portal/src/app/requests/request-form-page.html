@@ -13,7 +13,7 @@
   }
 } @else if (requestType(); as type) {
   <h1 class="title">
-    <mat-icon class="type-icon" aria-hidden="true">{{ type.icon }}</mat-icon>
+    <mat-icon class="type-icon" aria-hidden="true">{{ type.icon | uiIcon }}</mat-icon>
     {{ type.name }}
   </h1>
   @if (type.description) {

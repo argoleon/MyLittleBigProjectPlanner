@@ -29,7 +29,10 @@
 
 .details {
   display: grid;
-  grid-template-columns: max-content 1fr;
+
+  // The terms take at most 40 % of a narrow screen and wrap; the values
+  // fill the rest (RGAA 10.11: nothing cut at 320 px wide).
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
   gap: var(--app-space-2) var(--app-space-4);
   margin: 0 0 var(--app-space-5);
   font: var(--mat-sys-body-medium);
@@ -40,6 +43,7 @@
 
   dd {
     margin: 0;
+    overflow-wrap: anywhere;
   }
 }
 
@@ -89,6 +93,7 @@
 
 .actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--app-space-2);
 }
 

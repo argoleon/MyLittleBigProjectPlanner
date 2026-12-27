@@ -76,6 +76,8 @@ The project follows **Gitflow**.
 
 The project is MIT. Only add dependencies under MIT, Apache-2.0, BSD, ISC, 0BSD, Zlib or Unicode-3.0 (the last two decided on 2026-11-09: permissive, and unavoidable in Rust through `foldhash` and the Unicode/ICU4X crates). Fonts may be OFL-1.1. Never add GPL, LGPL, AGPL, SSPL or commercial dependencies; `cargo-deny` and the npm license check fail the build otherwise. If a needed library has an incompatible license, stop and ask.
 
+Accepted Rust exceptions (decided 2026-12-18, `backend/deny.toml`): the load test tool Goose (crate `loadtest`, never shipped) brings `webpki-root-certs` under CDLA-Permissive-2.0 (Mozilla's root certificates, a permissive data license) and `chrono`, unmaintained (RUSTSEC-2026-0543). Both are scoped to that crate's dependencies and never reach the images, which build `api`, `worker` and `mcp` only.
+
 Accepted exception (decided 2026-11-09): npm packages that are build or test tools and never end up in the shipped bundles may also be under Python-2.0, MPL-2.0, CC-BY-4.0, BlueOak-1.0.0, CC0-1.0 or MIT-0. Today these are, among others, `argparse` (via ng-openapi-gen and Transloco's config tooling), `lightningcss` (via Vite), `axe-core` (accessibility tests), `caniuse-lite`, `lru-cache`, `sax`, `mdn-data` and the `@csstools/*` packages of stylelint. `just web-licenses` enforces it on the bundles themselves (esbuild metafiles of `ng build --stats-json`). Everything shipped stays limited to the list above.
 
 ## Backend rules (summary)

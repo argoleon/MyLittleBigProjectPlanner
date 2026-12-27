@@ -287,6 +287,43 @@ async fn an_account_without_password_needs_a_recent_sign_in_through_its_organiza
 }
 
 #[tokio::test]
+async fn one_organizations_identity_provider_does_not_erase_an_account_of_others() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let email = format!("sso-{}@alpha.test", Uuid::now_v7().simple());
+    let account = join(&db, &db.tenant_a, &email, None).await;
+    join(&db, &db.tenant_b, &email, None).await;
+    let body = json!({"confirmation": email});
+    // Alpha's identity provider vouches for alpha's members: the account
+    // also belongs to beta, whose data it would leave (L17-US03).
+    let sso = open(
+        &api,
+        account,
+        &db.tenant_a,
+        Proof {
+            second_factor: false,
+            sso: true,
+        },
+    )
+    .await;
+    let (status, problem) =
+        send(call(&api, &db.tenant_a, &sso, Method::POST, "/api/v1/me/erasure").json(&body)).await;
+    assert_problem(status, &problem, 403, "account.password_required");
+    let kept: Option<String> = infra::sqlx::query_scalar("SELECT email FROM account WHERE id = $1")
+        .bind(account)
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        kept.as_deref(),
+        Some(email.as_str()),
+        "the account is still there"
+    );
+    let (status, _) = send(call(&api, &db.tenant_a, &sso, Method::GET, "/api/v1/me")).await;
+    assert_eq!(status, 200, "still signed in");
+}
+
+#[tokio::test]
 async fn the_last_admin_of_a_tenant_cannot_erase_their_account() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;

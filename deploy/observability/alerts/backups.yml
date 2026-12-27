@@ -1,0 +1,123 @@
+# Alerts on the backups (L17-US05), from the metrics the backup and
+# files-backup services write (deploy/postgres/backup-lib.sh,
+# deploy/files-backup/files-backup.sh), collected by Alloy. Prometheus sends
+# them to Alertmanager, which emails ALERT_EMAIL_TO.
+#
+# Targets (specification §19): at most 15 minutes of data lost, a restore
+# in under 4 hours. Tested by deploy/observability/alerts/backups.test.yml
+# (`just alerts-test`).
+groups:
+  - name: backups
+    rules:
+      # --- Database (pgBackRest) ------------------------------------------
+
+      - alert: BackupRepositoryUnavailable
+        expr: mlbpp_backup_repository_up == 0
+        labels:
+          severity: critical
+        annotations:
+          summary: The pgBackRest repository does not answer
+          description: >-
+            pgBackRest could not read the repository or its stanza at the
+            last check: no backup nor WAL segment can be saved. See the logs
+            of the backup service and `pgbackrest info`.
+
+      - alert: BackupFailed
+        expr: >-
+          mlbpp_backup_last_failure_timestamp_seconds
+          > max without (type) (mlbpp_backup_last_success_timestamp_seconds)
+        labels:
+          severity: critical
+        annotations:
+          summary: The last scheduled database backup failed
+          description: >-
+            A scheduled pgBackRest backup failed and none succeeded since.
+            The next one runs at its time; see the logs of the backup service.
+
+      - alert: BackupTooOld
+        expr: >-
+          time() - max without (type) (mlbpp_backup_last_success_timestamp_seconds) > 26 * 3600
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: No database backup for more than 26 hours
+          description: >-
+            The newest pgBackRest backup ended {{ $value | humanizeDuration }}
+            ago; one runs every day. A restore would replay that much WAL.
+
+      - alert: WalArchivingFailing
+        expr: >-
+          mlbpp_wal_archive_last_failed_timestamp_seconds
+          > mlbpp_wal_archive_last_archived_timestamp_seconds
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: PostgreSQL cannot archive its WAL
+          description: >-
+            Archiving WAL segments to the pgBackRest repository fails: the
+            data written since the last segment archived would be lost, past
+            the 15 minutes of the target, and the WAL fills the disk.
+
+      - alert: BackupMetricsMissing
+        expr: >-
+          time() - mlbpp_backup_checked_timestamp_seconds > 900
+          or absent(mlbpp_backup_checked_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The database backups are not checked any more
+          description: >-
+            The backup service has not written its metrics for 15 minutes:
+            it is stopped, or its backup-metrics volume is not Alloy's.
+
+      # --- Files (files-backup) -------------------------------------------
+
+      - alert: FilesBackupBehind
+        expr: time() - mlbpp_files_backup_verified_timestamp_seconds > 1800
+        labels:
+          severity: critical
+        annotations:
+          summary: The files written to the storage no longer reach their backup
+          description: >-
+            The canary written to the storage every few minutes last reached
+            the files-backup volume {{ $value | humanizeDuration }} ago.
+
+      - alert: FilesBackupStopped
+        expr: mlbpp_files_backup_up == 0
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: The copy of the files to their backup stopped
+          description: >-
+            `weed filer.backup` does not run in the files-backup service.
+            See its logs.
+
+      - alert: FilesBackupPruneLate
+        expr: >-
+          mlbpp_files_backup_pruned_timestamp_seconds > 0
+          and time() - mlbpp_files_backup_pruned_timestamp_seconds > 2 * 86400
+        labels:
+          severity: warning
+        annotations:
+          summary: Deleted files are not expired from the backup
+          description: >-
+            The daily pass setting deleted files aside and expiring them has
+            not run for two days: erased files stay in the backup longer than
+            FILES_BACKUP_RETENTION_DAYS.
+
+      - alert: FilesBackupMetricsMissing
+        expr: >-
+          time() - mlbpp_files_backup_checked_timestamp_seconds > 900
+          or absent(mlbpp_files_backup_checked_timestamp_seconds)
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: The file backup is not checked any more
+          description: >-
+            The files-backup service has not written its metrics for 15
+            minutes: it is stopped, or its backup-metrics volume is not Alloy's.

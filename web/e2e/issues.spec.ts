@@ -454,11 +454,12 @@ async function mockAttachments(page: Page) {
     uploadedBy: { id: 'a1', name: 'Lucas Bernard' },
     createdAt: '2026-11-10T09:00:00Z',
     hasThumbnail: false,
+    visibility: 'internal',
     canDelete: true,
     ...rest,
   });
   const files = [file('plan', {}), file('infected', { name: 'invoice.exe', status: 'infected', signature: 'Eicar-Test-Signature', canDelete: false })];
-  const sent: { body: unknown; uploaded: string[] } = { body: null, uploaded: [] };
+  const sent: { body: unknown; uploaded: string[]; changed: unknown } = { body: null, uploaded: [], changed: null };
   await page.route(`**/api/v1/issues/${ISSUE.id}/attachments`, (route) => {
     if (route.request().method() === 'POST') {
       sent.body = route.request().postDataJSON();
@@ -473,6 +474,11 @@ async function mockAttachments(page: Page) {
   await page.route(`**/api/v1/issues/${ISSUE.id}/attachments/notes/uploaded`, (route) =>
     route.fulfill({ json: file('notes', { name: 'notes.txt', status: 'scanning' }) }),
   );
+  await page.route(`**/api/v1/issues/${ISSUE.id}/attachments/plan`, (route) => {
+    sent.changed = route.request().postDataJSON();
+    files[0] = file('plan', { visibility: 'public' });
+    return route.fulfill({ json: files[0] });
+  });
   return sent;
 }
 
@@ -513,6 +519,13 @@ test('a member attaches a file, sent straight to the storage, then scanned', asy
   await expect(card.locator('[data-status="scanning"] .scan')).toHaveText('Scanning');
   expect(sent.body).toEqual({ name: 'notes.txt', size: 12, mediaType: 'text/plain' });
   expect(sent.uploaded).toEqual(['PUT']);
+  // Internal until shown on the portal (L17-US03).
+  const plan = card.locator('.file').filter({ hasText: 'plan.pdf' });
+  await expect(plan.locator('.visibility')).toHaveText('Internal');
+  await card.getByRole('button', { name: 'Show plan.pdf on the portal' }).click();
+  await expect(plan.locator('.visibility')).toHaveText('Public');
+  expect(sent.changed).toEqual({ visibility: 'public' });
+  await expect(card.getByRole('button', { name: 'Hide plan.pdf from the portal' })).toBeVisible();
 });
 
 test('a member comments with a mention picked with the keyboard', async ({ page }) => {

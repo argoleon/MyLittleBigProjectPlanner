@@ -54,6 +54,12 @@ export const routes: Routes = [
     loadComponent: () => import('./oauth/authorize-page').then((m) => m.AuthorizePage),
   },
   {
+    // The accessibility statement (L17-US04), linked from every page.
+    path: 'accessibility',
+    title: 'accessibility.title',
+    loadComponent: () => import('./accessibility/accessibility-page').then((m) => m.AccessibilityPage),
+  },
+  {
     path: '',
     component: MainLayout,
     canActivate: [authGuard],
@@ -355,6 +361,11 @@ export const routes: Routes = [
             path: 'forced-overloads',
             title: 'admin.tabs.forcedOverloads',
             loadComponent: () => import('./admin/forced-overloads-tab').then((m) => m.ForcedOverloadsTab),
+          },
+          {
+            path: 'themes',
+            title: 'admin.tabs.themes',
+            loadComponent: () => import('./admin/themes-tab').then((m) => m.ThemesTab),
           },
           {
             path: 'quotas',

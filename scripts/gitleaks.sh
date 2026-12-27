@@ -6,7 +6,8 @@
 #    bytes (generated on the fly, so nothing secret-looking is ever
 #    committed here), and the scan must fail on it;
 # 2. scans the whole git history of this repository, then the changes not
-#    committed yet. False positives go to .gitleaksignore or get an inline
+#    committed yet. False positives go to .gitleaks.toml (by file and value,
+#    never by commit: the ids change if the history is rewritten) or get an inline
 #    `gitleaks:allow` comment with the reason.
 set -euo pipefail
 

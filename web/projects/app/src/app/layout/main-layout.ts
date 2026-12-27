@@ -9,6 +9,7 @@ import {
   Realtime,
   Api,
   AuthService,
+  HelpMenu,
   Language,
   LocaleService,
   Shell,
@@ -22,12 +23,13 @@ import {
 import { MyAccount } from '../account/my-account';
 import { NAVIGATION } from '../navigation';
 import { NotificationBell } from '../notifications/notification-bell';
+import { AppThemes } from '../themes/app-themes';
 import { MfaDialog } from './mfa-dialog';
 
 /** Frame of the screens of signed-in members: navigation, top app bar, account. */
 @Component({
   selector: 'app-main-layout',
-  imports: [AccountMenu, NotificationBell, RouterOutlet, Shell, TenantSwitcher],
+  imports: [AccountMenu, HelpMenu, NotificationBell, RouterOutlet, Shell, TenantSwitcher],
   template: `
     <ui-shell [navItems]="navigation()">
       <ui-tenant-switcher
@@ -37,15 +39,18 @@ import { MfaDialog } from './mfa-dialog';
         (switched)="switchTo($event)"
       />
       @if (auth.session(); as session) {
-        <app-notification-bell uiShellTopBar />
-        <ui-account-menu
-          uiShellTopBar
-          [displayName]="session.account.displayName"
-          [email]="session.account.email"
-          (signOut)="auth.signOut()"
-          (account)="router.navigate(['/account'])"
-          (security)="openSecurity()"
-        />
+        <!-- One projected node: with two, both would land in the main content. -->
+        <ng-container uiShellTopBar>
+          <ui-help-menu />
+          <app-notification-bell />
+          <ui-account-menu
+            [displayName]="session.account.displayName"
+            [email]="session.account.email"
+            (signOut)="auth.signOut()"
+            (account)="router.navigate(['/account'])"
+            (security)="openSecurity()"
+          />
+        </ng-container>
       }
       <router-outlet />
     </ui-shell>
@@ -74,6 +79,10 @@ export class MainLayout {
     // The account's language and time zone; the device's until loaded, or
     // if the API cannot answer.
     this.myAccount.load().catch(() => undefined);
+    // The theme chosen in this organization; the last one shown until then.
+    inject(AppThemes)
+      .load()
+      .catch(() => undefined);
     inject(LocaleService)
       .picked.pipe(takeUntilDestroyed())
       .subscribe((language) => this.keepLanguage(language));

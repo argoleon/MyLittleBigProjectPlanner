@@ -1,0 +1,15 @@
+# Dynamic configuration of Traefik (file provider), for every route of the
+# HTTPS entrypoint: the API, the MCP server, the applications and the files.
+# Each service adds its own headers on top (Content-Security-Policy of the
+# applications in deploy/docker/nginx/security-headers.conf, sandbox of the
+# files in compose.yaml). Specification §14; checked by deploy/tests/smoke.sh.
+http:
+  middlewares:
+    security-headers:
+      headers:
+        # HSTS for a year, tenants' subdomains included. Preloading is left
+        # to the operator: it binds the domain for months.
+        stsSeconds: 31536000
+        stsIncludeSubdomains: true
+        contentTypeNosniff: true
+        referrerPolicy: strict-origin-when-cross-origin

@@ -388,11 +388,14 @@ pub struct ArrivalParams {
     tag = crate::auth::TAG,
     operation_id = "finishTenantSwitch",
     summary = "Arrive in another tenant",
-    description = "A browser navigation, to the link of `POST /me/switch`. The token must be \
+    description = "A browser navigation, to the link of `POST /me/switch`, not from another \
+                   site (`Sec-Fetch-Site: cross-site`). The token must be \
                    unused, less than 60 seconds old and issued for this tenant, to an active \
                    internal member of it. The tenant's policy applies: when it requires its \
                    identity provider, the browser goes to the sign-in page with \
-                   `?error=auth.sso_required`; otherwise a session opens (cookies) and the \
+                   `?error=auth.sso_required`; when the session left was opened through the \
+                   other tenant's identity provider, with `?error=auth.switch_sign_in`; \
+                   otherwise a session opens (cookies) and the \
                    browser goes to the application, which asks for a verification code when \
                    the account has two-step verification and the session left did not check \
                    it. Any other failure: the sign-in page with `?error=auth.switch_failed`.",
@@ -414,6 +417,15 @@ pub async fn arrive(
 ) -> Result<Response, Problem> {
     let auth: &Auth = &state.auth;
     let slug = tx.slug().to_owned();
+    // The switcher navigates from a tenant of the same site. A link sent
+    // from elsewhere, even through redirects, would sign the browser in to
+    // the account that issued it (login CSRF, L17-US03): browsers say so in
+    // Sec-Fetch-Site. A browser that sends none is let through.
+    let site = headers.get("sec-fetch-site").and_then(|v| v.to_str().ok());
+    if site == Some("cross-site") {
+        tracing::warn!("tenant switch link followed from another site");
+        return Ok(sign_in_error(auth, &slug, ErrorCode::AuthSwitchFailed));
+    }
     let pending = match &params.token {
         Some(token) => auth.switches.take(token).await?,
         None => None,
@@ -445,6 +457,11 @@ pub async fn arrive(
         SwitchOutcome::SignInThroughProvider => {
             tx.commit().await?;
             return Ok(sign_in_error(auth, &slug, ErrorCode::AuthSsoRequired));
+        }
+        SwitchOutcome::SignIn => {
+            tx.commit().await?;
+            tracing::info!(account = %member.account_id, "tenant switch after another tenant's SSO: sign in");
+            return Ok(sign_in_error(auth, &slug, ErrorCode::AuthSwitchSignIn));
         }
         SwitchOutcome::Session(stage) => stage,
     };

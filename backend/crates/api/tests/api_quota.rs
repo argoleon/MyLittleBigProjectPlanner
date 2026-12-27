@@ -239,6 +239,39 @@ async fn requests_without_a_valid_credential_are_limited_per_address() {
 }
 
 #[tokio::test]
+async fn a_made_up_credential_on_a_public_route_is_counted_per_address() {
+    let db = TestDb::new().await;
+    let api = start(&db, ApiLimits { address: 3, ..ROOMY }).await;
+    let t = &db.tenant_a;
+    // Any Authorization header or session cookie used to leave the address
+    // uncounted, and public routes never check one (L17-US03).
+    let register = |credential: (&'static str, &'static str)| {
+        api.anonymous(Method::POST, t, "/api/oauth/register")
+            .header(credential.0, credential.1)
+            .header("x-forwarded-for", "192.0.2.90")
+            .json(&json!({"client_name": "Flood", "redirect_uris": ["https://flood.example/cb"]}))
+    };
+    let mut statuses = Vec::new();
+    for credential in [
+        ("authorization", "Bearer made-up"),
+        ("cookie", "mlbpp_session=made-up"),
+        ("authorization", "Bearer made-up"),
+        ("authorization", "Bearer made-up"),
+    ] {
+        statuses.push(register(credential).send().await.unwrap().status().as_u16());
+    }
+    assert_eq!(statuses, [201, 201, 201, 429]);
+    // A signed-in member from the same address carries on.
+    let res = api
+        .request(Method::GET, t, "/api/v1/me")
+        .header("x-forwarded-for", "192.0.2.90")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(res.status(), 200);
+}
+
+#[tokio::test]
 async fn an_oauth_application_is_limited_per_grant_across_its_access_tokens() {
     const REDIRECT: &str = "https://app.example/callback";
     const VERIFIER: &str = "a-pkce-verifier-of-the-test-client-long-enough-0123456789";

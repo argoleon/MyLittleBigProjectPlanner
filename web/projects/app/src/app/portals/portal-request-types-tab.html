@@ -44,7 +44,7 @@
           <th mat-header-cell *matHeaderCellDef scope="col">{{ 'portals.requestTypes.columns.name' | transloco }}</th>
           <td mat-cell *matCellDef="let item">
             <div class="name-cell">
-              <mat-icon class="type-icon" aria-hidden="true">{{ item.icon }}</mat-icon>
+              <mat-icon class="type-icon" aria-hidden="true">{{ item.icon | uiIcon }}</mat-icon>
               <div>
                 <div class="name">{{ item.name }}</div>
                 @if (item.description) {

@@ -25,6 +25,7 @@ import {
   setPortalStatusLabels,
   translationsForm,
   translationsValue,
+  IconPipe,
 } from 'ui';
 
 import { placeApiErrors } from '../configuration/form-errors';
@@ -47,6 +48,7 @@ interface Notice {
 @Component({
   selector: 'app-portal-request-types-tab',
   imports: [
+    IconPipe,
     CdkDrag,
     CdkDragHandle,
     CdkDropList,

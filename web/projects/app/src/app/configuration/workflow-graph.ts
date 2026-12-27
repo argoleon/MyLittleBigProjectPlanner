@@ -33,7 +33,7 @@ import { NODE, layoutWorkflow } from './workflow-layout';
       }
       @for (node of layout().statuses; track node.status.id) {
         <g [attr.transform]="'translate(' + node.x + ' ' + node.y + ')'" [attr.data-category]="node.category" [class.apart]="node.apart">
-          <rect [attr.width]="width" [attr.height]="height" rx="12" class="node" />
+          <rect [attr.width]="width" [attr.height]="height" class="node" />
           <text [attr.x]="width / 2" [attr.y]="height / 2" class="node-label" text-anchor="middle" dominant-baseline="central">
             {{ node.status.labelTranslations | translated }}
           </text>

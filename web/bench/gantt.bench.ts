@@ -18,6 +18,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { mockApi } from '../e2e/fixtures';
+import { type Stats, addDays, median, nextFrames, random, round, scrollFrames, stats } from './measure';
 
 const SCALES = ['week', 'day', 'month', 'quarter'] as const;
 const PROJECTS = 50;
@@ -42,14 +43,8 @@ const GATE = {
 };
 /** A frame over this is slow. */
 const SLOW_MS = 50;
+const TIMELINE = 'ui-gantt-timeline .scroller';
 const QUERY = 'project IN descendantsOf("PORTF-BENCH") ORDER BY start';
-
-interface Stats {
-  readonly count: number;
-  readonly p50: number;
-  readonly p95: number;
-  readonly max: number;
-}
 
 interface Run {
   readonly firstRender: number;
@@ -73,43 +68,6 @@ interface ScaleResult {
 }
 
 const results: ScaleResult[] = [];
-
-declare global {
-  interface Window {
-    /** When the Gantt's answer came, in ms since the navigation (set below). */
-    benchAnsweredAt?: number;
-    /** Long animation frames, from the start (set below). */
-    benchLongFrames?: number[];
-  }
-}
-
-function stats(values: readonly number[]): Stats {
-  if (values.length === 0) return { count: 0, p50: 0, p95: 0, max: 0 };
-  const sorted = [...values].sort((a, b) => a - b);
-  const at = (q: number) => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))];
-  return { count: values.length, p50: at(0.5), p95: at(0.95), max: sorted[sorted.length - 1] };
-}
-
-const median = (values: readonly number[]) => stats(values).p50;
-const round = (value: number) => Math.round(value * 100) / 100;
-
-/** `iso` moved by `days`. */
-function addDays(iso: string, days: number): string {
-  const date = new Date(`${iso}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() + days);
-  return date.toISOString().slice(0, 10);
-}
-
-/** A deterministic pseudo-random sequence (mulberry32). */
-function random(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 /** The Gantt API's answer: 50 projects of 100 tickets over two years, some milestones, 2,000 dependencies, some not met. */
 function syntheticAnswer(): object {
@@ -175,43 +133,6 @@ function syntheticAnswer(): object {
 
 const ANSWER = syntheticAnswer();
 
-/** Scrolls the timeline by (`dx`, `dy`) on each of `count` animation frames: the intervals between them. */
-function scrollFrames(page: Page, count: number, dx: number, dy: number): Promise<number[]> {
-  return page.evaluate(
-    ([count, dx, dy]) =>
-      new Promise<number[]>((resolve) => {
-        const scroller = document.querySelector<HTMLElement>('ui-gantt-timeline .scroller');
-        if (!scroller) throw new Error('no timeline');
-        const stamps: number[] = [];
-        const step = (time: number) => {
-          stamps.push(time);
-          if (stamps.length > count) {
-            resolve(stamps.slice(1).map((stamp, index) => stamp - stamps[index]));
-            return;
-          }
-          scroller.scrollTop += dy;
-          scroller.scrollLeft += dx;
-          requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      }),
-    [count, dx, dy] as const,
-  );
-}
-
-/** Waits for `count` animation frames. */
-function nextFrames(page: Page, count = 2): Promise<void> {
-  return page.evaluate(
-    (count) =>
-      new Promise<void>((resolve) => {
-        let left = count;
-        const tick = () => (--left <= 0 ? resolve() : requestAnimationFrame(tick));
-        requestAnimationFrame(tick);
-      }),
-    count,
-  );
-}
-
 /** The rows of the table part in the page now. */
 const rowsInPage = (page: Page) => page.locator('app-gantt-page .body [role="row"]').count();
 
@@ -261,9 +182,9 @@ async function measure(page: Page, scale: string, out: string, extras: { screens
   await nextFrames(page);
   // Frame by frame: down, right, back up and left together.
   const intervals = [
-    ...(await scrollFrames(page, 120, 0, 120)),
-    ...(await scrollFrames(page, 120, 60, 0)),
-    ...(await scrollFrames(page, 120, -40, -200)),
+    ...(await scrollFrames(page, TIMELINE, 120, 0, 120)),
+    ...(await scrollFrames(page, TIMELINE, 120, 60, 0)),
+    ...(await scrollFrames(page, TIMELINE, 120, -40, -200)),
   ];
   let rows = await rowsInPage(page);
   // Jumps across the timeline.

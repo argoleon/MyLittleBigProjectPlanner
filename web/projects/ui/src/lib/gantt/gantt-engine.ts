@@ -64,6 +64,7 @@ import {
   ganttTicks,
   timelineRange,
 } from './gantt-time';
+import { THEME_ATTRIBUTES } from '../theming/theme.service';
 
 /** The canvases, bottom to top. */
 export type GanttLayer = 'grid' | 'links' | 'bars' | 'overlay';
@@ -194,6 +195,7 @@ export class GanttEngine {
   private weekWidth = 48;
   private metrics: GanttMetrics = { rowHeight: 36, dayWidth: 48 / 7, origin: 0 };
   private theme: GanttTheme | null = null;
+  private barCorner = 6;
   private readonly canvases = new Map<GanttLayer, HTMLCanvasElement>();
   private readonly probe: HTMLElement;
   private readonly dirty = new Set<GanttLayer>();
@@ -260,7 +262,7 @@ export class GanttEngine {
       const theme = new MutationObserver(repaint);
       theme.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['data-theme'],
+        attributeFilter: THEME_ATTRIBUTES,
       });
       this.cleanups.push(() => theme.disconnect());
     }
@@ -343,7 +345,7 @@ export class GanttEngine {
     return this.metrics;
   }
 
-  /** Reads the theme's colors and fonts again, and redraws. */
+  /** Reads the theme's colors, fonts and sizes again, and redraws. */
   refreshTheme(): void {
     this.theme = null;
     this.readSizes();
@@ -627,6 +629,7 @@ export class GanttEngine {
   private readSizes(): void {
     this.rowHeight = sizeToken(this.elements.scroller, '--app-gantt-row-height', 36);
     this.weekWidth = sizeToken(this.elements.scroller, '--app-gantt-week-width', 48);
+    this.barCorner = sizeToken(this.elements.scroller, '--app-gantt-bar-corner', 6);
   }
 
   /** The metrics and the size of the timeline, from the rows and the scale. */
@@ -805,9 +808,9 @@ export class GanttEngine {
       const row = this.rows[r];
       const box = this.screenBox(r, view);
       if (!box || box.x + box.width < 0 || box.x > view.width) continue;
-      const radius = Math.min(box.height / 2, 6);
+      const radius = Math.min(box.height / 2, this.barCorner);
       if (row.kind === 'group') {
-        summaries.roundRect(box.x, box.y, box.width, box.height, box.height / 2);
+        summaries.roundRect(box.x, box.y, box.width, box.height, radius);
       } else if (row.kind === 'milestone') {
         const cx = box.x + box.width / 2;
         const cy = box.y + box.height / 2;
@@ -908,7 +911,7 @@ export class GanttEngine {
       const target = linking.target === null ? null : this.screenBox(linking.target, view);
       if (target) {
         context.beginPath();
-        context.roundRect(target.x - 3, target.y - 3, target.width + 6, target.height + 6, 6);
+        context.roundRect(target.x - 3, target.y - 3, target.width + 6, target.height + 6, this.barCorner);
         context.stroke();
       }
     }
@@ -940,7 +943,7 @@ export class GanttEngine {
       path.lineTo(x, cy);
       path.closePath();
     } else {
-      path.roundRect(x, y, box.width, box.height, Math.min(box.height / 2, 6));
+      path.roundRect(x, y, box.width, box.height, Math.min(box.height / 2, this.barCorner));
     }
     context.setLineDash([4, 3]);
     context.lineWidth = 2;

@@ -499,6 +499,67 @@ async fn wrong_verifiers_reused_codes_and_unregistered_addresses_are_refused() {
 }
 
 #[tokio::test]
+async fn a_loopback_address_never_hides_another_host() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let session = admin(&api, t);
+    let (client_id, _) = register(&api, t, "public").await;
+    // `http://127.0.0.1/cb` is registered: a browser sent to this address
+    // goes to evil.example, 127.0.0.1:1 being user info (L17-US03).
+    for evil in [
+        "http://127.0.0.1:1@evil.example/cb",
+        "http://[::1]:1@evil.example/cb",
+    ] {
+        let mut asked = request(&client_id, "tickets:read");
+        asked["redirect_uri"] = json!(evil);
+        let (status, problem) = send(with_session(
+            &api,
+            t,
+            &session,
+            Method::GET,
+            &format!("/api/v1/oauth/authorization?{}", query(&asked)),
+        ))
+        .await;
+        assert_eq!(
+            (status, problem["code"].as_str()),
+            (400, Some("oauth.invalid_redirect_uri")),
+            "{evil}: {problem}"
+        );
+        // Nor is a malformed request sent back there.
+        asked["response_type"] = json!("token");
+        let (status, answer) = send(with_session(
+            &api,
+            t,
+            &session,
+            Method::GET,
+            &format!("/api/v1/oauth/authorization?{}", query(&asked)),
+        ))
+        .await;
+        assert!(
+            !answer.to_string().contains("evil.example"),
+            "{evil}: {status} {answer}"
+        );
+        asked["response_type"] = json!("code");
+        let (status, problem) = send(
+            with_session(&api, t, &session, Method::POST, "/api/v1/oauth/authorization")
+                .json(&json!({"request": asked, "approve": true})),
+        )
+        .await;
+        assert_eq!(
+            (status, problem["code"].as_str()),
+            (400, Some("oauth.invalid_redirect_uri")),
+            "{evil}: {problem}"
+        );
+    }
+    // The port of the machine itself still varies.
+    let mut native = request(&client_id, "tickets:read");
+    native["redirect_uri"] = json!("http://127.0.0.1:51234/cb");
+    let to = decide(&api, t, &session, &native, true).await;
+    assert!(to.starts_with("http://127.0.0.1:51234/cb?"), "{to}");
+}
+
+#[tokio::test]
 async fn a_refusal_sends_access_denied() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;
@@ -694,6 +755,35 @@ async fn codes_and_tokens_work_in_their_tenant_only() {
     let access = tokens["access_token"].as_str().unwrap();
     assert_eq!(me_with(&api, a, access).await, 200);
     assert_eq!(me_with(&api, b, access).await, 401);
+}
+
+#[tokio::test]
+async fn an_address_registers_a_bounded_number_of_applications() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let register = |ip: &'static str| {
+        send(
+            api.anonymous(Method::POST, t, "/api/oauth/register")
+                .header("x-forwarded-for", ip)
+                .json(
+                    &json!({"client_name": "Assistant", "redirect_uris": ["https://assistant.example/cb"]}),
+                ),
+        )
+    };
+    // Unbounded, anyone could fill a tenant with clients (L17-US03).
+    for _ in 0..domain::oauth::MAX_REGISTRATIONS_PER_ADDRESS {
+        let (status, client) = register("192.0.2.70").await;
+        assert_eq!(status, 201, "{client}");
+    }
+    let (status, refused) = register("192.0.2.70").await;
+    assert_eq!(
+        (status, refused["code"].as_str()),
+        (429, Some("too_many_requests")),
+        "{refused}"
+    );
+    let (status, client) = register("192.0.2.71").await;
+    assert_eq!(status, 201, "another address: {client}");
 }
 
 #[tokio::test]

@@ -220,6 +220,31 @@ async fn five_failures_on_an_email_block_its_sign_in_for_a_while() {
 }
 
 #[tokio::test]
+async fn parallel_guesses_get_no_more_tries_than_one_after_another() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
+    // Counted before checking, not after (L17-US03): a burst of guesses
+    // from many addresses gets the 5 tries of the email, no more.
+    let mut guesses = tokio::task::JoinSet::new();
+    for i in 0..30 {
+        let request = api
+            .anonymous(Method::POST, &db.tenant_a, SIGN_IN)
+            .header("x-forwarded-for", format!("198.51.100.{}", 10 + i))
+            .json(&json!({"email": member.email, "password": format!("wrong guess number {i}")}));
+        guesses.spawn(async move { request.send().await.unwrap().status().as_u16() });
+    }
+    let mut statuses = Vec::new();
+    while let Some(status) = guesses.join_next().await {
+        statuses.push(status.unwrap());
+    }
+    let checked = statuses.iter().filter(|s| **s == 401).count();
+    let refused = statuses.iter().filter(|s| **s == 429).count();
+    assert!(checked <= 5, "{checked} passwords checked: {statuses:?}");
+    assert_eq!(checked + refused, 30, "{statuses:?}");
+}
+
+#[tokio::test]
 async fn a_success_clears_the_failures_of_the_email() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;

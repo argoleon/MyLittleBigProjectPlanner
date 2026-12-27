@@ -201,3 +201,30 @@ async fn the_export_ready_preference_is_kept() {
     );
     tx.commit().await.unwrap();
 }
+
+/// Purging an export of tenant A never removes a file of tenant B, even
+/// when the job names it (L17-US02-T02).
+#[tokio::test]
+async fn purging_an_export_never_removes_a_file_of_another_tenant() {
+    let db = TestDb::new().await;
+    let storage = testkit::storage().await;
+    let foreign = list_exports::object_key(db.tenant_b.id, new_id(), "csv");
+    storage
+        .write(&foreign, b"of tenant B".to_vec().into(), "text/csv")
+        .await
+        .unwrap();
+
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let job = list_exports::PurgeJob {
+        export_id: new_id(),
+        object_key: foreign.clone(),
+    };
+    let outcome = list_exports::purge(&mut tx, &storage, &job).await;
+    tx.commit().await.unwrap();
+
+    assert!(outcome.is_ok(), "{outcome:?}");
+    assert!(
+        storage.size_of(&foreign).await.unwrap().is_some(),
+        "B's file removed"
+    );
+}

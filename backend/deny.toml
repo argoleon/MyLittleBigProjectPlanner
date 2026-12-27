@@ -8,7 +8,12 @@ all-features = true
 # RustSec advisory database: known vulnerabilities and unmaintained crates.
 version = 2
 yanked = "deny"
-ignore = []
+ignore = [
+    # chrono is unmaintained. Only the load test tool (goose, crate loadtest)
+    # uses it; it never ships: the images build api, worker and mcp only.
+    # Accepted on 2026-12-18 (L17-US01); drop it when goose moves off chrono.
+    { id = "RUSTSEC-2026-0543", reason = "chrono via goose, load tests only, never shipped" },
+]
 
 [licenses]
 version = 2
@@ -26,7 +31,12 @@ allow = [
     "Zlib",
     "Unicode-3.0",
 ]
-exceptions = []
+exceptions = [
+    # Mozilla's list of root certificates, a permissive data license, through
+    # rustls-platform-verifier: only the load test tool (goose) enables it,
+    # never the shipped binaries. Accepted on 2026-12-18 (L17-US01).
+    { allow = ["CDLA-Permissive-2.0"], crate = "webpki-root-certs" },
+]
 
 [bans]
 multiple-versions = "allow"

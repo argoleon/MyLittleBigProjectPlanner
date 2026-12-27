@@ -1,10 +1,10 @@
 import { defineConfig, devices } from '@playwright/test';
 
 /**
- * The Gantt rendering benchmark and gate (L12, `just gantt-bench`): the
- * application built for production, its API mocked by
- * bench/gantt.bench.ts, measured in one Chromium, one scenario after the
- * other. Results in dist/bench/.
+ * The front end's benchmarks and gates (`just web-bench`): the Gantt
+ * (L12), the heatmap and the initial load (L17-US01), on the application
+ * built for production, its API mocked by bench/*.bench.ts, measured in
+ * one Chromium, one scenario after the other. Results in dist/bench/.
  */
 const PORT = 4310;
 

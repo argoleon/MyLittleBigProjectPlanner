@@ -234,15 +234,17 @@ pub async fn download_export(
                    removed, it leaves every tenant, and it appears as \"Deleted user #N\" \
                    everywhere, history included. Its content stays, unless `purgeComments`. \
                    Needs the password, or for an account without one, a sign-in through the \
-                   organization's identity provider less than 10 minutes ago; and the email, \
-                   typed. Ends every session.",
+                   organization's identity provider less than 10 minutes ago, the account \
+                   belonging to that organization alone (otherwise \
+                   `account.password_required`: it sets a password first, through a reset); and \
+                   the email, typed. Ends every session.",
     request_body = SelfErasure,
     responses(
         (status = 204, description = "Erased; the session's cookies are cleared"),
         (status = 400, description = "`validation_failed`: `confirmation` `mismatch`, `password` \
                                       `required` or `incorrect`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`account.reauthentication_required`, `forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`account.reauthentication_required`, `account.password_required`, `forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`member.last_admin`, or `account.platform_admin`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 429, description = "`too_many_requests`: too many incorrect passwords", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -263,25 +265,34 @@ pub async fn erase_me(
         .unwrap_or_default();
     // Same counter as the password change: both guess the password.
     let failures_key = format!("password-change:{account}");
+    let tenants = u64::try_from(infra::memberships::my_tenant_count(&mut tx).await?).unwrap_or(u64::MAX);
     match (
-        reauthentication(hash.is_some(), tx.session()?.sso, session_age),
+        reauthentication(hash.is_some(), tenants, tx.session()?.sso, session_age),
         hash,
     ) {
         (Reauthentication::Password, Some(hash)) => {
-            if auth.limits.count(&failures_key).await? >= MAX_FAILED_SIGN_INS_PER_EMAIL {
-                return Err(auth.too_many(&failures_key).await);
-            }
             let password = body.password.unwrap_or_default();
             if password.is_empty() {
                 errors.push(FieldError::new("password", "required"));
-            } else if !tokio::task::spawn_blocking(move || credentials::verify_password(&password, &hash))
-                .await?
-            {
-                auth.limits.hit(&failures_key, SIGN_IN_WINDOW).await?;
-                errors.push(FieldError::new("password", "incorrect"));
+            } else {
+                // Counted before the check: guesses sent at once get no more.
+                if !auth
+                    .limits
+                    .take(&failures_key, SIGN_IN_WINDOW, MAX_FAILED_SIGN_INS_PER_EMAIL)
+                    .await?
+                {
+                    return Err(auth.too_many(&failures_key).await);
+                }
+                if tokio::task::spawn_blocking(move || credentials::verify_password(&password, &hash)).await?
+                {
+                    auth.limits.release(&failures_key).await?;
+                } else {
+                    errors.push(FieldError::new("password", "incorrect"));
+                }
             }
         }
         (Reauthentication::RecentSso, _) => {}
+        (Reauthentication::SetPassword, _) => return Err(Problem::new(ErrorCode::AccountPasswordRequired)),
         _ => return Err(Problem::new(ErrorCode::AccountReauthenticationRequired)),
     }
     if !errors.is_empty() {

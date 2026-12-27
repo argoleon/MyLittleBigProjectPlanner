@@ -1,5 +1,21 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { CdkDrag, CdkDragDrop, CdkDropList, CdkDropListGroup, moveItemInArray, transferArrayItem } from '@angular/cdk/drag-drop';
-import { Component, DestroyRef, computed, effect, inject, input, linkedSignal, resource, signal } from '@angular/core';
+import {
+  Component,
+  DOCUMENT,
+  DestroyRef,
+  ElementRef,
+  Injector,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  resource,
+  signal,
+  untracked,
+} from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
@@ -8,7 +24,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { Router, RouterLink } from '@angular/router';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
   Api,
   Avatar,
@@ -63,6 +79,12 @@ interface Message {
   readonly params?: Record<string, string>;
 }
 
+/** A card moved, and the column it was moved to. */
+interface Follow {
+  readonly card: Card;
+  readonly column: string;
+}
+
 /**
  * A Kanban board (mockup 04, L06-US05): the tickets of its filter in the
  * columns of their status, each column showing its count against its work
@@ -114,6 +136,11 @@ export class BoardPage {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly announcer = inject(LiveAnnouncer);
+  private readonly transloco = inject(TranslocoService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
 
   protected readonly cellLimit = CELL_LIMIT;
   protected readonly board = resource({
@@ -180,6 +207,13 @@ export class BoardPage {
   );
   protected readonly gridColumns = computed(() => `repeat(${Math.max(this.columns().length, 1)}, minmax(232px, 1fr))`);
 
+  /**
+   * A card just moved to the column `column`, until the cards are read
+   * again: then where it went is announced, and its menu given the focus
+   * if the focus was lost with the card drawn in its old column.
+   */
+  private readonly follow = signal<Follow | null>(null);
+
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -188,6 +222,11 @@ export class BoardPage {
       if (this.chosenView() === null && this.cards.hasValue() && this.board.hasValue() && this.board.value().kind === 'scrum') {
         this.chosenView.set(this.cards.value().sprint ? 'sprint' : 'backlog');
       }
+    });
+    effect(() => {
+      const follow = this.follow();
+      if (!follow || this.cards.isLoading() || !this.cards.hasValue()) return;
+      untracked(() => this.followed(follow));
     });
     inject(Realtime)
       .events.pipe(takeUntilDestroyed())
@@ -361,8 +400,29 @@ export class BoardPage {
       this.message.set(this.refusal(error, card, column));
     } finally {
       if (this.moving() === card.id) this.moving.set(null);
+      this.follow.set({ card, column });
       this.cards.reload();
     }
+  }
+
+  /** Announces where a moved card is now, and gives its menu the focus the page lost. */
+  private followed({ card, column }: Follow): void {
+    this.follow.set(null);
+    const lanes = this.cards.hasValue() ? this.cards.value().lanes : [];
+    const index = lanes.map((lane) => lane.cells.findIndex((cell) => cell.some((c) => c.id === card.id))).find((i) => i >= 0);
+    const now = index === undefined ? undefined : this.columns()[index];
+    // Refused or left where it was: the reason, if any, is in the page.
+    if (now?.id === column) {
+      void this.announcer.announce(this.transloco.translate('boards.move.done', { key: card.key, column: now.name }));
+    }
+    afterNextRender(
+      () => {
+        const active = this.document.activeElement;
+        if (active && active !== this.document.body) return;
+        this.host.nativeElement.querySelector<HTMLElement>(`app-board-card[data-issue="${card.id}"] button.move`)?.focus();
+      },
+      { injector: this.injector },
+    );
   }
 
   /** Why a move was refused, in the member's words. */

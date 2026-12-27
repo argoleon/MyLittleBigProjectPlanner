@@ -5,7 +5,7 @@
 //! always knows the tenant. See `backend/migrations/README.md`.
 
 use sqlx::migrate::Migrator;
-use sqlx::postgres::{PgConnection, PgPool, PgPoolOptions};
+use sqlx::postgres::{PgConnectOptions, PgConnection, PgPool, PgPoolOptions};
 use sqlx::{Connection, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -25,6 +25,8 @@ const TENANT_ID_EXEMPT: &[&str] = &[
     // Notification preferences belong to the account, for every tenant
     // (L05-US07); row-level security keys them on the signed-in account.
     "notification_settings",
+    // The themes of an account, the same in every tenant.
+    "account_theme",
     // Every account and service account under its own id (L15-US04): what
     // a tenant reads of it follows the row-level security of both.
     "principal",
@@ -32,11 +34,21 @@ const TENANT_ID_EXEMPT: &[&str] = &[
 
 /// Pool for the runtime role. Connections open lazily, so the service starts
 /// even if the database is momentarily unavailable; readiness reports it.
+///
+/// Its sessions run without PostgreSQL's JIT compiler: it pays off on long
+/// analytical queries, never on short transactional ones, and the recursive
+/// queries of the hierarchy, whose row estimates are far too high, paid
+/// ~300 ms of compilation on each run (L17-US01 load test).
 pub fn connect_lazy(config: &DatabaseConfig) -> Result<PgPool, sqlx::Error> {
-    PgPoolOptions::new()
+    let options = config
+        .url
+        .expose()
+        .parse::<PgConnectOptions>()?
+        .options([("jit", "off")]);
+    Ok(PgPoolOptions::new()
         .max_connections(config.max_connections)
         .acquire_timeout(config.acquire_timeout)
-        .connect_lazy(config.url.expose())
+        .connect_lazy_with(options))
 }
 
 /// Applies pending migrations with the owner role. Already applied
@@ -71,6 +83,14 @@ pub async fn set_tenant(conn: &mut PgConnection, tenant_id: Uuid) -> Result<(), 
     .fetch_one(conn)
     .await?;
     Ok(())
+}
+
+/// The tenant of the current transaction (`app_current_tenant()`), the one
+/// row-level security applies; `None` outside a tenant context.
+pub async fn current_tenant(conn: &mut PgConnection) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(r#"SELECT app_current_tenant() AS "tenant""#)
+        .fetch_one(conn)
+        .await
 }
 
 /// Records the signed-in account in the current transaction

@@ -105,7 +105,34 @@ async fn member_with_data(db: &TestDb) -> TestMember {
         .unwrap();
         tx.commit().await.unwrap();
     }
+    let mut tx = tx_as(db, &db.tenant_a, member.account_id).await;
+    let theme = infra::themes::insert_of_account(&mut tx, member.account_id, &theme())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        infra::themes::set_choice(
+            &mut tx,
+            member.account_id,
+            domain::themes::ChoiceKind::Personal,
+            Some(theme.id)
+        )
+        .await
+        .unwrap()
+    );
+    tx.commit().await.unwrap();
     member
+}
+
+fn theme() -> domain::themes::ThemeInput {
+    domain::themes::ThemeInput {
+        name: "My own colors".to_owned(),
+        mode: domain::themes::Mode::Simple,
+        corners: domain::themes::Corners::Sharp,
+        primary_color: "#336699".to_owned(),
+        accent_color: None,
+        palettes: None,
+    }
 }
 
 #[tokio::test]
@@ -120,6 +147,19 @@ async fn erasing_the_global_account_leaves_no_personal_data_and_a_pseudonym_in_e
     let AccountErasure::Erased(number) = erased else {
         panic!("{erased:?}")
     };
+
+    // Its themes go with it, and its choice of one.
+    let themes: i64 = sqlx::query_scalar("SELECT count(*) FROM account_theme")
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let choices: i64 = sqlx::query_scalar("SELECT count(*) FROM theme_choice")
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    drop(tx);
+    assert_eq!((themes, choices), (0, 0));
 
     // The account row stays for the references to it, anonymized.
     let row: (String, String, Option<String>, Option<String>, Option<String>, Option<i64>) = sqlx::query_as(
@@ -463,6 +503,8 @@ async fn the_export_holds_the_accounts_data_only_and_expires() {
     for membership in memberships {
         assert_eq!(membership["groups"], serde_json::json!(["Platform"]));
     }
+    assert_eq!(data["themes"][0]["name"], "My own colors");
+    assert_eq!(data["themes"][0]["primaryColor"], "#336699");
     assert!(!data.to_string().contains("password_hash"));
 
     assert!(store.complete(&id, data.clone()).await.unwrap());

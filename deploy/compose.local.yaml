@@ -28,6 +28,8 @@ services:
       - --entrypoints.web.http.redirections.entrypoint.scheme=https
       - --entrypoints.websecure.address=:443
       - --entrypoints.websecure.http.tls=true
+      - --entrypoints.websecure.http.middlewares=security-headers@file
+      - --providers.file.filename=/etc/traefik/dynamic.yaml
       - --entrypoints.metrics.address=:8082
       - --metrics.prometheus=true
       - --metrics.prometheus.entrypoint=metrics
@@ -60,6 +62,13 @@ services:
       # members: one of them sends more than the 1,200 requests a minute a
       # person gets in production, and its interface would fail with 429.
       API_USER_RATE_LIMIT_PER_MINUTE: ${API_USER_RATE_LIMIT_PER_MINUTE:-6000}
+      # The security scan (`just dast`) sends more than the 300 requests a
+      # minute of production to a portal, or without a credential. ZAP
+      # compares the answers to two payloads: a 404 then a 429 looked like a
+      # SQL injection, on whichever route reached the limit.
+      API_ADDRESS_RATE_LIMIT_PER_MINUTE: ${API_ADDRESS_RATE_LIMIT_PER_MINUTE:-100000}
+      PORTAL_RATE_LIMIT_PER_MINUTE: ${PORTAL_RATE_LIMIT_PER_MINUTE:-100000}
+      PORTAL_TENANT_RATE_LIMIT_PER_MINUTE: ${PORTAL_TENANT_RATE_LIMIT_PER_MINUTE:-100000}
 
   worker:
     build:
@@ -72,6 +81,13 @@ services:
     depends_on:
       mailpit:
         condition: service_healthy
+
+  # Alerts emailed to Mailpit, sent a few seconds after they fire.
+  alertmanager:
+    environment:
+      ALERT_SMTP_URL: smtp://mailpit:1025
+      ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-operators@example.test}
+      ALERT_GROUP_WAIT: 5s
 
   mailpit:
     image: axllent/mailpit:v1.28

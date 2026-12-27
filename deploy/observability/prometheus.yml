@@ -3,6 +3,16 @@
 # (requests, latency, errors per service) are collected.
 global:
   scrape_interval: 15s
+  evaluation_interval: 30s
+
+# Alerts on the backups (L17-US05), sent to Alertmanager.
+rule_files:
+  - /etc/prometheus/alerts/backups.yml
+
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["alertmanager:9093"]
 
 scrape_configs:
   - job_name: traefik

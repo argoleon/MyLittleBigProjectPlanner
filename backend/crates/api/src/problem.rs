@@ -71,6 +71,7 @@ pub enum ErrorCode {
     AuthOidcNoMember,
     AuthOidcEmailUnverified,
     AuthSwitchFailed,
+    AuthSwitchSignIn,
     OidcProviderDuplicate,
     OidcProviderUnreachable,
     // Idempotency-Key header.
@@ -92,6 +93,8 @@ pub enum ErrorCode {
     SavedFilterNameTaken,
     ResourceAccountTaken,
     TeamNameTaken,
+    ThemeNameTaken,
+    ThemeLimitReached,
     CapacityPatternDateTaken,
     CalendarExceptionDayTaken,
     AbsenceOverlap,
@@ -126,6 +129,7 @@ pub enum ErrorCode {
     AccountNoPassword,
     SessionCurrent,
     AccountReauthenticationRequired,
+    AccountPasswordRequired,
     AccountPlatformAdmin,
     ExportPending,
     NodeKeyTaken,
@@ -209,7 +213,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 151] = [
+    pub const ALL: [Self; 155] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -241,6 +245,7 @@ impl ErrorCode {
         Self::AuthOidcNoMember,
         Self::AuthOidcEmailUnverified,
         Self::AuthSwitchFailed,
+        Self::AuthSwitchSignIn,
         Self::OidcProviderDuplicate,
         Self::OidcProviderUnreachable,
         Self::IdempotencyKeyInvalid,
@@ -260,6 +265,8 @@ impl ErrorCode {
         Self::SavedFilterNameTaken,
         Self::ResourceAccountTaken,
         Self::TeamNameTaken,
+        Self::ThemeNameTaken,
+        Self::ThemeLimitReached,
         Self::CapacityPatternDateTaken,
         Self::CalendarExceptionDayTaken,
         Self::AbsenceOverlap,
@@ -292,6 +299,7 @@ impl ErrorCode {
         Self::AccountNoPassword,
         Self::SessionCurrent,
         Self::AccountReauthenticationRequired,
+        Self::AccountPasswordRequired,
         Self::AccountPlatformAdmin,
         Self::ExportPending,
         Self::NodeKeyTaken,
@@ -396,6 +404,7 @@ impl ErrorCode {
             Self::AuthOidcNoMember => "auth.oidc_no_member",
             Self::AuthOidcEmailUnverified => "auth.oidc_email_unverified",
             Self::AuthSwitchFailed => "auth.switch_failed",
+            Self::AuthSwitchSignIn => "auth.switch_sign_in",
             Self::OidcProviderDuplicate => "oidc_provider.duplicate",
             Self::OidcProviderUnreachable => "oidc_provider.unreachable",
             Self::IdempotencyKeyInvalid => "idempotency_key.invalid",
@@ -415,6 +424,8 @@ impl ErrorCode {
             Self::SavedFilterNameTaken => "saved_filter.name_taken",
             Self::ResourceAccountTaken => "resource.account_taken",
             Self::TeamNameTaken => "team.name_taken",
+            Self::ThemeNameTaken => "theme.name_taken",
+            Self::ThemeLimitReached => "theme.limit_reached",
             Self::CapacityPatternDateTaken => "capacity_pattern.date_taken",
             Self::CalendarExceptionDayTaken => "calendar_exception.day_taken",
             Self::AbsenceOverlap => "absence.overlap",
@@ -447,6 +458,7 @@ impl ErrorCode {
             Self::AccountNoPassword => "account.no_password",
             Self::SessionCurrent => "session.current",
             Self::AccountReauthenticationRequired => "account.reauthentication_required",
+            Self::AccountPasswordRequired => "account.password_required",
             Self::AccountPlatformAdmin => "account.platform_admin",
             Self::ExportPending => "export.pending",
             Self::NodeKeyTaken => "node.key_taken",
@@ -536,6 +548,7 @@ impl ErrorCode {
             | Self::TenantConfirmationMismatch
             | Self::AuthOidcFailed
             | Self::AuthSwitchFailed
+            | Self::AuthSwitchSignIn
             | Self::OAuthInvalidClient
             | Self::OAuthInvalidRedirectUri
             | Self::InvitationInvalid => StatusCode::BAD_REQUEST,
@@ -547,6 +560,7 @@ impl ErrorCode {
             Self::Forbidden
             | Self::PermissionDenied
             | Self::AccountReauthenticationRequired
+            | Self::AccountPasswordRequired
             | Self::CsrfInvalid
             | Self::InsufficientScope
             | Self::SessionRequired
@@ -581,6 +595,8 @@ impl ErrorCode {
             | Self::SavedFilterNameTaken
             | Self::ResourceAccountTaken
             | Self::TeamNameTaken
+            | Self::ThemeNameTaken
+            | Self::ThemeLimitReached
             | Self::CapacityPatternDateTaken
             | Self::CalendarExceptionDayTaken
             | Self::AbsenceOverlap
@@ -710,6 +726,9 @@ impl ErrorCode {
             Self::AuthOidcNoMember => "No member of this organization has this account's email",
             Self::AuthOidcEmailUnverified => "The identity provider does not vouch for this account's email",
             Self::AuthSwitchFailed => "This switch link is invalid, expired or already used; sign in again",
+            Self::AuthSwitchSignIn => {
+                "Sign in to this organization: the sign-in of the one you come from does not apply here"
+            }
             Self::OidcProviderDuplicate => "This identity provider is already configured",
             Self::OidcProviderUnreachable => "The identity provider cannot be reached or answered badly",
             Self::IdempotencyKeyInvalid => "The Idempotency-Key header is invalid",
@@ -729,6 +748,8 @@ impl ErrorCode {
             Self::SavedFilterNameTaken => "You already have a saved filter with this name",
             Self::ResourceAccountTaken => "This member is already linked to another resource",
             Self::TeamNameTaken => "Another team already has this name",
+            Self::ThemeNameTaken => "Another theme already has this name",
+            Self::ThemeLimitReached => "No more themes can be created",
             Self::CapacityPatternDateTaken => "The resource already has a capacity period starting that day",
             Self::CalendarExceptionDayTaken => "There is already an exception that day",
             Self::AbsenceOverlap => "Another absence of the resource takes a same half day",
@@ -762,6 +783,9 @@ impl ErrorCode {
             Self::SessionCurrent => "This is the session of the request: sign out instead",
             Self::AccountReauthenticationRequired => {
                 "Sign in again through your organization, then erase your account within 10 minutes"
+            }
+            Self::AccountPasswordRequired => {
+                "This account also belongs to other organizations: set a password to erase it, or ask the platform administrator"
             }
             Self::AccountPlatformAdmin => {
                 "A platform super admin cannot be erased: another one removes the role first"
@@ -1282,7 +1306,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 144] = [
+        let expected: [(ErrorCode, u16); 148] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1314,6 +1338,7 @@ mod tests {
             (ErrorCode::AuthOidcNoMember, 403),
             (ErrorCode::AuthOidcEmailUnverified, 403),
             (ErrorCode::AuthSwitchFailed, 400),
+            (ErrorCode::AuthSwitchSignIn, 400),
             (ErrorCode::OidcProviderDuplicate, 409),
             (ErrorCode::OidcProviderUnreachable, 502),
             (ErrorCode::IdempotencyKeyInvalid, 400),
@@ -1331,6 +1356,8 @@ mod tests {
             (ErrorCode::MemberLastAdmin, 409),
             (ErrorCode::GroupNameTaken, 409),
             (ErrorCode::SavedFilterNameTaken, 409),
+            (ErrorCode::ThemeNameTaken, 409),
+            (ErrorCode::ThemeLimitReached, 409),
             (ErrorCode::BoardNameTaken, 409),
             (ErrorCode::BoardNoTransition, 409),
             (ErrorCode::BoardNotScrum, 409),
@@ -1353,6 +1380,7 @@ mod tests {
             (ErrorCode::AccountNoPassword, 409),
             (ErrorCode::SessionCurrent, 409),
             (ErrorCode::AccountReauthenticationRequired, 403),
+            (ErrorCode::AccountPasswordRequired, 403),
             (ErrorCode::AccountPlatformAdmin, 409),
             (ErrorCode::ExportPending, 409),
             (ErrorCode::NodeKeyTaken, 409),

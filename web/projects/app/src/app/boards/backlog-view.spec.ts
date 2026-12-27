@@ -688,6 +688,10 @@ describe('the sprint cycle', () => {
       ['PLAT-4', 'Ticket 4', 'Added later', 'Taken out', '–'],
     ]);
     expect(text(pane.querySelector('.hidden'))).toBe('1 more tickets you may not see.');
+    // The table is named after the sprint (RGAA 5.4).
+    const title = pane.querySelector('h2')!;
+    expect(pane.querySelector('table')?.getAttribute('aria-labelledby')).toBe(title.id);
+    expect(text(title)).toBe(closedSprint.name);
     expect(await axeViolations(pane)).toEqual([]);
   });
 

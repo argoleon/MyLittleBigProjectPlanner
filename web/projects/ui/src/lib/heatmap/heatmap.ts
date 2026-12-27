@@ -12,6 +12,8 @@ import {
   viewChild,
 } from '@angular/core';
 
+import { THEME_ATTRIBUTES } from '../theming/theme.service';
+
 /**
  * How busy a cell is: off (no working day), absent (working days all
  * taken by absences), free, the four occupation levels, overloaded; and
@@ -145,6 +147,8 @@ interface Palette {
   readonly label: string;
   readonly small: string;
   readonly strong: string;
+  /** The corner radius of a cell, in pixels. */
+  readonly corner: number;
 }
 
 /**
@@ -248,7 +252,7 @@ export class HeatmapGrid implements AfterViewInit {
     scheme?.addEventListener?.('change', repaint);
     // …or by the application's theme setting.
     const theme = typeof MutationObserver === 'undefined' ? null : new MutationObserver(repaint);
-    theme?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    theme?.observe(document.documentElement, { attributes: true, attributeFilter: THEME_ATTRIBUTES });
     this.destroyRef.onDestroy(() => {
       theme?.disconnect();
       observer?.disconnect();
@@ -361,6 +365,7 @@ export class HeatmapGrid implements AfterViewInit {
       label: font(this.fontLabel()),
       small: font(this.fontSmall()),
       strong: font(this.fontStrong()),
+      corner: parseFloat(getComputedStyle(probe).getPropertyValue('--mat-sys-corner-small')) || 0,
     };
   }
 
@@ -491,10 +496,9 @@ export class HeatmapGrid implements AfterViewInit {
     w: number,
     h: number,
   ): void {
-    const radius = 8;
     const shape = () => {
       context.beginPath();
-      context.roundRect(x, y, w, h, radius);
+      context.roundRect(x, y, w, h, palette.corner);
     };
     if (cell.level !== 'summary') {
       const colors = palette.fills[cell.level];

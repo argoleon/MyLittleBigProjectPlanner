@@ -1,6 +1,11 @@
 .top-bar {
   gap: var(--app-space-3);
   font: var(--mat-sys-title-medium);
+
+  // A long portal name wraps on narrow screens: the bar grows with it.
+  height: auto;
+  min-height: var(--mat-toolbar-standard-height, 64px);
+  padding-block: var(--app-space-2);
 }
 
 .brand-icon {
@@ -26,11 +31,10 @@
 }
 
 .brand-name {
+  min-width: 0;
   color: inherit;
   text-decoration: none;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 a.brand-name:hover {
@@ -41,4 +45,19 @@ a.brand-name:hover {
   margin: 0;
   padding: var(--app-space-2) var(--app-space-4);
   font: var(--mat-sys-title-small);
+}
+
+.footer {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--app-space-8) var(--app-space-6);
+  font: var(--mat-sys-body-medium);
+
+  @media (width <= 599px) {
+    padding-inline: var(--app-space-4);
+  }
+}
+
+.accessibility {
+  color: var(--mat-sys-primary);
 }

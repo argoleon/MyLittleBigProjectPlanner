@@ -4,7 +4,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { MatSlideToggle, MatSlideToggleModule } from '@angular/material/slide-toggle';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
@@ -22,11 +22,13 @@ import {
   getMyResource,
   listMyMemberships,
   listMySessions,
+  pickedFromList,
 } from 'ui';
 
 import { MfaDialog } from '../layout/mfa-dialog';
 import { ApiTokensCard } from './api-tokens-card';
 import { OAuthGrantsCard } from './oauth-grants-card';
+import { MyThemesCard } from '../themes/my-themes-card';
 import { MyAccount } from './my-account';
 import { PasswordDialog } from './password-dialog';
 import { PersonalDataCard } from './personal-data-card';
@@ -38,7 +40,7 @@ const AUTO = 'auto';
 /**
  * My account (mockup 10, L02-US08, L02-US09, L15-US01): personal API
  * tokens, the applications authorized through OAuth, the account's
- * organizations, preferences, security (two-step
+ * organizations, preferences, theme, security (two-step
  * verification, password, sessions) and personal data (export, erasure).
  */
 @Component({
@@ -53,6 +55,7 @@ const AUTO = 'auto';
     MatProgressBarModule,
     MatSelectModule,
     MatSlideToggleModule,
+    MyThemesCard,
     OAuthGrantsCard,
     PersonalDataCard,
     RouterLink,
@@ -99,16 +102,17 @@ export class AccountPage {
     this.account.load().catch((error: unknown) => this.loadError.set(error));
   }
 
-  protected async saveLanguage(value: string): Promise<void> {
+  // Both saved only from their open list, not at each arrow key (RGAA 7.4).
+  protected async saveLanguage(change: MatSelectChange<string>): Promise<void> {
     const current = this.account.preferences();
-    if (!current) return;
-    await this.save({ ...current, locale: value === AUTO ? null : value });
+    if (!current || !pickedFromList(change, this.languageValue())) return;
+    await this.save({ ...current, locale: change.value === AUTO ? null : change.value });
   }
 
-  protected async saveTimeZone(value: string): Promise<void> {
+  protected async saveTimeZone(change: MatSelectChange<string>): Promise<void> {
     const current = this.account.preferences();
-    if (!current) return;
-    await this.save({ ...current, timeZone: value === AUTO ? null : value });
+    if (!current || !pickedFromList(change, this.timeZoneValue())) return;
+    await this.save({ ...current, timeZone: change.value === AUTO ? null : change.value });
   }
 
   private async save(preferences: AccountPreferences): Promise<void> {

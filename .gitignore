@@ -19,6 +19,13 @@
 # Secret files of the compose stack (deploy/scripts/generate-secrets.sh)
 /deploy/secrets/
 
+# Deployments of an installation (deploy/scripts/upgrade.sh), and the
+# environments of a workstation (deploy/environments/example.conf)
+/deploy/deployments.log
+/deploy/environments/*.conf
+!/deploy/environments/example.conf
+!/deploy/environments/local.conf
+
 # Build output of the deployment tests (SBOMs, exported image files)
 /deploy/build/
 

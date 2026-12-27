@@ -55,9 +55,7 @@ pub async fn resources(
                   SELECT 1 FROM team_member tm WHERE tm.team_id = $1 AND tm.resource_id = r.id))
           AND ($2::uuid IS NULL OR EXISTS (
                   SELECT 1 FROM resource_day_load l
-                  LEFT JOIN issue i ON i.id = l.issue_id
-                  LEFT JOIN recurring_series s ON s.id = l.series_id
-                  JOIN node_closure c ON c.descendant_id = coalesce(i.project_id, s.project_id) AND c.ancestor_id = $2
+                  JOIN node_closure c ON c.descendant_id = l.project_id AND c.ancestor_id = $2
                   WHERE l.resource_id = r.id AND l.day BETWEEN $3 AND $4))
           AND ($5::uuid IS NULL OR r.id = $5)
         ORDER BY lower(coalesce(app_member_name(r.account_id), r.display_name)), r.id
@@ -96,10 +94,8 @@ pub async fn hidden_by_day(
         r#"
         SELECT l.resource_id, l.day, sum(l.minutes)::integer AS "minutes!"
         FROM resource_day_load l
-        LEFT JOIN issue i ON i.id = l.issue_id
-        LEFT JOIN recurring_series s ON s.id = l.series_id
         WHERE l.resource_id = ANY($1) AND l.day BETWEEN $2 AND $3
-          AND NOT (coalesce(i.project_id, s.project_id) = ANY($4))
+          AND NOT (l.project_id = ANY($4))
         GROUP BY l.resource_id, l.day
         "#,
         resources,

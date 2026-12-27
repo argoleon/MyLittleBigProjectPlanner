@@ -221,7 +221,7 @@ pub async fn names(
     ids: &[Uuid],
 ) -> Result<std::collections::BTreeMap<Uuid, String>, sqlx::Error> {
     let rows = sqlx::query!(
-        r#"SELECT id AS "id!", app_member_name(id) AS "name?" FROM unnest($1::uuid[]) AS ids (id)"#,
+        r#"SELECT account_id AS "id!", name AS "name?" FROM app_member_names($1::uuid[])"#,
         ids
     )
     .fetch_all(conn)

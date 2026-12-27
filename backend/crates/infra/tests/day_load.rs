@@ -2,7 +2,8 @@
 //! (L08-US02) — rows written with the assignment in its transaction, equal
 //! to the domain computation after a creation, a change and a deletion;
 //! monthly partitions created as needed and pruned on date ranges;
-//! recomputations idempotent; tenant isolation.
+//! recomputations idempotent; tenant isolation; each row carries the
+//! project of its ticket, also once the ticket has moved (L17-US01).
 
 #![allow(clippy::unwrap_used)]
 
@@ -45,9 +46,8 @@ async fn resource(db: &TestDb, tenant: &SeedTenant) -> Uuid {
     created.id
 }
 
-/// A ticket of `tenant`, in a new project.
-async fn any_issue(db: &TestDb, tenant: &SeedTenant, key: &str) -> Uuid {
-    let admin = db.add_member(tenant, TenantRole::TenantAdmin).await.account_id;
+/// A new project of `tenant`, made by `admin`.
+async fn project(db: &TestDb, tenant: &SeedTenant, admin: Uuid, key: &str) -> Uuid {
     let mut tx = begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
     let node = nodes::insert(
         &mut tx,
@@ -72,12 +72,21 @@ async fn any_issue(db: &TestDb, tenant: &SeedTenant, key: &str) -> Uuid {
     .await
     .unwrap()
     .unwrap();
+    tx.commit().await.unwrap();
+    node.id
+}
+
+/// A ticket of `tenant`, in a new project.
+async fn any_issue(db: &TestDb, tenant: &SeedTenant, key: &str) -> Uuid {
+    let admin = db.add_member(tenant, TenantRole::TenantAdmin).await.account_id;
+    let project_id = project(db, tenant, admin, key).await;
+    let mut tx = begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
     let fields = json!({});
     let issue = issues::create(
         &mut tx,
         &NewIssue {
             id: new_id(),
-            project_id: node.id,
+            project_id,
             project_key: key,
             type_id: Uuid::from_u128(1),
             status_id: Uuid::from_u128(2),
@@ -377,4 +386,86 @@ async fn recomputing_gives_the_same_rows_and_another_tenant_sees_none() {
     .execute(&mut *tx)
     .await;
     assert!(written.is_err());
+}
+
+/// The projects the load rows of `resource` carry, by day.
+async fn projects_of_rows(db: &TestDb, tenant: &SeedTenant, resource: Uuid) -> Vec<Uuid> {
+    let mut tx = begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
+    let projects =
+        sqlx::query_scalar("SELECT project_id FROM resource_day_load WHERE resource_id = $1 ORDER BY day")
+            .bind(resource)
+            .fetch_all(&mut *tx)
+            .await
+            .unwrap();
+    tx.commit().await.unwrap();
+    projects
+}
+
+/// The minutes of `resource` on projects outside `visible`, as the heatmap
+/// leaves them out.
+async fn hidden(db: &TestDb, tenant: &SeedTenant, resource: Uuid, visible: &[Uuid]) -> u32 {
+    let mut tx = begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
+    let hidden = infra::heatmap::hidden_by_day(
+        &mut tx,
+        &[resource],
+        date!(2026 - 11 - 01),
+        date!(2026 - 11 - 30),
+        visible,
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    hidden.values().flatten().map(|(_, minutes)| minutes).sum()
+}
+
+#[tokio::test]
+async fn each_row_carries_the_project_of_its_ticket_even_once_moved() {
+    let db = TestDb::new().await;
+    let a = &db.tenant_a;
+    let nathan = resource(&db, a).await;
+    let issue = any_issue(&db, a, "PLAT").await;
+    let admin = db.add_member(a, TenantRole::TenantAdmin).await.account_id;
+    let crm = project(&db, a, admin, "CRM").await;
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let plat = issues::find(&mut tx, issue).await.unwrap().unwrap().project_id;
+    let input = AssignmentInput {
+        provisional: false,
+        segments: vec![segment(
+            date!(2026 - 11 - 16),
+            date!(2026 - 11 - 18),
+            Mode::HoursPerDay,
+            120,
+        )],
+    };
+    assignments::insert(&mut tx, new_id(), issue, nathan, &input, None)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(projects_of_rows(&db, a, nathan).await, [plat, plat, plat]);
+    // Hidden from a member who sees CRM only, not from one who sees PLAT.
+    assert_eq!(hidden(&db, a, nathan, &[crm]).await, 360);
+    assert_eq!(hidden(&db, a, nathan, &[plat]).await, 0);
+
+    // The ticket moves to CRM: its load goes with it.
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let fields = json!({});
+    issues::move_to(
+        &mut tx,
+        &issues::Move {
+            id: issue,
+            project_id: crm,
+            project_key: "CRM",
+            type_id: Uuid::from_u128(1),
+            status_id: Uuid::from_u128(2),
+            parent_id: None,
+            fields: &fields,
+        },
+    )
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(projects_of_rows(&db, a, nathan).await, [crm, crm, crm]);
+    assert_eq!(hidden(&db, a, nathan, &[crm]).await, 0);
+    assert_eq!(hidden(&db, a, nathan, &[plat]).await, 360);
 }

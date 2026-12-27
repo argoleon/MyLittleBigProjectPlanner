@@ -1,4 +1,4 @@
-<a class="skip-link" href="#main" (click)="skipToMain($event)">{{ 'shell.skipToContent' | transloco }}</a>
+<ui-skip-link />
 
 <mat-sidenav-container class="container">
   <mat-sidenav
@@ -7,15 +7,16 @@
     [opened]="!modal()"
     [fixedInViewport]="modal()"
   >
-    <div class="brand">
-      <mat-icon class="brand-icon" aria-hidden="true">{{ brandIcon() }}</mat-icon>
-      <span class="brand-name">{{ appNameKey() | transloco }}</span>
-    </div>
+    <!-- One landmark for the whole drawer: the list is not a second one. -->
+    <nav class="drawer-nav" [attr.aria-label]="'shell.mainNavigation' | transloco">
+      <div class="brand">
+        <mat-icon class="brand-icon" aria-hidden="true">{{ brandIcon() }}</mat-icon>
+        <span class="brand-name">{{ appNameKey() | transloco }}</span>
+      </div>
 
-    <ng-content select="[uiShellDrawerHeader]" />
+      <ng-content select="[uiShellDrawerHeader]" />
 
-    <nav [attr.aria-label]="'shell.mainNavigation' | transloco">
-      <mat-nav-list class="nav">
+      <mat-nav-list class="nav" role="none">
         @for (item of navItems(); track item.route) {
           <a
             mat-list-item
@@ -27,7 +28,7 @@
             [activated]="link.isActive"
           >
             <mat-icon matListItemIcon aria-hidden="true">{{ item.icon }}</mat-icon>
-            <span matListItemTitle>{{ item.labelKey | transloco }}</span>
+            <span matListItemTitle class="label">{{ item.labelKey | transloco }}</span>
           </a>
         }
       </mat-nav-list>
@@ -49,8 +50,12 @@
       </mat-toolbar>
     </header>
 
-    <main #main id="main" class="main" tabindex="-1">
+    <main id="main" class="main" tabindex="-1">
       <ng-content />
     </main>
+
+    <footer class="footer">
+      <a class="accessibility" routerLink="/accessibility">{{ 'accessibility.status' | transloco }}</a>
+    </footer>
   </mat-sidenav-content>
 </mat-sidenav-container>

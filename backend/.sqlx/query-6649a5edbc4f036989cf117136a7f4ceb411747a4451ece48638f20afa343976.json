@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) FILTER (WHERE status = 'pending') AS \"pending!\",\n               coalesce(sum(size) FILTER (WHERE status IN ('pending', 'scanning', 'clean')), 0)::bigint AS \"bytes!\"\n        FROM attachment\n        WHERE uploaded_by = $1 AND created_at > now() - interval '24 hours'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pending!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 1,
+        "name": "bytes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "6649a5edbc4f036989cf117136a7f4ceb411747a4451ece48638f20afa343976"
+}

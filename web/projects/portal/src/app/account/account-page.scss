@@ -5,6 +5,12 @@
   display: flex;
   justify-content: center;
   padding: var(--app-space-6) var(--app-space-4);
+
+  // Narrow screens keep the width for the fields: their labels whole (RGAA 10.11).
+  // The page around has its margins already.
+  @media (width <= 599px) {
+    padding: var(--app-space-2) 0;
+  }
 }
 
 .card {
@@ -14,6 +20,10 @@
   padding: var(--app-space-6);
   border-radius: var(--mat-sys-corner-large);
   background: var(--mat-sys-surface-container-low);
+
+  @media (width <= 599px) {
+    padding: var(--app-space-6) var(--app-space-4);
+  }
 }
 
 .title {

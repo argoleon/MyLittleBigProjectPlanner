@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM account_theme WHERE account_id = $1 AND id = $2 AND ($3::bigint[] IS NULL OR version = ANY($3))",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "31632cb0c74e32391cb4959d6fe6398df7467c4972b67ff4c6f41f00f2c340a4"
+}

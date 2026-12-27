@@ -76,6 +76,13 @@ const LIST: DashboardList = {
   openingId: 'd1',
 };
 
+/** An arrow key on a closed select, as a keyboard sends it. */
+function arrowUp(element: Element): void {
+  const event = new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true });
+  Object.defineProperty(event, 'keyCode', { get: () => 38 });
+  element.dispatchEvent(event);
+}
+
 describe('the dashboards page', () => {
   async function settle(): Promise<void> {
     for (let i = 0; i < 4; i++) {
@@ -375,6 +382,16 @@ describe('the dashboards page', () => {
     expect(options.map((o) => o.textContent?.trim())).toEqual(['Alpha', 'Platform steering']);
     await click(options[0]);
     expect(navigate).toHaveBeenCalledWith(['/dashboards', 'd2']);
+  });
+
+  // An arrow key on the closed selector left for another dashboard (RGAA 7.4, L17-US04).
+  it('opens the selector on an arrow key instead of leaving for another dashboard', async () => {
+    const { page, navigate, settle } = await open({ shown: dashboard([]) });
+    // The dashboard shown is the last one: up to the one before.
+    arrowUp(page().querySelector('mat-select')!);
+    await settle();
+    expect(navigate).not.toHaveBeenCalled();
+    expect(page().querySelector('mat-select')?.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('tells when the dashboard of the address is not found, or no longer shared', async () => {

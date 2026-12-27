@@ -98,6 +98,7 @@ async fn attach(
             media_type: "application/octet-stream",
             object_key: &key,
             uploaded_by: by,
+            visibility: domain::comments::Visibility::Internal,
         },
     )
     .await
@@ -308,15 +309,23 @@ async fn a_clean_image_gets_a_thumbnail_and_the_same_content_is_stored_once() {
         ),
         (first.object_key.as_str(), Some(thumbnail.as_str()))
     );
+    // Both uploads go once their URLs expire; the scanned copy of the
+    // second goes now.
+    let mut queued = queued_deletions(&mut tx).await;
+    queued.sort();
+    let mut expected = vec![
+        upload_key(tenant, first.id),
+        upload_key(tenant, second.id),
+        infra::storage::file_key(tenant, second.id),
+    ];
+    expected.sort();
+    assert_eq!(queued, expected);
+    assert_eq!(first.object_key, infra::storage::file_key(tenant, first.id));
     assert_eq!(
-        queued_deletions(&mut tx).await,
-        std::slice::from_ref(&second.object_key)
-    );
-    assert_eq!(
-        attachments::delete_objects(&mut tx, &storage, std::slice::from_ref(&second.object_key))
+        attachments::delete_objects(&mut tx, &storage, &queued)
             .await
             .unwrap(),
-        1
+        3
     );
     let mut objects = storage.keys(&format!("{tenant}/")).await.unwrap();
     objects.sort();
@@ -335,6 +344,64 @@ async fn a_clean_image_gets_a_thumbnail_and_the_same_content_is_stored_once() {
         2
     );
     assert!(storage.keys(&format!("{tenant}/")).await.unwrap().is_empty());
+    tx.commit().await.unwrap();
+}
+
+/// The content of `key`.
+async fn content_of(storage: &Storage, key: &str) -> Vec<u8> {
+    let mut body = storage.read(key).await.unwrap().unwrap();
+    let mut bytes = Vec::new();
+    while let Some(frame) = http_body_util::BodyExt::frame(&mut body).await {
+        bytes.extend_from_slice(&frame.unwrap().into_data().unwrap());
+    }
+    bytes
+}
+
+#[tokio::test]
+async fn an_upload_after_the_scan_never_replaces_the_scanned_content() {
+    let db = TestDb::new().await;
+    let storage = testkit::storage().await;
+    let clamav = testkit::clamav_addr();
+    let (issue, admin) = ticket(&db, &db.tenant_a).await;
+    let tenant = db.tenant_a.id;
+    let mut tx = begin_tenant_tx(&db.app_pool, tenant).await.unwrap();
+
+    // The presigned URL of an upload works 15 minutes: its holder could put
+    // the test virus, of the size signed, once the clean file is scanned
+    // (L17-US03).
+    let virus = testkit::eicar();
+    let clean = vec![b'a'; virus.len()];
+    let file = attach(
+        &mut tx,
+        &storage,
+        tenant,
+        (&issue, admin),
+        "notes.txt",
+        &clean,
+        true,
+    )
+    .await;
+    assert!(matches!(
+        attachments::scan(&mut tx, &storage, &clamav, file.id)
+            .await
+            .unwrap(),
+        Scanned::Clean { .. }
+    ));
+    storage
+        .write(
+            &upload_key(tenant, file.id),
+            virus.into(),
+            "application/octet-stream",
+        )
+        .await
+        .unwrap();
+    let scanned = attachments::find(&mut tx, file.id).await.unwrap().unwrap();
+    assert_ne!(
+        scanned.object_key,
+        upload_key(tenant, file.id),
+        "served from a key no URL writes to"
+    );
+    assert_eq!(content_of(&storage, &scanned.object_key).await, clean);
     tx.commit().await.unwrap();
 }
 
@@ -412,9 +479,23 @@ async fn the_test_virus_is_found_and_files_of_another_size_are_rejected() {
         Status::Rejected
     );
 
-    // Their content is queued for removal, and removed.
-    let queued = queued_deletions(&mut tx).await;
-    assert_eq!(queued.len(), 4);
+    // Their content is queued for removal, and removed: the copy now, the
+    // upload once its URL expires.
+    let mut queued = queued_deletions(&mut tx).await;
+    queued.sort();
+    let mut expected: Vec<String> = [&virus, &larger, &smaller, &missing]
+        .iter()
+        .flat_map(|a| [upload_key(tenant, a.id), infra::storage::file_key(tenant, a.id)])
+        .collect();
+    expected.sort();
+    assert_eq!(queued, expected);
+    let delayed: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM job WHERE kind = 'storage.delete' AND run_at > now() + interval '14 minutes'",
+    )
+    .fetch_one(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(delayed, 4, "the uploads wait for their URLs to expire");
     attachments::delete_objects(&mut tx, &storage, &queued)
         .await
         .unwrap();
@@ -460,4 +541,35 @@ async fn an_upload_that_never_came_is_forgotten() {
     );
     assert_eq!(attachments::find(&mut tx, never.id).await.unwrap(), None);
     assert_eq!(queued_deletions(&mut tx).await, [never.object_key]);
+}
+
+/// A file of tenant B named in a deletion queued by tenant A stays: no
+/// attachment of A refers to it, but it is not A's (L17-US02-T02).
+#[tokio::test]
+async fn a_deletion_of_one_tenant_never_removes_the_files_of_another() {
+    let db = TestDb::new().await;
+    let storage = testkit::storage().await;
+    let foreign = upload_key(db.tenant_b.id, new_id());
+    storage
+        .write(&foreign, b"of tenant B".to_vec().into(), "text/plain")
+        .await
+        .unwrap();
+    let mine = upload_key(db.tenant_a.id, new_id());
+    storage
+        .write(&mine, b"of tenant A".to_vec().into(), "text/plain")
+        .await
+        .unwrap();
+
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let removed = attachments::delete_objects(&mut tx, &storage, &[foreign.clone(), mine.clone()])
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+
+    assert_eq!(removed, 1);
+    assert!(
+        storage.size_of(&foreign).await.unwrap().is_some(),
+        "B's file removed"
+    );
+    assert!(storage.size_of(&mine).await.unwrap().is_none());
 }

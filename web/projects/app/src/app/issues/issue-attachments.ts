@@ -20,6 +20,7 @@ import {
   formatFileSize,
   isApiProblem,
   listIssueAttachments,
+  updateIssueAttachment,
 } from 'ui';
 
 /** How often the list is read again while files are being scanned. */
@@ -58,7 +59,8 @@ function iconOf(attachment: IssueAttachment): string {
  * The files attached to a ticket (L05-US05): dropped or picked, sent
  * straight to the storage with their progress, scanned by the antivirus
  * (the list is read again until they are), then downloadable, images with
- * their thumbnail. Their uploader, or a moderator, removes them.
+ * their thumbnail. Their uploader, or a moderator, removes them. Internal
+ * until those who may attach files show them on the portal (L17-US03).
  */
 @Component({
   selector: 'app-issue-attachments',
@@ -156,6 +158,18 @@ export class IssueAttachments {
 
   protected dismiss(upload: Upload): void {
     this.uploads.update((uploads) => uploads.filter((u) => u.key !== upload.key));
+  }
+
+  /** Shows `attachment` on the portal, or hides it from it. */
+  protected async toggleVisibility(attachment: IssueAttachment): Promise<void> {
+    this.errorKey.set(null);
+    const visibility = attachment.visibility === 'public' ? 'internal' : 'public';
+    try {
+      await this.api.invoke(updateIssueAttachment, { idOrKey: this.issue().id, attachmentId: attachment.id, body: { visibility } });
+      this.attachments.reload();
+    } catch (error) {
+      this.errorKey.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));
+    }
   }
 
   protected remove(attachment: IssueAttachment): void {

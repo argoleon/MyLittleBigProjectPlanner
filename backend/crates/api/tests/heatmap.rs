@@ -437,6 +437,26 @@ async fn a_cell_tells_its_tickets_and_hides_those_the_member_does_not_see() {
     assert_eq!(status, 200);
     assert_eq!(heatmap["rows"][0]["hidden"], json!([2100, 0]));
     assert_eq!(heatmap["rows"][0]["load"], json!([2350, 0]));
+    // Once the weeks are stored, the busy part comes from the project
+    // shares stored with them, read as they are (L17-US01).
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    infra::load_aggregates::recompute(&mut tx).await.unwrap();
+    tx.commit().await.unwrap();
+    let (_, heatmap) = send(as_member(&api, a, &session, WEEKS)).await;
+    assert_eq!(heatmap["rows"][0]["hidden"], json!([2100, 0]));
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let changed = infra::sqlx::query(
+        "UPDATE load_aggregate_project SET load_minutes = 2000 \
+         WHERE resource_id = $1 AND period_kind = 'week' AND period_start = '2026-11-16' AND load_minutes = 2100",
+    )
+    .bind(Uuid::try_parse(&plan.camille).unwrap())
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    assert_eq!(changed.rows_affected(), 1);
+    tx.commit().await.unwrap();
+    let (_, heatmap) = send(as_member(&api, a, &session, WEEKS)).await;
+    assert_eq!(heatmap["rows"][0]["hidden"], json!([2000, 0]));
     let (status, _) = send(as_member(&api, a, &session, &cell)).await;
     assert_eq!(status, 404, "a node the member does not see");
 

@@ -6,3 +6,4 @@
 export * from './lib/testing/axe';
 export * from './lib/testing/i18n-testing';
 export * from './lib/testing/gantt-synthetic';
+export * from './lib/testing/route-paths';

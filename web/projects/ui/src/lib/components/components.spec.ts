@@ -95,6 +95,12 @@ describe('TypeChip', () => {
     expect(element.querySelector('.chip')?.getAttribute('data-kind')).toBe('bug');
     expect(text(fixture)).toContain('Type: Incident');
   });
+
+  it('shows a generic icon for one the icon font lacks (#474)', async () => {
+    const fixture = await render(TypeChip, { kind: 'task', label: 'Odd', iconName: 'no_such_icon_name' });
+    const element = fixture.nativeElement as HTMLElement;
+    expect(element.querySelector('mat-icon')?.textContent).toBe('help');
+  });
 });
 
 describe('AccountTypeChip and MemberStatusChip', () => {

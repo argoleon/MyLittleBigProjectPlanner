@@ -6,6 +6,8 @@
 //! be served without appearing in the OpenAPI contract. The only exceptions
 //! are the health probes, meant for the platform, not for API clients.
 
+use std::collections::BTreeMap;
+
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
@@ -84,6 +86,7 @@ use crate::sprints;
 use crate::sso;
 use crate::teams;
 use crate::tenant::{AppState, PublicTenantTx};
+use crate::themes;
 use crate::time_entries;
 use crate::transition_rules;
 use crate::versions;
@@ -166,6 +169,7 @@ pub(crate) fn documented_routes() -> OpenApiRouter<AppState> {
 /// Accounts, sessions, members, groups and roles.
 fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     v1.routes(routes!(ping))
+        .routes(routes!(about))
         .routes(routes!(current_tenant))
         .routes(routes!(auth::sign_in))
         .routes(routes!(auth::sign_out))
@@ -179,6 +183,9 @@ fn account_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(me::memberships))
         .routes(routes!(me::switch))
         .routes(routes!(account::update_preferences))
+        .routes(routes!(themes::list_mine, themes::create_mine))
+        .routes(routes!(themes::update_mine, themes::delete_mine))
+        .routes(routes!(themes::choose))
         .routes(routes!(account::change_password))
         .routes(routes!(account::sessions))
         .routes(routes!(account::revoke_session))
@@ -281,7 +288,7 @@ fn ticket_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(issue_attachments::uploaded))
         .routes(routes!(issue_attachments::content))
         .routes(routes!(issue_attachments::thumbnail))
-        .routes(routes!(issue_attachments::delete))
+        .routes(routes!(issue_attachments::update, issue_attachments::delete))
         .routes(routes!(issue_changes::move_plan))
         .routes(routes!(issue_changes::move_issue))
         .routes(routes!(issue_reschedule::reschedule))
@@ -386,6 +393,9 @@ fn planning_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(teams::list, teams::create))
         .routes(routes!(teams::read, teams::update, teams::delete))
         .routes(routes!(teams::add_member, teams::remove_member))
+        .routes(routes!(themes::list, themes::create))
+        .routes(routes!(themes::update, themes::delete))
+        .routes(routes!(themes::set_default))
 }
 
 /// Portals and requests, saved filters, notification rules, screens and workflows.
@@ -547,6 +557,40 @@ async fn ping() -> Json<Ping> {
     Json(Ping {
         status: "ok",
         version: env!("CARGO_PKG_VERSION"),
+    })
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+struct About {
+    /// Version of the installation.
+    #[schema(example = "0.17.0")]
+    version: &'static str,
+    /// The user guide in each language of the product (`HELP_URL`), opened
+    /// by the help menu.
+    #[schema(example = json!({
+        "en": "https://github.com/argoleon/MyLittleBigProjectPlanner/blob/v0.17.0/docs/en/user-guide/README.md",
+        "fr": "https://github.com/argoleon/MyLittleBigProjectPlanner/blob/v0.17.0/docs/fr/user-guide/README.md"
+    }))]
+    user_guide: BTreeMap<&'static str, String>,
+}
+
+/// The installation's version and where its help is; needs no tenant nor
+/// account (L17-US06).
+#[utoipa::path(
+    get,
+    path = "/about",
+    tag = SYSTEM_TAG,
+    operation_id = "about",
+    summary = "Version of the installation and address of its user guide",
+    security(()),
+    responses((status = 200, description = "The version and the user guide", body = About))
+)]
+async fn about(State(state): State<AppState>) -> Json<About> {
+    let version = env!("CARGO_PKG_VERSION");
+    Json(About {
+        version,
+        user_guide: domain::help::user_guide(&state.help_url, version),
     })
 }
 

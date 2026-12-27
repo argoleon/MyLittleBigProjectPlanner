@@ -19,6 +19,14 @@ pub struct MyMembership {
     pub tenant_role: TenantRole,
 }
 
+/// How many organizations the signed-in account belongs to, whatever the
+/// state of its memberships.
+pub async fn my_tenant_count(conn: &mut PgConnection) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(r#"SELECT app_my_tenant_count() AS "count!""#)
+        .fetch_one(conn)
+        .await
+}
+
 pub async fn mine(conn: &mut PgConnection) -> Result<Vec<MyMembership>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"

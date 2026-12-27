@@ -1,11 +1,12 @@
 import { TestbedHarnessEnvironment } from '@angular/cdk/testing/testbed';
-import { Component } from '@angular/core';
+import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { MatMenuHarness } from '@angular/material/menu/testing';
 
 import { LocaleService } from '../i18n/locale.service';
 import { axeViolations } from '../testing/axe';
 import { provideI18nTesting } from '../testing/i18n-testing';
+import { PRODUCT_THEMES, ThemeService } from '../theming/theme.service';
 import { LanguageMenu } from './language-menu';
 import { TenantSwitcher } from './tenant-switcher';
 import { ThemeMenu } from './theme-menu';
@@ -19,6 +20,7 @@ class Menus {}
 async function setUp() {
   localStorage.clear();
   delete document.documentElement.dataset['theme'];
+  delete document.documentElement.dataset['corners'];
   TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
   const fixture = TestBed.createComponent(Menus);
   await fixture.whenStable();
@@ -29,10 +31,10 @@ async function setUp() {
 beforeEach(() => localStorage.clear());
 
 describe('ThemeMenu', () => {
-  it('offers the three modes as radio items and applies the one picked', async () => {
+  it('offers the modes and the themes as radio items, and applies those picked', async () => {
     const { fixture, theme } = await setUp();
     const button = await theme.host();
-    expect(await button.getAttribute('aria-label')).toBe('Theme: System default');
+    expect(await button.getAttribute('aria-label')).toBe('Theme: System default, Standard');
 
     await theme.open();
     const items = await theme.getItems();
@@ -40,19 +42,49 @@ describe('ThemeMenu', () => {
       'brightness_autoSystem default',
       'light_modeLight',
       'dark_modeDark',
+      'checkStandard',
+      'paletteSharp',
     ]);
     const roles = await Promise.all(items.map(async (i) => (await i.host()).getAttribute('role')));
-    expect(roles).toEqual(['menuitemradio', 'menuitemradio', 'menuitemradio']);
-    expect(await (await items[0].host()).getAttribute('aria-checked')).toBe('true');
+    expect(roles).toEqual(Array(5).fill('menuitemradio'));
+    const checked = await Promise.all(items.map(async (i) => (await i.host()).getAttribute('aria-checked')));
+    expect(checked).toEqual(['true', 'false', 'false', 'true', 'false']);
 
     await items[2].click();
     await fixture.whenStable();
     expect(document.documentElement.dataset['theme']).toBe('dark');
-    expect(await button.getAttribute('aria-label')).toBe('Theme: Dark');
+    expect(await button.getAttribute('aria-label')).toBe('Theme: Dark, Standard');
     expect(await button.text()).toBe('dark_mode');
 
-    await theme.clickItem({ text: /Light/ });
+    await theme.clickItem({ text: /Sharp/ });
+    expect(document.documentElement.dataset['theme']).toBe('dark');
+    expect(document.documentElement.dataset['corners']).toBe('sharp');
+    expect(await button.getAttribute('aria-label')).toBe('Theme: Dark, Sharp');
+
+    await theme.clickItem({ text: /modeLight/ });
     expect(document.documentElement.dataset['theme']).toBe('light');
+    expect(document.documentElement.dataset['corners']).toBe('sharp');
+    await theme.clickItem({ text: /Standard/ });
+    expect(document.documentElement.hasAttribute('data-corners')).toBe(false);
+  });
+
+  it('groups the themes of the organization and one’s own, by name', async () => {
+    const { fixture, theme } = await setUp();
+    TestBed.inject(ThemeService).manage({
+      options: signal([
+        ...PRODUCT_THEMES,
+        { id: 'organization:1', group: 'organization', name: 'Forest' },
+        { id: 'personal:2', group: 'personal', name: 'Night' },
+      ]),
+      selected: signal('personal:2'),
+      pick: () => undefined,
+    });
+    await fixture.whenStable();
+    expect(await (await theme.host()).getAttribute('aria-label')).toBe('Theme: System default, Night');
+    await theme.open();
+    const groups = [...document.querySelectorAll('.mat-mdc-menu-panel [role="group"]')];
+    expect(groups.map((group) => group.getAttribute('aria-label'))).toEqual(['Mode', 'Theme', 'Organization themes', 'My themes']);
+    expect(groups[3].querySelector('[aria-checked="true"]')?.textContent).toContain('Night');
   });
 });
 
@@ -114,6 +146,31 @@ describe('TenantSwitcher', () => {
     // Picking the current one again switches nothing.
     await select.clickOptions({ text: 'Globex' });
     expect(picked).toEqual(['t1']);
+  });
+
+  // An arrow key on the closed list switched the tenant, leaving the page
+  // (RGAA 7.4, WCAG 3.2.2, L17-US04).
+  it('opens the list on an arrow key instead of switching', async () => {
+    TestBed.configureTestingModule({ providers: [provideI18nTesting()] });
+    const fixture = TestBed.createComponent(TenantSwitcher);
+    fixture.componentRef.setInput('tenants', [
+      { id: 't1', name: 'Acme' },
+      { id: 't2', name: 'Globex' },
+    ]);
+    const picked: string[] = [];
+    fixture.componentInstance.switched.subscribe((id) => picked.push(id));
+    await fixture.whenStable();
+    const { MatSelectHarness } = await import('@angular/material/select/testing');
+    const select = await TestbedHarnessEnvironment.loader(fixture).getHarness(MatSelectHarness);
+
+    await (await select.host()).dispatchEvent('keydown', { key: 'ArrowDown', keyCode: 40 });
+    expect(picked).toEqual([]);
+    expect(await select.getValueText()).toBe('Acme');
+    expect(await select.isOpen()).toBe(true);
+
+    // Chosen in the list, it switches.
+    await select.clickOptions({ text: 'Globex' });
+    expect(picked).toEqual(['t2']);
   });
 
   it('shows a second line under each tenant, such as the role there', async () => {

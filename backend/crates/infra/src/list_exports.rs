@@ -545,14 +545,20 @@ fn prepare(export: &ListExport) -> Result<(domain::query::Query, Vec<domain::exp
     Ok((query, columns))
 }
 
-/// Deletes an expired export and its file.
+/// Deletes an expired export and its file, when the file is one of the
+/// current tenant (L17-US02).
 pub async fn purge(
     conn: &mut PgConnection,
     storage: &crate::storage::Storage,
     job: &PurgeJob,
 ) -> Result<bool, RunError> {
     let deleted = delete(conn, job.export_id).await?.is_some();
-    storage.delete(&job.object_key).await.map_err(RunError::Storage)?;
+    let tenant = crate::db::current_tenant(conn).await?;
+    if tenant.is_some_and(|tenant| crate::storage::of_tenant(tenant, &job.object_key)) {
+        storage.delete(&job.object_key).await.map_err(RunError::Storage)?;
+    } else {
+        tracing::warn!(key = job.object_key, "file of another tenant left alone");
+    }
     Ok(deleted)
 }
 

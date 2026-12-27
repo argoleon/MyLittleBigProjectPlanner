@@ -50,6 +50,15 @@ export const ME = {
   accountType: 'internal',
 };
 
+/** `GET /api/v1/about`: the installation's version and user guide, for the help menu. */
+export const ABOUT = {
+  version: '0.17.0',
+  userGuide: {
+    en: 'https://intranet.example.org/planner-guide/en/',
+    fr: 'https://intranet.example.org/planner-guide/fr/',
+  },
+};
+
 /** A Problem Details response. */
 export function problem(status: number, code: string, errors: object[] = []) {
   return {
@@ -59,6 +68,9 @@ export function problem(status: number, code: string, errors: object[] = []) {
   };
 }
 
+/** The modes of the theme menu, with the standard theme or the sharp one. */
+export type Theme = 'system' | 'light' | 'dark' | 'sharp-light' | 'sharp-dark';
+
 /**
  * The API a page needs to show the application, mocked: the tenant, the
  * member (signed in unless `signedIn` is false), a quiet real-time stream,
@@ -67,9 +79,19 @@ export function problem(status: number, code: string, errors: object[] = []) {
  */
 export async function mockApi(
   page: Page,
-  { language = 'en', theme = 'system', signedIn = true }: { language?: 'fr' | 'en'; theme?: 'system' | 'light' | 'dark'; signedIn?: boolean } = {},
+  { language = 'en', theme = 'system', signedIn = true }: { language?: 'fr' | 'en'; theme?: Theme; signedIn?: boolean } = {},
 ): Promise<void> {
   await page.route('**/api/v1/tenant', (route) => route.fulfill({ json: TENANT }));
+  // Themes: none but the product's unless a test says so; the choice is kept.
+  let choice: object = { kind: theme.startsWith('sharp-') ? 'sharp' : 'default' };
+  await page.route('**/api/v1/themes', (route) =>
+    route.fulfill({ json: { items: [], default: { kind: 'standard' }, limit: 50, canManage: true } }),
+  );
+  await page.route('**/api/v1/me/themes', (route) => route.fulfill({ json: { items: [], choice, limit: 10 } }));
+  await page.route('**/api/v1/me/theme-choice', (route) => {
+    choice = route.request().postDataJSON();
+    return route.fulfill({ json: choice });
+  });
   await page.route('**/api/v1/me/memberships', (route) => route.fulfill({ json: [MEMBERSHIP] }));
   await page.route('**/api/v1/me', (route) => route.fulfill({ json: ME }));
   // Languages picked in the menu are saved for the account.
@@ -80,6 +102,8 @@ export async function mockApi(
   );
   // The bell of the top app bar: nothing unread unless a test says so.
   await page.route('**/api/v1/me/notifications/unread', (route) => route.fulfill({ json: { total: 0, byTenant: [] } }));
+  // The help menu: the installation's user guide in each language.
+  await page.route('**/api/v1/about', (route) => route.fulfill({ json: ABOUT }));
   // Dashboards: none unless a test says so.
   await page.route('**/api/v1/dashboards', (route) => route.fulfill({ json: { items: [], openingId: null } }));
   // My account links to the member's resource: none unless a test says so.
@@ -96,7 +120,7 @@ export async function mockApi(
         sessionStorage.setItem('e2e.initialized', 'true');
       }
     },
-    [language, theme] as const,
+    [language, theme.replace('sharp-', '')] as const,
   );
 }
 
@@ -104,7 +128,7 @@ export async function mockApi(
  * Pages start with the API mocked (signed in unless `signedIn` is false)
  * and the given language and theme.
  */
-export const test = base.extend<{ language: 'fr' | 'en'; theme: 'system' | 'light' | 'dark'; signedIn: boolean }>({
+export const test = base.extend<{ language: 'fr' | 'en'; theme: Theme; signedIn: boolean }>({
   language: ['en', { option: true }],
   theme: ['system', { option: true }],
   signedIn: [true, { option: true }],

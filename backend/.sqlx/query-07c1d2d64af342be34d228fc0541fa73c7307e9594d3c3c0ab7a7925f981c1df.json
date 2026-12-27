@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO theme_choice (id, tenant_id, account_id, kind, theme_id, personal_theme_id)\n        SELECT $1, app_current_tenant(), $2, $3, $4::uuid, $5::uuid\n        WHERE ($4::uuid IS NULL OR EXISTS (SELECT 1 FROM theme WHERE id = $4))\n          AND ($5::uuid IS NULL OR EXISTS (SELECT 1 FROM account_theme WHERE account_id = $2 AND id = $5))\n        ON CONFLICT (tenant_id, account_id) DO UPDATE\n            SET kind = EXCLUDED.kind, theme_id = EXCLUDED.theme_id,\n                personal_theme_id = EXCLUDED.personal_theme_id, version = theme_choice.version + 1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "07c1d2d64af342be34d228fc0541fa73c7307e9594d3c3c0ab7a7925f981c1df"
+}

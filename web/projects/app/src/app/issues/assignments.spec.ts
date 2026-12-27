@@ -332,6 +332,25 @@ describe('IssueAssignments', () => {
     await closed();
   });
 
+  it('names another segment, not an absence, on overlapping segments', async () => {
+    const { host, click, reply, dialog, text, closed, previews } = await open({ items: [NATHAN], loadMinutes: 1830, canAssign: true });
+    await click(host.querySelector(`#assignment-edit-${NATHAN.id}`));
+    await previews();
+
+    await click(dialog().querySelector('button[type="submit"]'));
+    await reply(
+      (url, method) => url === `/api/v1/assignments/${NATHAN.id}` && method === 'PUT',
+      problem(409, 'assignment.segments_overlap', [{ field: 'segments.1', code: 'overlap' }]),
+      409,
+    );
+    expect(text(dialog().querySelector('[role="alert"]'))).toBe('Two segments of the assignment take a same day.');
+    expect(text(dialog().querySelectorAll('li.segment')[1].querySelector('mat-error'))).toBe(
+      'Another segment of the assignment takes one of these days.',
+    );
+    TestBed.inject(MatDialog).closeAll();
+    await closed();
+  });
+
   it('removes an assignment after confirmation', async () => {
     const { host, click, reply, dialog, closed, text } = await open({ items: [NATHAN], loadMinutes: 1830, canAssign: true });
     await click(host.querySelector('article button[aria-label^="Remove"]'));

@@ -207,6 +207,11 @@ pub struct PendingLogin {
     pub code_verifier: String,
     /// Page of the application to show afterwards.
     pub return_url: Option<String>,
+    /// SHA-256 (hex) of the cookie the browser that left keeps: only that
+    /// browser comes back signed in (L17-US03). Empty for a sign-in begun
+    /// before it existed, which then fails.
+    #[serde(default)]
+    pub browser: String,
 }
 
 /// Sign-ins in progress, in Valkey under the hash of their `state`, for

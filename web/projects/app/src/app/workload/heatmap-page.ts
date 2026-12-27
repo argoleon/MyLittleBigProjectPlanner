@@ -1,4 +1,4 @@
-import { Component, computed, effect, inject, resource, signal, untracked } from '@angular/core';
+import { Component, DOCUMENT, Injector, afterNextRender, computed, effect, inject, resource, signal, untracked } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatButtonToggleModule } from '@angular/material/button-toggle';
 import { MatChipsModule } from '@angular/material/chips';
@@ -72,6 +72,10 @@ export class HeatmapPage {
   private readonly api = inject(Api);
   private readonly locale = inject(LocaleService);
   private readonly transloco = inject(TranslocoService);
+  private readonly document = inject(DOCUMENT);
+  private readonly injector = inject(Injector);
+  /** What had the focus when the panel opened: it gets it back on closing. */
+  private opener: HTMLElement | null = null;
 
   protected readonly scale = signal<HeatmapScale>('week');
   protected readonly anchor = signal(anchorOf('week', toLocalDate(new Date())));
@@ -197,10 +201,16 @@ export class HeatmapPage {
   protected open(at: HeatmapPosition): void {
     const resources = this.data.hasValue() ? this.data.value().rows.length : 0;
     this.selected.set(at.row < resources ? at : null);
+    const active = this.document.activeElement;
+    if (active instanceof HTMLElement && active !== this.document.body) this.opener = active;
   }
 
+  /** Closes the panel, the focus going back to the cell that opened it. */
   protected close(): void {
     this.selected.set(null);
+    const opener = this.opener;
+    this.opener = null;
+    afterNextRender(() => (opener?.isConnected ? opener.focus() : undefined), { injector: this.injector });
   }
 
   /** The load against the capacity: `+4 h`, `−3 h 30`, `0 h`. */

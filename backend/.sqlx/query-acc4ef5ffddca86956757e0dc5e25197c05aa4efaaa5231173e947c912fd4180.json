@@ -1,0 +1,50 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT l.resource_id, l.day, sum(l.minutes)::integer AS \"minutes!\"\n        FROM resource_day_load l\n        WHERE l.resource_id = ANY($1) AND l.day BETWEEN $2 AND $3\n          AND NOT (l.project_id = ANY($4))\n        GROUP BY l.resource_id, l.day\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "resource_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "resource_day_load",
+            "name": "resource_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "day",
+        "type_info": "Date",
+        "origin": {
+          "Table": {
+            "table": "resource_day_load",
+            "name": "day"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "minutes!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Date",
+        "Date",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "acc4ef5ffddca86956757e0dc5e25197c05aa4efaaa5231173e947c912fd4180"
+}

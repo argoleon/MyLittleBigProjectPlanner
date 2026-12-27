@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE attachment SET visibility = $2, version = version + 1 WHERE id = $1 AND visibility <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5b9308fba4fe864c85b64bd5b1466567025fbfe3470662698dafa9c4953db167"
+}

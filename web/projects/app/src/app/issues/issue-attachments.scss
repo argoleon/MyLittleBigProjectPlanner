@@ -120,6 +120,20 @@ a.name {
   color: var(--mat-sys-on-error-container);
 }
 
+.visibility {
+  flex: none;
+  padding: 0 var(--app-space-2);
+  border-radius: var(--mat-sys-corner-small);
+  background: var(--mat-sys-surface-container-highest);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-small);
+}
+
+[data-visibility='public'] .visibility {
+  background: var(--mat-sys-tertiary-container);
+  color: var(--mat-sys-on-tertiary-container);
+}
+
 .upload mat-progress-bar {
   margin-top: var(--app-space-1);
 }

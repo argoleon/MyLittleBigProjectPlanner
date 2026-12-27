@@ -1,6 +1,8 @@
-# Release: on a version tag of main (vX.Y.Z, Gitflow), builds and tests the
-# production images, publishes them to GitHub Container Registry (the
-# registry deploy/compose.yaml uses by default) and keeps their SBOMs.
+# Release: on a version tag of main (vX.Y.Z, Gitflow), or a release
+# candidate of a release branch (vX.Y.Z-rc.N, deployed on the acceptance
+# environment), builds and tests the production images, publishes them to
+# GitHub Container Registry (the registry deploy/compose.yaml uses by
+# default; `latest` for a release only) and keeps their SBOMs.
 # Like ci.yml, it only prepares the runner and calls `just` recipes.
 
 name: Release

@@ -35,7 +35,7 @@
         <mat-label>{{ 'config.types.icon' | transloco }}</mat-label>
         <mat-select formControlName="icon">
           <mat-select-trigger>
-            <span class="option"><mat-icon aria-hidden="true">{{ form.controls.icon.value }}</mat-icon>{{ form.controls.icon.value }}</span>
+            <span class="option"><mat-icon aria-hidden="true">{{ form.controls.icon.value | uiIcon }}</mat-icon>{{ form.controls.icon.value }}</span>
           </mat-select-trigger>
           @for (icon of icons; track icon) {
             <mat-option [value]="icon">

@@ -5,7 +5,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
-import { MatSelectModule } from '@angular/material/select';
+import { MatSelectChange, MatSelectModule } from '@angular/material/select';
 import { Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
@@ -26,6 +26,7 @@ import {
   getDashboard,
   isApiProblem,
   listDashboards,
+  pickedFromList,
   removeGadget,
   setLastViewedDashboard,
   updateDashboard,
@@ -173,6 +174,11 @@ export class DashboardsPage {
   }
 
   /** Opens the dashboard `id`. */
+  /** The dashboard chosen in the selector: only in its open list (RGAA 7.4). */
+  protected choose(change: MatSelectChange<string>): void {
+    if (pickedFromList(change, this.selectedId())) this.open(change.value);
+  }
+
   protected open(id: string): void {
     void this.router.navigate(['/dashboards', id]);
   }
