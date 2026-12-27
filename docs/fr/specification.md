@@ -52,6 +52,7 @@ Ce tableau résume les choix arrêtés lors du cadrage ; les sections suivantes 
 | Récurrences | RRULE, occurrences matérialisées sur 90 jours, charge future calculée, horaire fixe optionnel |
 | Portail | Dans le MVP, tous publics, accès anonyme activable par portail |
 | Langues | FR et EN au MVP, libellés de configuration traduisibles, fuseaux horaires gérés |
+| Thèmes | Standard et anguleux fournis, en clair et en sombre ; thèmes personnalisés par organisation et par utilisateur ; contrastes vérifiés à l'enregistrement |
 | Accessibilité | RGAA 4 / WCAG 2.1 AA |
 | RGPD | Anonymisation à la demande, conservation illimitée des données métier, journaux techniques limités |
 | Import | Jira et OpenProject après le MVP ; état actuel, commentaires, pièces jointes, temps |
@@ -72,12 +73,12 @@ Un tenant est une organisation isolée ; un compte utilisateur est global et peu
 - Toutes les tables métier portent un `tenant_id`. PostgreSQL applique le cloisonnement par Row-Level Security : une requête ne voit jamais les lignes d'un autre tenant, même en cas de bug applicatif.
 - Le tenant est résolu par sous-domaine (`acme.exemple.org`). En mode mono-tenant, un domaine unique suffit.
 - Les contraintes d'unicité incluent le tenant : une clé de projet (`PROJ`) est unique par tenant.
-- Chaque tenant a sa langue et son fuseau par défaut, sa capacité de travail par défaut, sa tolérance de surcharge et ses quotas (stockage, débit d'API).
+- Chaque tenant a sa langue et son fuseau par défaut, sa capacité de travail par défaut, sa tolérance de surcharge, son thème par défaut et ses quotas (stockage, débit d'API).
 - Un tenant peut être exporté ou supprimé en entier (portabilité, RGPD).
 
 **Comptes et appartenances**
 
-- La table des comptes est la seule table métier sans `tenant_id`. Une table d'appartenance la relie aux tenants, avec le type de compte et les rôles propres à chacun.
+- La table des comptes et celle des thèmes personnels, qui suivent l'utilisateur dans tous ses tenants, sont les seules tables métier sans `tenant_id`. Une table d'appartenance relie les comptes aux tenants, avec le type de compte et les rôles propres à chacun.
 - Types de compte par tenant : interne, ou externe (portail uniquement). Un compte externe n'accède jamais à l'application interne, quel que soit son rôle. L'API le vérifie à chaque requête.
 - La politique d'authentification est définie par tenant : un tenant peut imposer son SSO ou le MFA. L'utilisateur s'authentifie selon la politique du tenant dans lequel il entre.
 - Une session porte un seul tenant à la fois. Les tokens API et MCP sont émis pour un tenant donné. L'interface propose un sélecteur de tenant.
@@ -87,7 +88,7 @@ Un tenant est une organisation isolée ; un compte utilisateur est global et peu
 | Niveau | Rôle |
 | --- | --- |
 | Plateforme | Super-admin : création et suppression de tenants, effacement d'un compte global, supervision |
-| Tenant | Admin du tenant : membres, rôles, configurations, portails, politique d'authentification |
+| Tenant | Admin du tenant : membres, rôles, configurations, portails, thèmes, politique d'authentification |
 | Tenant | Admin de configuration : workflows, types et champs, sans gestion des membres |
 | Tenant | Gestionnaire de ressources : ressources, équipes, capacités, calendriers et absences, sans gestion des membres |
 | Nœud | Admin de nœud : membres et rôles du nœud et de ses descendants, création de projets enfants |
@@ -527,9 +528,9 @@ Les droits reposent sur des rôles attribués sur les nœuds de la hiérarchie e
 
 - **Conservation** : illimitée pour les données métier.
 - **Journaux techniques** contenant des adresses IP : durée limitée et configurable (6 mois par défaut, conformément aux recommandations de la CNIL).
-- **Effacement par anonymisation** : nom, email et avatar supprimés ; l'auteur apparaît comme « Utilisateur supprimé #1234 » partout, historique compris. Le contenu est conservé, avec une option de purge des commentaires.
+- **Effacement par anonymisation** : nom, email, avatar et thèmes personnels supprimés ; l'auteur apparaît comme « Utilisateur supprimé #1234 » partout, historique compris. Le contenu est conservé, avec une option de purge des commentaires.
 - **Qui peut effacer** : l'admin d'un tenant retire un membre ; l'effacement du compte global relève de l'utilisateur ou du super-admin. L'utilisateur confirme par son mot de passe ; sans mot de passe, une connexion récente par le fournisseur d'identité de l'organisation suffit, si le compte n'appartient qu'à elle. Les demandeurs anonymes du portail peuvent être effacés à partir de leur email.
-- **Droit d'accès** : export JSON des données personnelles par l'utilisateur.
+- **Droit d'accès** : export JSON des données personnelles par l'utilisateur, thèmes personnels compris.
 - **Sauvegardes** : les données effacées y subsistent jusqu'à leur rotation, ce que la documentation d'exploitation précise.
 
 ## 15. API REST
@@ -579,6 +580,7 @@ Scopes fins, par exemple : `tickets:read`, `tickets:write`, `workload:read`, `wo
 - Portails, types de demande
 - Tableaux de bord
 - Notifications et préférences
+- Thèmes de l'organisation, thèmes personnels, thème choisi
 
 **Après le MVP** : webhooks branchés sur l'outbox, avec filtre par requête, signature HMAC, renvois avec backoff et rejeu. Les intégrations natives (Git, iCal, Teams, Slack) et les extensions WASM s'appuieront sur l'API et les webhooks.
 
@@ -690,6 +692,21 @@ Le navigateur dépose et télécharge les pièces jointes directement dans le st
 - Interface en Material Design 3 avec Angular Material et le CDK (MIT). Le thème est généré à partir d'une couleur de base, via les tokens système M3 : rôles de couleur, typographie, formes. Le mode sombre est obtenu sans travail supplémentaire. Icônes Material Symbols (Apache-2.0), police Roboto (OFL). Les composants maison (Gantt, heatmap, board) n'utilisent que ces tokens, pour rester homogènes avec le reste de l'interface. Chaque portail génère son propre schéma M3 à partir de sa couleur de marque, grâce à material-color-utilities (Apache-2.0).
 - Gantt et heatmap dessinés en canvas pour la performance, doublés d'une couche accessible au clavier.
 
+**Thèmes de l'application interne**
+
+- **Mode et thème sont deux réglages distincts.** Le mode (clair, sombre ou celui du système) est propre à chaque appareil. Le thème (couleurs et angles) est enregistré par utilisateur et par tenant.
+- **Thèmes fournis** : standard, et anguleux (mêmes couleurs, angles presque droits). Chacun existe en clair et en sombre.
+- **Thèmes de l'organisation** : 50 au plus par tenant, créés par l'admin du tenant et proposés à tous les membres internes. L'admin choisit aussi le thème par défaut : standard, anguleux ou l'un de ces thèmes.
+- **Thèmes personnels** : 10 au plus par compte, créés dans « Mon compte », visibles de leur auteur seul et utilisables dans tous ses tenants.
+- **Choix de l'utilisateur** : le thème par défaut de l'organisation, un thème fourni, un thème de l'organisation ou l'un des siens. Sans choix, il suit le thème par défaut, même si celui-ci change.
+- **Création en deux modes** :
+  - simple : une couleur principale et un accent facultatif ; les autres couleurs en sont déduites, en clair et en sombre, avec des contrastes suffisants ;
+  - avancé : 14 couleurs choisies une à une pour le mode clair, et autant pour le mode sombre (fonds, textes, contours, couleur principale, mise en valeur, sélection, accent).
+- **Angles** : arrondis ou anguleux, dans les deux modes de création.
+- **Lisibilité garantie** : l'API refuse un thème avancé dont les contrastes sont insuffisants (4,5:1 pour le texte, 3:1 pour les contours et les éléments graphiques), ou dont les fonds sont trop sombres en mode clair ou trop clairs en mode sombre. L'éditeur signale ces problèmes pendant la saisie. Les couleurs d'erreur, de succès et des séries de graphiques ne sont pas modifiables.
+- **Suppression** : ceux qui utilisaient le thème retrouvent le thème par défaut ; si c'était lui, le thème standard le remplace.
+- **Portails** : ils gardent leur couleur de marque et ne reprennent pas les thèmes personnalisés. Le visiteur choisit seulement le mode et les angles (standard ou anguleux), sur son appareil.
+
 **Scalabilité**
 
 - **Horizontale** : `docker compose up --scale api=3 --scale worker=2` ; Traefik découvre les instances. Les sessions vivent dans Valkey, les fichiers dans S3, le temps réel passe par Valkey : n'importe quelle instance sert n'importe quel utilisateur.
@@ -704,7 +721,7 @@ Le navigateur dépose et télécharge les pièces jointes directement dans le st
 
 ## 18. Modèle de données
 
-Le modèle est relationnel, avec du JSONB pour les champs personnalisés et les libellés traduits. Toutes les tables métier portent `tenant_id` et sont protégées par la RLS, sauf `account`.
+Le modèle est relationnel, avec du JSONB pour les champs personnalisés et les libellés traduits. Toutes les tables métier portent `tenant_id` et sont protégées par la RLS, sauf `account` et `account_theme`. Cette dernière a sa propre règle RLS, fondée sur le compte connecté.
 
 **Conventions**
 
@@ -719,6 +736,7 @@ Le modèle est relationnel, avec du JSONB pour les champs personnalisés et les 
 | Domaine | Tables | Points clés |
 | --- | --- | --- |
 | Identité | `account`, `tenant`, `membership`, `group`, `group_member`, `api_token`, `oauth_client` | `account` hors RLS ; politique d'authentification par tenant |
+| Thèmes | `theme`, `account_theme`, `theme_default`, `theme_choice` | Couleurs avancées en JSONB ; `account_theme` rattachée au compte, les autres au tenant |
 | Hiérarchie | `node`, `node_edge`, `node_closure`, `node_role_grant` | Matrice de rattachement, anti-cycle, pondération sur `node_edge` |
 | Configuration | `project_config`, `issue_type`, `field_def`, `field_rule`, `workflow`, `workflow_status`, `workflow_transition`, `screen` | Une configuration partagée par N projets |
 | Tickets | `issue`, `issue_link`, `comment`, `attachment`, `external_ref`, `issue_key_alias` | Champs personnalisés en JSONB indexé GIN |
