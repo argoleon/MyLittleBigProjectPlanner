@@ -330,8 +330,8 @@ acceptance-round version previous="" *rerun:
 # Unit tests of the deployment's scripts and alerts (no stack needed)
 deploy-unit:
     docker run --rm -v "$PWD:/repo:ro" -w /repo postgres:18 bash deploy/tests/backup-schedule.sh
-    docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.11.0 check rules backups.yml
-    docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.11.0 test rules backups.test.yml
+    docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.17.0 check rules backups.yml
+    docker run --rm -v "$PWD/deploy/observability/alerts:/alerts:ro" -w /alerts --entrypoint promtool prom/prometheus:v3.17.0 test rules backups.test.yml
     deploy/tests/alertmanager-config.sh
     deploy/tests/upgrade-rollback.sh
 
@@ -363,9 +363,14 @@ images-publish version registry="ghcr.io/argoleon":
         done
     done
 
-# Test the images: health alone, non-root, no secret, SBOM (deploy/build/sbom/)
+# Test the images: health alone, non-root, no secret, SBOM (deploy/build/sbom/), no critical vulnerability to fix
 images-test: images-build
     deploy/tests/images.sh
+    deploy/tests/images-scan.sh own
+
+# Report the known vulnerabilities of the third-party images of the stack
+images-scan-stack:
+    deploy/tests/images-scan.sh stack
 
 # Start the production stack locally (https://localhost:18443)
 compose-up: compose-secrets
