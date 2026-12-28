@@ -2023,6 +2023,72 @@ async fn fixed_time_slots_are_booked_and_an_overlap_refuses_the_series() {
 }
 
 #[tokio::test]
+async fn a_slot_of_a_project_the_member_does_not_see_is_only_busy() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    infra::sqlx::query("UPDATE calendar SET holiday_set = 'none' WHERE tenant_id = $1 AND kind = 'tenant'")
+        .bind(t.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    let (run, types) = project(&api, t, "RUN").await;
+    let camille = resource(&api, t, "Camille Martin").await;
+    let monday = next_monday(today(&db, t).await);
+    let form = json!({
+        "summary": "Secret merger", "typeId": types["task"], "frequency": "weekly",
+        "weekdays": ["th"], "startsOn": day(monday), "timeZone": "Europe/Paris", "resourceIds": [camille],
+        "fixedTime": [{"weekday": "th", "start": "14:00", "end": "15:00"}]
+    });
+    let path = format!("/api/v1/nodes/{run}/recurring-series");
+    let secret = ok(admin(&api, t, Method::POST, &path).json(&form), 201).await;
+    assert!(materialize(&db, t).await.slots > 0);
+
+    // A member without any role on RUN previews a slot at the same time.
+    let member = db.add_member(t, TenantRole::Member).await.account_id;
+    let (cookie, csrf) = session(&api, t, member).await;
+    let outsider = Member { cookie, csrf };
+    let mut other = form.clone();
+    other["summary"] = json!("Anything");
+    let preview = ok(
+        as_member(&api, t, &outsider, Method::POST, PREVIEW).json(&other),
+        200,
+    )
+    .await;
+    let conflicts = preview["slots"]["conflicts"].as_array().unwrap();
+    assert!(!conflicts.is_empty(), "{preview}");
+    for conflict in conflicts {
+        assert_eq!(conflict["busy"], true, "{conflict}");
+        assert_eq!(conflict["withSummary"], "", "{conflict}");
+        for id in ["withIssueId", "withIssueKey", "withSeriesId"] {
+            assert_eq!(conflict[id], Value::Null, "{id}: {conflict}");
+        }
+        assert!(conflict["withStartsAt"].is_string(), "its times stay: {conflict}");
+    }
+    assert!(!preview.to_string().contains("Secret merger"), "{preview}");
+    assert_eq!(preview["occurrences"][0]["overlaps"]["busy"], true);
+
+    // Naming the unseen series does not take its slots out either.
+    let id = secret["id"].as_str().unwrap();
+    let named = ok(
+        as_member(
+            &api,
+            t,
+            &outsider,
+            Method::POST,
+            &format!("{PREVIEW}?seriesId={id}"),
+        )
+        .json(&other),
+        200,
+    )
+    .await;
+    assert_eq!(
+        named["slots"]["conflictCount"], preview["slots"]["conflictCount"],
+        "{named}"
+    );
+}
+
+#[tokio::test]
 async fn a_fixed_time_is_checked_field_by_field() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;

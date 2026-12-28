@@ -62,7 +62,7 @@ use crate::etag::{etag, require_if_match};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::idempotency::{self, Start};
 use crate::issues::{Content, PersonView, PriorityView, ProjectView, StatusView, person, project_view};
-use crate::nodes::{ensure_changeable, is_tenant_admin, visible_node};
+use crate::nodes::{Sight, ensure_changeable, is_tenant_admin, visible_node};
 use crate::permissions;
 use crate::problem::{
     ErrorCode, OverloadDay, OverloadProblem, PROBLEM_JSON, Problem, ProblemBody, SlotConflict, SlotProblem,
@@ -784,11 +784,13 @@ pub(crate) async fn slot_conflicts(
         return Ok(Vec::new());
     };
     let found = infra::time_slots::conflicts(tx, &checked.planned, fixed, time_zone, except).await?;
+    let sight = Sight::of(tx).await?;
     let mut sent = Vec::with_capacity(found.len());
     for conflict in found {
         sent.push(
             slot_conflict(
                 tx,
+                &sight,
                 conflict.date,
                 conflict.slot,
                 conflict.resource_id,
@@ -800,9 +802,11 @@ pub(crate) async fn slot_conflicts(
     Ok(sent)
 }
 
-/// A slot of a resource on `date` overlapping `with`, as sent.
+/// A slot of a resource on `date` overlapping `with`, as sent to a member
+/// with this `sight`: mere busy time when they do not see its project.
 async fn slot_conflict(
     tx: &mut TenantTx,
+    sight: &Sight,
     date: domain::dates::Date,
     slot: Slot,
     resource: Uuid,
@@ -812,16 +816,18 @@ async fn slot_conflict(
         .await?
         .map(|r| r.display_name)
         .unwrap_or_default();
+    let seen = sight.sees(with.project_id);
     Ok(SlotConflict {
         date: sql(date)?,
         start: format_time(slot.start),
         end: format_time(slot.end),
         resource_id: resource,
         resource_name: name,
-        with_summary: with.summary.clone(),
-        with_issue_id: with.issue_id,
-        with_issue_key: with.issue_key.clone(),
-        with_series_id: with.series_id,
+        busy: !seen,
+        with_summary: if seen { with.summary.clone() } else { String::new() },
+        with_issue_id: with.issue_id.filter(|_| seen),
+        with_issue_key: with.issue_key.clone().filter(|_| seen),
+        with_series_id: with.series_id.filter(|_| seen),
         with_starts_at: with.starts_at(),
         with_ends_at: with.ends_at(),
     })
@@ -851,9 +857,10 @@ async fn overlap_problem(
     period: Period,
 ) -> Result<Problem, Problem> {
     let booked = infra::time_slots::booked(tx, &[resource], period).await?;
+    let sight = Sight::of(tx).await?;
     let mut conflicts = Vec::new();
     for with in &booked {
-        conflicts.push(slot_conflict(tx, date, slot, resource, with).await?);
+        conflicts.push(slot_conflict(tx, &sight, date, slot, resource, with).await?);
     }
     Ok(slot_problem(conflicts))
 }
@@ -1291,6 +1298,17 @@ pub async fn preview(
     let (rule, exceptions) = rule_of(&body)?;
     let fixed = fixed_of(&body, &rule).map_err(Problem::validation)?;
     let resources = resources_of(&mut tx, &body.resource_ids).await?;
+    // A series the member does not see is no series of theirs to change.
+    let changed = match params.series_id {
+        Some(id) => {
+            let sight = Sight::of(&mut tx).await?;
+            repo::find(&mut tx, id)
+                .await?
+                .filter(|series| sight.sees(series.project_id))
+                .map(|series| series.id)
+        }
+        None => None,
+    };
     let found = occurrences(
         &mut tx,
         &rule,
@@ -1308,7 +1326,7 @@ pub async fn preview(
         &exceptions,
         &resources,
         fixed.as_deref(),
-        params.series_id,
+        changed,
     )
     .await?;
     tx.commit().await?;
