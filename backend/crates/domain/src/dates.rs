@@ -43,7 +43,16 @@ pub struct Date {
     days: i32,
 }
 
+/// First and last years of the dates people plan with: whatever they type
+/// beyond is a mistake, and what walks the days in between stays short.
+pub const PLANNING_YEARS: std::ops::RangeInclusive<i32> = 1970..=2199;
+
 impl Date {
+    /// Whether it is within [`PLANNING_YEARS`].
+    pub fn is_plannable(self) -> bool {
+        PLANNING_YEARS.contains(&self.ymd().0)
+    }
+
     /// The date `year-month-day`, if it exists.
     pub fn from_ymd(year: i32, month: u32, day: u32) -> Option<Self> {
         if !(1..=9999).contains(&year)

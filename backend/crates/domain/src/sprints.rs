@@ -26,6 +26,9 @@ pub const NAME_MAX_CHARS: usize = 100;
 /// Longest sprint goal, in characters.
 pub const GOAL_MAX_CHARS: usize = 1_000;
 
+/// Longest sprint, in days: two years.
+pub const MAX_DAYS: i32 = 731;
+
 /// Where a sprint stands.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum State {
@@ -83,7 +86,16 @@ pub fn validate(fields: &SprintFields) -> Result<(), Vec<FieldError>> {
         v.add("goal", "too_long");
     }
     match (fields.start, fields.end) {
+        (Some(start), Some(end)) if !start.is_plannable() || !end.is_plannable() => {
+            if !start.is_plannable() {
+                v.add("startDate", "out_of_range");
+            }
+            if !end.is_plannable() {
+                v.add("endDate", "out_of_range");
+            }
+        }
         (Some(start), Some(end)) if end < start => v.add("endDate", "before_start"),
+        (Some(start), Some(end)) if end.days_since(start) >= MAX_DAYS => v.add("endDate", "out_of_range"),
         (Some(_), None) => v.add("endDate", "required"),
         (None, Some(_)) => v.add("startDate", "required"),
         _ => {}
@@ -389,6 +401,23 @@ mod tests {
             .into_iter()
             .map(|e| (e.field, e.code))
             .collect()
+    }
+
+    #[test]
+    fn a_sprint_lasts_two_years_at_most_within_the_planning_dates() {
+        let check = |start, end| codes(validate(&fields("S", Some(start), Some(end))));
+        assert_eq!(check("2026-01-01", "2028-01-01"), []);
+        assert_eq!(
+            check("2026-01-01", "2028-01-02"),
+            [("endDate".to_owned(), "out_of_range")]
+        );
+        assert_eq!(
+            check("0001-01-01", "9999-12-31"),
+            [
+                ("startDate".to_owned(), "out_of_range"),
+                ("endDate".to_owned(), "out_of_range"),
+            ]
+        );
     }
 
     #[test]

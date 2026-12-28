@@ -86,6 +86,11 @@ pub async fn apply(
     }
     let start_date = edit.start_date.unwrap_or(issue.start_date);
     let due_date = edit.due_date.unwrap_or(issue.due_date);
+    // Those it changes only: a ticket keeps the dates it has.
+    errors.extend(crate::capacity::unplannable(
+        edit.start_date.flatten(),
+        edit.due_date.flatten(),
+    ));
     let dates_in_order = match (start_date, due_date) {
         (Some(start), Some(due)) => start <= due,
         _ => true,
