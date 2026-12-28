@@ -282,6 +282,105 @@ async fn rows_go_to_monthly_partitions_made_as_needed_and_ranges_read_only_their
 }
 
 #[tokio::test]
+async fn far_apart_dates_never_pile_up_partitions() {
+    let db = TestDb::new().await;
+    let a = &db.tenant_a;
+    let nathan = resource(&db, a).await;
+    let issue = any_issue(&db, a, "PLAT").await;
+    let partitions = async || -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM pg_inherits WHERE inhparent = 'resource_day_load'::regclass")
+            .fetch_one(&db.owner_pool)
+            .await
+            .unwrap()
+    };
+    let before = partitions().await;
+    // The table is shared by every tenant: a statement locks each partition.
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let day = |date| segment(date, date, Mode::HoursPerDay, 60);
+    let input = AssignmentInput {
+        provisional: false,
+        segments: vec![day(date!(2050 - 03 - 01)), day(date!(2059 - 03 - 04))],
+    };
+    assignments::insert(&mut tx, new_id(), issue, nathan, &input, None)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert_eq!(partitions().await, before, "none for a far month");
+    assert_eq!(
+        load(&db, a, nathan).await.len(),
+        2,
+        "its load is kept, by default"
+    );
+
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    day_load::ensure_partitions(&mut tx, date!(1900 - 01 - 01), date!(2300 - 01 - 01))
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    assert!(partitions().await <= 90, "seven years of months at most");
+}
+
+#[tokio::test]
+async fn a_month_the_default_partition_already_holds_stays_there() {
+    let db = TestDb::new().await;
+    let a = &db.tenant_a;
+    let nathan = resource(&db, a).await;
+    let issue = any_issue(&db, a, "PLAT").await;
+    // Loaded while the month was too far for a partition of its own.
+    let month: Date = sqlx::query_scalar(
+        // A Tuesday, late enough in the month to be no public holiday.
+        "SELECT (date_trunc('week', date_trunc('month', now() AT TIME ZONE 'UTC') + interval '60 months 21 days')
+                 + interval '1 day')::date",
+    )
+    .fetch_one(&db.owner_pool)
+    .await
+    .unwrap();
+    let input = AssignmentInput {
+        provisional: false,
+        segments: vec![segment(month, month, Mode::HoursPerDay, 60)],
+    };
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let id = new_id();
+    assignments::insert(&mut tx, id, issue, nathan, &input, None)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    let mut owner = db.owner_pool.begin().await.unwrap();
+    sqlx::query("SELECT set_config('app.tenant_id', $1, true)")
+        .bind(a.id.to_string())
+        .execute(&mut *owner)
+        .await
+        .unwrap();
+    let name = format!(
+        "resource_day_load_{}_{:02}",
+        month.year(),
+        u8::from(month.month())
+    );
+    for statement in [
+        format!("ALTER TABLE resource_day_load DETACH PARTITION {name}"),
+        format!("INSERT INTO resource_day_load SELECT * FROM {name}"),
+        format!("DROP TABLE {name}"),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *owner)
+            .await
+            .unwrap();
+    }
+    owner.commit().await.unwrap();
+
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    assert_eq!(
+        day_load::ensure_partitions(&mut tx, month, month).await.unwrap(),
+        0,
+        "not an error: writing that month still works"
+    );
+    tx.commit().await.unwrap();
+    assert_eq!(load(&db, a, nathan).await.len(), 1);
+}
+
+#[tokio::test]
 async fn recomputing_gives_the_same_rows_and_another_tenant_sees_none() {
     let db = TestDb::new().await;
     let a = &db.tenant_a;
