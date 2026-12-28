@@ -62,6 +62,13 @@ services:
       # members: one of them sends more than the 1,200 requests a minute a
       # person gets in production, and its interface would fail with 429.
       API_USER_RATE_LIMIT_PER_MINUTE: ${API_USER_RATE_LIMIT_PER_MINUTE:-6000}
+      # The security scan (`just dast`) sends more than the 300 requests a
+      # minute of production to a portal, or without a credential. ZAP
+      # compares the answers to two payloads: a 404 then a 429 looked like a
+      # SQL injection, on whichever route reached the limit.
+      API_ADDRESS_RATE_LIMIT_PER_MINUTE: ${API_ADDRESS_RATE_LIMIT_PER_MINUTE:-100000}
+      PORTAL_RATE_LIMIT_PER_MINUTE: ${PORTAL_RATE_LIMIT_PER_MINUTE:-100000}
+      PORTAL_TENANT_RATE_LIMIT_PER_MINUTE: ${PORTAL_TENANT_RATE_LIMIT_PER_MINUTE:-100000}
 
   worker:
     build:
