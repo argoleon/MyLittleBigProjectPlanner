@@ -192,6 +192,9 @@ pub async fn release_assignment(conn: &mut PgConnection, assignment: Uuid) -> Re
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Booking {
     pub resource_id: Uuid,
+    /// The project of its ticket or series: who does not see it only learns
+    /// that the resource is busy.
+    pub project_id: Uuid,
     pub period: Period,
     /// What takes it: the ticket's or the series' summary.
     pub summary: String,
@@ -251,7 +254,7 @@ pub async fn booked(
 ) -> Result<Vec<Booking>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
-        SELECT s.resource_id, s.issue_id, i.key, i.summary, i.series_id, i.series_detached,
+        SELECT s.resource_id, s.issue_id, i.project_id, i.key, i.summary, i.series_id, i.series_detached,
                extract(epoch FROM lower(s.period))::bigint AS "start!",
                extract(epoch FROM upper(s.period))::bigint AS "end!"
         FROM time_slot s
@@ -270,6 +273,7 @@ pub async fn booked(
         .into_iter()
         .map(|r| Booking {
             resource_id: r.resource_id,
+            project_id: r.project_id,
             period: Period {
                 start: r.start,
                 end: r.end,
@@ -326,7 +330,7 @@ pub async fn series_slots(
 ) -> Result<Vec<Booking>, sqlx::Error> {
     let others = sqlx::query!(
         r#"
-        SELECT DISTINCT s.id, s.summary, s.time_zone, s.fixed_time AS "fixed_time!"
+        SELECT DISTINCT s.id, s.project_id, s.summary, s.time_zone, s.fixed_time AS "fixed_time!"
         FROM recurring_series s
         JOIN series_assignment a ON a.series_id = s.id
         WHERE s.fixed_time IS NOT NULL AND a.resource_id = ANY($1)
@@ -350,6 +354,7 @@ pub async fn series_slots(
             if resources.contains(&resource) && period.overlaps(within) {
                 found.push(Booking {
                     resource_id: resource,
+                    project_id: other.project_id,
                     period,
                     summary: other.summary.clone(),
                     issue_id: None,
