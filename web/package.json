@@ -9,6 +9,7 @@
     "test": "ng test",
     "lint": "ng lint"
   },
+  "license": "AGPL-3.0-only",
   "private": true,
   "packageManager": "npm@11.19.1",
   "dependencies": {

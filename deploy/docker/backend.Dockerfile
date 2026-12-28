@@ -39,7 +39,9 @@ RUN cargo auditable build --release --locked -p api -p worker -p mcp \
 
 FROM ${RUNTIME_IMAGE} AS runtime
 LABEL org.opencontainers.image.source="https://github.com/argoleon/MyLittleBigProjectPlanner" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+# The AGPL text goes with every binary distributed.
+COPY LICENSE /usr/share/doc/mlbpp/LICENSE
 USER nonroot:nonroot
 
 FROM runtime AS api
