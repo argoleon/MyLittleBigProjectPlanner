@@ -93,7 +93,7 @@ services:
   # S3-compatible storage of attachments, as in production (deploy/compose.yaml),
   # with the development keys of deploy/dev/seaweedfs/s3.json.
   seaweedfs:
-    image: chrislusf/seaweedfs:4.05
+    image: chrislusf/seaweedfs:4.59
     command:
       - server
       - -dir=/data
@@ -140,7 +140,7 @@ services:
   # "mlbpp", users alice, bob, carol; deploy/dev/keycloak/). Reached as
   # http://keycloak:8080 from the containers only (the issuer names this host).
   keycloak:
-    image: quay.io/keycloak/keycloak:26.6
+    image: quay.io/keycloak/keycloak:26.8
     command:
       - start-dev
       - --import-realm
