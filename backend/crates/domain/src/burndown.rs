@@ -15,7 +15,7 @@
 //!   others.
 //! - Days after the last one known (today, or the close) have no value yet.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 use crate::dates::Date;
 
@@ -134,7 +134,8 @@ pub fn burndown<Id: Copy + Ord>(input: &Input<Id>) -> Burndown {
     events.sort_by_key(|e| (e.date, e.at));
     let mut events = events.into_iter().peekable();
 
-    let total_working = input.working.len();
+    let working_days: HashSet<Date> = input.working.iter().copied().collect();
+    let total_working = working_days.len();
     let mut worked = 0usize;
     let mut days = Vec::new();
     let mut date = input.start;
@@ -158,7 +159,7 @@ pub fn burndown<Id: Copy + Ord>(input: &Input<Id>) -> Burndown {
                 _ => removed += before - after,
             }
         }
-        let working = input.working.contains(&date);
+        let working = working_days.contains(&date);
         if working {
             worked += 1;
         }
