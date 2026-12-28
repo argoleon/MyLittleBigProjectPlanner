@@ -10,6 +10,7 @@ import { NavigationEnd, Router, RouterLink, RouterLinkActive } from '@angular/ro
 import { TranslocoPipe } from '@jsverse/transloco';
 import { filter, map } from 'rxjs';
 
+import { SourceLink } from '../components/source-link';
 import { LanguageMenu } from './language-menu';
 import { NavItem } from './nav-item';
 import { SkipLink } from './skip-link';
@@ -42,6 +43,7 @@ export const MODAL_DRAWER_QUERY = '(max-width: 839.98px)';
     RouterLink,
     RouterLinkActive,
     SkipLink,
+    SourceLink,
     ThemeMenu,
     TranslocoPipe,
   ],

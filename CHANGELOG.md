@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- A **Source code** link in the footer of every page of the application and the portals, next to the accessibility statement.
+
 ### Changed
 
 - **License**: the project moves from MIT to the GNU Affero General Public License v3.0 (`AGPL-3.0-only`). Whoever distributes a modified version, or lets users interact with one over a network, must offer them its source code. Versions up to v0.17.0 remain available under MIT.

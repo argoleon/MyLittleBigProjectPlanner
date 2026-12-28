@@ -90,6 +90,8 @@ describe('AccountMenu', () => {
     const link = element.querySelector('footer a.accessibility');
     expect(link?.textContent).toBe('Accessibility: partially compliant');
     expect(link?.getAttribute('href')).toBe('/accessibility');
+    // And to the source code (AGPL-3.0).
+    expect(element.querySelector('footer ui-source-link a')).not.toBeNull();
     expect(element.querySelector('main')?.classList).not.toContain('wide');
     fixture.componentRef.setInput('wide', true);
     await fixture.whenStable();

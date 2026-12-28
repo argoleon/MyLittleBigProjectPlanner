@@ -91,11 +91,13 @@ describe('Shell', () => {
     expect(await landmarkViolations(element)).toEqual([]);
   });
 
-  it('links every page to the accessibility statement, below the main area', async () => {
+  it('links every page to the accessibility statement and the source code, below the main area', async () => {
     const fixture = await setUp();
     const link = (fixture.nativeElement as HTMLElement).querySelector('main + footer a.accessibility');
     expect(link?.textContent).toBe('Accessibility: partially compliant');
     expect(link?.getAttribute('href')).toBe('/accessibility');
+    // And to the source code (AGPL-3.0).
+    expect((fixture.nativeElement as HTMLElement).querySelector('main + footer ui-source-link a')).not.toBeNull();
   });
 
   it('highlights the active entry and moves it on navigation', async () => {

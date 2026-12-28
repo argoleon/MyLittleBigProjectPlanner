@@ -48,6 +48,9 @@ a.brand-name:hover {
 }
 
 .footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2) var(--app-space-4);
   max-width: 1200px;
   margin: 0 auto;
   padding: 0 var(--app-space-8) var(--app-space-6);
