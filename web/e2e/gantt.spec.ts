@@ -82,3 +82,20 @@ test('a long Gantt stays within the screen, draws the rows in view and scrolls b
   await expect.poll(() => scrollTop(page, 'ui-gantt-timeline .scroller')).toBeLessThan(top);
   expect(await scrollTop(page, 'ui-gantt-timeline .scroller')).toBe(await scrollTop(page, 'app-gantt-page .body'));
 });
+
+test("the query field's help stays above the dependencies not met", async ({ page }) => {
+  // Ticket 1 of Q0 ends on Jan 7, ticket 2 starts on Jan 5.
+  const dependency = { id: 'l-1', predecessorId: 'i-0-0', successorId: 'i-0-1', lagDays: 0, earliestStart: '2027-01-08', violated: true };
+  await page.route('**/api/v1/gantt', (route) => route.fulfill({ json: { ...answer(), dependencies: [dependency] } }));
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await page.goto(`/gantt?q=${encodeURIComponent('project IN (Q0, Q1) ORDER BY start')}&scale=week`);
+  const violations = page.getByRole('region', { name: '1 dependency not met' });
+  await expect(violations).toBeVisible();
+
+  // At this width, the help takes two lines.
+  const help = page.locator('app-query-editor mat-hint');
+  const lineHeight = await help.evaluate((element) => parseFloat(getComputedStyle(element).lineHeight));
+  const helpBox = (await help.boundingBox())!;
+  expect(helpBox.height).toBeGreaterThan(1.5 * lineHeight);
+  expect(helpBox.y + helpBox.height).toBeLessThanOrEqual((await violations.boundingBox())!.y);
+});

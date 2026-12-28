@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+
+- The query field's help no longer runs over what follows it when it takes two lines, as on the Gantt above the dependencies not met.
+
 ## [0.17.0] - 2026-12-27
 
 Work package **L17 Industrialization and acceptance**, the last of the MVP: performance measured against the targets, tenant isolation proved on every operation, a security audit, accessibility, backups restored by a timed drill, the installation, operations and user guides, and the tools to deploy, accept and roll back a release. It also brings the sharp theme and custom themes.
