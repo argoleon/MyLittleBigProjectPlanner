@@ -504,7 +504,7 @@ services:
       - traefik.http.services.mlbpp-keycloak.loadbalancer.server.port=8080
 
   # --- Profile "observability": Prometheus, Loki, Grafana ---------------------
-  # Separate services: their licenses do not affect the MIT code (§19).
+  # Separate services: their licenses do not affect the project's code (§19).
 
   prometheus:
     <<: *restart

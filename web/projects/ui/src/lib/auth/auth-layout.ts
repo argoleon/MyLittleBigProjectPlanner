@@ -4,12 +4,13 @@ import { MatIconModule } from '@angular/material/icon';
 import { RouterLink } from '@angular/router';
 import { TranslocoPipe } from '@jsverse/transloco';
 
+import { SourceLink } from '../components/source-link';
 import { LANGUAGES, LANGUAGE_NAMES, LocaleService } from '../i18n/locale.service';
 
 /**
  * Frame of the pages shown before signing in (mockup 07): the product name,
  * one card holding the page, and the language choice below it with the
- * link to the accessibility statement. `wide` for a page to read.
+ * links to the accessibility statement and the source code. `wide` for a page to read.
  *
  * ```html
  * <ui-auth-layout>
@@ -20,7 +21,7 @@ import { LANGUAGES, LANGUAGE_NAMES, LocaleService } from '../i18n/locale.service
  */
 @Component({
   selector: 'ui-auth-layout',
-  imports: [MatButtonModule, MatIconModule, RouterLink, TranslocoPipe],
+  imports: [MatButtonModule, MatIconModule, RouterLink, SourceLink, TranslocoPipe],
   styleUrl: './auth-layout.scss',
   template: `
     <div class="page">
@@ -46,6 +47,7 @@ import { LANGUAGES, LANGUAGE_NAMES, LocaleService } from '../i18n/locale.service
           }
         </nav>
         <a class="accessibility" routerLink="/accessibility">{{ 'accessibility.status' | transloco }}</a>
+        <ui-source-link />
       </footer>
     </div>
   `,

@@ -24,7 +24,7 @@ FROM ${RUNTIME_IMAGE}
 LABEL org.opencontainers.image.title="mlbpp-web" \
       org.opencontainers.image.description="My Little Big Project Planner web applications" \
       org.opencontainers.image.source="https://github.com/argoleon/MyLittleBigProjectPlanner" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 # The fixes of Alpine published since the base image.
 RUN apk upgrade --no-cache
 COPY deploy/docker/nginx/nginx.conf /etc/nginx/nginx.conf
@@ -34,6 +34,8 @@ COPY --from=build /src/web/dist/app/browser /usr/share/nginx/html
 COPY --from=build /src/web/dist/portal/browser /usr/share/nginx/html/portal
 # Not served: lets the image SBOM (syft) list the npm dependencies.
 COPY web/package.json web/package-lock.json /usr/share/doc/mlbpp-web/
+# The AGPL text goes with the applications distributed.
+COPY LICENSE /usr/share/doc/mlbpp-web/LICENSE
 USER nginx
 # 8080: the applications; 8081: the liveness probe only.
 EXPOSE 8080 8081

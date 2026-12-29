@@ -2,7 +2,7 @@
 
 [English](README.md) · **Français**
 
-Un outil open source de gestion de projets et de tickets, sous licence MIT.
+Un outil open source de gestion de projets et de tickets, sous licence AGPL-3.0.
 
 - **Paramétrage personalisable** : types de tickets, champs personnalisés, workflows et écrans, partagés entre projets.
 - **Portails de demande** pour les utilisateurs internes, les clients et les fournisseurs, avec dépôt anonyme possible.
@@ -32,4 +32,10 @@ Toute la documentation existe aussi en anglais : [spécification](docs/en/specif
 
 ## Licence
 
-[MIT](LICENSE)
+[GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`).
+
+Copyright (C) 2026 Jérémy Achard
+
+Vous pouvez l’utiliser, le modifier et le redistribuer, y compris en entreprise. Si vous distribuez une version modifiée, ou si des utilisateurs y accèdent par le réseau, vous devez leur proposer son code source sous la même licence. Le lien **Code source** au pied de chaque page sert à cela : faites-le pointer vers votre code (`PROJECT_SOURCE_URL` dans `web/projects/ui/src/lib/components/source-link.ts`).
+
+Les versions jusqu’à la v0.17.1 ont été publiées sous licence MIT et restent disponibles sous cette licence.

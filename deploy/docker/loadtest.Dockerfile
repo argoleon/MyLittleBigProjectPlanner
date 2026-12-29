@@ -34,7 +34,7 @@ RUN cargo build --release --locked -p loadtest --bins \
 FROM ${RUNTIME_IMAGE}
 LABEL org.opencontainers.image.title="mlbpp-loadtest" \
       org.opencontainers.image.description="Load test tools of My Little Big Project Planner (not shipped)" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
 USER nonroot:nonroot
 COPY --from=build /out/seed /out/load /usr/local/bin/
 WORKDIR /work

@@ -6,11 +6,11 @@ Version of 8 November 2026 · Jérémy
 
 ## 1. Context and goals
 
-My Little Big Project Planner is an open source (MIT) project and ticket management tool. It combines the configuration flexibility of Jira, the portals of Jira Service Management, the portfolios, programs and Gantt charts of OpenProject, and fine-grained resource workload management. An MVP usable internally is delivered in 8 months, before the public opening.
+My Little Big Project Planner is an open source (AGPL-3.0) project and ticket management tool. It combines the configuration flexibility of Jira, the portals of Jira Service Management, the portfolios, programs and Gantt charts of OpenProject, and fine-grained resource workload management. An MVP usable internally is delivered in 8 months, before the public opening.
 
 **Guiding principles**
 
-- **Fully open**: MIT license, no open core model. Dependencies are only MIT, Apache-2.0 or BSD, which the CI checks automatically.
+- **Fully open**: AGPL-3.0 license, no open core model. Dependencies are only MIT, Apache-2.0 or BSD, which the CI checks automatically.
 - **Internal use first**: the code lives in a private GitHub repository, made public at the opening. It is written in English and contains no internal references.
 - **Multi-tenant by design**: deployed with a single tenant by default; multi-tenant mode is enabled by configuration.
 - **Horizontally scalable**: stateless services, configuration through environment variables, no cloud-provider-specific service.
@@ -36,7 +36,7 @@ This table summarizes the choices made during scoping; the following sections de
 
 | Area | Decision |
 | --- | --- |
-| License | MIT, fully open, no GPL or AGPL dependency linked to the code |
+| License | AGPL-3.0, fully open, no third-party GPL or AGPL dependency linked to the code |
 | Tenants | `tenant_id` everywhere and isolation through PostgreSQL Row-Level Security; single tenant by default |
 | Accounts | Global account, member of one or more tenants |
 | Hierarchy | Multi-parent graph; portfolio → portfolio, program, project; program → program, project; project → project; root allowed |
@@ -239,7 +239,7 @@ On a search result, the member ticks tickets (or all the results of the query) a
 
 ## 7. Planning, Gantt and calendars
 
-The Gantt chart is built in-house: no commercial or GPL library is compatible with the MIT license, and the free alternatives are too limited.
+The Gantt chart is built in-house: commercial libraries are incompatible with the AGPL-3.0 license, the dependency policy excludes GPL ones, and the free alternatives are too limited.
 
 **Gantt (MVP)**
 
@@ -412,7 +412,7 @@ The portal lets internal users, customers and suppliers submit and track request
 
 - Email is required. The requester receives a signed tracking link, to view and comment on the ticket without an account.
 - If they later create an account with the same verified email, their anonymous tickets are attached to it automatically.
-- Abuse protection: self-hosted proof-of-work captcha under an MIT-compatible license, rate limiting per IP and per email, invisible honeypot field.
+- Abuse protection: self-hosted proof-of-work captcha under a permissive license, rate limiting per IP and per email, invisible honeypot field.
 
 **Features (MVP)**
 
@@ -791,7 +791,7 @@ The targets below are checked by automated load and accessibility tests before t
 
 - OpenTelemetry in the code (traces and metrics), structured JSON logs, with a correlation ID per request.
 - Health endpoints: `/health/live` and `/health/ready`.
-- Prometheus, Grafana and Loki provided in an optional compose profile. They are separate services: their license does not affect the MIT code.
+- Prometheus, Grafana and Loki provided in an optional compose profile. They are separate services: their license does not affect the project's code.
 
 **CI/CD and code**
 
@@ -943,7 +943,7 @@ Modeled on the Jira Service Management knowledge base, this module centralizes h
 - **Languages**: each article can have one version per language, falling back to the tenant's default language.
 - **Search**:
   - PostgreSQL full text, multilingual;
-  - optionally, semantic search through pgvector (PostgreSQL license, MIT-compatible), to find an article from a freely worded question.
+  - optionally, semantic search through pgvector (PostgreSQL license, permissive), to find an article from a freely worded question.
 - **Feedback and metrics**: "Was this article helpful?", view counts, most viewed articles, searches with no result. The latter show which articles to write.
 - **API and MCP**: `search_knowledge` and `get_article` tools. An AI assistant can thus answer based on the documentation, always with the user's permissions.
 - **Data model**: `kb_space`, `kb_category`, `kb_article`, `kb_article_version`, `kb_document`, `kb_faq_item`, `kb_feedback`, `issue_article`.
@@ -959,7 +959,7 @@ Several people can edit the same article at the same time, seeing each other's c
 - **Persistence**: the Yjs binary state is the reference during editing. On each save, the service produces a readable copy (JSON and HTML) sent to the API. This copy feeds search, the API, MCP and display.
 - **History**: snapshot versions replace the field-by-field audit, taken every N minutes and when the editing session closes. They can be viewed and restored.
 - **Scaling**: an open document lives in memory on one instance. Instances synchronize through Valkey, already in the stack.
-- **To check**: the license of the advanced Tiptap extensions (anchored comments, history). If they are not MIT-compatible, they are built in-house.
+- **To check**: the license of the advanced Tiptap extensions (anchored comments, history). If they are not under a permissive license, they are built in-house.
 - **Estimate**: 3 to 4 weeks for co-editing, persistence, permissions and cursors; about as much for versions and anchored comments.
 - **Scope**: co-editing covers knowledge base articles and the wiki. Tickets do not get it (section 12).
 

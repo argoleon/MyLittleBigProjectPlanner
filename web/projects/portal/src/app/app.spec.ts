@@ -58,6 +58,8 @@ describe('Portal', () => {
   it('links to the accessibility statement: the portal\'s, or the application\'s without a portal', async () => {
     const home = await openPortal('/');
     expect(home.element.querySelector('main + footer a.accessibility')?.getAttribute('href')).toBe('/accessibility');
+    // And to the source code (AGPL-3.0).
+    expect(home.element.querySelector('main + footer ui-source-link a')).not.toBeNull();
     TestBed.resetTestingModule();
 
     const { element, text, router, settle } = await openSite(SIGNED_OUT);

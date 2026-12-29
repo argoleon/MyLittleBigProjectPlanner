@@ -4595,6 +4595,9 @@
       "disabled": "Désactivé"
     }
   },
+  "sourceCode": {
+    "link": "Code source"
+  },
   "accessibility": {
     "status": "Accessibilité : partiellement conforme",
     "title": "Déclaration d’accessibilité",
