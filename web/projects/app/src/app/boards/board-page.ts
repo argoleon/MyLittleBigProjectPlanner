@@ -60,6 +60,7 @@ import { BoardCard } from './board-card';
 import { BoardSettingsDialog, BoardSettingsData, BoardSettingsOutcome } from './board-settings-dialog';
 import { ChooseTransitionDialog, ChooseTransitionData } from './choose-transition-dialog';
 import { CloseSprintData, CloseSprintDialog } from './close-sprint-dialog';
+import { LatestRead } from './latest-read';
 import { Remaining, remaining } from './sprint-dates';
 
 /** Cards a cell shows before "Show N more". */
@@ -176,22 +177,28 @@ export class BoardPage {
         : undefined,
     { equal: (a, b) => JSON.stringify(a) === JSON.stringify(b) },
   );
+  private readonly latest = new LatestRead();
   protected readonly cards = resource({
     params: () => this.cardsQuery(),
-    loader: ({ params }) =>
-      this.api.invoke(getBoardCards, {
-        id: params.id,
-        quick: params.quick.length > 0 ? params.quick.join(',') : undefined,
-        swimlanes: params.swimlanes,
-      }),
+    loader: ({ params, abortSignal }) =>
+      this.latest.run(
+        () =>
+          this.api.invoke(getBoardCards, {
+            id: params.id,
+            quick: params.quick.length > 0 ? params.quick.join(',') : undefined,
+            swimlanes: params.swimlanes,
+          }),
+        abortSignal,
+      ),
   });
   /**
    * The lanes as drawn: the cards read, a card moved by the member already
-   * in its new column until they are read again.
+   * in its new column until they are read again. What is read during the
+   * move may not know it: left out, the cards being read again after it.
    */
   protected readonly lanes = linkedSignal<BoardCards | undefined, BoardLane[]>({
     source: () => (this.cards.hasValue() ? this.cards.value() : undefined),
-    computation: (cards, previous) => (cards ? cards.lanes.map((lane) => ({ ...lane, cells: lane.cells.map((cell) => [...cell]) })) : (previous?.value ?? [])),
+    computation: (cards, previous) => (cards && !(previous?.value.length && untracked(this.moving)) ? cards.lanes.map((lane) => ({ ...lane, cells: lane.cells.map((cell) => [...cell]) })) : (previous?.value ?? [])),
   });
   protected readonly columns = computed<BoardColumnCards[]>(() => (this.cards.hasValue() ? this.cards.value().columns : []));
   /** The columns showing all their cards. */
@@ -238,12 +245,18 @@ export class BoardPage {
     });
   }
 
+  /** Reads the cards again after a change, even while a read is under way. */
+  private readCardsAgain(): void {
+    this.latest.changed();
+    this.cards.reload();
+  }
+
   /** Reads the cards again once the signals of a burst have come. */
   private refreshSoon(): void {
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
-      if (!this.moving()) this.cards.reload();
+      if (!this.moving()) this.readCardsAgain();
     }, REALTIME_DELAY_MS);
   }
 
@@ -254,7 +267,7 @@ export class BoardPage {
   /** A sprint started or closed from the backlog: its board, then. */
   protected cycled(change: 'started' | 'closed'): void {
     if (change === 'started') this.chosenView.set('sprint');
-    else if (this.chosenView() !== 'backlog') this.cards.reload();
+    else if (this.chosenView() !== 'backlog') this.readCardsAgain();
   }
 
   /** What remains of a sprint ending on `end`, from today. */
@@ -365,7 +378,7 @@ export class BoardPage {
       this.message.set({ key: isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown') });
     } finally {
       this.moving.set(null);
-      this.cards.reload();
+      this.readCardsAgain();
     }
   }
 
@@ -401,7 +414,7 @@ export class BoardPage {
     } finally {
       if (this.moving() === card.id) this.moving.set(null);
       this.follow.set({ card, column });
-      this.cards.reload();
+      this.readCardsAgain();
     }
   }
 
@@ -497,6 +510,6 @@ export class BoardPage {
 
   protected retry(): void {
     if (this.board.error()) this.board.reload();
-    else this.cards.reload();
+    else this.readCardsAgain();
   }
 }

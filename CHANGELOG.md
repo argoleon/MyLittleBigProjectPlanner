@@ -7,6 +7,7 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 ### Fixed
 
 - The query field's help no longer runs over what follows it when it takes two lines, as on the Gantt above the dependencies not met.
+- On a board or its backlog, a ticket just moved no longer jumps back to where it was when the page was refreshing at the same moment.
 
 ## [0.17.0] - 2026-12-27
 
