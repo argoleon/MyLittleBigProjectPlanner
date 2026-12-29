@@ -17,6 +17,25 @@ AS $$
     WHERE a.id = ANY (p_accounts)
 $$;
 
+-- The worker, in a tenant's transaction: where the request portal writes to
+-- the requester `p_account`, an active member of the current tenant, internal
+-- or external, and in which language.
+CREATE FUNCTION app_portal_recipient(p_account uuid) RETURNS TABLE (
+    email text, locale text
+)
+    LANGUAGE sql STABLE SECURITY DEFINER
+    SET search_path = pg_catalog, public
+AS $$
+    SELECT a.email, coalesce(a.locale, t.default_locale)
+    FROM public.account a
+    JOIN public.membership m ON m.account_id = a.id AND m.tenant_id = app_current_tenant()
+        AND m.status = 'active'
+    JOIN public.tenant t ON t.id = m.tenant_id
+    WHERE a.id = p_account
+$$;
+REVOKE EXECUTE ON FUNCTION app_portal_recipient(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION app_portal_recipient(uuid) TO mlbpp_app;
+
 CREATE OR REPLACE FUNCTION app_digest_notifications(p_account uuid) RETURNS TABLE (
     id uuid, created_at timestamptz, tenant_slug text, tenant_name text, event text,
     actor_name text, details jsonb

@@ -339,7 +339,13 @@ pub async fn notify(
         Anonymous(Uuid),
     }
     let (to, email, locale) = if let Some(reporter) = ticket.reporter_id {
-        let Some(recipient) = crate::notifications::recipients(conn, &[reporter]).await?.pop() else {
+        let recipient = sqlx::query!(
+            r#"SELECT email AS "email!", locale AS "locale!" FROM app_portal_recipient($1)"#,
+            reporter
+        )
+        .fetch_optional(&mut *conn)
+        .await?;
+        let Some(recipient) = recipient else {
             return Ok(0);
         };
         (To::Member, recipient.email, recipient.locale)
