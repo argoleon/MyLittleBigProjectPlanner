@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE issue\n        SET series_id = CASE WHEN project_id = $2 THEN series_id END,\n            occurrence_date = CASE WHEN project_id = $2 THEN occurrence_date END,\n            series_detached = series_detached AND project_id = $2,\n            late_since = CASE WHEN project_id = $2 THEN late_since END,\n            project_id = $2, key_number = $3, key = $4, type_id = $5, status_id = $6, parent_id = $7,\n            fields = $8, version = version + 1, updated_at = now()\n        WHERE id = $1\n        RETURNING old.project_id AS \"left!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "left!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int4",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b33281a0b262553855f1f1c8926ab850a7510deed3cb18567645e8f2e19b781f"
+}

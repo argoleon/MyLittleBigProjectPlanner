@@ -938,3 +938,37 @@ async fn a_background_bulk_action_is_run_once_by_two_workers_and_resumes_after_a
             .unwrap()
     );
 }
+
+#[tokio::test]
+async fn a_tenant_with_many_jobs_does_not_hold_back_the_others() {
+    let db = TestDb::new().await;
+    // Queued first, and many.
+    for n in 0..20 {
+        enqueue(&db, db.tenant_a.id, "test.any", serde_json::json!({"n": n})).await;
+    }
+    let other = enqueue(&db, db.tenant_b.id, "test.any", serde_json::json!({})).await;
+    let lease = Duration::from_secs(60);
+    let mut served = Vec::new();
+    for _ in 0..3 {
+        served.extend(infra::jobs::claim(&db.app_pool, "one", 1, lease).await.unwrap());
+    }
+    assert!(
+        served[..2].iter().any(|job| job.id == other),
+        "within a turn of each tenant: {served:?}"
+    );
+
+    // Within a batch too; each tenant's own in their order, none left behind.
+    let second = enqueue(&db, db.tenant_b.id, "test.any", serde_json::json!({})).await;
+    let batch = infra::jobs::claim(&db.app_pool, "one", 4, lease).await.unwrap();
+    assert_eq!(batch.len(), 4);
+    assert!(batch[..2].iter().any(|job| job.id == second), "{batch:?}");
+    let rest = infra::jobs::claim(&db.app_pool, "one", 100, lease).await.unwrap();
+    let of_a: Vec<i64> = served
+        .iter()
+        .chain(&batch)
+        .chain(&rest)
+        .filter(|job| job.tenant_id == db.tenant_a.id)
+        .map(|job| job.payload["n"].as_i64().unwrap())
+        .collect();
+    assert_eq!(of_a, (0..20).collect::<Vec<_>>());
+}

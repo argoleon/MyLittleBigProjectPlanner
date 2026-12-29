@@ -72,6 +72,19 @@ pub async fn insert(conn: &mut PgConnection, new: &NewExport<'_>) -> Result<List
     .await
 }
 
+/// The exports of `account` still waiting.
+pub async fn queued_of(conn: &mut PgConnection, account: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT count(*) AS "queued!" FROM list_export
+        WHERE account_id = $1 AND status = 'queued' AND expires_at > now()
+        "#,
+        account
+    )
+    .fetch_one(conn)
+    .await
+}
+
 /// The export `id`, whoever asked for it (the worker's view).
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<ListExport>, sqlx::Error> {
     sqlx::query_as!(
