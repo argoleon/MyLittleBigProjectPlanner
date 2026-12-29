@@ -53,12 +53,25 @@ describe('the dashboard grid', () => {
     document.body.appendChild(fixture.nativeElement);
     await settle();
     const page = () => fixture.nativeElement as HTMLElement;
+    // An item of a gadget's menu, opened unless it already is: its button
+    // toggles it, and a closing menu stays in the page for a moment.
     const menuItem = async (index: number, selector: string) => {
-      page().querySelectorAll<HTMLElement>('.gadget-menu')[index].click();
+      TestBed.tick();
+      const button = page().querySelectorAll<HTMLElement>('.gadget-menu')[index];
+      if (button.getAttribute('aria-expanded') !== 'true') button.click();
       await settle();
-      return document.querySelector<HTMLButtonElement>(`.mat-mdc-menu-panel ${selector}`)!;
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      const panel = document.getElementById(button.getAttribute('aria-controls')!)!;
+      return panel.querySelector<HTMLButtonElement>(selector)!;
     };
-    return { fixture, page, announce, moves, resizes, removals, configured, menuItem };
+    const menusClosed = async () => {
+      await vi.waitFor(() => {
+        TestBed.tick();
+        expect(document.querySelector('.mat-mdc-menu-panel')).toBeNull();
+      });
+      await settle();
+    };
+    return { fixture, page, announce, moves, resizes, removals, configured, menuItem, menusClosed };
   }
 
   it('lays the gadgets out in their order and sizes, titled by kind or their own title', async () => {
@@ -88,7 +101,7 @@ describe('the dashboard grid', () => {
   });
 
   it('moves, resizes and removes from the menu, the ends and limits disabled, the focus kept', async () => {
-    const { fixture, moves, resizes, removals, announce, menuItem, page } = await render([gadget('a', 4, 1, 'Wide'), gadget('b', 1, 3)]);
+    const { fixture, moves, resizes, removals, announce, menuItem, menusClosed, page } = await render([gadget('a', 4, 1, 'Wide'), gadget('b', 1, 3)]);
     expect((await menuItem(0, '.move-earlier')).disabled).toBe(true);
     expect((await menuItem(0, '.wider')).disabled).toBe(true);
     expect((await menuItem(0, '.shorter')).disabled).toBe(true);
@@ -98,8 +111,7 @@ describe('the dashboard grid', () => {
     expect(announce).toHaveBeenCalledWith('Wide moved to position 2 of 2.');
     // The parent applies the move; the focus comes back on the moved gadget's menu.
     fixture.componentRef.setInput('gadgets', [gadget('b', 1, 3), gadget('a', 4, 1, 'Wide')]);
-    await new Promise((resolve) => setTimeout(resolve, 300));
-    TestBed.tick();
+    await menusClosed();
     expect(document.activeElement).toBe(page().querySelector('[data-gadget="a"] .gadget-menu'));
 
     expect((await menuItem(0, '.taller')).disabled).toBe(true);
@@ -109,6 +121,7 @@ describe('the dashboard grid', () => {
     await new Promise((resolve) => setTimeout(resolve, 20));
     expect(resizes).toEqual([{ index: 0, by: { columns: 1, rows: 0 } }]);
     expect(announce).toHaveBeenCalledWith('My tickets is now 2 columns wide and 3 rows high.');
+    await menusClosed();
     (await menuItem(1, '.remove')).click();
     expect(removals).toEqual([1]);
   });
