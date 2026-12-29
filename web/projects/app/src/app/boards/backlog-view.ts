@@ -9,6 +9,7 @@ import {
   output,
   resource,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { MatButtonModule } from '@angular/material/button';
@@ -45,6 +46,7 @@ import {
 import { BACKLOG, ListId, itemsOf, listOfItem, moved, ofEpic, placement, plannable } from './backlog-model';
 import { BacklogRow, Shift, Target } from './backlog-row';
 import { CloseSprintData, CloseSprintDialog } from './close-sprint-dialog';
+import { LatestRead } from './latest-read';
 import { SprintDialog, SprintDialogData } from './sprint-dialog';
 import { SprintScopeData, SprintScopeDialog } from './sprint-scope-dialog';
 
@@ -103,14 +105,19 @@ export class BacklogView {
 
   protected readonly backlogId = BACKLOG;
 
+  private readonly latest = new LatestRead();
   protected readonly read = resource({
     params: () => ({ id: this.board().id, version: this.board().version }),
-    loader: ({ params }) => this.api.invoke(getBacklog, { id: params.id }),
+    loader: ({ params, abortSignal }) => this.latest.run(() => this.api.invoke(getBacklog, { id: params.id }), abortSignal),
   });
-  /** The backlog as drawn: as read, a ticket moved by the member already in place. */
+  /**
+   * The backlog as drawn: as read, a ticket moved by the member already in
+   * place. What is read during the move may not know it: left out, the
+   * backlog being read again after it.
+   */
   protected readonly shown = linkedSignal<Backlog | undefined, Backlog | undefined>({
     source: () => (this.read.hasValue() ? this.read.value() : undefined),
-    computation: (read, previous) => read ?? previous?.value,
+    computation: (read, previous) => (read && !(previous?.value && untracked(this.moving)) ? read : previous?.value),
   });
   protected readonly canPlan = computed(() => this.shown()?.canPlan ?? false);
   /** The epic the lists are filtered by (L09-US07); `null`: every ticket. */
@@ -153,12 +160,18 @@ export class BacklogView {
     });
   }
 
+  /** Reads the backlog again after a change, even while a read is under way. */
+  private readAgain(): void {
+    this.latest.changed();
+    this.read.reload();
+  }
+
   /** Reads the backlog again once the signals of a burst have come. */
   private refreshSoon(): void {
     if (this.refreshTimer) clearTimeout(this.refreshTimer);
     this.refreshTimer = setTimeout(() => {
       this.refreshTimer = null;
-      if (!this.moving()) this.read.reload();
+      if (!this.moving()) this.readAgain();
     }, REALTIME_DELAY_MS);
   }
 
@@ -214,7 +227,7 @@ export class BacklogView {
       this.message.set(this.refusal(error, item));
     } finally {
       this.moving.set(null);
-      this.read.reload();
+      this.readAgain();
     }
   }
 
@@ -276,7 +289,7 @@ export class BacklogView {
       })
       .afterClosed()
       .subscribe((saved) => {
-        if (saved) this.read.reload();
+        if (saved) this.readAgain();
       });
   }
 
@@ -303,7 +316,7 @@ export class BacklogView {
             key: isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'),
           });
         } finally {
-          this.read.reload();
+          this.readAgain();
         }
       });
   }
@@ -315,7 +328,7 @@ export class BacklogView {
       .afterClosed()
       .subscribe((started) => {
         if (!started) return;
-        this.read.reload();
+        this.readAgain();
         this.cycled.emit('started');
       });
   }
@@ -328,7 +341,7 @@ export class BacklogView {
       .afterClosed()
       .subscribe((closed) => {
         if (!closed) return;
-        this.read.reload();
+        this.readAgain();
         this.closed.reload();
         this.cycled.emit('closed');
       });
@@ -340,6 +353,6 @@ export class BacklogView {
   }
 
   protected retry(): void {
-    this.read.reload();
+    this.readAgain();
   }
 }
