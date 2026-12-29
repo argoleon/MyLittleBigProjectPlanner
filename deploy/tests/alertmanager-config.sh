@@ -5,7 +5,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 
-IMAGE=prom/alertmanager:v0.34.0
+IMAGE=prom/alertmanager:v0.35.1
 failures=0
 pass() { echo "  ok    $*"; }
 fail() {

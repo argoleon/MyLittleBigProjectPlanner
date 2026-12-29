@@ -31,9 +31,9 @@ Toute la stack tourne sur une seule machine (spécification §17). Traefik reço
 | `migrate` | `mlbpp-api` | Applique les migrations de la base, puis s’arrête ; `api` et `worker` l’attendent | ponctuel |
 | `postgres` | `mlbpp-postgres` | PostgreSQL 18 avec pgBackRest ; archive chaque segment WAL | 1 |
 | `backup` | `mlbpp-postgres` | Sauvegardes planifiées de la base ; vérifie le dépôt pour les alertes | 1 |
-| `files-backup` | `chrislusf/seaweedfs:4.05` | Copie continue des fichiers stockés vers le volume `files-backup` | 1 |
+| `files-backup` | `chrislusf/seaweedfs:4.59` | Copie continue des fichiers stockés vers le volume `files-backup` | 1 |
 | `valkey` | `valkey/valkey:9.2-alpine` | Sessions, limites de débit, données de courte durée | 1 |
-| `seaweedfs` | `chrislusf/seaweedfs:4.05` | Stockage compatible S3 des pièces jointes | 1 |
+| `seaweedfs` | `chrislusf/seaweedfs:4.59` | Stockage compatible S3 des pièces jointes | 1 |
 | `clamav` | `clamav/clamav:1.5` | Antivirus des pièces jointes | 1 |
 
 Profils optionnels :
@@ -41,7 +41,7 @@ Profils optionnels :
 - `sso` : `keycloak` (sous `/auth`) et `keycloak-db-init`, qui crée sa base dans le PostgreSQL commun. Utile seulement pour la connexion SAML ou LDAP.
 - `observability` : `alloy` (collecte journaux, traces et métriques), `loki` (journaux), `tempo` (traces), `prometheus` (métriques et règles d’alerte), `alertmanager` (envoie les alertes par email), `grafana` (tableaux de bord, sous `/grafana`).
 
-Les images du projet (`api`, `worker`, `mcp` : distroless ; `web` : nginx-unprivileged) tournent avec des utilisateurs non root, ne contiennent aucun secret et vérifient leur propre santé. Chacune a son SBOM.
+Les images du projet (`api`, `worker`, `mcp` : distroless ; `web` : nginx) tournent avec des utilisateurs non root, ne contiennent aucun secret et vérifient leur propre santé. Chacune a son SBOM.
 
 ## Fichiers du déploiement
 

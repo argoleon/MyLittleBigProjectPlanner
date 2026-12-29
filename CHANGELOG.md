@@ -8,6 +8,14 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 - The query field's help no longer runs over what follows it when it takes two lines, as on the Gantt above the dependencies not met.
 - On a board or its backlog, a ticket just moved no longer jumps back to where it was when the page was refreshing at the same moment.
+- A fixed-time series overlapping a booking of a project the user does not see now shows it as busy time (`busy` in the API).
+- Dates to plan with are now between 1970 and 2199, a sprint lasts two years at most, and an assignment spans ten years at most.
+
+### Changed
+
+- Platform administration asks to sign in with a password: a session opened through an organization's identity provider no longer reaches it.
+- The monthly partitions of the daily load are kept within a window around the current month.
+- The `web` image is built on the official nginx image, and the third-party images of the stack are updated (SeaweedFS 4.59, Keycloak 26.8, Grafana 12.4.18, Loki 3.7.11, Tempo 2.10.11, Alloy 1.23, Prometheus 3.17, Alertmanager 0.35.1). The CI scans our images for known vulnerabilities (`just images-test`).
 
 ## [0.17.0] - 2026-12-27
 

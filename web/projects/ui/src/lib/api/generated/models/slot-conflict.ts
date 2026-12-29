@@ -9,6 +9,12 @@
 export interface SlotConflict {
 
   /**
+   * It overlaps a booking of a project the member does not see: only its
+   * times show, as busy time; its summary is empty and its ids left out.
+   */
+  busy: boolean;
+
+  /**
    * The occurrence's day, local to the series.
    */
   date: string;
@@ -40,7 +46,8 @@ export interface SlotConflict {
   withStartsAt: string;
 
   /**
-   * What it overlaps: a ticket's or another series' summary.
+   * What it overlaps: a ticket's or another series' summary; empty when
+   * `busy`.
    */
   withSummary: string;
 }

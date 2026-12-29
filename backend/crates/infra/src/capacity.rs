@@ -102,6 +102,16 @@ pub fn local_date(date: Date) -> Option<LocalDate> {
     )
 }
 
+/// The errors of a ticket's `start` and `due` dates beyond those people
+/// plan with (`domain::dates::PLANNING_YEARS`).
+pub fn unplannable(start: Option<Date>, due: Option<Date>) -> Vec<domain::validation::FieldError> {
+    [("startDate", start), ("dueDate", due)]
+        .into_iter()
+        .filter(|(_, date)| date.is_some_and(|d| !local_date(d).is_some_and(LocalDate::is_plannable)))
+        .map(|(field, _)| domain::validation::FieldError::new(field, "out_of_range"))
+        .collect()
+}
+
 /// The database's date of `date`.
 pub fn sql_date(date: LocalDate) -> Option<Date> {
     let (year, month, day) = date.ymd();

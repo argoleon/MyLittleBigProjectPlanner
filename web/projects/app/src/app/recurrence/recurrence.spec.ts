@@ -551,29 +551,35 @@ describe('SeriesDialog', () => {
       end: '18:00',
       resourceId: 'r1',
       resourceName: 'Camille Martin',
+      busy: false,
       withSummary: 'Architecture review',
       withIssueId: 'i42',
       withIssueKey: 'RUN-42',
       withStartsAt: '2026-12-24T13:00:00Z',
       withEndsAt: '2026-12-24T14:00:00Z',
     };
+    // A booking of a project the user does not see: its times only.
+    const hidden = { ...overlap, date: '2026-12-31', busy: true, withSummary: '', withIssueId: null, withIssueKey: null };
     request.flush({
       rule: 'FREQ=WEEKLY',
       occurrences: [
         { date: '2026-12-17', plannedDate: '2026-12-17', conflict: false, start: '14:00', end: '18:00', overlaps: null },
         { date: '2026-12-24', plannedDate: '2026-12-24', conflict: false, start: '14:00', end: '18:00', overlaps: overlap },
+        { date: '2026-12-31', plannedDate: '2026-12-31', conflict: false, start: '14:00', end: '18:00', overlaps: hidden },
       ],
       more: true,
       capacity: null,
-      slots: { conflicts: [overlap], conflictCount: 1 },
+      slots: { conflicts: [overlap, hidden], conflictCount: 2 },
     });
     await settle();
     const rows = Array.from(host.querySelectorAll('li.occurrence'));
-    expect(rows.map((li) => text(li.querySelector('.slot-time')))).toEqual(['14:00 → 18:00', '14:00 → 18:00']);
-    expect(rows.map((li) => li.classList.contains('conflict'))).toEqual([false, true]);
+    expect(rows.map((li) => text(li.querySelector('.slot-time')))).toEqual(['14:00 → 18:00', '14:00 → 18:00', '14:00 → 18:00']);
+    expect(rows.map((li) => li.classList.contains('conflict'))).toEqual([false, true, true]);
     expect(text(rows[1].querySelector('mat-icon'))).toBe('event_busy');
     expect(text(rows[1].querySelector('.over'))).toBe('Overlaps “Architecture review”');
-    expect(text(host.querySelector('.slot-check .capacity-line span'))).toBe('Time slots checked: 1 conflict.');
+    expect(text(rows[2].querySelector('.over'))).toBe('Overlaps “Busy (confidential)”');
+    expect(text(host.querySelector('.slot-check .capacity-line span'))).toBe('Time slots checked: 2 conflicts.');
+    expect(text(host.querySelectorAll('.slot-check .conflicts li')[1])).toContain('overlaps “Busy (confidential)”');
     expect(text(host.querySelector('.slot-check .conflicts li'))).toMatch(
       /^On Thu, Dec 24, the slot 14:00–18:00 overlaps “RUN-42 Architecture review” \(.+–.+\) of Camille Martin\.$/,
     );
