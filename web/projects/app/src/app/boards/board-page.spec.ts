@@ -442,6 +442,28 @@ describe('the Kanban board', () => {
     expect(http.match((r) => r.url.includes('/cards')).length).toBe(0);
   });
 
+  it.each(['after', 'during'])('never shows again the cards read before a move, answered %s it', async (when) => {
+    const { source, harness, settle, http, reply, cardsAsked, columns } = await open();
+    source.emit('issue', { topic: 'issue', kind: 'issue.updated', issueId: 'i4', issueKey: 'PLAT-4', actorId: 'a9' });
+    await new Promise((resolve) => setTimeout(resolve, REALTIME_DELAY_MS + 50));
+    await settle();
+    const [early] = http.match((r) => cardsAsked()(r.urlWithParams, r.method));
+    const progress = harness.fixture.debugElement.queryAll(By.directive(CdkDropList)).map((d) => d.injector.get(CdkDropList))[1];
+    progress.dropped.emit({ previousContainer: progress, container: progress, item: { data: card(2, 'in_progress') }, previousIndex: 0, currentIndex: 2 } as never);
+    await settle();
+    const ranked = ['PLAT-3', 'PLAT-4', 'PLAT-2', 'PLAT-5'];
+    if (when === 'during') early.flush(cards());
+    await settle();
+    expect(columns()[1]).toEqual(ranked);
+    await reply((url, method) => url === '/api/v1/boards/b1/rank' && method === 'POST', null, 204);
+    if (when === 'after') early.flush(cards());
+    await settle();
+    expect(columns()[1]).toEqual(ranked);
+    // Read again after it, once.
+    await reply(cardsAsked(), cards());
+    expect(http.match((r) => cardsAsked()(r.urlWithParams, r.method)).length).toBe(0);
+  });
+
   it('shows the truncated board, the more button, and a read-only archived board', async () => {
     const many = Array.from({ length: 23 }, (_, i) => card(10 + i, 'todo'));
     const { page, texts, click, text } = await open(

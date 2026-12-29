@@ -40,4 +40,4 @@ Copyright (C) 2026 Jérémy Achard
 
 You may use, modify and redistribute it, including within a company. If you distribute a modified version, or let users interact with one over a network, you must offer them its source code under the same license. The link **Source code** in the footer of every page is there for this: point it to your code (`PROJECT_SOURCE_URL` in `web/projects/ui/src/lib/components/source-link.ts`).
 
-Versions up to v0.17.0 were published under the MIT license and remain available under it.
+Versions up to v0.17.1 were published under the MIT license and remain available under it.

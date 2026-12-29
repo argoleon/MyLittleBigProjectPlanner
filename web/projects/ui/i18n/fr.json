@@ -3936,6 +3936,7 @@
       "conflicts": "Créneaux en conflit",
       "line": "Le {{ date }}, le créneau {{ start }}–{{ end }} chevauche « {{ summary }} » ({{ withStart }}–{{ withEnd }}) de {{ resource }}.",
       "overlaps": "Chevauche « {{ summary }} »",
+      "busy": "Occupé (confidentiel)",
       "blocking": "Un créneau qui chevauche une autre réservation ne peut pas être enregistré : changez l’horaire ou les ressources, ou retirez l’occurrence.",
       "refused": "La série n’a pas été enregistrée : ces créneaux chevauchent une autre réservation."
     },

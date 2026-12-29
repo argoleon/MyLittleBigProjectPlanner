@@ -38,4 +38,4 @@ Copyright (C) 2026 Jérémy Achard
 
 Vous pouvez l’utiliser, le modifier et le redistribuer, y compris en entreprise. Si vous distribuez une version modifiée, ou si des utilisateurs y accèdent par le réseau, vous devez leur proposer son code source sous la même licence. Le lien **Code source** au pied de chaque page sert à cela : faites-le pointer vers votre code (`PROJECT_SOURCE_URL` dans `web/projects/ui/src/lib/components/source-link.ts`).
 
-Les versions jusqu’à la v0.17.0 ont été publiées sous licence MIT et restent disponibles sous cette licence.
+Les versions jusqu’à la v0.17.1 ont été publiées sous licence MIT et restent disponibles sous cette licence.

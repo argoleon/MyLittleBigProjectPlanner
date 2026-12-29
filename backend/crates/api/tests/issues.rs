@@ -278,6 +278,22 @@ async fn a_ticket_is_created_with_the_fields_of_its_type_and_read_by_key() {
             ("summary".to_owned(), "required".to_owned()),
         ]
     );
+    // Dates nobody plans with.
+    let (status, refused) = create(
+        &api,
+        t,
+        "PLAT",
+        &json!({"typeId": story, "summary": "Far", "startDate": "0001-01-01", "dueDate": "9999-12-31"}),
+    )
+    .await;
+    assert_problem(status, &refused, 400, "validation_failed");
+    assert_eq!(
+        field_codes(&refused),
+        [
+            ("dueDate".to_owned(), "out_of_range".to_owned()),
+            ("startDate".to_owned(), "out_of_range".to_owned()),
+        ]
+    );
     let hostile = json!({"type": "doc", "content": [{"type": "paragraph", "content": [
         {"type": "text", "text": "x", "marks": [{"type": "link", "attrs": {"href": "javascript:alert(1)"}}]}
     ]}]});

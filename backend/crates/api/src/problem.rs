@@ -932,7 +932,11 @@ pub struct SlotConflict {
     pub resource_id: infra::uuid::Uuid,
     #[schema(example = "Camille Martin")]
     pub resource_name: String,
-    /// What it overlaps: a ticket's or another series' summary.
+    /// It overlaps a booking of a project the member does not see: only its
+    /// times show, as busy time; its summary is empty and its ids left out.
+    pub busy: bool,
+    /// What it overlaps: a ticket's or another series' summary; empty when
+    /// `busy`.
     #[schema(example = "Architecture review")]
     pub with_summary: String,
     /// The ticket booked, if it is one…

@@ -409,6 +409,34 @@ describe('the Scrum backlog', () => {
     expect(http.match((r) => r.url.includes('/backlog')).length).toBe(0);
   });
 
+  it.each(['after', 'during'])('never shows again the backlog read before a move, answered %s it', async (when) => {
+    const { source, settle, http, reply, backlogAsked, isMove, click, row, lists } = await open();
+    source.emit('issue', { topic: 'issue', kind: 'issue.ranked', issueId: 'i5', issueKey: 'PLAT-5', actorId: 'a9' });
+    await new Promise((resolve) => setTimeout(resolve, REALTIME_DELAY_MS + 50));
+    await settle();
+    const [early] = http.match((r) => backlogAsked(r.url, r.method));
+    // Read before the move, not answered yet: PLAT-4 is still in the backlog there.
+    await click(row('PLAT-4')!.querySelector('.row-menu'));
+    await click(document.querySelectorAll('.send-to')[1]);
+    const planned = lists();
+    expect(planned[1]).toEqual(['PLAT-4']);
+    if (when === 'during') early.flush(backlog());
+    await settle();
+    expect(lists()).toEqual(planned);
+    await reply(isMove, null, 204);
+    if (when === 'after') early.flush(backlog());
+    await settle();
+    expect(lists()).toEqual(planned);
+
+    // Read again after it: what the API says then.
+    const now = backlog();
+    const rest = now.backlog.items.filter((i) => i.card.key !== 'PLAT-4');
+    const sprints = now.sprints.map((s) => (s.sprint.id === 'sp2' ? { ...s, items: [item(4, 2)] } : s));
+    await reply(backlogAsked, { ...now, sprints, backlog: { ...now.backlog, items: rest } });
+    expect(lists()).toEqual(planned);
+    expect(http.match((r) => backlogAsked(r.url, r.method)).length).toBe(0);
+  });
+
   it('shows the epics with their progress and filters the lists by one (L09-US07)', async () => {
     const progress = (todo: number, inProgress: number, done: number) => ({
       todo: { count: todo, points: 0, hours: 0 },

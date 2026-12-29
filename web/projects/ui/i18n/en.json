@@ -3936,6 +3936,7 @@
       "conflicts": "Overlapping slots",
       "line": "On {{ date }}, the slot {{ start }}–{{ end }} overlaps “{{ summary }}” ({{ withStart }}–{{ withEnd }}) of {{ resource }}.",
       "overlaps": "Overlaps “{{ summary }}”",
+      "busy": "Busy (confidential)",
       "blocking": "A slot overlapping another booking cannot be saved: change the time or the resources, or remove the occurrence.",
       "refused": "The series was not saved: these slots overlap another booking."
     },

@@ -7,7 +7,7 @@
       "name": "AGPL-3.0-only",
       "identifier": "AGPL-3.0-only"
     },
-    "version": "0.17.0"
+    "version": "0.17.1"
   },
   "paths": {
     "/api/v1/about": {
@@ -58612,11 +58612,16 @@
           "end",
           "resourceId",
           "resourceName",
+          "busy",
           "withSummary",
           "withStartsAt",
           "withEndsAt"
         ],
         "properties": {
+          "busy": {
+            "type": "boolean",
+            "description": "It overlaps a booking of a project the member does not see: only its\ntimes show, as busy time; its summary is empty and its ids left out."
+          },
           "date": {
             "type": "string",
             "format": "date",
@@ -58674,7 +58679,7 @@
           },
           "withSummary": {
             "type": "string",
-            "description": "What it overlaps: a ticket's or another series' summary.",
+            "description": "What it overlaps: a ticket's or another series' summary; empty when\n`busy`.",
             "example": "Architecture review"
           }
         }

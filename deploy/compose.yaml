@@ -352,7 +352,7 @@ services:
   # FILES_BACKUP_CHECK_SECONDS for the alerts.
   files-backup:
     <<: *restart
-    image: chrislusf/seaweedfs:4.05
+    image: chrislusf/seaweedfs:4.59
     entrypoint: ["/etc/mlbpp/files-backup.sh"]
     environment:
       BACKUP_TIME: ${BACKUP_TIME:-02:00}
@@ -377,7 +377,7 @@ services:
   # S3-compatible file storage (attachments, L05).
   seaweedfs:
     <<: *restart
-    image: chrislusf/seaweedfs:4.05
+    image: chrislusf/seaweedfs:4.59
     command:
       - server
       - -dir=/data
@@ -464,7 +464,7 @@ services:
   keycloak:
     <<: *restart
     profiles: [sso]
-    image: quay.io/keycloak/keycloak:26.6
+    image: quay.io/keycloak/keycloak:26.8
     entrypoint: ["bash", "-c"]
     command:
       - |
@@ -509,7 +509,7 @@ services:
   prometheus:
     <<: *restart
     profiles: [observability]
-    image: prom/prometheus:v3.11.0
+    image: prom/prometheus:v3.17.0
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -533,7 +533,7 @@ services:
   alertmanager:
     <<: *restart
     profiles: [observability]
-    image: prom/alertmanager:v0.34.0
+    image: prom/alertmanager:v0.35.1
     entrypoint: ["/bin/sh", "/etc/mlbpp/alertmanager.sh"]
     environment:
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
@@ -553,7 +553,7 @@ services:
   loki:
     <<: *restart
     profiles: [observability]
-    image: grafana/loki:3.7.0
+    image: grafana/loki:3.7.11
     command: ["-config.file=/etc/loki/loki.yaml", "-config.expand-env=true"]
     environment:
       # Technical logs hold client IP addresses: limited retention, 6 months
@@ -571,7 +571,7 @@ services:
   alloy:
     <<: *restart
     profiles: [observability]
-    image: grafana/alloy:v1.15.0
+    image: grafana/alloy:v1.23.0
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
     volumes:
       - ./observability/config.alloy:/etc/alloy/config.alloy:ro
@@ -590,7 +590,7 @@ services:
   tempo:
     <<: *restart
     profiles: [observability]
-    image: grafana/tempo:2.10.0
+    image: grafana/tempo:2.10.11
     command: ["-config.file=/etc/tempo/tempo.yaml", "-config.expand-env=true"]
     environment:
       TRACE_RETENTION: ${TRACE_RETENTION:-336h}
@@ -602,7 +602,7 @@ services:
   grafana:
     <<: *restart
     profiles: [observability]
-    image: grafana/grafana:12.4.0
+    image: grafana/grafana:12.4.18
     environment:
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
       GF_SERVER_ROOT_URL: https://${MLBPP_DOMAIN}${MLBPP_PUBLIC_PORT:-}/grafana/

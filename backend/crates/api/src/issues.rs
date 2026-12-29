@@ -853,6 +853,7 @@ pub(crate) async fn insert(
     });
     let type_ids = type_ids_of(&content.fields);
     let defs = field_defs(&content.fields, &type_ids);
+    errors.extend(infra::capacity::unplannable(new.start_date, new.due_date));
     let dates_in_order = match (new.start_date, new.due_date) {
         (Some(start), Some(due)) => start <= due,
         _ => true,
