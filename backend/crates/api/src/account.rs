@@ -3,7 +3,8 @@
 //! `crate::mfa`.
 //!
 //! The account is global: its preferences and password apply in every
-//! tenant, and its sessions are listed and revoked in every tenant.
+//! tenant, and its sessions are listed and revoked in every tenant, unless
+//! the request is confined to one (`TenantTx::confined_to`).
 
 use std::collections::HashMap;
 
@@ -21,6 +22,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
+use crate::auth::Auth;
 use crate::extract::{ApiJson, ApiPath};
 use crate::me::TAG;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
@@ -117,6 +119,38 @@ fn session_views(
     views
 }
 
+/// Checks that `password` is the current one of `account`, whose hash is
+/// `hash`; `currentPassword` is `incorrect` otherwise. Guesses are limited,
+/// all the operations that ask for it together.
+pub(crate) async fn check_current_password(
+    auth: &Auth,
+    account: Uuid,
+    password: String,
+    hash: String,
+) -> Result<(), Problem> {
+    let failures_key = password_failures_key(account);
+    // Counted before the check: guesses sent at once get no more.
+    if !auth
+        .limits
+        .take(&failures_key, SIGN_IN_WINDOW, MAX_FAILED_SIGN_INS_PER_EMAIL)
+        .await?
+    {
+        return Err(auth.too_many(&failures_key).await);
+    }
+    if !tokio::task::spawn_blocking(move || credentials::verify_password(&password, &hash)).await? {
+        return Err(Problem::validation(vec![FieldError::new(
+            "currentPassword",
+            "incorrect",
+        )]));
+    }
+    auth.limits.release(&failures_key).await?;
+    Ok(())
+}
+
+fn password_failures_key(account: Uuid) -> String {
+    format!("password-change:{account}")
+}
+
 /// `PUT /api/v1/me/preferences`.
 #[utoipa::path(
     put,
@@ -188,28 +222,10 @@ pub async fn change_password(
 ) -> Result<StatusCode, Problem> {
     let auth = &state.auth;
     let account = tx.account_id();
-    let failures_key = format!("password-change:{account}");
     let Some(hash) = accounts::password_hash(&mut tx, account).await? else {
         return Err(Problem::new(ErrorCode::AccountNoPassword));
     };
-    // Counted before the check: guesses sent at once get no more.
-    if !auth
-        .limits
-        .take(&failures_key, SIGN_IN_WINDOW, MAX_FAILED_SIGN_INS_PER_EMAIL)
-        .await?
-    {
-        return Err(auth.too_many(&failures_key).await);
-    }
-    let current = body.current_password;
-    let matches = tokio::task::spawn_blocking(move || credentials::verify_password(&current, &hash)).await?;
-    if matches {
-        auth.limits.release(&failures_key).await?;
-    } else {
-        return Err(Problem::validation(vec![FieldError::new(
-            "currentPassword",
-            "incorrect",
-        )]));
-    }
+    check_current_password(auth, account, body.current_password, hash).await?;
     validate_password("newPassword", &body.new_password, &tx.member().email).map_err(Problem::validation)?;
 
     let password = body.new_password;
@@ -221,7 +237,7 @@ pub async fn change_password(
     // Before the commit: if it fails, the other sessions merely ended.
     let ended = auth.sessions.delete_others(account, tx.session_token()?).await?;
     tx.commit().await?;
-    auth.limits.clear(&failures_key).await?;
+    auth.limits.clear(&password_failures_key(account)).await?;
     tracing::info!(account = %account, sessions_ended = ended, "password changed");
     Ok(StatusCode::NO_CONTENT)
 }
@@ -234,7 +250,8 @@ pub async fn change_password(
     security(("session" = [])),
     operation_id = "listMySessions",
     summary = "The open sessions of the signed-in account",
-    description = "In every tenant of the account: the current one first, then by latest activity.",
+    description = "In every tenant of the account (of this tenant only when signed in through its \
+                   identity provider): the current one first, then by latest activity.",
     responses(
         (status = 200, description = "The sessions", body = Vec<SessionView>),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -251,7 +268,10 @@ pub async fn sessions(
         .map(|m| (m.tenant_id, m.name))
         .collect();
     let current = SessionStore::id_of(tx.session_token()?);
-    let listed = state.auth.sessions.list(tx.account_id()).await?;
+    let mut listed = state.auth.sessions.list(tx.account_id()).await?;
+    if let Some(tenant) = tx.confined_to() {
+        listed.retain(|s| s.session.tenant_id == tenant);
+    }
     tx.commit().await?;
     Ok(ApiJson(session_views(listed, &current, &tenant_names)))
 }
@@ -284,6 +304,15 @@ pub async fn revoke_session(
         return Err(Problem::new(ErrorCode::SessionCurrent));
     }
     let account = tx.account_id();
+    if let Some(tenant) = tx.confined_to() {
+        let sessions = state.auth.sessions.list(account).await?;
+        if !sessions
+            .iter()
+            .any(|s| s.id == id && s.session.tenant_id == tenant)
+        {
+            return Err(Problem::new(ErrorCode::NotFound));
+        }
+    }
     if !state.auth.sessions.delete_by_id(account, &id).await? {
         return Err(Problem::new(ErrorCode::NotFound));
     }

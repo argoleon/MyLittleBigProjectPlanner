@@ -509,7 +509,11 @@ describe('AccountPage', () => {
     expect(mfaSwitch.getAttribute('aria-checked')).toBe('false');
     expect(text(dialog().querySelector('h2'))).toBe('Two-step verification');
     await reply(get('/api/v1/account/mfa'), { enabled: false, backupCodesLeft: 0, requiredByPolicy: false });
-    // Not enabled: the dialog starts the enrollment.
+    // Not enabled: the dialog starts the enrollment, with the password.
+    const password = dialog().querySelector<HTMLInputElement>('input[type="password"]')!;
+    password.value = 'correct horse battery';
+    password.dispatchEvent(new Event('input'));
+    await click(dialog().querySelector('form button[type="submit"]')!);
     await reply((url) => url === '/api/v1/account/mfa/setup', {
       otpauthUri: 'otpauth://totp/MLBPP:lucas?secret=JBSWY3DPEHPK3PXP',
       secret: 'JBSWY3DPEHPK3PXP',

@@ -39,7 +39,7 @@ import { MfaEnrollment } from '../auth/mfa-enrollment';
       } @else if (status.value(); as current) {
         @if (!current.enabled) {
           <p>{{ 'auth.mfa.intro' | transloco }}</p>
-          <app-mfa-enrollment (finished)="dialog.close(true)" />
+          <app-mfa-enrollment askPassword (finished)="dialog.close(true)" />
         } @else {
           <p class="message info" role="status">
             {{ 'auth.mfa.active' | transloco: { count: current.backupCodesLeft } }}

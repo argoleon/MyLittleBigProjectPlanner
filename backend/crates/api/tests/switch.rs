@@ -645,13 +645,16 @@ async fn a_second_factor_is_asked_unless_the_session_left_checked_it() {
     let api = start(&db, multi()).await;
     let (member, browser) = member_of_both(&api, &db).await;
     // Enables two-step verification (global to the account).
-    let (status, setup) = send(call(
-        &api,
-        &db.tenant_a,
-        &browser,
-        Method::POST,
-        "/api/v1/account/mfa/setup",
-    ))
+    let (status, setup) = send(
+        call(
+            &api,
+            &db.tenant_a,
+            &browser,
+            Method::POST,
+            "/api/v1/account/mfa/setup",
+        )
+        .json(&json!({"currentPassword": TEST_PASSWORD})),
+    )
     .await;
     assert_eq!(status, 200, "{setup}");
     let secret = setup["secret"].as_str().unwrap();

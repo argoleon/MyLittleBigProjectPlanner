@@ -140,6 +140,8 @@
     "mfa": {
       "title": "Two-step verification",
       "intro": "Protect your account: after your password, you will enter a code from an authenticator app (Microsoft Authenticator, Google Authenticator, FreeOTP…).",
+      "passwordIntro": "First confirm that it is you.",
+      "continue": "Continue",
       "scan": "Scan this QR code with your authenticator app.",
       "qrAlt": "QR code to scan with your authenticator app; the key below gives the same information.",
       "key": "Or enter this key in the app:",

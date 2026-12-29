@@ -84,6 +84,8 @@ test('the account menu opens two-step verification', async ({ page }) => {
   await page.getByRole('button', { name: 'Account: Lucas Bernard' }).click();
   await page.getByRole('menuitem', { name: 'Two-step verification' }).click();
   const dialog = page.getByRole('dialog', { name: 'Two-step verification' });
+  await dialog.getByLabel('Current password').fill('correct horse battery');
+  await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(dialog.getByRole('img', { name: /QR code/ })).toBeVisible();
   await dialog.getByLabel('6-digit code').fill('482913');
   await dialog.getByRole('button', { name: 'Enable' }).click();

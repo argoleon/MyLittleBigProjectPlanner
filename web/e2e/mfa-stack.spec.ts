@@ -44,6 +44,8 @@ test('enable two-step verification, then sign in with a code and with a backup c
   await page.getByRole('button', { name: /^Account: / }).click();
   await page.getByRole('menuitem', { name: 'Two-step verification' }).click();
   const dialog = page.getByRole('dialog', { name: 'Two-step verification' });
+  await dialog.getByLabel('Current password').fill(password!);
+  await dialog.getByRole('button', { name: 'Continue' }).click();
   await expect(dialog.getByRole('img', { name: /QR code/ })).toBeVisible();
   await animationsDone(page);
   expect(await accessibilityViolations(page), 'enrollment dialog').toEqual([]);

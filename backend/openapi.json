@@ -119,7 +119,7 @@
           "account"
         ],
         "summary": "Enable two-step verification with a first code",
-        "description": "A code from the app proves it holds the secret. Answers 8 backup codes, shown this once. A session waiting for this enrollment becomes complete (new cookies).\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "A code from the app proves it holds the secret. Answers 8 backup codes, shown this once. The session goes on under a new token (new cookies), complete if it was waiting for this enrollment.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "confirmMfa",
         "requestBody": {
           "content": {
@@ -266,8 +266,24 @@
           "account"
         ],
         "summary": "Start enabling two-step verification",
-        "description": "Draws a new secret, shown as a QR code and as text. It is only enabled once `POST /account/mfa/confirm` receives a code from the app. Starting again replaces the secret.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "Draws a new secret, shown as a QR code and as text. It is only enabled once `POST /account/mfa/confirm` receives a code from the app. Starting again replaces the secret. Needs the account's password, except right after the sign-in of a member the organization requires to enroll.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "setUpMfa",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/MfaSetupRequest"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "The secret to add to the authenticator app",
@@ -275,6 +291,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/MfaSetup"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`: `currentPassword` `required` or `incorrect`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
                 }
               }
             }
@@ -300,7 +326,17 @@
             }
           },
           "409": {
-            "description": "`mfa.already_enabled`",
+            "description": "`mfa.already_enabled`, or `account.no_password`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: too many incorrect passwords, with `Retry-After`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3314,6 +3350,16 @@
                 }
               }
             }
+          },
+          "429": {
+            "description": "`too_many_requests`: 5 bulk actions of the member already run in the background; with `Retry-After`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -6237,7 +6283,7 @@
           "events"
         ],
         "summary": "Real-time signals (Server-Sent Events)",
-        "description": "A `text/event-stream` of the changes of the member's tenant they may see: `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a dashboard changed: `dashboardId`, `kind`), `bulk` (a background bulk action of theirs moved on: `bulkId`, `kind`), `ready` (the stream is open; its id is where it starts), `resync` (signals were missed: read everything again). Signals carry no data: read it through the API. Send `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it ends after 10 minutes, and the browser reconnects.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "A `text/event-stream` of the changes of the member's tenant they may see: `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a dashboard changed: `dashboardId`, `kind`), `bulk` (a background bulk action of theirs moved on: `bulkId`, `kind`), `ready` (the stream is open; its id is where it starts), `resync` (signals were missed: read everything again). Signals carry no data: read it through the API. Send `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it ends after 10 minutes, and the browser reconnects. An account follows 20 streams at once at most.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "streamEvents",
         "parameters": [
           {
@@ -6266,6 +6312,16 @@
           },
           "401": {
             "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: too many streams open, with `Retry-After`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -6428,6 +6484,16 @@
           },
           "422": {
             "description": "`export.too_large`: more than 100,000 tickets",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "`too_many_requests`: 5 exports of the member already wait; with `Retry-After`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -10800,7 +10866,7 @@
           "me"
         ],
         "summary": "The API tokens of the signed-in account",
-        "description": "In every tenant of the account, newest first; revoked tokens are left out, expired ones stay until revoked. Values are never returned.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "In every tenant of the account (of this tenant only when signed in through its identity provider), newest first; revoked tokens are left out, expired ones stay until revoked. Values are never returned.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "listMyApiTokens",
         "parameters": [
           {
@@ -11156,7 +11222,7 @@
           "me"
         ],
         "summary": "Export the personal data of the signed-in account",
-        "description": "Right of access: the account, its preferences and memberships in every tenant, and the content it authored, as JSON. Collected in the background: follow the export until it is `ready`, then download it, within 15 minutes.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "Right of access: the account, its preferences and memberships in every tenant (in this one only when signed in through its identity provider), and the content it authored, as JSON. Collected in the background: follow the export until it is `ready`, then download it, within 15 minutes.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "exportMyData",
         "responses": {
           "202": {
@@ -11661,7 +11727,7 @@
           "notifications"
         ],
         "summary": "The signed-in member's notifications",
-        "description": "Of all their organizations (or `tenantId`), newest first; those they chose to receive in the application.\n\n**API token:** scope `notifications:read`.",
+        "description": "Of all their organizations (or `tenantId`), newest first; those they chose to receive in the application. With a token, or signed in through the organization's identity provider: of this organization only.\n\n**API token:** scope `notifications:read`.",
         "operationId": "listMyNotifications",
         "parameters": [
           {
@@ -11900,7 +11966,7 @@
           "oauth"
         ],
         "summary": "The applications the signed-in account authorized",
-        "description": "In every tenant of the account, newest first; revoked ones are left out.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "In every tenant of the account (of this tenant only when signed in through its identity provider), newest first; revoked ones are left out.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "listMyOAuthGrants",
         "parameters": [
           {
@@ -12180,7 +12246,7 @@
           "me"
         ],
         "summary": "The open sessions of the signed-in account",
-        "description": "In every tenant of the account: the current one first, then by latest activity.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "In every tenant of the account (of this tenant only when signed in through its identity provider): the current one first, then by latest activity.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "listMySessions",
         "parameters": [
           {
@@ -50216,6 +50282,20 @@
             "example": "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP"
           }
         }
+      },
+      "MfaSetupRequest": {
+        "type": "object",
+        "description": "`POST /account/mfa/setup` body.",
+        "properties": {
+          "currentPassword": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The account's password. Required, unless the session waits for this\nenrollment (its sign-in just checked it)."
+          }
+        },
+        "additionalProperties": false
       },
       "MfaStatus": {
         "type": "object",

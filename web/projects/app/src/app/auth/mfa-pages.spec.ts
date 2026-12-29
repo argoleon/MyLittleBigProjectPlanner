@@ -209,9 +209,23 @@ describe('MfaDialog', () => {
   }
 
   it('enables two-step verification when it is off', async () => {
-    const { reply, text } = await open({ enabled: false, backupCodesLeft: 0, requiredByPolicy: false });
+    const { reply, fill, click, text } = await open({ enabled: false, backupCodesLeft: 0, requiredByPolicy: false });
     expect(text('h2')).toBe('Two-step verification');
-    await reply('/api/v1/account/mfa/setup', SETUP);
+    expect(await axeViolations(document.querySelector('mat-dialog-container')!)).toEqual([]);
+
+    // An open session is not enough: the password first.
+    await click('mat-dialog-container form button[type="submit"]');
+    expect(text('mat-error')).toBe('This field is required.');
+    fill('currentPassword', 'not the password');
+    await click('mat-dialog-container form button[type="submit"]');
+    const refused = { ...problem(400, 'validation_failed'), errors: [{ field: 'currentPassword', code: 'incorrect' }] };
+    await reply('/api/v1/account/mfa/setup', refused, 400);
+    expect(text('[role="alert"]')).toBe('This is not your current password.');
+
+    fill('currentPassword', 'correct horse battery');
+    await click('mat-dialog-container form button[type="submit"]');
+    const setup = await reply('/api/v1/account/mfa/setup', SETUP);
+    expect(setup.request.body).toEqual({ currentPassword: 'correct horse battery' });
     expect(document.querySelector('mat-dialog-container img.qr')).not.toBeNull();
   });
 
@@ -225,7 +239,7 @@ describe('MfaDialog', () => {
     const request = await reply('/api/v1/account/mfa/disable', null, 204);
     expect(request.request.body).toEqual({ code: 'abcde-fghjk' });
     await reply('/api/v1/account/mfa', { enabled: false, backupCodesLeft: 0, requiredByPolicy: false });
-    await reply('/api/v1/account/mfa/setup', SETUP);
+    expect(document.querySelector('mat-dialog-container input[type="password"]')).not.toBeNull();
   });
 
   it('cannot disable what the organization requires', async () => {
