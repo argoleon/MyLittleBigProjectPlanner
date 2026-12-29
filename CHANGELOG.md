@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.17.1] - 2026-12-29
+
+Security release: upgrade as soon as you can, in particular an installation shared by several organizations or one using single sign-on.
+
 ### Fixed
 
 - A fixed-time series overlapping a booking of a project the user does not see now shows it as busy time (`busy` in the API).
@@ -14,6 +18,13 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 - Platform administration asks to sign in with a password: a session opened through an organization's identity provider no longer reaches it.
 - The monthly partitions of the daily load are kept within a window around the current month.
 - The `web` image is built on the official nginx image, and the third-party images of the stack are updated (SeaweedFS 4.59, Keycloak 26.8, Grafana 12.4.18, Loki 3.7.11, Tempo 2.10.11, Alloy 1.23, Prometheus 3.17, Alertmanager 0.35.1). The CI scans our images for known vulnerabilities (`just images-test`).
+
+### Upgrading from 0.17.0
+
+- **Migrations**: one, applied by `migrate`. It replaces the function that creates the monthly partitions of the daily load, and moves no data.
+- **Deployment files**: take those of this release, not only its images: `compose.yaml` names the new versions of the third-party images. With the `sso` profile, back up Keycloak's database before the upgrade.
+- **Platform administration**: a platform administrator who signs in through an identity provider needs a password to reach it.
+- **API clients**: dates outside 1970–2199, sprints longer than two years and assignments longer than ten years are refused as validation errors. In a `409 time_slot.conflict` or a preview of slots, a booking of a project the caller does not see comes with `busy` set, without its title or key.
 
 ## [0.17.0] - 2026-12-27
 
