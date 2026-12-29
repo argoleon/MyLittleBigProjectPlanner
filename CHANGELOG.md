@@ -10,6 +10,7 @@ Security release: upgrade as soon as you can, in particular an installation shar
 
 ### Fixed
 
+- On a board or its backlog, a ticket just moved no longer jumps back to where it was when the page was refreshing at the same moment.
 - A fixed-time series overlapping a booking of a project the user does not see now shows it as busy time (`busy` in the API).
 - Dates to plan with are now between 1970 and 2199, a sprint lasts two years at most, and an assignment spans ten years at most.
 
