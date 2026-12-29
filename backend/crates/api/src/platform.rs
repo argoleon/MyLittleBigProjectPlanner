@@ -72,11 +72,16 @@ impl FromRequestParts<AppState> for PlatformAdmin {
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, Problem> {
         let mut tx = TenantTx::from_request_parts(parts, state).await?;
         let account = tx.account_id();
-        if repo::is_platform_admin(&mut tx, account).await? {
-            Ok(Self(tx))
-        } else {
-            Err(Problem::new(ErrorCode::Forbidden))
+        if !repo::is_platform_admin(&mut tx, account).await? {
+            return Err(Problem::new(ErrorCode::Forbidden));
         }
+        // An organization's identity provider vouches for that organization
+        // only: its admins, who configure it, must not reach the platform.
+        if tx.session()?.proof().sso {
+            return Err(Problem::new(ErrorCode::Forbidden)
+                .with_detail("sign in with your password to administer the platform"));
+        }
+        Ok(Self(tx))
     }
 }
 

@@ -342,6 +342,20 @@ async fn segments_stay_within_the_ticket_never_overlap_and_a_resource_once() {
             "segments",
             "required",
         ),
+        // Ten years from the first to the last, within the planning dates.
+        (
+            json!({"resourceId": nathan, "segments": [
+                segment("2030-01-07", "2030-01-07", "hours_per_day", 60),
+                segment("2130-01-09", "2130-01-09", "hours_per_day", 60),
+            ]}),
+            "segments",
+            "out_of_range",
+        ),
+        (
+            json!({"resourceId": nathan, "segments": [segment("0001-01-01", "2026-11-16", "hours_per_day", 60)]}),
+            "segments.0.start",
+            "out_of_range",
+        ),
         (
             json!({"resourceId": nathan, "segments": [segment("2026-11-16", "2026-11-16", "percentage", 120)]}),
             "segments.0.value",

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT DISTINCT s.id, s.summary, s.time_zone, s.fixed_time AS \"fixed_time!\"\n        FROM recurring_series s\n        JOIN series_assignment a ON a.series_id = s.id\n        WHERE s.fixed_time IS NOT NULL AND a.resource_id = ANY($1)\n          AND ($2::uuid IS NULL OR s.id <> $2)\n        ORDER BY s.id\n        ",
+  "query": "\n        SELECT DISTINCT s.id, s.project_id, s.summary, s.time_zone, s.fixed_time AS \"fixed_time!\"\n        FROM recurring_series s\n        JOIN series_assignment a ON a.series_id = s.id\n        WHERE s.fixed_time IS NOT NULL AND a.resource_id = ANY($1)\n          AND ($2::uuid IS NULL OR s.id <> $2)\n        ORDER BY s.id\n        ",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,17 @@
       },
       {
         "ordinal": 1,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "recurring_series",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
         "name": "summary",
         "type_info": "Text",
         "origin": {
@@ -26,7 +37,7 @@
         }
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "time_zone",
         "type_info": "Text",
         "origin": {
@@ -37,7 +48,7 @@
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 4,
         "name": "fixed_time!",
         "type_info": "Jsonb",
         "origin": {
@@ -58,8 +69,9 @@
       false,
       false,
       false,
+      false,
       true
     ]
   },
-  "hash": "ded1e468f001c5638e2f4d01471ff0c31a936acb8bab6206041185a889a423f1"
+  "hash": "6f98204a61bb200dd96d6bd23d23f2e0a3f35c76505afd50151da8533177f49c"
 }

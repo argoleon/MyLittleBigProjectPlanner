@@ -25,6 +25,9 @@ use crate::validation::{FieldError, Violations};
 pub const MAX_SEGMENTS: usize = 50;
 /// Longest segment, in days.
 pub const MAX_SEGMENT_DAYS: i32 = 731;
+/// Most days from the first segment's start to the last one's end: ten
+/// years. The overload check walks them all.
+pub const MAX_SPAN_DAYS: i32 = 3_660;
 /// Largest total effort: 9,999 hours.
 pub const MAX_EFFORT_MINUTES: u32 = 9_999 * 60;
 
@@ -102,7 +105,12 @@ pub fn validate(
         v.add("segments", "too_many");
     }
     for (i, segment) in segments.iter().enumerate() {
-        if segment.end < segment.start {
+        if !segment.start.is_plannable() {
+            v.add(format!("segments.{i}.start"), "out_of_range");
+        }
+        if !segment.end.is_plannable() {
+            v.add(format!("segments.{i}.end"), "out_of_range");
+        } else if segment.end < segment.start {
             v.add(format!("segments.{i}.end"), "before_start");
         } else if segment.days() > MAX_SEGMENT_DAYS {
             v.add(format!("segments.{i}.end"), "out_of_range");
@@ -115,6 +123,17 @@ pub fn validate(
         if !range.contains(&segment.value) {
             v.add(format!("segments.{i}.value"), "out_of_range");
         }
+    }
+    let first = segments
+        .iter()
+        .map(|s| s.start)
+        .filter(|d| d.is_plannable())
+        .min();
+    let last = segments.iter().map(|s| s.end).filter(|d| d.is_plannable()).max();
+    if let (Some(first), Some(last)) = (first, last)
+        && last.days_since(first) >= MAX_SPAN_DAYS
+    {
+        v.add("segments", "out_of_range");
     }
     v.into_result().map_err(SegmentError::Invalid)?;
 
@@ -517,6 +536,30 @@ mod tests {
                 &calendar
             )
             .is_empty()
+        );
+    }
+
+    #[test]
+    fn segments_stay_within_the_planning_dates_and_ten_years() {
+        let day = |text| segment(text, text, Mode::HoursPerDay, 60);
+        let check = |segments: &[Segment]| match validate(segments, None, None) {
+            Err(SegmentError::Invalid(e)) => e.into_iter().map(|e| (e.field, e.code)).collect::<Vec<_>>(),
+            other => {
+                assert_eq!(other, Ok(()));
+                Vec::new()
+            }
+        };
+        assert_eq!(check(&[day("2026-01-01"), day("2036-01-01")]), []);
+        assert_eq!(
+            check(&[day("2030-01-01"), day("2130-01-01")]),
+            [("segments".to_owned(), "out_of_range")]
+        );
+        assert_eq!(
+            check(&[day("0001-01-01")]),
+            [
+                ("segments.0.start".to_owned(), "out_of_range"),
+                ("segments.0.end".to_owned(), "out_of_range"),
+            ]
         );
     }
 

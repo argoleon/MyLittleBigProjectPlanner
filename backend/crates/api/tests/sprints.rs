@@ -750,6 +750,14 @@ async fn sprints_are_checked_versioned_deleted_and_closed_ones_kept() {
             vec![("endDate", "required")],
         ),
         (
+            json!({"name": "S", "startDate": "2026-11-27", "endDate": "2036-11-27"}),
+            vec![("endDate", "out_of_range")],
+        ),
+        (
+            json!({"name": "S", "startDate": "0001-01-01", "endDate": "9999-12-31"}),
+            vec![("endDate", "out_of_range"), ("startDate", "out_of_range")],
+        ),
+        (
             json!({"name": "x".repeat(101), "goal": "g".repeat(1_001)}),
             vec![("goal", "too_long"), ("name", "too_long")],
         ),
