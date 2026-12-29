@@ -248,7 +248,7 @@
                   <span class="slot-time">{{ 'recurrence.dialog.slotTime' | transloco: { start: occurrence.start, end: occurrence.end } }}</span>
                 }
                 @if (occurrence.overlaps; as overlap) {
-                  <span class="over">{{ 'recurrence.slots.overlaps' | transloco: { summary: overlap.withSummary } }}</span>
+                  <span class="over">{{ 'recurrence.slots.overlaps' | transloco: { summary: overlap.busy ? ('recurrence.slots.busy' | transloco) : overlap.withSummary } }}</span>
                 }
                 @if (occurrence.conflict) {
                   <span class="over">{{ 'recurrence.capacity.over' | transloco }}</span>

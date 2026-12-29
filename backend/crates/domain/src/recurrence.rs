@@ -165,7 +165,7 @@ pub fn parse_weekday(code: &str) -> Option<Weekday> {
 
 impl Rule {
     /// The problems of the rule, on the form's fields: `interval`,
-    /// `weekdays`, `monthDay`, `monthWeek`, `endsOn`, `count`.
+    /// `weekdays`, `monthDay`, `monthWeek`, `startsOn`, `endsOn`, `count`.
     pub fn check(&self) -> Result<(), Vec<FieldError>> {
         let mut violations = Violations::new();
         if !(1..=MAX_INTERVAL).contains(&self.interval) {
@@ -184,8 +184,12 @@ impl Rule {
             }
             _ => {}
         }
+        if !self.start.is_plannable() {
+            violations.add("startsOn", "out_of_range");
+        }
         match self.end {
             End::Until(until) if until < self.start => violations.add("endsOn", "before_start"),
+            End::Until(until) if !until.is_plannable() => violations.add("endsOn", "out_of_range"),
             End::Count(count) if !(1..=MAX_COUNT).contains(&count) => {
                 violations.add("count", "out_of_range");
             }
@@ -679,6 +683,10 @@ mod tests {
                 ("monthDay".into(), "not_allowed"),
                 ("endsOn".into(), "before_start"),
             ]
+        );
+        assert_eq!(
+            codes(rule(Frequency::Daily, date(9000, 1, 1))),
+            [("startsOn".into(), "out_of_range")]
         );
         let monthly = |month_day| Rule {
             month_day: Some(month_day),

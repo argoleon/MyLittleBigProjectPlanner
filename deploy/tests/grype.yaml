@@ -1,0 +1,8 @@
+# Vulnerabilities accepted in our images (deploy/tests/images-scan.sh).
+# Each entry says why it does not apply and when to look at it again, and
+# goes away with the update that fixes it:
+#
+#   - vulnerability: CVE-2026-00000
+#     package: { name: libexample }
+#     reason: "not reachable: … ; look again on 2027-01-31"
+ignore: []

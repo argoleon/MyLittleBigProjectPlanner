@@ -206,6 +206,39 @@ async fn a_member_signs_in_through_the_tenants_provider() {
 }
 
 #[tokio::test]
+async fn a_tenants_provider_never_opens_the_platform() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    // Alice administers the platform; the provider is the tenant admin's.
+    add_member(&db, &db.tenant_a, ALICE.email, AccountType::Internal).await;
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, db.tenant_a.id)
+        .await
+        .unwrap();
+    let alice = infra::accounts::find_by_email(&mut tx, ALICE.email)
+        .await
+        .unwrap()
+        .unwrap()
+        .member
+        .account_id;
+    tx.rollback().await.unwrap();
+    db.make_platform_admin(alice).await;
+    let provider = add_provider(&api, &db.tenant_a).await;
+
+    let landed = sign_in_through_provider(&api, &db.tenant_a, &provider, ALICE).await;
+    let cookie = format!("mlbpp_session={}", landed.session.expect("a session"));
+    let get = |path: &'static str| {
+        api.anonymous(Method::GET, &db.tenant_a, path)
+            .header("cookie", cookie.clone())
+            .send()
+    };
+    let (status, _) = json(get("/api/v1/me").await.unwrap()).await;
+    assert_eq!(status, 200, "she reaches her organization");
+    let (status, body) = json(get("/api/v1/platform/tenants").await.unwrap()).await;
+    assert_eq!(status, 403, "{body}");
+    assert_eq!(body["code"], "forbidden");
+}
+
+#[tokio::test]
 async fn an_invalid_used_or_foreign_state_is_rejected() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;

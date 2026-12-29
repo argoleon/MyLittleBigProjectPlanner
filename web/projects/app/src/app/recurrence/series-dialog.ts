@@ -418,6 +418,12 @@ export class SeriesDialog {
     return minutes > 0 ? durationText(minutes) : '';
   }
 
+  /** What `conflict` overlaps; mere busy time when it is in a project the user does not see. */
+  private bookingOf(conflict: SlotConflict): string {
+    if (conflict.busy) return this.transloco.translate('recurrence.slots.busy');
+    return conflict.withIssueKey ? `${conflict.withIssueKey} ${conflict.withSummary}` : conflict.withSummary;
+  }
+
   /** `conflicts` (of `total`) in words: the first ones spelled out, the rest counted. */
   private slotLinesOf(conflicts: readonly SlotConflict[], total: number): string[] {
     const locale = this.locale.formattingLocale();
@@ -430,7 +436,7 @@ export class SeriesDialog {
         date: formatLocalDate(conflict.date, locale, { weekday: 'short', day: 'numeric', month: 'short' }),
         start: conflict.start,
         end: conflict.end,
-        summary: conflict.withIssueKey ? `${conflict.withIssueKey} ${conflict.withSummary}` : conflict.withSummary,
+        summary: this.bookingOf(conflict),
         withStart: time.format(new Date(conflict.withStartsAt)),
         withEnd: time.format(new Date(conflict.withEndsAt)),
         resource: conflict.resourceName,
