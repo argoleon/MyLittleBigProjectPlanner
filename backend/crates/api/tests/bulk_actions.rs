@@ -1081,3 +1081,38 @@ async fn through_a_token_a_replayed_bulk_action_starts_nothing_more_and_the_hist
         "{activity}"
     );
 }
+
+#[tokio::test]
+async fn a_member_has_so_many_bulk_actions_running_at_once() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "Identity platform", "PLAT").await;
+    tickets(
+        &db,
+        t,
+        Batch {
+            project: plat,
+            key: "PLAT",
+            first: 1,
+            count: i32::try_from(domain::bulk::SYNC_MAX).unwrap() + 1,
+            type_key: "task",
+            status: "todo",
+            parent: None,
+        },
+    )
+    .await;
+    let (hugo, session) = member(&db, &api, t).await;
+    grant(&db, &api, t, plat, "Contributor", hugo).await;
+    let ask = || {
+        as_member(&api, t, &session, Method::POST, "/api/v1/bulk-actions").json(&json!({
+            "selection": {"query": "project = PLAT"},
+            "action": {"kind": "transition", "statusKey": "in_progress"}
+        }))
+    };
+    for _ in 0..5 {
+        assert_eq!(send(ask()).await.0, 202);
+    }
+    let (status, refused) = send(ask()).await;
+    assert_eq!((status, &refused["code"]), (429, &json!("too_many_requests")));
+}

@@ -12,7 +12,9 @@
 //!   portal only public ones ([`Audience`]).
 //! - A word the tenant never wrote may be a typo: it also matches its
 //!   corrections among the words the tenant wrote (`search_word`), picked by
-//!   `domain::text_search`. Exact matches rank above corrected ones.
+//!   `domain::text_search`, for the first of them
+//!   (`text_search::MAX_CORRECTED_WORDS`). Exact matches rank above corrected
+//!   ones.
 //!
 //! Everything is written for a ticket aliased `i` and bound as parameters.
 
@@ -105,7 +107,11 @@ pub async fn prepare(conn: &mut PgConnection, texts: &[String]) -> Result<Texts,
             .await?
             .into_iter()
             .collect();
-    let unknown: Vec<String> = words.into_iter().filter(|word| !known.contains(word)).collect();
+    let unknown: Vec<String> = words
+        .into_iter()
+        .filter(|word| !known.contains(word))
+        .take(text_search::MAX_CORRECTED_WORDS)
+        .collect();
     let mut corrections: HashMap<String, Vec<String>> = HashMap::new();
     if !unknown.is_empty() {
         let edits: Vec<i32> = unknown

@@ -40,11 +40,14 @@ const TENANT_ID_EXEMPT: &[&str] = &[
 /// queries of the hierarchy, whose row estimates are far too high, paid
 /// ~300 ms of compilation on each run (L17-US01 load test).
 pub fn connect_lazy(config: &DatabaseConfig) -> Result<PgPool, sqlx::Error> {
-    let options = config
+    let mut options = config
         .url
         .expose()
         .parse::<PgConnectOptions>()?
         .options([("jit", "off")]);
+    if let Some(timeout) = config.statement_timeout {
+        options = options.options([("statement_timeout", timeout.as_millis().to_string())]);
+    }
     Ok(PgPoolOptions::new()
         .max_connections(config.max_connections)
         .acquire_timeout(config.acquire_timeout)

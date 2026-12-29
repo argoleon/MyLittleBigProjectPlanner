@@ -983,3 +983,31 @@ async fn any_text_is_searched_as_words_never_as_operators() {
         "no word: nothing"
     );
 }
+
+#[tokio::test]
+async fn only_so_many_typos_are_corrected_in_one_search() {
+    let db = TestDb::new().await;
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    // The tenant wrote "outagexa", "outagexb"…; as many words are one letter away.
+    let endings: Vec<String> = ('a'..='z')
+        .flat_map(|x| ('a'..='b').map(move |y| format!("{x}{y}")))
+        .collect();
+    let written: Vec<String> = endings.iter().map(|end| format!("outage{end}")).collect();
+    sqlx::query("INSERT INTO search_word (tenant_id, word) SELECT app_current_tenant(), unnest($1::text[])")
+        .bind(&written)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    let typed = endings
+        .iter()
+        .map(|end| format!("outoge{end}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let texts = infra::full_text::prepare(&mut tx, std::slice::from_ref(&typed))
+        .await
+        .unwrap();
+    let terms = texts.terms(&typed);
+    assert_eq!(terms.len(), endings.len(), "every word is searched");
+    let corrected = terms.iter().filter(|t| !t.corrections.is_empty()).count();
+    assert_eq!(corrected, 20);
+}

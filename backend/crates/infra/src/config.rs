@@ -192,6 +192,9 @@ pub struct DatabaseConfig {
     pub url: Secret,
     pub max_connections: u32,
     pub acquire_timeout: Duration,
+    /// How long PostgreSQL runs one statement of the service before it
+    /// cancels it; `None`: as long as it takes (the worker's jobs).
+    pub statement_timeout: Option<Duration>,
 }
 
 impl DatabaseConfig {
@@ -204,6 +207,7 @@ impl DatabaseConfig {
             url: env.required("DATABASE_URL")?,
             max_connections,
             acquire_timeout: env.seconds("DATABASE_ACQUIRE_TIMEOUT_SECS", 5)?,
+            statement_timeout: None,
         })
     }
 }
@@ -531,7 +535,11 @@ impl ApiConfig {
             bind_addr: env.required("API_BIND_ADDR")?,
             request_timeout: env.seconds("API_REQUEST_TIMEOUT_SECS", 30)?,
             body_limit_bytes,
-            database: DatabaseConfig::from_env(env)?,
+            // One statement never holds a request's connection for long.
+            database: DatabaseConfig {
+                statement_timeout: Some(env.seconds("DATABASE_STATEMENT_TIMEOUT_SECS", 30)?),
+                ..DatabaseConfig::from_env(env)?
+            },
             migration_url: env.get("DATABASE_MIGRATION_URL")?.map(Secret),
             public_url: PublicUrl::from_env(env, &tenancy)?,
             shared: SharedServices::from_env(env)?,
@@ -839,6 +847,7 @@ mod tests {
         assert_eq!(cfg.database.url.expose(), DB_URL);
         assert_eq!(cfg.database.max_connections, 10);
         assert_eq!(cfg.database.acquire_timeout, Duration::from_secs(5));
+        assert_eq!(cfg.database.statement_timeout, Some(Duration::from_secs(30)));
         assert_eq!(cfg.migration_url, None);
         assert_eq!(
             cfg.tenancy,

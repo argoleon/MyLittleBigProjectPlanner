@@ -531,3 +531,65 @@ async fn a_bulk_action_moving_on_reaches_its_requester_only() {
         "another member's bulk action"
     );
 }
+
+#[tokio::test]
+async fn an_account_follows_so_many_streams_at_once() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let (_, hugo) = member(&db, &api, a).await;
+    let (_, camille) = member(&db, &api, a).await;
+    let mut open = Vec::new();
+    for _ in 0..20 {
+        let (status, follower) = Follower::open(&api, a, &hugo, None).await;
+        assert_eq!(status, 200);
+        open.extend(follower);
+    }
+    assert_eq!(Follower::open(&api, a, &hugo, None).await.0, 429);
+    assert_eq!(
+        Follower::open(&api, a, &camille, None).await.0,
+        200,
+        "the others follow theirs"
+    );
+
+    // A stream closed leaves its place.
+    open.pop();
+    let mut status = 429;
+    for _ in 0..50 {
+        status = Follower::open(&api, a, &hugo, None).await.0;
+        if status == 200 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(status, 200);
+}
+
+#[tokio::test]
+async fn a_browser_that_missed_too_much_reads_everything_again_without_a_replay() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let log = infra::events::EventLog::new(api.valkey.clone(), api.key_prefix.clone());
+    let session = (api.session(a).token.clone(), api.session(a).csrf_token.clone());
+    let signal = infra::events::Signal {
+        topic: infra::events::Topic::Dashboard,
+        kind: Some("dashboard.updated".to_owned()),
+        issue_id: None,
+        issue_key: None,
+        project_id: None,
+        actor_id: None,
+        recipients: Vec::new(),
+        dashboard_id: Some(Uuid::now_v7()),
+        bulk_id: None,
+    };
+    let old = log.append(a.id, &signal).await.unwrap();
+    let mut last = String::new();
+    for _ in 0..1_001 {
+        last = log.append(a.id, &signal).await.unwrap();
+    }
+    let mut back = Follower::open(&api, a, &session, Some(&old)).await.1.unwrap();
+    let first = back.expect().await;
+    assert_eq!((first.event.as_str(), first.id), ("resync", Some(last)));
+    assert_eq!(back.next(Duration::from_millis(500)).await, None, "no replay");
+}

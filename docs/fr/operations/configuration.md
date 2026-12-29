@@ -58,6 +58,7 @@ Il y a deux sortes de variables :
 | `DATABASE_MIGRATION_URL` | api, migrate, storage-check | (aucune, secret) | URL de connexion du rôle propriétaire `mlbpp_owner`. Renseignée sur `api`, elle applique les migrations en attente au démarrage ; `compose.yaml` les lance plutôt dans le service `migrate` |
 | `DATABASE_MAX_CONNECTIONS` | api, worker | `10` | Connexions du pool par instance (`compose.yaml` la transmet à l’api seulement) |
 | `DATABASE_ACQUIRE_TIMEOUT_SECS` † | api, worker | `5` | Secondes d’attente d’une connexion libre du pool avant d’échouer |
+| `DATABASE_STATEMENT_TIMEOUT_SECS` † | api | `30` | Secondes pendant lesquelles PostgreSQL exécute une requête de l’api avant de l’annuler |
 
 ### Valkey, stockage et antivirus
 

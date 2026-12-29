@@ -33,12 +33,17 @@ use tokio_stream::wrappers::ReceiverStream;
 use utoipa::ToSchema;
 
 use crate::nodes::is_tenant_admin;
-use crate::problem::{PROBLEM_JSON, Problem, ProblemBody};
+use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::tenant::{AppState, TenantTx};
 
 const TAG: &str = "events";
 /// How long a connection lasts before the browser opens a new one.
 pub const MAX_LIFETIME: Duration = Duration::from_secs(10 * 60);
+/// Streams an account may follow at once in a tenant, through one instance: a
+/// browser opens one per tab.
+pub const MAX_STREAMS_PER_ACCOUNT: usize = 20;
+/// Streams of one tenant at once, through one instance.
+const MAX_STREAMS_PER_TENANT: usize = 5_000;
 /// How long a permission found stays trusted by a connection.
 const PERMISSION_TTL: Duration = Duration::from_secs(60);
 /// How long a read of the Valkey stream waits for signals.
@@ -50,6 +55,37 @@ const WAIT_MS: u64 = 1_000;
 pub struct Realtime {
     log: EventLog,
     channels: Mutex<HashMap<Uuid, broadcast::Sender<Entry>>>,
+    /// The open streams, per tenant and account.
+    streams: Mutex<HashMap<Uuid, HashMap<Uuid, usize>>>,
+}
+
+/// An open stream, counted until dropped.
+struct Stream {
+    realtime: Arc<Realtime>,
+    tenant: Uuid,
+    account: Uuid,
+}
+
+impl Drop for Stream {
+    fn drop(&mut self) {
+        let mut streams = self
+            .realtime
+            .streams
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(accounts) = streams.get_mut(&self.tenant) else {
+            return;
+        };
+        if let Some(open) = accounts.get_mut(&self.account) {
+            *open -= 1;
+            if *open == 0 {
+                accounts.remove(&self.account);
+            }
+        }
+        if accounts.is_empty() {
+            streams.remove(&self.tenant);
+        }
+    }
 }
 
 impl std::fmt::Debug for Realtime {
@@ -65,7 +101,28 @@ impl Realtime {
         Self {
             log: EventLog::new(valkey, prefix),
             channels: Mutex::new(HashMap::new()),
+            streams: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Counts one more stream of `account` in `tenant`; `None` when one of
+    /// them has too many.
+    fn open(self: &Arc<Self>, tenant: Uuid, account: Uuid) -> Option<Stream> {
+        let mut streams = self
+            .streams
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let accounts = streams.entry(tenant).or_default();
+        let mine = accounts.get(&account).copied().unwrap_or_default();
+        if mine >= MAX_STREAMS_PER_ACCOUNT || accounts.values().sum::<usize>() >= MAX_STREAMS_PER_TENANT {
+            return None;
+        }
+        accounts.insert(account, mine + 1);
+        Some(Stream {
+            realtime: Arc::clone(self),
+            tenant,
+            account,
+        })
     }
 
     /// The signals of `tenant` from now on.
@@ -259,11 +316,13 @@ impl Viewer {
                    is open; its id is where it starts), `resync` (signals were missed: read \
                    everything again). Signals carry no data: read it through the API. Send \
                    `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it \
-                   ends after 10 minutes, and the browser reconnects.",
+                   ends after 10 minutes, and the browser reconnects. An account follows 20 \
+                   streams at once at most.",
     params(("Last-Event-ID" = Option<String>, Header, description = "The id of the last event received")),
     responses(
         (status = 200, description = "The stream", content_type = "text/event-stream", body = SignalView),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 429, description = "`too_many_requests`: too many streams open, with `Retry-After`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn events(
@@ -274,6 +333,11 @@ pub async fn events(
     let (tenant, account, admin) = (tx.tenant_id(), tx.account_id(), is_tenant_admin(&tx));
     tx.commit().await?;
     let realtime = Arc::clone(&state.realtime);
+    let Some(counted) = realtime.open(tenant, account) else {
+        return Err(Problem::new(ErrorCode::TooManyRequests)
+            .with_retry_after(PERMISSION_TTL)
+            .with_detail("too many real-time streams are open"));
+    };
     // Subscribed first: what comes meanwhile is in the replay or the channel.
     let mut live = realtime.subscribe(tenant);
     let resumed = headers
@@ -281,11 +345,15 @@ pub async fn events(
         .and_then(|v| v.to_str().ok())
         .filter(|id| is_stream_id(id))
         .map(str::to_owned);
-    let start = match &resumed {
+    let mut start = match &resumed {
         Some(id) => id.clone(),
         None => realtime.log.last_id(tenant).await?,
     };
     let missed = realtime.log.since(tenant, &start).await?;
+    if missed.gap && missed.entries.is_empty() {
+        // Everything is read again: nothing before now is told.
+        start = realtime.log.last_id(tenant).await?;
+    }
     let (out, stream) = mpsc::channel::<Result<Event, std::convert::Infallible>>(64);
     let mut viewer = Viewer {
         state: state.clone(),
@@ -294,8 +362,8 @@ pub async fn events(
         admin,
         seen: HashMap::new(),
     };
-    tokio::spawn(async move {
-        let opened = Instant::now();
+    let follow = async move {
+        let _counted = counted;
         let mut last = start.clone();
         let first = if missed.gap {
             Event::default().id(start.clone()).event("resync").data("{}")
@@ -314,10 +382,8 @@ pub async fn events(
             }
         }
         loop {
-            let remaining = MAX_LIFETIME.saturating_sub(opened.elapsed());
             let entry = tokio::select! {
                 () = out.closed() => return,
-                () = tokio::time::sleep(remaining) => return,
                 entry = live.recv() => entry,
             };
             match entry {
@@ -342,7 +408,9 @@ pub async fn events(
                 Err(broadcast::error::RecvError::Closed) => return,
             }
         }
-    });
+    };
+    // The replay counts too: a browser that reads slowly ends like the others.
+    tokio::spawn(tokio::time::timeout(MAX_LIFETIME, follow));
     Ok(Sse::new(ReceiverStream::new(stream))
         .keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
         .into_response())
