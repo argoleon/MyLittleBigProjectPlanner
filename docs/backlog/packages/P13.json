@@ -1,0 +1,406 @@
+{
+ "lot": "P13",
+ "title": "Assets module (CMDB)",
+ "level": "post-mvp",
+ "depends_on": [
+  "L05",
+  "L06",
+  "L07"
+ ],
+ "summary": "Configurable object base for equipment, software, contracts, sites and suppliers, their relations and their links with tickets.",
+ "stories": [
+  {
+   "id": "P13-US01",
+   "title": "Define object schemas and types",
+   "level": "post-mvp",
+   "as_a": "asset admin",
+   "i_want": "schemas with a hierarchy of types and typed attributes",
+   "so_that": "the inventory matches what we manage",
+   "acceptance": [
+    "Given a parent type, When I add an attribute, Then its child types inherit it",
+    "Given an attribute in use, When I change or delete it, Then I see the objects impacted first"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P13-US01-T01",
+     "title": "Create the schema, type and attribute tables",
+     "layer": "database",
+     "description": "`asset_schema`, `asset_type`, `asset_attribute_def`, RLS, no cycle between types.",
+     "done_when": [
+      "Migration applies",
+      "Isolation is tested"
+     ]
+    },
+    {
+     "id": "P13-US01-T02",
+     "title": "Expose the schema administration",
+     "layer": "backend",
+     "description": "Inheritance and validation rules in `crates/domain`, endpoints, translatable labels.",
+     "done_when": [
+      "Unit tests cover inheritance",
+      "Integration tests cover rights and impacts"
+     ]
+    },
+    {
+     "id": "P13-US01-T03",
+     "title": "Build the schema editor",
+     "layer": "frontend",
+     "description": "Tree of types, attributes with the inherited ones.",
+     "done_when": [
+      "Component tests cover edition",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US02",
+   "title": "Manage objects",
+   "level": "post-mvp",
+   "as_a": "asset manager",
+   "i_want": "to create, edit and browse objects",
+   "so_that": "the inventory is up to date",
+   "acceptance": [
+    "Given a type, When I create an object, Then its form follows its attributes and checks them",
+    "Given an object, When it changes, Then its history shows each field, who and when"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US01"
+   ],
+   "tech": [
+    {
+     "id": "P13-US02-T01",
+     "title": "Store the objects and their history",
+     "layer": "backend",
+     "description": "`asset_object` with JSONB attributes indexed in GIN, readable key, ETag, audit.",
+     "done_when": [
+      "Integration tests cover validation, concurrency and isolation"
+     ]
+    },
+    {
+     "id": "P13-US02-T02",
+     "title": "Build the object list and page",
+     "layer": "frontend",
+     "description": "List with columns by type, object page, history.",
+     "done_when": [
+      "Component tests cover the states"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US03",
+   "title": "Link objects and see the impact",
+   "level": "post-mvp",
+   "as_a": "asset manager",
+   "i_want": "typed references between objects",
+   "so_that": "I know what is affected when one fails",
+   "acceptance": [
+    "Given references such as \"installed on\" or \"depends on\", When I open the impact view, Then I see the objects affected, directly or not",
+    "Given a cycle, When the view is built, Then it ends and shows it"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US02"
+   ],
+   "tech": [
+    {
+     "id": "P13-US03-T01",
+     "title": "Store the references and walk the graph",
+     "layer": "backend",
+     "description": "`asset_reference`, bounded recursive queries, rights applied to each object.",
+     "done_when": [
+      "Integration tests cover cycles, depth and hidden objects"
+     ]
+    },
+    {
+     "id": "P13-US03-T02",
+     "title": "Build the impact view",
+     "layer": "frontend",
+     "description": "Diagram with keyboard navigation and an equivalent list.",
+     "done_when": [
+      "Component tests cover both",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US04",
+   "title": "Link objects and tickets",
+   "level": "post-mvp",
+   "as_a": "agent",
+   "i_want": "an \"Object(s)\" field on tickets",
+   "so_that": "I see at once which equipment is concerned",
+   "acceptance": [
+    "Given a field with a filter, When I fill it in, Then only matching objects are offered",
+    "Given an object, When I open its tickets tab, Then I see its tickets that I may see"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US02"
+   ],
+   "tech": [
+    {
+     "id": "P13-US04-T01",
+     "title": "Add the object field type",
+     "layer": "backend",
+     "description": "`issue_asset`, filter by query, search of tickets by object, history.",
+     "done_when": [
+      "Integration tests cover rights on both sides"
+     ]
+    },
+    {
+     "id": "P13-US04-T02",
+     "title": "Pick objects and list their tickets",
+     "layer": "frontend",
+     "description": "Field in the screens, tab on the object.",
+     "done_when": [
+      "Component tests cover both"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US05",
+   "title": "Query objects",
+   "level": "post-mvp",
+   "as_a": "asset manager",
+   "i_want": "to search with `objectType = Laptop AND owner = currentUser()`",
+   "so_that": "I find and reuse sets of objects",
+   "acceptance": [
+    "Given a query, When I run it, Then completion, errors, filters and exports work as for tickets",
+    "Given the MCP server, When an assistant searches objects, Then it gets those I may see"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US02"
+   ],
+   "tech": [
+    {
+     "id": "P13-US05-T01",
+     "title": "Extend the query language to objects",
+     "layer": "domain",
+     "description": "Second kind of entity in `domain::query`: attributes, type hierarchy, references.",
+     "done_when": [
+      "Unit tests cover fields, types and errors"
+     ]
+    },
+    {
+     "id": "P13-US05-T02",
+     "title": "Search objects through the API and MCP",
+     "layer": "backend",
+     "description": "SQL compilation, saved filters, MCP tool.",
+     "done_when": [
+      "Integration tests cover rights and performance on 100,000 objects"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US06",
+   "title": "Import and synchronize objects",
+   "level": "post-mvp",
+   "as_a": "asset manager",
+   "i_want": "to import objects from CSV, JSON or the API",
+   "so_that": "I do not type an existing inventory",
+   "acceptance": [
+    "Given a file, When I map its columns, Then a dry run shows creations, changes and errors",
+    "Given an external key, When I import again, Then objects are updated, not duplicated"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US02"
+   ],
+   "tech": [
+    {
+     "id": "P13-US06-T01",
+     "title": "Import objects in the background",
+     "layer": "worker",
+     "description": "Matching by external key, references resolved in a second pass, report by line.",
+     "done_when": [
+      "Integration tests cover replay, errors and volume"
+     ]
+    },
+    {
+     "id": "P13-US06-T02",
+     "title": "Build the object import assistant",
+     "layer": "frontend",
+     "description": "Mapping, dry run, report; mapping saved for the next time.",
+     "done_when": [
+      "Component tests cover each step"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US07",
+   "title": "Follow the life cycle of objects",
+   "level": "post-mvp",
+   "as_a": "asset manager",
+   "i_want": "statuses and alerts on warranty and contract ends",
+   "so_that": "nothing expires unnoticed",
+   "acceptance": [
+    "Given an end date, When the chosen delay is reached, Then the people chosen are notified once"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US02"
+   ],
+   "tech": [
+    {
+     "id": "P13-US07-T01",
+     "title": "Send the expiry alerts",
+     "layer": "worker",
+     "description": "Statuses per type, alert rules on date attributes, daily job.",
+     "done_when": [
+      "Integration tests cover time zones, changed dates and no double sending"
+     ]
+    },
+    {
+     "id": "P13-US07-T02",
+     "title": "Configure statuses and alerts",
+     "layer": "frontend",
+     "description": "Settings per type, list of coming expiries.",
+     "done_when": [
+      "Component tests cover both"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US08",
+   "title": "Control access to schemas and show objects on the portal",
+   "level": "post-mvp",
+   "as_a": "asset admin",
+   "i_want": "roles per schema and rules for the portal",
+   "so_that": "each sees only what concerns them",
+   "acceptance": [
+    "Given the view, edit and administer roles, When I give them on a schema, Then they apply everywhere, API and MCP included",
+    "Given a requester on the portal, When they fill in an object field, Then they choose among their own equipment only"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US04"
+   ],
+   "tech": [
+    {
+     "id": "P13-US08-T01",
+     "title": "Apply the roles and the portal rules",
+     "layer": "backend",
+     "description": "Grants per schema to people and groups, visibility rule by owner for the portal.",
+     "done_when": [
+      "Integration tests cover denials and guessing from the portal"
+     ]
+    },
+    {
+     "id": "P13-US08-T02",
+     "title": "Manage the access and pick on the portal",
+     "layer": "frontend",
+     "description": "Access tab of the schema, object field in the portal forms.",
+     "done_when": [
+      "Component tests cover both applications"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US09",
+   "title": "Link bookable equipment to its object",
+   "level": "post-mvp",
+   "as_a": "resource manager",
+   "i_want": "a resource to refer to an object of the inventory",
+   "so_that": "equipment is not entered twice",
+   "acceptance": [
+    "Given an object, When I make it bookable, Then a linked resource is created and shares its name",
+    "Given a retired object, When its status changes, Then its resource is disabled and its future bookings are reported"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US02",
+    "P05-US01"
+   ],
+   "tech": [
+    {
+     "id": "P13-US09-T01",
+     "title": "Link resources and objects",
+     "layer": "backend",
+     "description": "Optional reference, synchronization of the name and state.",
+     "done_when": [
+      "Integration tests cover creation, retirement and rights"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P13-US10",
+   "title": "Discover objects automatically",
+   "level": "post-mvp",
+   "as_a": "asset manager",
+   "i_want": "connectors to a directory, a network inventory and clouds",
+   "so_that": "the inventory follows reality",
+   "acceptance": [
+    "Given a connector, When it runs, Then its findings go through the same matching as imports",
+    "Given an object no longer found, When the run ends, Then it is reported, not deleted"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P13-US06"
+   ],
+   "tech": [
+    {
+     "id": "P13-US10-T01",
+     "title": "Build the connector framework and the LDAP/AD connector",
+     "layer": "worker",
+     "description": "Scheduled runs in the worker, encrypted credentials, least privilege; network and cloud connectors come as later stories.",
+     "done_when": [
+      "Integration tests run against a real directory server",
+      "Failures keep the data"
+     ]
+    },
+    {
+     "id": "P13-US10-T02",
+     "title": "Configure and follow the connectors",
+     "layer": "frontend",
+     "description": "Settings, test, history of the runs.",
+     "done_when": [
+      "Component tests cover the states"
+     ]
+    }
+   ]
+  }
+ ]
+}

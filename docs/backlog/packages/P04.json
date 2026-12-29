@@ -1,0 +1,337 @@
+{
+ "lot": "P04",
+ "title": "Advanced planning",
+ "level": "post-mvp",
+ "depends_on": [
+  "L12"
+ ],
+ "summary": "Start-to-start, finish-to-finish and start-to-finish dependencies, automatic scheduling, critical path, baselines, project calendar, and exports to PDF, image and MS Project XML.",
+ "stories": [
+  {
+   "id": "P04-US01",
+   "title": "Link tasks with every dependency type",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "start-to-start, finish-to-finish and start-to-finish dependencies",
+   "so_that": "the Gantt reflects how the work really follows",
+   "acceptance": [
+    "Given two tickets, When I draw a dependency between any two ends of their bars, Then its type follows the ends chosen",
+    "Given a dependency of any type with a lag, When the dates break it, Then it is shown as broken"
+   ],
+   "spec": [
+    "§7",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P04-US01-T01",
+     "title": "Generalize the dependency rules",
+     "layer": "domain",
+     "description": "Type on the dependency link, violation and lag rules for the four types; existing links are finish-to-start.",
+     "done_when": [
+      "Unit tests cover the four types with positive and negative lags"
+     ]
+    },
+    {
+     "id": "P04-US01-T02",
+     "title": "Store and expose the dependency type",
+     "layer": "backend",
+     "description": "Migration, link and Gantt endpoints, history.",
+     "done_when": [
+      "Integration tests cover creation, change and cross-project links"
+     ]
+    },
+    {
+     "id": "P04-US01-T03",
+     "title": "Draw and edit the four types in the Gantt",
+     "layer": "frontend",
+     "description": "Handles on both ends, routing of the arrows, type in the dialog and the table view.",
+     "done_when": [
+      "Component tests cover each type, mouse and keyboard"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P04-US02",
+   "title": "Give a project its own calendar",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "a calendar for my project",
+   "so_that": "closures of the project or the client site are respected",
+   "acceptance": [
+    "Given a project calendar, When the Gantt is shown, Then its non-working days are greyed",
+    "Given a project calendar and a resource calendar, When a load is computed, Then the documented priority between them applies"
+   ],
+   "spec": [
+    "§7",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P04-US02-T01",
+     "title": "Define how a project calendar combines with the others",
+     "layer": "domain",
+     "description": "Decide and specify the priority with the resource, site and tenant calendars, then extend the calendar rules.",
+     "done_when": [
+      "Unit tests cover each level and their conflicts",
+      "The specification describes the rule"
+     ]
+    },
+    {
+     "id": "P04-US02-T02",
+     "title": "Store the project calendar and recompute the load",
+     "layer": "backend",
+     "description": "Link a calendar to a project, recompute the daily load in the background when it changes.",
+     "done_when": [
+      "Integration tests cover attachment, change and removal"
+     ]
+    },
+    {
+     "id": "P04-US02-T03",
+     "title": "Choose and show the project calendar",
+     "layer": "frontend",
+     "description": "Setting in the project, shading in the Gantt.",
+     "done_when": [
+      "Component tests cover both"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P04-US03",
+   "title": "Schedule tasks automatically",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "the dates to follow the dependencies",
+   "so_that": "one delay moves all that depends on it",
+   "acceptance": [
+    "Given an automatic project, When a task moves, Then its successors move to the earliest dates allowed by dependencies, constraints and calendars",
+    "Given a task marked manual, When the schedule is computed, Then it does not move",
+    "Given a change, When it is computed, Then I see its effects, assignments included, before accepting it"
+   ],
+   "spec": [
+    "§7",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P04-US01",
+    "P04-US02"
+   ],
+   "tech": [
+    {
+     "id": "P04-US03-T01",
+     "title": "Build the scheduling engine",
+     "layer": "domain",
+     "description": "Forward pass on the dependency graph with calendars, lags and constraints (not before, must finish on); cycles are reported.",
+     "done_when": [
+      "Unit and property tests cover cycles, calendars and constraints",
+      "5,000 tasks are computed within the write target"
+     ]
+    },
+    {
+     "id": "P04-US03-T02",
+     "title": "Preview and apply a schedule",
+     "layer": "backend",
+     "description": "Preview endpoint, atomic application with version checks, move of the assignments and overload control.",
+     "done_when": [
+      "Integration tests cover conflicts, overload and permissions across projects"
+     ]
+    },
+    {
+     "id": "P04-US03-T03",
+     "title": "Show and accept the computed schedule",
+     "layer": "frontend",
+     "description": "Mode per project and per task, preview of the moves in the Gantt.",
+     "done_when": [
+      "Component tests cover preview, acceptance and refusal"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P04-US04",
+   "title": "Show the critical path and the slack",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "to see which tasks delay the end if they slip",
+   "so_that": "I watch the right ones",
+   "acceptance": [
+    "Given a planned project, When I turn the critical path on, Then its tasks and dependencies stand out, not by color alone",
+    "Given a task, When I open its details, Then I read its free and total slack"
+   ],
+   "spec": [
+    "§7",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P04-US01"
+   ],
+   "tech": [
+    {
+     "id": "P04-US04-T01",
+     "title": "Compute the critical path and the slack",
+     "layer": "domain",
+     "description": "Backward pass on the graph of the scheduling rules, several end tasks included.",
+     "done_when": [
+      "Unit tests cover parallel paths, lags and calendars"
+     ]
+    },
+    {
+     "id": "P04-US04-T02",
+     "title": "Show the critical path in the Gantt",
+     "layer": "frontend",
+     "description": "Toggle, highlight, slack column in the table view.",
+     "done_when": [
+      "Component tests cover the toggle and the table",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P04-US05",
+   "title": "Compare the plan with baselines",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "to save the plan and compare it later",
+   "so_that": "I can explain the drift",
+   "acceptance": [
+    "Given a project, When I take a baseline, Then the dates, effort and scope at that moment are kept and never change",
+    "Given a baseline, When I show it, Then the Gantt draws the former bars and the table gives the differences"
+   ],
+   "spec": [
+    "§7",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P04-US05-T01",
+     "title": "Store the baselines",
+     "layer": "database",
+     "description": "Baseline and baseline line tables, with RLS and a limit per project.",
+     "done_when": [
+      "Migration applies",
+      "Isolation is tested"
+     ]
+    },
+    {
+     "id": "P04-US05-T02",
+     "title": "Take, list, compare and delete baselines",
+     "layer": "backend",
+     "description": "Large projects are captured in the background.",
+     "done_when": [
+      "Integration tests cover added, removed and moved tickets"
+     ]
+    },
+    {
+     "id": "P04-US05-T03",
+     "title": "Show a baseline in the Gantt",
+     "layer": "frontend",
+     "description": "Baseline selector, former bars, columns of differences.",
+     "done_when": [
+      "Component tests cover display and table",
+      "The 5,000-row target still holds"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P04-US06",
+   "title": "Export the Gantt to PDF and image",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "to export the Gantt",
+   "so_that": "I can present it outside the tool",
+   "acceptance": [
+    "Given a Gantt, When I export it, Then the PDF or PNG holds the filter, scale and period shown, on as many pages as needed",
+    "Given a large project, When I export it, Then it is produced in the background and I am notified"
+   ],
+   "spec": [
+    "§7",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P04-US06-T01",
+     "title": "Render the Gantt to PDF and PNG",
+     "layer": "worker",
+     "description": "Server-side rendering with a permissively licensed library, paper formats, legend and repeated header.",
+     "done_when": [
+      "Integration tests cover both formats, several pages and the limits",
+      "Licenses pass"
+     ]
+    },
+    {
+     "id": "P04-US06-T02",
+     "title": "Offer the export from the Gantt",
+     "layer": "frontend",
+     "description": "Dialog with format, orientation and period, then follow-up as for list exports.",
+     "done_when": [
+      "Component tests cover the options"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P04-US07",
+   "title": "Exchange plans in MS Project XML",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "to import and export MS Project XML files",
+   "so_that": "I can work with partners who use it",
+   "acceptance": [
+    "Given a project, When I export it, Then MS Project opens it with tasks, dependencies, resources and assignments",
+    "Given a file, When I import it, Then a preview shows what is created and what is ignored",
+    "Given a hostile file (external entities, huge size), When I import it, Then it is refused safely"
+   ],
+   "spec": [
+    "§7",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P04-US01"
+   ],
+   "tech": [
+    {
+     "id": "P04-US07-T01",
+     "title": "Map the plan to and from MS Project XML",
+     "layer": "domain",
+     "description": "Conversion of tasks, link types, lags, calendars, resources and assignments, with the list of losses.",
+     "done_when": [
+      "Unit tests cover a round trip and unsupported elements"
+     ]
+    },
+    {
+     "id": "P04-US07-T02",
+     "title": "Expose the import and the export",
+     "layer": "backend",
+     "description": "Upload, preview, application in the background; XML parsed without external entities.",
+     "done_when": [
+      "Integration tests cover real files, limits and hostile files"
+     ]
+    },
+    {
+     "id": "P04-US07-T03",
+     "title": "Build the exchange dialogs",
+     "layer": "frontend",
+     "description": "Export from the Gantt, import with preview.",
+     "done_when": [
+      "Component tests cover the preview and the errors"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,200 @@
+{
+ "lot": "P10",
+ "title": "Advanced reporting",
+ "level": "post-mvp",
+ "depends_on": [
+  "L14"
+ ],
+ "summary": "Cumulative flow, SLA and planned vs actual reports, stable reporting views per tenant, and gadgets added by extension.",
+ "stories": [
+  {
+   "id": "P10-US01",
+   "title": "Read the cumulative flow",
+   "level": "post-mvp",
+   "as_a": "team lead",
+   "i_want": "a cumulative flow diagram of a board",
+   "so_that": "I see where the work piles up",
+   "acceptance": [
+    "Given a board and a period, When I open the report, Then each column is a band per day, computed from the history",
+    "Given a column added later, When past days are shown, Then the current mapping of statuses applies"
+   ],
+   "spec": [
+    "§13",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P10-US01-T01",
+     "title": "Compute the daily count per column",
+     "layer": "backend",
+     "description": "From the history of statuses, as for the burndown, with lead and cycle times.",
+     "done_when": [
+      "Integration tests cover moved, reopened and hidden tickets"
+     ]
+    },
+    {
+     "id": "P10-US01-T02",
+     "title": "Build the cumulative flow report",
+     "layer": "frontend",
+     "description": "Chart with an accessible table, also as a gadget.",
+     "done_when": [
+      "Component tests cover chart and table",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P10-US02",
+   "title": "Report on service levels",
+   "level": "post-mvp",
+   "as_a": "portal admin",
+   "i_want": "a report of the targets met and missed",
+   "so_that": "I can prove our service level",
+   "acceptance": [
+    "Given a period, When I open the report, Then I see the rate met by target, priority and type, and the tickets that missed it"
+   ],
+   "spec": [
+    "§13",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P07-US04"
+   ],
+   "tech": [
+    {
+     "id": "P10-US02-T01",
+     "title": "Aggregate the SLA results",
+     "layer": "backend",
+     "description": "Rates by period and dimension, export to CSV and Excel.",
+     "done_when": [
+      "Integration tests cover paused and running clocks"
+     ]
+    },
+    {
+     "id": "P10-US02-T02",
+     "title": "Build the SLA report",
+     "layer": "frontend",
+     "description": "Report and gadget, with links to the tickets.",
+     "done_when": [
+      "Component tests cover filters and empty states"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P10-US03",
+   "title": "Compare planned and actual effort",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "to compare the planned load with the time logged",
+   "so_that": "my next estimates are better",
+   "acceptance": [
+    "Given a project, team or resource, When I open the report, Then I see planned, logged and remaining effort by week and the difference",
+    "Given time logged by someone without an assignment, When it is counted, Then it appears as unplanned"
+   ],
+   "spec": [
+    "§8",
+    "§10",
+    "§13",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P10-US03-T01",
+     "title": "Aggregate planned and actual effort",
+     "layer": "backend",
+     "description": "Join the daily load and the time entries by resource, ticket and period; nodes counted once.",
+     "done_when": [
+      "Integration tests cover confidentiality, unplanned time and several parents"
+     ]
+    },
+    {
+     "id": "P10-US03-T02",
+     "title": "Build the planned vs actual report",
+     "layer": "frontend",
+     "description": "Report by project, team and resource, column in the ticket.",
+     "done_when": [
+      "Component tests cover the views",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P10-US04",
+   "title": "Offer stable reporting views to BI tools",
+   "level": "post-mvp",
+   "as_a": "data analyst",
+   "i_want": "stable read-only views of the data of my organization",
+   "so_that": "my reports survive new versions",
+   "acceptance": [
+    "Given a view, When a new version is installed, Then its columns stay, or their removal was announced",
+    "Given a BI tool, When it reads the views, Then it gets the data of one organization only, with the rights of its account"
+   ],
+   "spec": [
+    "§13",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P10-US04-T01",
+     "title": "Decide how the views are reached",
+     "layer": "domain",
+     "description": "The specification asks for stable views and excludes direct access to the database: write the ADR (API export, columnar files…) and define the first views.",
+     "done_when": [
+      "The ADR is approved",
+      "The specification is clarified"
+     ]
+    },
+    {
+     "id": "P10-US04-T02",
+     "title": "Serve the reporting views",
+     "layer": "backend",
+     "description": "Tickets, status history, load, time and hierarchy, with incremental reads and a compatibility check in the CI.",
+     "done_when": [
+      "Integration tests cover isolation, rights and large volumes"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P10-US05",
+   "title": "Add gadgets by extension",
+   "level": "post-mvp",
+   "as_a": "dashboard user",
+   "i_want": "gadgets provided by extensions",
+   "so_that": "dashboards show what the core does not cover",
+   "acceptance": [
+    "Given an extension with a gadget, When it is active, Then the gadget is in the catalog",
+    "Given a failing gadget, When the dashboard is shown, Then the others still work"
+   ],
+   "spec": [
+    "§13",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P09-US05"
+   ],
+   "tech": [
+    {
+     "id": "P10-US05-T01",
+     "title": "Host the extension gadgets",
+     "layer": "frontend",
+     "description": "Isolated rendering under the content security policy, theme tokens, size and settings.",
+     "done_when": [
+      "Component tests cover errors and isolation"
+     ]
+    }
+   ]
+  }
+ ]
+}
