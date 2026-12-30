@@ -24,6 +24,24 @@ for service in traefik api; do
 done
 pass "container logs are rotated (20m, 5 files)"
 
+section "containers hardening"
+# No capability but those compose.yaml lists, and none to gain.
+for service in "${SERVICES[@]}" migrate; do
+    [ "$service" = mailpit ] && continue
+    options="$(docker inspect --format '{{.HostConfig.CapDrop}} {{.HostConfig.SecurityOpt}}' "$(compose ps -aq "$service" | head -n 1)")"
+    [ "$options" = "[ALL] [no-new-privileges:true]" ] || fail "$service keeps its privileges: $options"
+done
+pass "containers run without capabilities nor new privileges"
+
+section "file storage isolation"
+for port in 8888 18888 9333 19333 8080 18080 8181 9101; do
+    ! curl_backend --output /dev/null --connect-timeout 5 "http://seaweedfs:$port/" 2> /dev/null \
+        || fail "port $port of the storage answers on the backend network"
+done
+[ "$(curl_backend --output /dev/null --write-out '%{http_code}' http://seaweedfs:8333/mlbpp-attachments/)" = 403 ] \
+    || fail "the S3 API lists a bucket without a key"
+pass "only the S3 API of the storage is reachable, with a key"
+
 section "routing through Traefik"
 redirect="$(curl_edge --output /dev/null --write-out '%{http_code} %{redirect_url}' http://localhost/workload)"
 [[ "$redirect" =~ ^30[178]\ https://localhost/workload$ ]] || fail "http is not redirected to https: $redirect"
@@ -50,6 +68,12 @@ curl_edge -H 'host: 127.0.0.1' https://localhost/ | grep -q '<app-root>' || fail
 tenant="$(curl_edge -H 'host: 127.0.0.1' https://localhost/api/v1/tenant)"
 grep -q '"slug":"default"' <<< "$tenant" || fail "127.0.0.1 does not reach the API: $tenant"
 pass "the local stack also answers on 127.0.0.1"
+probe="probe-$RANDOM$RANDOM"
+curl_edge --output /dev/null "https://localhost/i18n/en.json?token=$probe"
+logged() { compose logs --no-log-prefix --since 1m traefik | grep '/i18n/en.json'; }
+wait_until "Traefik logs the request" 20 logged
+! logged | grep -q "$probe" || fail "the access log keeps the parameters of an address"
+pass "the access log leaves out the parameters of addresses"
 expect_status 200 "translations are served" https://localhost/i18n/fr.json
 
 body="$(curl_edge https://localhost/api/v1/ping)"
@@ -164,8 +188,8 @@ compose start postgres > /dev/null 2>&1
 wait_until "the api is ready again once PostgreSQL is back" 90 api_ready
 
 section "data survives a full restart"
-curl_backend -F "file=@/etc/hostname" "http://seaweedfs:8888/smoke/$code.txt" > /dev/null
-stored="$(curl_backend "http://seaweedfs:8888/smoke/$code.txt")"
+curl_storage -F "file=@/etc/hostname" "http://seaweedfs-private:8888/smoke/$code.txt" > /dev/null
+stored="$(curl_storage "http://seaweedfs-private:8888/smoke/$code.txt")"
 [ -n "$stored" ] || fail "nothing stored in SeaweedFS"
 pass "file stored in SeaweedFS"
 
@@ -174,7 +198,7 @@ compose up -d --wait --wait-timeout 600
 expect_healthy postgres seaweedfs api
 [ "$(psql_admin -c "SELECT count(*) FROM reference_item WHERE code = '$code'")" = "1" ] || fail "the reference item is gone"
 pass "PostgreSQL kept the reference item"
-[ "$(curl_backend "http://seaweedfs:8888/smoke/$code.txt")" = "$stored" ] || fail "the SeaweedFS file is gone"
+[ "$(curl_storage "http://seaweedfs-private:8888/smoke/$code.txt")" = "$stored" ] || fail "the SeaweedFS file is gone"
 pass "SeaweedFS kept the file"
 expect_status 200 "the session and the item survive the restart (Valkey, PostgreSQL)" \
     -H "cookie: mlbpp_session=$sid" "https://localhost$location"

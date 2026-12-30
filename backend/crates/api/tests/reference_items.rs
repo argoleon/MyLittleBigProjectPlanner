@@ -564,3 +564,40 @@ async fn unexpected_database_error_is_a_generic_500() {
     );
     assert!(problem.get("detail").is_none());
 }
+
+#[tokio::test]
+async fn members_read_the_items_that_administrators_alone_write() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let item = create(&api, t, "REF-1").await;
+    let path = format!("{PATH}/{}", item["id"].as_str().unwrap());
+    let member = db.add_member(t, infra::accounts::TenantRole::Member).await;
+    let settings = common::session_settings();
+    let opened = infra::sessions::SessionStore::new(
+        api.valkey.clone(),
+        api.key_prefix.clone(),
+        infra::sessions::SessionLifetime {
+            idle: settings.idle,
+            max_age: settings.max_age,
+        },
+    )
+    .create(member.account_id, t.id)
+    .await
+    .unwrap();
+    let as_member = |method: Method, path: &str| {
+        api.anonymous(method, t, path)
+            .header("cookie", format!("mlbpp_session={}", opened.token))
+            .header("x-csrf-token", &opened.session.csrf_token)
+            .header("if-match", "*")
+    };
+    assert_eq!(as_member(Method::GET, &path).send().await.unwrap().status(), 200);
+    for request in [
+        as_member(Method::POST, PATH).json(&body("REF-2")),
+        as_member(Method::PUT, &path).json(&body("REF-3")),
+        as_member(Method::DELETE, &path),
+    ] {
+        let (status, refused) = json(request.send().await.unwrap()).await;
+        assert_problem(status, &refused, 403, "forbidden");
+    }
+}

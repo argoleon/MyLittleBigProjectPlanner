@@ -36,15 +36,16 @@ pub enum Claim {
     InFlight,
 }
 
-/// Claims `key` for the request identified by `request_hash` in the current
-/// tenant (the transaction must be tenant-scoped).
+/// Claims `key` for the request identified by `request_hash`, for the account
+/// of the transaction in the current tenant (it must be tenant-scoped). The
+/// key of another account is another key.
 pub async fn claim(conn: &mut PgConnection, key: &str, request_hash: &[u8]) -> Result<Claim, sqlx::Error> {
     let lifetime_secs = KEY_LIFETIME.as_secs_f64();
     let claimed = sqlx::query_scalar!(
         r#"
         INSERT INTO idempotency_key (id, tenant_id, key, request_hash, expires_at)
         VALUES ($1, app_current_tenant(), $2, $3, now() + make_interval(secs => $4))
-        ON CONFLICT (tenant_id, key) DO UPDATE
+        ON CONFLICT (tenant_id, owner_id, key) DO UPDATE
             SET request_hash = EXCLUDED.request_hash,
                 response_status = NULL,
                 response_body = NULL,
@@ -71,6 +72,7 @@ pub async fn claim(conn: &mut PgConnection, key: &str, request_hash: &[u8]) -> R
         SELECT request_hash, response_status, response_body, response_location, response_etag
         FROM idempotency_key
         WHERE key = $1
+          AND owner_id = coalesce(app_current_account(), '00000000-0000-0000-0000-000000000000')
         "#,
         key
     )
@@ -101,6 +103,7 @@ pub async fn complete(
         UPDATE idempotency_key
         SET response_status = $2, response_body = $3, response_location = $4, response_etag = $5
         WHERE key = $1
+          AND owner_id = coalesce(app_current_account(), '00000000-0000-0000-0000-000000000000')
         "#,
         key,
         i16::try_from(response.status).unwrap_or(500),

@@ -27,6 +27,20 @@ pub async fn my_tenant_count(conn: &mut PgConnection) -> Result<i64, sqlx::Error
         .await
 }
 
+/// Which of `accounts` belong to people outside the organization
+/// (requesters of its portals), in the current tenant.
+pub async fn external_among(conn: &mut PgConnection, accounts: &[Uuid]) -> Result<Vec<Uuid>, sqlx::Error> {
+    if accounts.is_empty() {
+        return Ok(Vec::new());
+    }
+    sqlx::query_scalar!(
+        "SELECT account_id FROM membership WHERE account_id = ANY ($1) AND account_type = 'external'",
+        accounts
+    )
+    .fetch_all(conn)
+    .await
+}
+
 pub async fn mine(conn: &mut PgConnection) -> Result<Vec<MyMembership>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"

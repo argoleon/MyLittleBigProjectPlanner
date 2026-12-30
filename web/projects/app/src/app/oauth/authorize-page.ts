@@ -79,8 +79,10 @@ export class AuthorizePage {
   protected readonly authorization = resource({
     loader: async () => {
       const found = await this.api.invoke(getOAuthAuthorization, this.request);
-      // Refused at once (no PKCE, unknown scope…): back to the application.
-      if (found.redirectTo) this.leave(found.redirectTo);
+      // Refused at once (no PKCE, unknown scope…): back to the application,
+      // unless it registered itself. Anyone may do so: the member is told
+      // where they would go, and goes there only if they choose to.
+      if (found.redirectTo && !found.client?.dynamic) this.leave(found.redirectTo);
       return found;
     },
   });
@@ -89,6 +91,11 @@ export class AuthorizePage {
   protected readonly deciding = signal<'approve' | 'refuse' | null>(null);
   protected readonly errorKey = signal<string | null>(null);
   protected readonly scopeIcon = scopeIcon;
+
+  /** Goes back to an application that registered itself, whose request was refused. */
+  protected goBack(redirectTo: string): void {
+    this.leave(redirectTo);
+  }
 
   protected async decide(approve: boolean): Promise<void> {
     this.deciding.set(approve ? 'approve' : 'refuse');

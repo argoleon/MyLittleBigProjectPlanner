@@ -27,7 +27,7 @@ Sans le profil `observability`, Docker garde les journaux de chaque conteneur su
 
 Renseignez `OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318` (et `ALERT_EMAIL_TO` pour les alertes) dans `deploy/.env`, puis démarrez la stack avec `--profile observability`. Alloy collecte les journaux de chaque conteneur, reçoit les traces et métriques des services, et lit l’état des sauvegardes.
 
-- Les **journaux** vont dans Loki, gardés `LOG_RETENTION` (6 mois par défaut), puis supprimés. Le journal d’accès de Traefik aussi.
+- Les **journaux** vont dans Loki, gardés `LOG_RETENTION` (6 mois par défaut), puis supprimés. Le journal d’accès de Traefik aussi ; il ne garde pas les paramètres des adresses.
 - Les **traces** vont dans Tempo, gardées `TRACE_RETENTION` (14 jours) : une trace par requête, nommée d’après sa route (`GET /api/v1/reference-items/{id}`). Un en-tête W3C `traceparent` de l’appelant prolonge sa trace.
 - Les **métriques** vont dans Prometheus, gardées `PROMETHEUS_RETENTION` (15 jours) : durées des requêtes par route et statut (`http_server_request_duration_seconds`), pool de la base (`db_client_connection_count`), métriques de Traefik, et état des sauvegardes.
 - **Grafana** (`https://<MLBPP_DOMAIN>/grafana`, utilisateur `admin`, mot de passe dans `deploy/secrets/grafana_admin_password`) a les sources de données et le tableau de bord Dashboards › My Little Big Project Planner › Services, avec les objectifs de temps de réponse de la spécification. Explore cherche dans les journaux et les traces.

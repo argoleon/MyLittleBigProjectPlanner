@@ -33,6 +33,13 @@
         <input matInput type="password" formControlName="password" autocomplete="current-password" required />
         <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
       </mat-form-field>
+      @if (codeAsked()) {
+        <mat-form-field class="field" appearance="outline">
+          <mat-label>{{ 'portalAccount.signIn.code' | transloco }}</mat-label>
+          <input matInput formControlName="code" autocomplete="one-time-code" />
+          <mat-hint>{{ 'portalAccount.signIn.codeHint' | transloco }}</mat-hint>
+        </mat-form-field>
+      }
       <a class="link" [routerLink]="['/', slug(), 'forgot-password']">{{ 'portalAccount.signIn.forgotPassword' | transloco }}</a>
       <button class="submit" matButton="filled" type="submit" [disabled]="busy()">
         {{ 'portalAccount.signIn.submit' | transloco }}

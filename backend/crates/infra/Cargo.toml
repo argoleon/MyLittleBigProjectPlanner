@@ -42,6 +42,8 @@ ring = "0.17"
 signature = "2"
 hyper = { version = "1", default-features = false, features = ["client", "http1"] }
 hyper-util = { version = "0.1", default-features = false, features = ["client-legacy", "http1", "tokio"] }
+# The resolver that keeps the server out of the internal network.
+tower-service = "0.3"
 hyper-rustls = { version = "0.27.10", default-features = false, features = ["native-tokio", "http1", "tls12", "ring"] }
 http-body-util = "0.1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -57,3 +59,4 @@ tempfile = "3.27.0"
 testkit.workspace = true
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros"] }
 calamine = { version = "0.39.0", default-features = false }
+flate2 = "1"

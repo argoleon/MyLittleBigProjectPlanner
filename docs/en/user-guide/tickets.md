@@ -60,7 +60,7 @@ You can edit or delete your own comments. The members who administer the project
 
 The **Attachments** card holds the ticket's files. With **Edit** on the project, drop files on the card or select **Choose files**.
 
-Each file is scanned by the antivirus before anyone can download it. Its status shows while it waits: **Waiting**, **Scanning**, then **Clean**. An **Infected** file shows the virus found and is never downloadable; a **Rejected** file did not arrive as announced. The largest file size and your organization's storage quota are set by the people who run the application, 50 MB a file by default.
+Each file is scanned by the antivirus before anyone can download it. Its status shows while it waits: **Waiting**, **Scanning**, then **Clean**. An **Infected** file shows the virus found and is never downloadable; a **Rejected** file did not arrive as announced, or the antivirus could not read it to the end (archives nested too deep, or too large once unpacked). The largest file size and your organization's storage quota are set by the people who run the application, 50 MB a file by default.
 
 Files you add are **Internal**. To show one to the requester on the portal, make it **Public** with the button next to it; the same button hides it again. You can remove the files you added while you can edit the project; the project's administrators can remove any. The ticket keeps a trace of every removed file in its activity.
 

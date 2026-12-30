@@ -1,8 +1,9 @@
-import { DOCUMENT, Injectable, computed, inject, signal } from '@angular/core';
+import { DOCUMENT, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { MatSnackBar } from '@angular/material/snack-bar';
 import { TranslocoService } from '@jsverse/transloco';
 import {
   Api,
+  AuthService,
   MyThemes,
   PRODUCT_THEMES,
   Theme,
@@ -93,23 +94,45 @@ export class AppThemes implements ThemeManager {
   private loading: Promise<void> | null = null;
   /** Looks asked, to show only the last one. */
   private asked = 0;
+  /** Changes when the account is forgotten: an answer still on its way is dropped. */
+  private generation = 0;
 
   constructor() {
     this.theme.manage(this);
     this.theme.show(this.shown().look);
+    const auth = inject(AuthService);
+    // Signed out: whoever signs in next, in the same page, is someone else.
+    effect(() => {
+      if (auth.session() === null) untracked(() => this.forget());
+    });
+  }
+
+  /** Forgets the account's themes; one of its own no longer shows either. */
+  private forget(): void {
+    this.generation++;
+    this.asked++;
+    this.loading = null;
+    this.organizationSignal.set(null);
+    this.mineSignal.set(null);
+    if (this.shown().option.group === 'personal') {
+      this.keep({ option: PRODUCT_THEMES[0], look: { corners: 'round' } });
+    }
   }
 
   /** Loads the themes, then shows the one chosen. Once: {@link reload} asks again. */
   load(): Promise<void> {
+    const generation = this.generation;
     this.loading ??= this.reload().catch((error: unknown) => {
-      this.loading = null;
+      if (generation === this.generation) this.loading = null;
       throw error;
     });
     return this.loading;
   }
 
   async reload(): Promise<void> {
+    const generation = this.generation;
     const [organization, mine] = await Promise.all([this.api.invoke(listThemes), this.api.invoke(listMyThemes)]);
+    if (generation !== this.generation) return;
     this.organizationSignal.set(organization);
     this.mineSignal.set(mine);
     await this.apply();

@@ -844,16 +844,16 @@ pub async fn create(
     headers: HeaderMap,
     ApiJson(body): ApiJson<NewBoardBody>,
 ) -> Result<Response, Problem> {
-    let key = match idempotency::start(&mut tx, &headers, &format!("POST {PATH}"), &body).await? {
-        Start::Proceed(key) => key,
-        Start::Replay(response) => return Ok(response),
-    };
     let sight = Sight::of(&mut tx).await?;
     let node = infra::nodes::find(&mut tx, body.node_id)
         .await?
         .filter(|n| sight.sees(n.id))
         .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no such node"))?;
     require_manage(&state, &mut tx, node.id).await?;
+    let key = match idempotency::start(&mut tx, &headers, &format!("POST {PATH}"), &body).await? {
+        Start::Proceed(key) => key,
+        Start::Replay(response) => return Ok(response),
+    };
     ensure_changeable(&node)?;
     let language = Language::of(&tx, &accept);
     let fields = body.fields();

@@ -96,12 +96,14 @@ There are two kinds of variables:
 | `API_BODY_LIMIT_BYTES` † | `2097152` (2 MiB) | Largest request body; 413 beyond. Attachments do not go through the API |
 | `SESSION_COOKIE_SECURE` † | `true` | Session cookies over HTTPS only. Turn off only for development over plain HTTP |
 | `SESSION_IDLE_MINUTES` † | `480` (8 h) | A session ends after this many minutes without a request |
-| `SESSION_MAX_AGE_HOURS` † | `168` (7 days) | A session ends this many hours after sign-in at the latest |
+| `SESSION_MAX_AGE_HOURS` † | `72` (3 days) | A session ends this many hours after sign-in at the latest |
 | `DATA_ENCRYPTION_KEY` | (required, secret) | AES-256 key, 32 random bytes in base64, encrypting the two-step verification secrets and the identity providers' client secrets |
 | `OIDC_ALLOW_HTTP` † | `false` | Accept identity providers over plain HTTP: development and tests only |
+| `OIDC_ALLOW_PRIVATE_ADDRESSES` † | `true` in `single` mode, `false` in `multi` | Accept identity providers on the addresses of a private network. In `multi` mode, turn it on only if you trust the administrators of every organization |
 | `PORTAL_ANONYMOUS_HOURLY_LIMIT` | `5` | Requests without an account on a portal, per hour, per address and per email (1 to 1,000) |
 | `PORTAL_RATE_LIMIT_PER_MINUTE` | `300` | Requests to a portal's API per minute, unless the portal sets its own limit |
 | `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` | `1000` | Requests to all the portals of an organization per minute |
+| `PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE` | `120` | Requests to portals per minute from one address. Raise it if many requesters share one address, such as a customer's office |
 | `API_TOKEN_RATE_LIMIT_PER_MINUTE` | `600` | Requests per minute per API token or OAuth application |
 | `API_USER_RATE_LIMIT_PER_MINUTE` | `1200` | Requests per minute per person, in the web application |
 | `API_ADDRESS_RATE_LIMIT_PER_MINUTE` | `300` | Requests per minute per address, without a valid credential |

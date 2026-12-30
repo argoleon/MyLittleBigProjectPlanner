@@ -381,15 +381,21 @@ pub struct ApiConfig {
     /// `OIDC_ALLOW_HTTP` (default false): accept plain-HTTP OIDC issuers.
     /// Development and tests only.
     pub oidc_allow_http: bool,
+    /// `OIDC_ALLOW_PRIVATE_ADDRESSES` (default: with a single tenant only):
+    /// identity providers of the internal network. Several tenants: their
+    /// admins, who type the addresses, do not run the network.
+    pub oidc_allow_private: bool,
     /// The storage of attachments; without it, attachments answer 503.
     pub storage: Option<StorageConfig>,
     /// `PORTAL_ANONYMOUS_HOURLY_LIMIT` (default 5, 1 to 1000): requests
     /// without an account per hour, per address and per email (L13-US05).
     pub portal_anonymous_hourly_limit: u32,
-    /// `PORTAL_RATE_LIMIT_PER_MINUTE` (default 300) and
-    /// `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` (default 1000), 1 to 100,000:
-    /// requests a minute to one portal unless it sets its own limit, and to
-    /// all the portals of a tenant together (L13-US07).
+    /// `PORTAL_RATE_LIMIT_PER_MINUTE` (default 300),
+    /// `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` (default 1000) and
+    /// `PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE` (default 120), 1 to 100,000:
+    /// requests a minute to one portal unless it sets its own limit, to all
+    /// the portals of a tenant together (L13-US07), and to portals from one
+    /// address.
     pub portal_quota: domain::portal_branding::QuotaDefaults,
     /// `API_TOKEN_RATE_LIMIT_PER_MINUTE` (default 600),
     /// `API_USER_RATE_LIMIT_PER_MINUTE` (1200),
@@ -441,14 +447,14 @@ pub struct SessionSettings {
     pub cookie_secure: bool,
     /// `SESSION_IDLE_MINUTES` (default 480): ends after this time unused.
     pub idle: Duration,
-    /// `SESSION_MAX_AGE_HOURS` (default 168): ends this long after sign-in.
+    /// `SESSION_MAX_AGE_HOURS` (default 72): ends this long after sign-in.
     pub max_age: Duration,
 }
 
 impl SessionSettings {
     pub fn from_env(env: &Env) -> Result<Self, ConfigError> {
         let idle_minutes: u64 = env.optional("SESSION_IDLE_MINUTES", 480)?;
-        let max_age_hours: u64 = env.optional("SESSION_MAX_AGE_HOURS", 168)?;
+        let max_age_hours: u64 = env.optional("SESSION_MAX_AGE_HOURS", 72)?;
         if idle_minutes == 0 {
             return Err(invalid("SESSION_IDLE_MINUTES", "must be greater than 0"));
         }
@@ -491,6 +497,7 @@ impl ApiConfig {
             return Err(invalid("API_BODY_LIMIT_BYTES", "must be greater than 0"));
         }
         let tenancy = tenancy_from_env(env)?;
+        let single_tenant = matches!(tenancy, Tenancy::Single { .. });
         let portal_anonymous_hourly_limit: u32 = env.optional(
             "PORTAL_ANONYMOUS_HOURLY_LIMIT",
             domain::anonymous_requests::DEFAULT_HOURLY_LIMIT,
@@ -505,6 +512,7 @@ impl ApiConfig {
         for (name, limit) in [
             ("PORTAL_RATE_LIMIT_PER_MINUTE", &mut portal_quota.portal),
             ("PORTAL_TENANT_RATE_LIMIT_PER_MINUTE", &mut portal_quota.tenant),
+            ("PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE", &mut portal_quota.address),
         ] {
             *limit = env.optional(name, *limit)?;
             if !domain::portal_branding::valid_limit(*limit) {
@@ -550,6 +558,7 @@ impl ApiConfig {
             tenancy,
             data_key: env.required("DATA_ENCRYPTION_KEY")?,
             oidc_allow_http: env.optional("OIDC_ALLOW_HTTP", false)?,
+            oidc_allow_private: env.optional("OIDC_ALLOW_PRIVATE_ADDRESSES", single_tenant)?,
             storage: StorageConfig::from_env(env)?,
             portal_anonymous_hourly_limit,
             portal_quota,
@@ -860,7 +869,8 @@ mod tests {
             cfg.portal_quota,
             domain::portal_branding::QuotaDefaults {
                 portal: 300,
-                tenant: 1000
+                tenant: 1000,
+                address: 120,
             }
         );
     }
@@ -940,9 +950,13 @@ mod tests {
         assert_eq!(cfg.portal_quota.tenant, 1000);
         let cfg = ApiConfig::from_env(&with("PORTAL_TENANT_RATE_LIMIT_PER_MINUTE", "100000")).unwrap();
         assert_eq!(cfg.portal_quota.tenant, 100_000);
+        assert_eq!(cfg.portal_quota.address, 120);
+        let cfg = ApiConfig::from_env(&with("PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE", "40")).unwrap();
+        assert_eq!(cfg.portal_quota.address, 40);
         for name in [
             "PORTAL_RATE_LIMIT_PER_MINUTE",
             "PORTAL_TENANT_RATE_LIMIT_PER_MINUTE",
+            "PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE",
         ] {
             for value in ["0", "100001", "many"] {
                 let err = ApiConfig::from_env(&with(name, value)).unwrap_err();
@@ -1340,7 +1354,7 @@ mod tests {
         let cfg = SessionSettings::from_env(&Env::default()).unwrap();
         assert!(cfg.cookie_secure);
         assert_eq!(cfg.idle, Duration::from_secs(8 * 3600));
-        assert_eq!(cfg.max_age, Duration::from_secs(7 * 24 * 3600));
+        assert_eq!(cfg.max_age, Duration::from_secs(3 * 24 * 3600));
         let dev = Env::from_pairs([("SESSION_COOKIE_SECURE", "false"), ("SESSION_IDLE_MINUTES", "30")]);
         let cfg = SessionSettings::from_env(&dev).unwrap();
         assert!(!cfg.cookie_secure);

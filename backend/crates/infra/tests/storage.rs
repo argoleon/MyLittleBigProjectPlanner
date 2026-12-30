@@ -128,3 +128,30 @@ async fn the_antivirus_finds_the_test_virus_and_passes_a_clean_file() {
     scan.send(&eicar[20..]).await.unwrap();
     assert!(matches!(scan.finish().await.unwrap(), Verdict::Infected(_)));
 }
+
+/// `content` compressed `depth` times over.
+fn nested_archives(content: &[u8], depth: usize) -> Vec<u8> {
+    (0..depth).fold(content.to_vec(), |inner, _| {
+        let mut gzip = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut gzip, &inner).unwrap();
+        gzip.finish().unwrap()
+    })
+}
+
+#[tokio::test]
+async fn a_file_the_antivirus_does_not_look_into_to_the_end_is_not_clean() {
+    let address = testkit::clamav_addr();
+    assert!(matches!(
+        antivirus::scan(&address, &nested_archives(&testkit::eicar(), 3))
+            .await
+            .unwrap(),
+        Verdict::Infected(_)
+    ));
+    // Deeper than clamd goes: it cannot tell.
+    assert_eq!(
+        antivirus::scan(&address, &nested_archives(&testkit::eicar(), 40))
+            .await
+            .unwrap(),
+        Verdict::Unscanned
+    );
+}

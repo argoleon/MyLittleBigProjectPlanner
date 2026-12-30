@@ -39,6 +39,13 @@ export interface IssueComment {
   createdAt: string;
   deleted: boolean;
   editedAt: (string | null);
+
+  /**
+   * `true` when written by someone outside the organization, a requester
+   * of its portals with or without an account; absent otherwise, and on
+   * the answers to a comment just written.
+   */
+  external?: boolean;
   id: string;
   version: number;
   visibility: CommentVisibility;

@@ -1181,7 +1181,14 @@ impl Compiler<'_> {
                 json(qb);
                 qb.push(" ?| ARRAY(SELECT p.id::text FROM issue p WHERE p.key = ANY(")
                     .push_bind(texts(values).iter().map(|t| t.to_uppercase()).collect::<Vec<_>>())
-                    .push("))");
+                    .push(")");
+                // The key of a ticket the member does not see finds nothing.
+                if let Some(visible) = self.context.visible_projects {
+                    qb.push(" AND p.project_id = ANY(")
+                        .push_bind(visible.to_vec())
+                        .push(")");
+                }
+                qb.push(")");
             }
         }
         Ok(())
@@ -1487,6 +1494,37 @@ mod tests {
             sql.starts_with("SELECT i.id FROM issue i WHERE i.project_id = ANY($1) AND "),
             "{sql}"
         );
+    }
+
+    #[test]
+    fn a_linked_ticket_is_found_by_key_among_the_projects_in_sight() {
+        let projects = [Uuid::nil()];
+        let custom = HashMap::from([(
+            "related".to_owned(),
+            vec![CustomDef {
+                item: Uuid::nil(),
+                kind: Kind::IssueLink,
+                options: Options::default(),
+            }],
+        )]);
+        let query = parse("related = SECRET-1").unwrap();
+        let compiled = |visible| {
+            let context = Context {
+                visible_projects: visible,
+                ..context()
+            };
+            let mut qb = QueryBuilder::new("");
+            Compiler {
+                context: &context,
+                custom: &custom,
+                texts: &Texts::split(std::iter::empty()),
+            }
+            .push_filter(&mut qb, query.filter.as_ref())
+            .unwrap();
+            qb.into_string()
+        };
+        assert!(compiled(Some(&projects[..])).contains("AND p.project_id = ANY("));
+        assert!(!compiled(None).contains("p.project_id"));
     }
 
     #[test]

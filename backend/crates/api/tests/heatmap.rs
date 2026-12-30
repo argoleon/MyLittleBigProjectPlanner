@@ -196,6 +196,18 @@ fn names(heatmap: &Value) -> Vec<&str> {
         .collect()
 }
 
+/// Makes the node `id` confidential.
+async fn make_confidential(api: &TestApi, a: &SeedTenant, id: &str) {
+    let path = format!("/api/v1/nodes/{id}/confidentiality");
+    let (status, body) = send(
+        admin(api, a, Method::PUT, &path)
+            .header("if-match", "*")
+            .json(&json!({"confidential": true})),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+}
+
 const WEEKS: &str = "/api/v1/workload/heatmap?scale=week&from=2026-11-16&to=2026-11-29";
 
 #[tokio::test]
@@ -459,6 +471,31 @@ async fn a_cell_tells_its_tickets_and_hides_those_the_member_does_not_see() {
     assert_eq!(heatmap["rows"][0]["hidden"], json!([2000, 0]));
     let (status, _) = send(as_member(&api, a, &session, &cell)).await;
     assert_eq!(status, 404, "a node the member does not see");
+
+    // Who also sees the program, but no project of it, does not learn who
+    // works there.
+    let secret = get(&api, a, "/api/v1/nodes?type=project").await["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|n| n["key"] == "PLAT")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    make_confidential(&api, a, &secret).await;
+    created(
+        &api,
+        a,
+        &format!("/api/v1/nodes/{}/grants", plan.program),
+        json!({"roleId": reader, "accountId": account}),
+    )
+    .await;
+    let of_program = format!("{WEEKS}&nodeId={}", plan.program);
+    assert_eq!(names(&get(&api, a, &of_program).await), ["Camille Martin"]);
+    let (status, seen) = send(as_member(&api, a, &session, &of_program)).await;
+    assert_eq!(status, 200, "{seen}");
+    assert_eq!(names(&seen), Vec::<&str>::new());
 
     // Refusals.
     for query in [

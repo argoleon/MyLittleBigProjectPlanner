@@ -662,6 +662,53 @@ async fn the_portal_password_signs_in_external_accounts_only() {
 }
 
 #[tokio::test]
+async fn the_portal_password_asks_for_the_second_factor_of_the_account() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    portal(&api, a, "authenticated", false).await;
+    let member = db
+        .add_member_with(a, TenantRole::Member, AccountType::External)
+        .await;
+    let codes = infra::mfa::generate_backup_codes();
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let (ciphertext, nonce) = common::data_cipher()
+        .encrypt(member.account_id.as_bytes(), b"12345678901234567890")
+        .unwrap();
+    assert!(
+        infra::mfa::start_enrollment(&mut tx, member.account_id, &ciphertext, &nonce)
+            .await
+            .unwrap()
+    );
+    assert!(
+        infra::mfa::enable(&mut tx, member.account_id, 1, &codes)
+            .await
+            .unwrap()
+    );
+    tx.commit().await.unwrap();
+
+    let sign_in = |code: Option<&str>, password: &str| {
+        let mut body = json!({"email": member.email, "password": password});
+        if let Some(code) = code {
+            body["code"] = json!(code);
+        }
+        send_for_session(public(&api, a, "sign-in", &body))
+    };
+    let (status, body, browser) = sign_in(None, &member.password).await;
+    assert_problem(status, &body, 401, "auth.code_required");
+    assert!(browser.is_none());
+    let (status, body, browser) = sign_in(Some("abcdefghjkmnpqrstuvw"), &member.password).await;
+    assert_problem(status, &body, 401, "auth.invalid_code");
+    assert!(browser.is_none());
+    // A wrong password says nothing about the second factor.
+    let (status, body, _) = sign_in(Some(&codes[0]), "wrong password!!").await;
+    assert_problem(status, &body, 401, "auth.invalid_credentials");
+    let (status, body, browser) = sign_in(Some(&codes[0]), &member.password).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(open_site(&api, a, browser.as_ref()).await.0, 200);
+}
+
+#[tokio::test]
 async fn an_external_account_resets_its_password_on_the_portal() {
     let db = TestDb::new().await;
     let api = common::start(&db, multi()).await;

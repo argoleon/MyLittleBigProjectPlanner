@@ -6,6 +6,12 @@
  * Signing in with email and password.
  */
 export interface PortalSignInBody {
+
+  /**
+   * For an account with two-step verification, once `auth.code_required`
+   * asked for it: 6 digits from the authenticator app, or a backup code.
+   */
+  code?: (string | null);
   email: string;
   password: string;
 }

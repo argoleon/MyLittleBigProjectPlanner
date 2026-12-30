@@ -728,10 +728,6 @@ pub async fn create(
     headers: HeaderMap,
     ApiJson(body): ApiJson<CreateBody>,
 ) -> Result<Response, Problem> {
-    let key = match idempotency::start(&mut tx, &headers, &format!("POST {PATH}"), &body).await? {
-        Start::Proceed(key) => key,
-        Start::Replay(response) => return Ok(response),
-    };
     let node_type = NodeType::from(body.node_type);
     // Who creates here: the parent decides.
     let parent = match body.parent_id {
@@ -753,6 +749,10 @@ pub async fn create(
     if !allowed {
         return Err(Problem::new(ErrorCode::Forbidden));
     }
+    let key = match idempotency::start(&mut tx, &headers, &format!("POST {PATH}"), &body).await? {
+        Start::Proceed(key) => key,
+        Start::Replay(response) => return Ok(response),
+    };
     if let Some(Some(parent)) = &parent {
         ensure_changeable(parent)?;
     }

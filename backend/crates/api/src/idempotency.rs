@@ -70,7 +70,8 @@ pub enum Start {
 }
 
 /// Starts the creation `operation` (`POST /path`) of `body`, in the tenant
-/// transaction `conn`.
+/// transaction `conn`. After the permission checks: a replay answers only
+/// whoever may still make the request.
 pub async fn start(
     conn: &mut PgConnection,
     headers: &HeaderMap,

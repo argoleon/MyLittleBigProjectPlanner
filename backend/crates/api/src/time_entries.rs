@@ -275,7 +275,9 @@ fn minutes_of(body: &TimeEntryBody) -> Result<(i64, &'static str), Problem> {
 
 /// `body` checked for the day of `person` (who logged the entry), `except`
 /// the entry it changes: its duration, its work date, their day under 24 h
-/// (locked until the transaction ends), its comment.
+/// (locked until the transaction ends), its comment. Whoever changes the
+/// entry of someone else checks that day on the projects they see: a refusal
+/// must not tell what the person logged elsewhere.
 async fn checked(
     tx: &mut TenantTx,
     body: &TimeEntryBody,
@@ -286,9 +288,14 @@ async fn checked(
     let comment = rules::comment(body.comment.as_deref());
     repo::lock_day(tx, person, body.work_date).await?;
     let local = |date| infra::capacity::local_date(date).ok_or_else(|| Problem::new(ErrorCode::Internal));
+    let projects = if person == tx.account_id() {
+        None
+    } else {
+        Sight::of(tx).await?.visible()
+    };
     let day = rules::Day {
         today: local(repo::today_of(tx, person).await?)?,
-        logged_minutes: repo::logged_on(tx, person, body.work_date, except).await?,
+        logged_minutes: repo::logged_on(tx, person, body.work_date, except, projects.as_deref()).await?,
     };
     let entry = rules::Entry {
         work_date: local(body.work_date)
@@ -426,14 +433,14 @@ pub async fn create(
     let account = tx.person()?;
     let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
     let operation = format!("POST /api/v1/issues/{}/time-entries", issue.id);
-    let key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
-        Start::Proceed(key) => key,
-        Start::Replay(response) => return Ok(response),
-    };
     let acting = acting(&state, &mut tx, project.id).await?;
     if !rules::can_log(&acting) {
         return Err(Problem::new(ErrorCode::PermissionDenied).with_detail("missing permission: log_time"));
     }
+    let key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
+        Start::Proceed(key) => key,
+        Start::Replay(response) => return Ok(response),
+    };
     ensure_changeable(&project)?;
     let remaining = remaining_work::asked(body.remaining.as_deref(), body.remaining_minutes)?;
     let (minutes, comment) = checked(&mut tx, &body, account, None).await?;

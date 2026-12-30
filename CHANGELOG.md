@@ -17,6 +17,23 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 - A search corrects the typos of its first 20 unknown words. PostgreSQL cancels a statement of the API after 30 seconds (`DATABASE_STATEMENT_TIMEOUT_SECS`).
 - A member runs at most 5 bulk actions in the background and has at most 5 exports waiting at once; an account follows at most 20 real-time streams at once (`429 too_many_requests` beyond).
 - External members no longer get the notifications of the internal application.
+- Resetting a password revokes the account's API tokens and the applications it authorized; changing it does so when asked (`revokeAccess`). Passwords easy to guess are refused.
+- An existing account that accepts an invitation joins the organization, then signs in as usual. A request portal asks for the verification code of an account with two-step verification.
+- Backup codes have 20 characters. Those given before still work; turn two-step verification off, then on again, to get new ones.
+- A session ends 3 days after sign-in at the latest, instead of 7 (`SESSION_MAX_AGE_HOURS`).
+- With several organizations, identity providers on a private network need `OIDC_ALLOW_PRIVATE_ADDRESSES=true`.
+- An application authorized again with fewer scopes loses the others at once.
+- The reference items of the API are written by tenant administrators only.
+- An `Idempotency-Key` belongs to the member or service account that sent it: the same key from someone else is another request. Permissions are checked before a stored answer is given again.
+- Planning a ticket into a sprint needs its project under the board's node, or the permission to edit it or to manage its sprints.
+- The heatmap, the search and the daily total of time entries count only the projects the reader sees.
+- Request portals answer at most 120 requests a minute per address (`PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE`), besides their other limits.
+- A file the antivirus cannot look into to the end (archives nested too deep, too large once unpacked) is refused.
+- The history of tickets can only be added to: the database refuses any other change to the application.
+- The page that authorizes an application shows the scheme of a desktop application's address, not its host, and asks before going back to an application that registered itself when its request is refused.
+- Signing out forgets the account and its own themes at once.
+- MCP: `get_ticket` marks the tickets and comments written by people outside the organization (`external`); the API does too (`externalReporter`, `external`).
+- **Deployment**: every container runs without Linux capabilities, or with the few its start needs, and cannot gain any; the images are pinned by digest; the file storage's own services listen on a network of their own (`storage`); the access log leaves out the parameters of addresses.
 
 ### Fixed
 

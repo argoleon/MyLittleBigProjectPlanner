@@ -212,6 +212,11 @@ pub struct IssueView {
     /// Sent on a portal without an account: who sent it; `null` otherwise.
     #[schema(required = true)]
     anonymous_requester: Option<AnonymousRequesterView>,
+    /// `true` when reported by someone outside the organization, a requester
+    /// of its portals with or without an account; absent otherwise.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    external_reporter: bool,
     #[schema(required = true)]
     assignee: Option<PersonView>,
     #[schema(required = true)]
@@ -736,7 +741,13 @@ pub(crate) async fn issue_view(
             late: open && link.late_since.is_some(),
             not_done: link.not_done,
         });
+    let reporter: Vec<Uuid> = issue.reporter_id.into_iter().collect();
+    let external_reporter = issue.anonymous_requester_id.is_some()
+        || !infra::memberships::external_among(tx, &reporter)
+            .await?
+            .is_empty();
     Ok(IssueView {
+        external_reporter,
         series,
         fix_versions,
         fields: field_values(language, &content, &issue, &people),
@@ -994,12 +1005,12 @@ pub async fn create(
     ApiJson(body): ApiJson<NewIssueBody>,
 ) -> Result<Response, Problem> {
     let request = format!("POST /api/v1/projects/{key}/issues");
+    let project = project_of_key(&state, &mut tx, &key).await?;
+    require_create(&state, &mut tx, project.id).await?;
     let idempotency_key = match idempotency::start(&mut tx, &headers, &request, &body).await? {
         Start::Proceed(key) => key,
         Start::Replay(response) => return Ok(response),
     };
-    let project = project_of_key(&state, &mut tx, &key).await?;
-    require_create(&state, &mut tx, project.id).await?;
     ensure_changeable(&project)?;
     let content = Content::of(&mut tx, project.id).await?;
 

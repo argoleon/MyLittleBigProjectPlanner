@@ -33,7 +33,14 @@ pub enum Verdict {
     Clean,
     /// The name of the signature found.
     Infected(String),
+    /// Beyond what clamd looks into (nested too deep, too large once
+    /// unpacked, too many files): not known to be clean.
+    Unscanned,
 }
+
+/// What clamd names a file it did not look into to the end, with
+/// `AlertExceedsMax yes`; without it, such a file is `OK`.
+const LIMITS_EXCEEDED: &str = "Heuristics.Limits.Exceeded";
 
 /// Reads clamd's answer to `INSTREAM`.
 pub fn parse_answer(answer: &str) -> Result<Verdict, AntivirusError> {
@@ -42,6 +49,9 @@ pub fn parse_answer(answer: &str) -> Result<Verdict, AntivirusError> {
     if reply == "OK" {
         Ok(Verdict::Clean)
     } else if let Some(signature) = reply.strip_suffix(" FOUND") {
+        if signature.trim().starts_with(LIMITS_EXCEEDED) {
+            return Ok(Verdict::Unscanned);
+        }
         Ok(Verdict::Infected(signature.trim().to_owned()))
     } else {
         // `INSTREAM size limit exceeded. ERROR`, or any other error.
@@ -128,6 +138,12 @@ mod tests {
             parse_answer("stream: Eicar-Test-Signature FOUND\0").unwrap(),
             Verdict::Infected("Eicar-Test-Signature".to_owned())
         );
+        for limit in ["", ".MaxRecursion", ".MaxScanSize", ".MaxFiles"] {
+            assert_eq!(
+                parse_answer(&format!("stream: Heuristics.Limits.Exceeded{limit} FOUND\0")).unwrap(),
+                Verdict::Unscanned
+            );
+        }
         assert!(matches!(
             parse_answer("INSTREAM size limit exceeded. ERROR\0"),
             Err(AntivirusError::Refused(_))

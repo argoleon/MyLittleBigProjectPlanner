@@ -263,6 +263,7 @@ async fn a_requester_submits_a_request_and_follows_it_with_the_team() {
     let (status, ticket) = send(admin(&api, a, Method::GET, "/api/v1/issues/SUP-1")).await;
     assert_eq!(status, 200, "{ticket}");
     assert_eq!(ticket["reporter"]["id"], account.to_string());
+    assert_eq!(ticket["externalReporter"], true);
     assert_eq!(ticket["type"]["key"], "bug");
     let notes = ticket["fields"]
         .as_array()
@@ -282,6 +283,7 @@ async fn a_requester_submits_a_request_and_follows_it_with_the_team() {
     )
     .await;
     assert_eq!(status, 201, "{created}");
+    assert!(created.get("externalReporter").is_none(), "{created}");
     let (status, mine) = send(by(&api, a, &me, Method::GET, REQUESTS)).await;
     assert_eq!(status, 200, "{mine}");
     let keys: Vec<&Value> = mine["items"]

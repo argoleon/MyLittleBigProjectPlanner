@@ -1453,14 +1453,14 @@ pub async fn create(
 ) -> Result<Response, Problem> {
     let node = project(&state, &mut tx, id).await?;
     let operation = format!("POST /api/v1/nodes/{}/recurring-series", node.id);
-    let key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
-        Start::Proceed(key) => key,
-        Start::Replay(response) => return Ok(response),
-    };
     if !creates(&state, &mut tx, node.id).await? {
         return Err(Problem::new(ErrorCode::PermissionDenied)
             .with_detail("missing permission: create_ticket and assign_resources"));
     }
+    let key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
+        Start::Proceed(key) => key,
+        Start::Replay(response) => return Ok(response),
+    };
     ensure_changeable(&node)?;
     let Valid {
         summary,

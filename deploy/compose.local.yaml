@@ -37,6 +37,7 @@ services:
       - --log.format=json
       - --accesslog=true
       - --accesslog.format=json
+      - --accesslog.fields.queryparameters.defaultmode=drop
     ports: !override
       - "127.0.0.1:${LOCAL_HTTP_PORT:-18081}:80"
       - "127.0.0.1:${LOCAL_HTTPS_PORT:-18443}:443"
@@ -69,6 +70,7 @@ services:
       API_ADDRESS_RATE_LIMIT_PER_MINUTE: ${API_ADDRESS_RATE_LIMIT_PER_MINUTE:-100000}
       PORTAL_RATE_LIMIT_PER_MINUTE: ${PORTAL_RATE_LIMIT_PER_MINUTE:-100000}
       PORTAL_TENANT_RATE_LIMIT_PER_MINUTE: ${PORTAL_TENANT_RATE_LIMIT_PER_MINUTE:-100000}
+      PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE: ${PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE:-100000}
 
   worker:
     build:

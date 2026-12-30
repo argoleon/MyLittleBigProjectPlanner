@@ -4,8 +4,9 @@
  */
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { provideRouter } from '@angular/router';
 import { TranslocoService } from '@jsverse/transloco';
-import { InstantPipe, LocaleService, Me, provideApi } from 'ui';
+import { AuthService, InstantPipe, LocaleService, Me, provideApi } from 'ui';
 import { provideI18nTesting } from 'ui/testing';
 
 import { MyAccount } from './my-account';
@@ -29,7 +30,7 @@ const INSTANT = '2026-11-11T08:30:00Z';
 
 function setUp() {
   localStorage.clear();
-  TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), provideI18nTesting()] });
+  TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]), provideApi(), provideHttpClientTesting(), provideI18nTesting()] });
   const http = TestBed.inject(HttpTestingController);
   const account = TestBed.inject(MyAccount);
   const locale = TestBed.inject(LocaleService);
@@ -85,6 +86,23 @@ describe('MyAccount', () => {
     http.expectOne('/api/v1/me/preferences').flush({ locale: 'fr', timeZone: null });
     await reset;
     expect(locale.timeZone()).toBe('Europe/Paris');
+  });
+
+  it('forgets the account once signed out, for whoever signs in next', async () => {
+    const { http, account, locale, load } = setUp();
+    await load({ ...ME, timeZone: 'Asia/Tokyo' });
+    TestBed.inject(AuthService).sessionEnded();
+    TestBed.tick();
+    expect(account.me()).toBeNull();
+    expect(account.preferences()).toBeNull();
+    expect(locale.timeZone()).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+    await load({ ...ME, id: 'other', displayName: 'Hugo Petit' });
+    expect(account.me()?.displayName).toBe('Hugo Petit');
+
+    // An answer that comes after the sign-out is dropped.
+    TestBed.inject(AuthService).sessionEnded();
+    TestBed.tick();
+    http.verify();
   });
 
   it('loads once, and again after a failure', async () => {

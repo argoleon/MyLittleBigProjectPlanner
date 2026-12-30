@@ -30,7 +30,8 @@ interface Notice {
 
 /**
  * Sign-in page of a portal (L13-US04), for external accounts: with a
- * password, or with a link emailed to them. Members of the organization
+ * password (and a verification code when the account has two-step
+ * verification), or with a link emailed to them. Members of the organization
  * sign in through its own page (its SSO and two-step verification), which
  * comes back here. Links to sign up (when the portal takes sign-ups) and
  * to reset a forgotten password.
@@ -76,7 +77,10 @@ export class SignInPage {
   protected readonly form = inject(FormBuilder).nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', Validators.required],
+    code: '',
   });
+  /** The password was right, the account asks for a verification code too. */
+  protected readonly codeAsked = signal(false);
   protected readonly busy = signal(false);
   protected readonly notice = signal<Notice | null>(null);
 
@@ -88,10 +92,12 @@ export class SignInPage {
     this.busy.set(true);
     this.notice.set(null);
     try {
-      const { email, password } = this.form.getRawValue();
-      await this.api.invoke(signInToPortal, { slug: this.slug(), body: { email: email.trim(), password } });
+      const { email, password, code } = this.form.getRawValue();
+      const body = { email: email.trim(), password, ...(this.codeAsked() ? { code: code.trim() } : {}) };
+      await this.api.invoke(signInToPortal, { slug: this.slug(), body });
       this.exits.open(this.target());
     } catch (error) {
+      if (isApiProblem(error) && error.translationKey === 'errors.auth.code_required') this.codeAsked.set(true);
       const organization = isApiProblem(error) && error.code === 'portal.organization_sign_in';
       this.notice.set({ ok: false, key: keyOf(error), organization });
       this.busy.set(false);

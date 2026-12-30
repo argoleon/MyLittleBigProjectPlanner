@@ -30,10 +30,12 @@ pub const SIGN_IN_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// Normalized form of an email: trimmed and lower case. `None` when it is
 /// not plausibly an email (exactly one `@`, a non-empty local part, a domain
-/// with a dot, no space, 254 characters at most).
+/// with a dot, no space, 254 characters at most), or holds a character that
+/// means something else in the header of an email (`a<b@c.example>` would
+/// write to another address than the one checked and counted).
 pub fn normalize_email(raw: &str) -> Option<String> {
     let email = raw.trim().to_lowercase();
-    if email.len() > 254 || email.chars().any(char::is_whitespace) {
+    if email.len() > 254 || email.chars().any(not_in_an_address) {
         return None;
     }
     let (local, domain) = email.split_once('@')?;
@@ -48,6 +50,12 @@ pub fn normalize_email(raw: &str) -> Option<String> {
     Some(email)
 }
 
+/// Whether `c` never belongs to an address typed in a form: spaces, control
+/// characters, and what separates or quotes addresses in a header.
+fn not_in_an_address(c: char) -> bool {
+    c.is_whitespace() || c.is_control() || "<>()[]\\,;:\"".contains(c)
+}
+
 /// Checks a new password. Field errors are reported on `field`.
 pub fn validate_password(field: &str, password: &str, email: &str) -> Result<(), Vec<FieldError>> {
     let mut violations = Violations::new();
@@ -58,6 +66,8 @@ pub fn validate_password(field: &str, password: &str, email: &str) -> Result<(),
         violations.add(field, "too_long");
     } else if password.trim().to_lowercase() == email.trim().to_lowercase() {
         violations.add(field, "same_as_email");
+    } else if crate::common_passwords::is_common(password, email) {
+        violations.add(field, "too_common");
     }
     violations.into_result()
 }
@@ -225,6 +235,10 @@ mod tests {
             "no-at-sign",
             "@example.org",
             "a@b@example.org",
+            "a<b@c.example>",
+            "a,b@example.org",
+            "\"a\"@example.org",
+            "a@example.org\u{0}",
             "a@localhost",
             "a@.example.org",
             "a@example.org.",
@@ -251,7 +265,7 @@ mod tests {
         assert_eq!(errors(&"x".repeat(129)), ["too_long"]);
         assert_eq!(errors("Lucas@Acme.io"), ["same_as_email"]);
         // Length counts characters, not bytes.
-        assert!(validate_password("password", "éééééééééééé", "a@b.io").is_ok());
+        assert!(validate_password("password", "éàèùâêîôûëïü", "a@b.io").is_ok());
     }
 
     #[test]

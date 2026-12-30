@@ -440,10 +440,11 @@ pub struct AcceptInvitationBody {
 #[serde(rename_all = "camelCase")]
 pub struct InvitationAccepted {
     account_type: AccountTypeView,
-    /// The session opened for an internal member (cookies set), maybe at a
-    /// two-step verification stage. `null` for an external member (request
-    /// portal), or when the tenant signs its members in through its identity
-    /// provider (`ssoRequired`).
+    /// The session opened for a new internal account (cookies set), maybe at a
+    /// two-step verification stage. `null` for an account that existed, which
+    /// signs in as usual, for an external member (request portal), or when the
+    /// tenant signs its members in through its identity provider
+    /// (`ssoRequired`).
     session: Option<SessionView>,
     /// Sign in with the tenant's identity provider.
     sso_required: bool,
@@ -513,9 +514,9 @@ pub async fn preview(
     operation_id = "acceptInvitation",
     summary = "Accept an invitation",
     description = "Joins the tenant with the account of the invitation's email, created with \
-                   `displayName` and `password` when there is none. An internal member is then \
-                   signed in under the tenant's policy (two-step verification, SSO). The link \
-                   works once.",
+                   `displayName` and `password` when there is none. The new account of an internal \
+                   member is then signed in under the tenant's policy (two-step verification, SSO); \
+                   an account that existed joins, and signs in itself. The link works once.",
     security(()),
     request_body = AcceptInvitationBody,
     responses(
@@ -616,6 +617,16 @@ pub async fn accept(
             account_type,
             session: None,
             sso_required: true,
+        })
+        .into_response());
+    }
+    // The link proves the email, not the account: an existing one signs in.
+    if existing.is_some() {
+        tx.commit().await?;
+        return Ok(ApiJson(InvitationAccepted {
+            account_type,
+            session: None,
+            sso_required: false,
         })
         .into_response());
     }

@@ -1,7 +1,8 @@
 /** The themes of the application, with the API mocked at the HTTP level. */
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { MyThemes, Theme, ThemeList, ThemeService, provideApi } from 'ui';
+import { provideRouter } from '@angular/router';
+import { AuthService, MyThemes, Theme, ThemeList, ThemeService, provideApi } from 'ui';
 import { provideI18nTesting } from 'ui/testing';
 
 import { AppThemes, choiceOf, optionIdOf } from './app-themes';
@@ -19,7 +20,7 @@ function reset(): void {
 }
 
 function create(): { themes: AppThemes; theme: ThemeService; http: HttpTestingController } {
-  TestBed.configureTestingModule({ providers: [provideApi(), provideHttpClientTesting(), provideI18nTesting()] });
+  TestBed.configureTestingModule({ providers: [provideRouter([{ path: '**', children: [] }]), provideApi(), provideHttpClientTesting(), provideI18nTesting()] });
   return { themes: TestBed.inject(AppThemes), theme: TestBed.inject(ThemeService), http: TestBed.inject(HttpTestingController) };
 }
 
@@ -79,6 +80,22 @@ describe('AppThemes', () => {
     request.flush({ kind: 'personal', themeId: 'n' });
     await done;
     expect(themes.selected()).toBe('personal:n');
+  });
+
+  it('forgets the account’s themes once signed out, for whoever signs in next', async () => {
+    const { themes, theme, http } = await loaded(LIST, { ...MINE, choice: { kind: 'personal', themeId: 'n' } });
+    expect(root.dataset['customTheme']).toBe('n:3');
+    TestBed.inject(AuthService).sessionEnded();
+    TestBed.tick();
+    expect(themes.mine()).toBeNull();
+    expect(root.dataset['customTheme']).toBeUndefined();
+    expect(theme.options().some((o) => o.group === 'personal')).toBe(false);
+    expect(localStorage.getItem('mlbpp.app-theme')).not.toContain('Night');
+    const done = themes.load();
+    http.expectOne('/api/v1/themes').flush(LIST);
+    http.expectOne('/api/v1/me/themes').flush({ ...MINE, items: [] });
+    await done;
+    expect(themes.mine()?.items).toEqual([]);
   });
 
   it('goes back to the theme before when the choice is refused', async () => {

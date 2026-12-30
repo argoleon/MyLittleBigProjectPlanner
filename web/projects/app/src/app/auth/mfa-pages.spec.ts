@@ -134,10 +134,13 @@ describe('VerifyPage', () => {
     expect(text('mat-label')).toBe('Backup code');
     expect(text('.subtitle')).toContain('backup codes');
     expect((harness.routeNativeElement as HTMLElement).querySelector('input')?.getAttribute('inputmode')).toBeNull();
-    fill('code', 'abcde-fghjk');
+    // Room for a whole code, spaces around it included; older ones are shorter.
+    const input = document.querySelector<HTMLInputElement>('input[formControlName="code"]')!;
+    expect(input.maxLength).toBeGreaterThanOrEqual(' abcde-fghjk-mnpqr-stuvw '.length);
+    fill('code', 'abcde-fghjk-mnpqr-stuvw');
     await click('button[type="submit"]');
     const request = await reply('/api/v1/auth/sign-in/verify', SESSION);
-    expect(request.request.body).toEqual({ code: 'abcde-fghjk' });
+    expect(request.request.body).toEqual({ code: 'abcde-fghjk-mnpqr-stuvw' });
     expect(TestBed.inject(Router).url).toBe('/');
   });
 

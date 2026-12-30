@@ -60,7 +60,7 @@ Vous pouvez modifier ou supprimer vos propres commentaires. Les membres qui admi
 
 La carte **Pièces jointes** contient les fichiers du ticket. Avec **Modifier** sur le projet, déposez des fichiers sur la carte ou sélectionnez **Choisir des fichiers**.
 
-Chaque fichier est analysé par l’antivirus avant de pouvoir être téléchargé. Son état s’affiche pendant l’attente : **En attente**, **Analyse en cours**, puis **Sain**. Un fichier **Infecté** indique le virus détecté et n’est jamais téléchargeable ; un fichier **Refusé** n’est pas arrivé tel qu’annoncé. La taille maximale d’un fichier et le quota de stockage de votre organisation sont fixés par les personnes qui exploitent l’application, 50 Mo par fichier par défaut.
+Chaque fichier est analysé par l’antivirus avant de pouvoir être téléchargé. Son état s’affiche pendant l’attente : **En attente**, **Analyse en cours**, puis **Sain**. Un fichier **Infecté** indique le virus détecté et n’est jamais téléchargeable ; un fichier **Refusé** n’est pas arrivé tel qu’annoncé, ou l’antivirus n’a pas pu le lire jusqu’au bout (archives trop imbriquées, ou trop volumineuses une fois décompressées). La taille maximale d’un fichier et le quota de stockage de votre organisation sont fixés par les personnes qui exploitent l’application, 50 Mo par fichier par défaut.
 
 Les fichiers que vous ajoutez sont marqués **Interne**. Pour en montrer un au demandeur sur le portail, rendez-le **Public** avec le bouton à côté de lui ; le même bouton le masque de nouveau. Vous pouvez retirer les fichiers que vous avez ajoutés tant que vous pouvez modifier le projet ; les administrateurs du projet peuvent retirer n’importe lequel. Le ticket garde la trace de chaque fichier retiré dans son activité.
 

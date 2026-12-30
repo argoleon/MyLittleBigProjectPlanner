@@ -311,8 +311,14 @@ describe('AccountPage', () => {
     expect(text(dialog().querySelector('mat-error'))).toBe('This is not your current password.');
 
     await type(dialog(), 'currentPassword', 'correct horse battery staple');
+    await click(dialog().querySelector('mat-checkbox input'));
     await click(dialog().querySelector('button[type="submit"]'));
-    await reply((url) => url === '/api/v1/me/password', null, 204);
+    const changed = await reply((url) => url === '/api/v1/me/password', null, 204);
+    expect(changed.request.body).toEqual({
+      currentPassword: 'correct horse battery staple',
+      newPassword: 'a much longer passphrase',
+      revokeAccess: true,
+    });
     await reply(get('/api/v1/me/sessions'), [THIS]);
     expect(text(page().querySelector('[role="status"]'))).toBe('Password changed. Your other sessions are signed out.');
   });

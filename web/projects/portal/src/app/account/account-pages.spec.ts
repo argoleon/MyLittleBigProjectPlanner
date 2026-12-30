@@ -113,6 +113,23 @@ describe('SignInPage', () => {
     expect(left).toEqual([]);
   });
 
+  it('asks for the verification code of an account that has one', async () => {
+    const { respond, text, element, type, click, left } = await openSignIn();
+    await respond('GET', `${API}/entrance`, ENTRANCE);
+    await type('email', 'ana@client.example');
+    await type('password', 'a long passphrase');
+    expect(element.querySelector('main input[formcontrolname="code"]')).toBeNull();
+    await click('main form button[type="submit"]');
+    await respond('POST', `${API}/sign-in`, problem(401, 'auth.code_required'), 401);
+    expect(text('main [role="alert"]')).toBe('This account also needs a verification code.');
+    expect(await axeViolations(element)).toEqual([]);
+    await type('code', ' 482913 ');
+    await click('main form button[type="submit"]');
+    const signedIn = await respond('POST', `${API}/sign-in`, { signedIn: true, organizationSignIn: false });
+    expect(signedIn.request.body).toEqual({ email: 'ana@client.example', password: 'a long passphrase', code: '482913' });
+    expect(left).toEqual(['/it-support/requests']);
+  });
+
   it('emails a sign-in link to the address typed', async () => {
     const { respond, text, type, click, errors, http } = await openSignIn();
     await respond('GET', `${API}/entrance`, ENTRANCE);

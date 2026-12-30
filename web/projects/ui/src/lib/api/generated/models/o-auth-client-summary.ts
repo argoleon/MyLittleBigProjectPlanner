@@ -15,8 +15,9 @@ export interface OAuthClientSummary {
   name: string;
 
   /**
-   * Where the browser goes back: the host of the redirect URI, or the
-   * application's own scheme.
+   * Where the browser goes back: the host of the redirect URI, or, for an
+   * application's own scheme, the scheme alone (`cursor:`): what follows
+   * it names no website.
    */
   returnsTo: string;
 }

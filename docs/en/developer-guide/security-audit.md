@@ -6,6 +6,10 @@ Before the first production release, the application passed a security audit (L1
 - **Method**: three independent reviews of the code (authentication, sessions and OAuth; files, uploads and outbound requests; injection, rendering and HTTP headers), each finding checked again by reading the code and, when it held, reproduced by a test; then OWASP ZAP against the production stack (`just dast`); `cargo-deny`, `npm audit` and Dependabot; gitleaks on the whole history and a search for internal references.
 - **Outcome**: no high or critical finding is open. The 2 high and 9 medium findings (8 from the review, 1 from the scan) are fixed, with their regression tests. Seven low findings are left, on authentication hardening, sessions, outbound requests, archive scanning and OAuth consent: none exposes data across tenants or without an account. They are tracked as seven private (draft) GitHub security advisories and will be fixed in later releases; they are not described here, the repository being public. The checklist marks the areas they touch.
 
+## Second audit
+
+A second review of the whole code took place on 2026-12-28, on v0.17.0. Its high findings are fixed in v0.17.1. The medium and low ones, and the seven low findings left by the first audit, are fixed in the next release (see the [changelog](../../../CHANGELOG.md)), with their tests. Details are published as GitHub security advisories once a release with the fixes is out. The rest of this page describes the first audit.
+
 ## Checklist
 
 | Area | Evidence | Status |
