@@ -9,7 +9,7 @@ source "$(dirname "$0")/lib.sh"
 
 PROFILES=(--profile sso --profile observability)
 restore() {
-    unset OTEL_EXPORTER_OTLP_ENDPOINT
+    unset OTEL_EXPORTER_OTLP_ENDPOINT BACKUP_TIME
     compose exec -T backup chmod 0750 /var/lib/pgbackrest > /dev/null 2>&1 || true
     compose "${PROFILES[@]}" rm --stop --force keycloak keycloak-db-init prometheus alertmanager loki tempo alloy grafana > /dev/null 2>&1 || true
     compose up -d --wait > /dev/null 2>&1 || true
@@ -18,6 +18,10 @@ trap restore EXIT
 
 section "start the sso and observability profiles, services exporting telemetry"
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
+# No scheduled backup for five hours: one that starts while the repository is
+# made unreadable below fails, and the service then stays unhealthy.
+BACKUP_TIME="$(date -u -d '1 hour ago' +%H:%M)"
+export BACKUP_TIME
 compose "${PROFILES[@]}" up -d --wait --wait-timeout 600
 expect_healthy keycloak prometheus api worker mcp
 # Loki, Tempo and Grafana images have no tool for a Docker health check: ask them.
