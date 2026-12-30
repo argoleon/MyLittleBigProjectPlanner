@@ -265,7 +265,7 @@ impl JobHandler for Jobs {
                     infra::db::set_account(conn, export.account_id)
                         .await
                         .map_err(|e| JobError::Retry(e.to_string()))?;
-                    let Some(content) = infra::exports::collect(conn)
+                    let Some(content) = infra::exports::collect(conn, export.only_tenant)
                         .await
                         .map_err(|e| JobError::Retry(e.to_string()))?
                     else {

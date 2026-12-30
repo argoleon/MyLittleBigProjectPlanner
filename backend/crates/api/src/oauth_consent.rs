@@ -396,7 +396,8 @@ impl From<MyGrant> for GrantView {
     security(("session" = [])),
     operation_id = "listMyOAuthGrants",
     summary = "The applications the signed-in account authorized",
-    description = "In every tenant of the account, newest first; revoked ones are left out.",
+    description = "In every tenant of the account (of this tenant only when signed in through its \
+                   identity provider), newest first; revoked ones are left out.",
     responses(
         (status = 200, description = "The applications", body = Vec<GrantView>),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -404,7 +405,10 @@ impl From<MyGrant> for GrantView {
     )
 )]
 pub async fn list_grants(mut tx: TenantTx) -> Result<ApiJson<Vec<GrantView>>, Problem> {
-    let grants = infra::oauth::list_my_grants(&mut tx).await?;
+    let mut grants = infra::oauth::list_my_grants(&mut tx).await?;
+    if let Some(tenant) = tx.confined_to() {
+        grants.retain(|g| g.tenant_id == tenant);
+    }
     tx.commit().await?;
     Ok(ApiJson(grants.into_iter().map(GrantView::from).collect()))
 }
@@ -428,6 +432,12 @@ pub async fn list_grants(mut tx: TenantTx) -> Result<ApiJson<Vec<GrantView>>, Pr
     )
 )]
 pub async fn revoke_grant(mut tx: TenantTx, ApiPath(id): ApiPath<Uuid>) -> Result<StatusCode, Problem> {
+    if let Some(tenant) = tx.confined_to() {
+        let grants = infra::oauth::list_my_grants(&mut tx).await?;
+        if !grants.iter().any(|g| g.id == id && g.tenant_id == tenant) {
+            return Err(Problem::new(ErrorCode::NotFound));
+        }
+    }
     if !infra::oauth::revoke_my_grant(&mut tx, id).await? {
         return Err(Problem::new(ErrorCode::NotFound));
     }

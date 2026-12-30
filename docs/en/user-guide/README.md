@@ -38,7 +38,7 @@ A session ends after a period without activity set by your organization; you are
 
 Two-step verification asks, after your password, for a 6-digit code shown by an authenticator app on your phone (any app that supports time-based codes). Your organization may require it; you can also turn it on yourself:
 
-1. Open the account menu (the account icon at the right of the top bar) and select **Two-step verification**. It is also under **Security** in **My account**.
+1. Open the account menu (the account icon at the right of the top bar) and select **Two-step verification**. It is also under **Security** in **My account**. Enter your current password.
 2. Scan the QR code with your authenticator app, or enter the key shown under it.
 3. Enter the **6-digit code** shown by the app, then select **Enable**.
 4. Keep the **Backup codes**: **Copy** or **Download** them, then select **I kept my codes**.
@@ -98,7 +98,7 @@ You are notified, in the application and by email, of what concerns you:
 
 For ticket events, the project's configuration decides who is notified among the ticket's reporter, its assignee, its watchers (**Watch**, on the ticket's page) and the people mentioned ([Administration](administration.md)). You are never notified of your own changes.
 
-The bell opens **Notifications**: the most recent first, grouped by **Today**, **This week** and **Earlier**, filtered by **Kind of notification** and, if you belong to several organizations, by **Organization**. Selecting a notification opens what it is about and marks it read; **Mark all as read** clears the count.
+The bell opens **Notifications**: the most recent first, grouped by **Today**, **This week** and **Earlier**, filtered by **Kind of notification** and, if you belong to several organizations, by **Organization** (signed in through an organization's identity provider, you see that organization's only). Selecting a notification opens what it is about and marks it read; **Mark all as read** clears the count.
 
 On the same page, **Notification preferences** turn each event on or off **In the app** and by **Email**, for all your organizations. **Daily email digest** sends one email each working day at 8:00 instead of one email per event.
 

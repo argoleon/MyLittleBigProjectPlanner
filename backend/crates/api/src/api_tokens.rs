@@ -213,7 +213,8 @@ pub struct OptionsView {
     tag = TAG,
     operation_id = "listMyApiTokens",
     summary = "The API tokens of the signed-in account",
-    description = "In every tenant of the account, newest first; revoked tokens are left out, \
+    description = "In every tenant of the account (of this tenant only when signed in through its \
+                   identity provider), newest first; revoked tokens are left out, \
                    expired ones stay until revoked. Values are never returned.",
     security(("session" = [])),
     responses(
@@ -223,7 +224,10 @@ pub struct OptionsView {
     )
 )]
 pub async fn list(mut tx: TenantTx) -> Result<ApiJson<Vec<TokenView>>, Problem> {
-    let tokens = infra::api_tokens::list_mine(&mut tx).await?;
+    let mut tokens = infra::api_tokens::list_mine(&mut tx).await?;
+    if let Some(tenant) = tx.confined_to() {
+        tokens.retain(|t| t.tenant_id == tenant);
+    }
     tx.commit().await?;
     let now = OffsetDateTime::now_utc();
     Ok(ApiJson(
@@ -388,6 +392,12 @@ pub(crate) async fn create_token(
     )
 )]
 pub async fn revoke(mut tx: TenantTx, ApiPath(id): ApiPath<Uuid>) -> Result<StatusCode, Problem> {
+    if let Some(tenant) = tx.confined_to() {
+        let tokens = infra::api_tokens::list_mine(&mut tx).await?;
+        if !tokens.iter().any(|t| t.id == id && t.tenant_id == tenant) {
+            return Err(Problem::new(ErrorCode::NotFound));
+        }
+    }
     if !infra::api_tokens::revoke_mine(&mut tx, id).await? {
         return Err(Problem::new(ErrorCode::NotFound));
     }

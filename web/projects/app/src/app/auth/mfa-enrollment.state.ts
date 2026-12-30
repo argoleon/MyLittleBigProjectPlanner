@@ -3,19 +3,25 @@ import type { MfaSetup } from 'ui';
 /**
  * Steps of enabling two-step verification:
  *
+ * 0. `password`: from an open session, the member gives their password
+ *    (right after a sign-in that required the enrollment, this is skipped);
  * 1. `starting`: the API draws a secret;
  * 2. `scan`: the member adds it to the app (QR code or key) and types a code;
  * 3. `codes`: enabled, the backup codes are shown once.
  *
- * `failed` when no secret could be drawn (retry starts over).
+ * `failed` when no secret could be drawn (retry starts over). An incorrect
+ * password goes back to the first step.
  */
 export type EnrollmentState =
+  | { readonly step: 'password'; readonly errorKey: string | null }
   | { readonly step: 'starting' }
   | { readonly step: 'scan'; readonly setup: MfaSetup; readonly confirming: boolean; readonly errorKey: string | null }
   | { readonly step: 'codes'; readonly backupCodes: readonly string[] }
   | { readonly step: 'failed'; readonly errorKey: string };
 
 export type EnrollmentEvent =
+  | { readonly type: 'askPassword' }
+  | { readonly type: 'passwordRefused'; readonly errorKey: string }
   | { readonly type: 'restart' }
   | { readonly type: 'setupLoaded'; readonly setup: MfaSetup }
   | { readonly type: 'setupFailed'; readonly errorKey: string }
@@ -28,6 +34,10 @@ export const INITIAL_ENROLLMENT: EnrollmentState = { step: 'starting' };
 /** The state after `event`; events that do not apply to a step are ignored. */
 export function enrollmentReducer(state: EnrollmentState, event: EnrollmentEvent): EnrollmentState {
   switch (event.type) {
+    case 'askPassword':
+      return { step: 'password', errorKey: null };
+    case 'passwordRefused':
+      return state.step === 'starting' ? { step: 'password', errorKey: event.errorKey } : state;
     case 'restart':
       return INITIAL_ENROLLMENT;
     case 'setupLoaded':

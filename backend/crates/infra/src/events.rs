@@ -21,6 +21,8 @@ use crate::valkey::{Valkey, ValkeyError};
 
 /// Signals kept per tenant: well over an hour of activity.
 pub const MAX_LEN: i64 = 10_000;
+/// Signals a browser that comes back receives one by one, at most.
+pub const MAX_REPLAY: usize = 1_000;
 /// The field of a stream entry holding the signal (JSON).
 const FIELD: &str = "signal";
 
@@ -161,8 +163,9 @@ impl EventLog {
             .map_or_else(|| "0-0".to_owned(), |(id, _)| id))
     }
 
-    /// The signals of `tenant` after `after`, oldest first, at most
-    /// `MAX_LEN`; whether some were trimmed meanwhile.
+    /// The signals of `tenant` after `after`, oldest first; whether some were
+    /// trimmed meanwhile. Beyond [`MAX_REPLAY`] of them, none: a gap, reading
+    /// everything again costs less.
     pub async fn since(&self, tenant: Uuid, after: &str) -> Result<Since, ValkeyError> {
         let key = self.key(tenant);
         let first: RawEntries = self.valkey.xrange(key.as_str(), "-", "+", Some(1)).await?;
@@ -178,9 +181,15 @@ impl EventLog {
                 key.as_str(),
                 format!("({after}"),
                 "+",
-                Some(u64::try_from(MAX_LEN).unwrap_or(10_000)),
+                Some(u64::try_from(MAX_REPLAY).unwrap_or(u64::MAX).saturating_add(1)),
             )
             .await?;
+        if raw.len() > MAX_REPLAY {
+            return Ok(Since {
+                entries: Vec::new(),
+                gap: true,
+            });
+        }
         Ok(Since {
             entries: entries_of(raw),
             gap,

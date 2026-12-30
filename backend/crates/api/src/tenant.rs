@@ -452,6 +452,17 @@ impl TenantTx {
         }
     }
 
+    /// The only tenant whose data of the account this request reaches: its
+    /// own, unless the session proves the account itself. An organization's
+    /// identity provider vouches for that organization alone, and a token
+    /// belongs to its tenant.
+    pub(crate) fn confined_to(&self) -> Option<Uuid> {
+        match &self.credential {
+            Credential::Session { session, .. } if !session.sso => None,
+            _ => Some(self.tenant_id()),
+        }
+    }
+
     /// Where the session stands: always `Complete` for a [`TenantTx`]
     /// itself (and for an API token), any stage for a [`StagedTenantTx`].
     pub fn stage(&self) -> SessionStage {

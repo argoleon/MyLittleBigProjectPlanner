@@ -11,9 +11,16 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 ### Changed
 
 - **License**: the project moves from MIT to the GNU Affero General Public License v3.0 (`AGPL-3.0-only`). Whoever distributes a modified version, or lets users interact with one over a network, must offer them its source code. Versions up to v0.17.1 remain available under MIT.
+- Turning on two-step verification asks for the account's password first, and the session goes on under a new token.
+- Signed in through an organization's identity provider, **My account** and the notifications show that organization only. An API token reads the notifications of its organization only.
+- The worker takes the jobs of each organization in turn.
+- A search corrects the typos of its first 20 unknown words. PostgreSQL cancels a statement of the API after 30 seconds (`DATABASE_STATEMENT_TIMEOUT_SECS`).
+- A member runs at most 5 bulk actions in the background and has at most 5 exports waiting at once; an account follows at most 20 real-time streams at once (`429 too_many_requests` beyond).
+- External members no longer get the notifications of the internal application.
 
 ### Fixed
 
+- An occurrence moved to another project leaves its recurring series for good.
 - The query field's help no longer runs over what follows it when it takes two lines, as on the Gantt above the dependencies not met.
 
 ## [0.17.1] - 2026-12-29

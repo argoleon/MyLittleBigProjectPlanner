@@ -34,6 +34,9 @@ pub const EXPORT_FORMAT: &str = "mlbpp.personal-data.v1";
 pub struct ExportJob {
     pub export_id: String,
     pub account_id: Uuid,
+    /// The only organization the export names; `None`: all of them.
+    #[serde(default)]
+    pub only_tenant: Option<Uuid>,
 }
 
 /// An export in Valkey.
@@ -115,12 +118,24 @@ impl ExportStore {
 }
 
 /// The personal data of the account set as `app.account_id` in this
-/// transaction, as the export document; `None` when it has no data (erased).
-pub async fn collect(conn: &mut PgConnection) -> Result<Option<serde_json::Value>, sqlx::Error> {
+/// transaction, as the export document, with its memberships of every
+/// organization or of `only_tenant`; `None` when it has no data (erased).
+pub async fn collect(
+    conn: &mut PgConnection,
+    only_tenant: Option<Uuid>,
+) -> Result<Option<serde_json::Value>, sqlx::Error> {
     let data = sqlx::query_scalar!(r#"SELECT app_my_personal_data() AS "data""#)
         .fetch_one(conn)
         .await?;
     Ok(data.map(|mut data| {
+        if let Some(only) = only_tenant
+            && let Some(memberships) = data
+                .get_mut("memberships")
+                .and_then(serde_json::Value::as_array_mut)
+        {
+            let only = only.to_string();
+            memberships.retain(|m| m["tenant"]["id"].as_str() == Some(only.as_str()));
+        }
         if let Some(object) = data.as_object_mut() {
             object.insert("format".to_owned(), EXPORT_FORMAT.into());
             object.insert(

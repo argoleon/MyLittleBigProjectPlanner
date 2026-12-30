@@ -356,7 +356,9 @@ pub struct Move<'a> {
 
 /// Moves a ticket: the next key of its new project, its former key kept as
 /// an alias, its type, status, parent and values as given, its version
-/// bumped; it as stored.
+/// bumped; it as stored. An occurrence of a recurring series leaves it with
+/// its project: the series, which its project's members read and edit,
+/// reaches it no more, nor creates its date again.
 pub async fn move_to(conn: &mut PgConnection, moved: &Move<'_>) -> Result<Issue, sqlx::Error> {
     let number = next_number(conn, moved.project_id).await?;
     let key = domain::issues::key(moved.project_key, u32::try_from(number).unwrap_or(u32::MAX));
@@ -370,10 +372,27 @@ pub async fn move_to(conn: &mut PgConnection, moved: &Move<'_>) -> Result<Issue,
     )
     .execute(&mut *conn)
     .await?;
+    sqlx::query!(
+        r#"
+        UPDATE recurring_series s
+        SET exception_dates = s.exception_dates || i.occurrence_date, version = s.version + 1
+        FROM issue i
+        WHERE i.id = $1 AND s.id = i.series_id AND s.project_id <> $2
+          AND i.occurrence_date <> ALL (s.exception_dates) AND cardinality(s.exception_dates) < 500
+        "#,
+        moved.id,
+        moved.project_id
+    )
+    .execute(&mut *conn)
+    .await?;
     let left = sqlx::query_scalar!(
         r#"
         UPDATE issue
-        SET project_id = $2, key_number = $3, key = $4, type_id = $5, status_id = $6, parent_id = $7,
+        SET series_id = CASE WHEN project_id = $2 THEN series_id END,
+            occurrence_date = CASE WHEN project_id = $2 THEN occurrence_date END,
+            series_detached = series_detached AND project_id = $2,
+            late_since = CASE WHEN project_id = $2 THEN late_since END,
+            project_id = $2, key_number = $3, key = $4, type_id = $5, status_id = $6, parent_id = $7,
             fields = $8, version = version + 1, updated_at = now()
         WHERE id = $1
         RETURNING old.project_id AS "left!"

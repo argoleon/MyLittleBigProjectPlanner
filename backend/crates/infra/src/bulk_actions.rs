@@ -258,6 +258,20 @@ pub async fn insert(
     Ok((action, items))
 }
 
+/// The background bulk actions `account` asked for in the last day and still
+/// running.
+pub async fn running_of(conn: &mut PgConnection, account: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT count(*) AS "running!" FROM bulk_action
+        WHERE account_id = $1 AND background AND completed_at IS NULL AND created_at > now() - interval '1 day'
+        "#,
+        account
+    )
+    .fetch_one(conn)
+    .await
+}
+
 /// The bulk action `id`, whoever asked for it (the worker's view).
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<BulkAction>, sqlx::Error> {
     let row = sqlx::query_as!(

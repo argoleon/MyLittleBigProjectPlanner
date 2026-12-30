@@ -323,6 +323,38 @@ fn view(notification: infra::notifications::Notification, locale: &str) -> Notif
     }
 }
 
+/// Whose notifications a request reaches.
+enum Reach {
+    /// Those of one organization, or of all of them.
+    Of(Option<Uuid>),
+    /// None: another organization than the only one it reaches.
+    Nothing,
+}
+
+/// The organizations `tx` reaches when `asked` for one, or for all.
+fn reach(tx: &TenantTx, asked: Option<Uuid>) -> Reach {
+    match (tx.confined_to(), asked) {
+        (Some(only), Some(asked)) if asked != only => Reach::Nothing,
+        (Some(only), _) => Reach::Of(Some(only)),
+        (None, asked) => Reach::Of(asked),
+    }
+}
+
+/// The unread notifications `tx` reaches, per organization.
+async fn unread_view(tx: &mut TenantTx) -> Result<UnreadView, Problem> {
+    let mut counts = infra::notifications::unread(tx).await?;
+    if let Some(only) = tx.confined_to() {
+        counts.retain(|tenant, _| *tenant == only);
+    }
+    Ok(UnreadView {
+        total: counts.values().sum(),
+        by_tenant: counts
+            .into_iter()
+            .map(|(tenant_id, unread)| TenantUnread { tenant_id, unread })
+            .collect(),
+    })
+}
+
 /// The language of the labels of the request.
 fn locale_of(tx: &TenantTx, accept: &crate::extract::AcceptLanguage) -> &'static str {
     domain::i18n::negotiate(accept.0.as_deref(), tx.default_locale())
@@ -337,7 +369,8 @@ fn locale_of(tx: &TenantTx, accept: &crate::extract::AcceptLanguage) -> &'static
     operation_id = "listMyNotifications",
     summary = "The signed-in member's notifications",
     description = "Of all their organizations (or `tenantId`), newest first; those they chose to \
-                   receive in the application.",
+                   receive in the application. With a token, or signed in through the \
+                   organization's identity provider: of this organization only.",
     params(ListParams, ("Accept-Language" = Option<String>, Header, description = "Language of the labels")),
     responses(
         (status = 200, description = "A page of notifications", body = NotificationPage),
@@ -355,7 +388,14 @@ pub async fn list(
         cursor: params.cursor,
     }
     .resolve()?;
-    let page = infra::notifications::mine(&mut tx, params.tenant_id, params.unread, before, limit).await?;
+    let Reach::Of(tenant) = reach(&tx, params.tenant_id) else {
+        tx.commit().await?;
+        return Ok(ApiJson(NotificationPage {
+            items: Vec::new(),
+            next_cursor: None,
+        }));
+    };
+    let page = infra::notifications::mine(&mut tx, tenant, params.unread, before, limit).await?;
     let locale = locale_of(&tx, &accept);
     tx.commit().await?;
     Ok(ApiJson(NotificationPage {
@@ -379,15 +419,9 @@ pub async fn list(
     )
 )]
 pub async fn unread(mut tx: TenantTx) -> Result<ApiJson<UnreadView>, Problem> {
-    let counts = infra::notifications::unread(&mut tx).await?;
+    let view = unread_view(&mut tx).await?;
     tx.commit().await?;
-    Ok(ApiJson(UnreadView {
-        total: counts.values().sum(),
-        by_tenant: counts
-            .into_iter()
-            .map(|(tenant_id, unread)| TenantUnread { tenant_id, unread })
-            .collect(),
-    }))
+    Ok(ApiJson(view))
 }
 
 /// `POST /api/v1/me/notifications/read`.
@@ -411,16 +445,12 @@ pub async fn mark_read(
     mut tx: TenantTx,
     ApiJson(body): ApiJson<MarkReadBody>,
 ) -> Result<ApiJson<UnreadView>, Problem> {
-    infra::notifications::mark_read(&mut tx, body.ids.as_deref(), body.tenant_id).await?;
-    let counts = infra::notifications::unread(&mut tx).await?;
+    if let Reach::Of(tenant) = reach(&tx, body.tenant_id) {
+        infra::notifications::mark_read(&mut tx, body.ids.as_deref(), tenant).await?;
+    }
+    let view = unread_view(&mut tx).await?;
     tx.commit().await?;
-    Ok(ApiJson(UnreadView {
-        total: counts.values().sum(),
-        by_tenant: counts
-            .into_iter()
-            .map(|(tenant_id, unread)| TenantUnread { tenant_id, unread })
-            .collect(),
-    }))
+    Ok(ApiJson(view))
 }
 
 /// `GET /api/v1/me/notification-preferences`.

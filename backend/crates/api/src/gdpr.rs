@@ -123,7 +123,8 @@ async fn my_export(state: &AppState, tx: &TenantTx, id: &str) -> Result<infra::e
     security(("session" = [])),
     operation_id = "exportMyData",
     summary = "Export the personal data of the signed-in account",
-    description = "Right of access: the account, its preferences and memberships in every tenant, \
+    description = "Right of access: the account, its preferences and memberships in every tenant \
+                   (in this one only when signed in through its identity provider), \
                    and the content it authored, as JSON. Collected in the background: follow the \
                    export until it is `ready`, then download it, within 15 minutes.",
     responses(
@@ -143,6 +144,7 @@ pub async fn create_export(State(state): State<AppState>, mut tx: TenantTx) -> R
     let job = ExportJob {
         export_id: id.clone(),
         account_id: account,
+        only_tenant: tx.confined_to(),
     };
     let payload = serde_json::to_value(&job).map_err(|e| Problem::internal(&e))?;
     infra::jobs::enqueue(&mut tx, EXPORT_JOB, &payload).await?;

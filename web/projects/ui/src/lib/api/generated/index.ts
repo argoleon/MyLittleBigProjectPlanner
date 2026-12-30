@@ -268,6 +268,7 @@ export type { MemberStatus } from './models/member-status';
 export type { MfaCode } from './models/mfa-code';
 export type { MfaEnabled } from './models/mfa-enabled';
 export type { MfaSetup } from './models/mfa-setup';
+export type { MfaSetupRequest } from './models/mfa-setup-request';
 export type { MfaStatus } from './models/mfa-status';
 export type { Migration } from './models/migration';
 export type { MigrationItem } from './models/migration-item';

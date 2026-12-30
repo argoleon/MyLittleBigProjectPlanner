@@ -426,3 +426,102 @@ async fn each_tenant_materializes_its_own_series_and_the_daily_round_queues_them
     assert_eq!(foreign, 0);
     tx.commit().await.unwrap();
 }
+
+#[tokio::test]
+async fn an_occurrence_moved_to_another_project_leaves_its_series_for_good() {
+    let db = TestDb::new().await;
+    let a = &db.tenant_a;
+    let s = setup(&db, a, "RUN").await;
+    set_window(&db, a, 30).await;
+    queue(&db, a, Some(s.series)).await;
+    drain(&db).await;
+    let made = tickets(&db, a, s.series).await;
+    let (date, _, _, moved) = made[1];
+
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    let other = nodes::insert(
+        &mut tx,
+        &NewNode {
+            id: new_id(),
+            node_type: NodeType::Project,
+            key: "HR",
+            fields: NodeFields {
+                key: None,
+                name: "Human resources",
+                description: "",
+                objectives: "",
+                start_date: None,
+                end_date: None,
+                health: domain::hierarchy::Health::OnTrack,
+                owners: &[],
+            },
+            parent: None,
+            created_by: s.admin,
+        },
+    )
+    .await
+    .unwrap()
+    .unwrap()
+    .id;
+    let issue = issues::find(&mut tx, moved).await.unwrap().unwrap();
+    issues::move_to(
+        &mut tx,
+        &issues::Move {
+            id: moved,
+            project_id: other,
+            project_key: "HR",
+            type_id: issue.type_id,
+            status_id: issue.status_id,
+            parent_id: None,
+            fields: &issue.fields,
+        },
+    )
+    .await
+    .unwrap();
+    // The members of the series' project reach it through the series no more.
+    assert_eq!(occurrences::series_of(&mut tx, moved).await.unwrap(), None);
+    tx.commit().await.unwrap();
+    let left = tickets(&db, a, s.series).await;
+    assert!(left.iter().all(|t| t.3 != moved), "{left:?}");
+
+    // Its date is not filled again.
+    queue(&db, a, Some(s.series)).await;
+    drain(&db).await;
+    let after = tickets(&db, a, s.series).await;
+    assert_eq!(after.len(), made.len() - 1);
+    assert!(after.iter().all(|t| t.0 != date), "{after:?}");
+}
+
+#[tokio::test]
+async fn occurrences_moved_before_the_upgrade_leave_their_series_too() {
+    let db = TestDb::new().await;
+    let a = &db.tenant_a;
+    let s = setup(&db, a, "RUN").await;
+    let other = setup(&db, a, "HR").await;
+    set_window(&db, a, 30).await;
+    queue(&db, a, Some(s.series)).await;
+    drain(&db).await;
+    let made = tickets(&db, a, s.series).await;
+    let (date, _, _, moved) = made[1];
+    // As a move left it: in the other project, still in the series.
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    sqlx::query("UPDATE issue SET project_id = $2, key = 'HR-900', key_number = 900 WHERE id = $1")
+        .bind(moved)
+        .bind(other.project)
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    tx.commit().await.unwrap();
+    sqlx::raw_sql(include_str!(
+        "../../../migrations/20270119000003_moved_occurrences.sql"
+    ))
+    .execute(&db.owner_pool)
+    .await
+    .unwrap();
+    let left = tickets(&db, a, s.series).await;
+    assert_eq!(left.len(), made.len() - 1);
+    assert!(left.iter().all(|t| t.3 != moved));
+    queue(&db, a, Some(s.series)).await;
+    drain(&db).await;
+    assert!(tickets(&db, a, s.series).await.iter().all(|t| t.0 != date));
+}

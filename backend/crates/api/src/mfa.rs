@@ -3,15 +3,19 @@
 //!
 //! Enrollment works from a complete session, and from a session at the
 //! `mfa_enrollment` stage (the tenant requires two-step verification and
-//! the member has none): confirming it then completes the session.
+//! the member has none): confirming it then completes the session. A complete
+//! session, which may be a browser left open, or come from an organization's
+//! identity provider, gives the account's password first.
 
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{AppendHeaders, IntoResponse, Response};
 use domain::mfa::{SessionStage, display_backup_code};
-use serde::Serialize;
+use domain::validation::FieldError;
+use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
+use crate::account::check_current_password;
 use crate::auth::{Accept, CodeBody, SessionView, check_code, complete_session};
 use crate::extract::ApiJson;
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
@@ -39,6 +43,17 @@ pub struct StatusView {
     backup_codes_left: i64,
     /// The tenant requires it: it cannot be disabled.
     required_by_policy: bool,
+}
+
+/// `POST /account/mfa/setup` body.
+#[derive(Debug, Default, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = MfaSetupRequest)]
+pub struct SetupBody {
+    /// The account's password. Required, unless the session waits for this
+    /// enrollment (its sign-in just checked it).
+    #[serde(default)]
+    current_password: Option<String>,
 }
 
 /// What an authenticator app needs.
@@ -106,20 +121,43 @@ pub async fn status(mut tx: StagedTenantTx) -> Result<ApiJson<StatusView>, Probl
     summary = "Start enabling two-step verification",
     description = "Draws a new secret, shown as a QR code and as text. It is only enabled once \
                    `POST /account/mfa/confirm` receives a code from the app. Starting again \
-                   replaces the secret.",
+                   replaces the secret. Needs the account's password, except right after the \
+                   sign-in of a member the organization requires to enroll.",
+    request_body = Option<SetupBody>,
     responses(
         (status = 200, description = "The secret to add to the authenticator app", body = SetupView),
+        (status = 400, description = "`validation_failed`: `currentPassword` `required` or `incorrect`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`mfa.already_enabled`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`mfa.already_enabled`, or `account.no_password`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 429, description = "`too_many_requests`: too many incorrect passwords, with `Retry-After`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn setup(
     State(state): State<AppState>,
     mut tx: StagedTenantTx,
+    body: Option<ApiJson<SetupBody>>,
 ) -> Result<ApiJson<SetupView>, Problem> {
     enrolling_or_complete(&tx)?;
     let account = tx.account_id();
+    if infra::mfa::is_enabled(&mut tx, account).await? {
+        return Err(Problem::new(ErrorCode::MfaAlreadyEnabled));
+    }
+    if tx.stage() == SessionStage::Complete {
+        let Some(hash) = infra::accounts::password_hash(&mut tx, account).await? else {
+            return Err(Problem::new(ErrorCode::AccountNoPassword));
+        };
+        let password = body
+            .and_then(|ApiJson(body)| body.current_password)
+            .unwrap_or_default();
+        if password.is_empty() {
+            return Err(Problem::validation(vec![FieldError::new(
+                "currentPassword",
+                "required",
+            )]));
+        }
+        check_current_password(&state.auth, account, password, hash).await?;
+    }
     let email = tx.member().email.clone();
     let secret = infra::mfa::generate_secret();
     let (ciphertext, nonce) = state
@@ -148,7 +186,8 @@ pub async fn setup(
     operation_id = "confirmMfa",
     summary = "Enable two-step verification with a first code",
     description = "A code from the app proves it holds the secret. Answers 8 backup codes, shown \
-                   this once. A session waiting for this enrollment becomes complete (new cookies).",
+                   this once. The session goes on under a new token (new cookies), complete if it was \
+                   waiting for this enrollment.",
     request_body = CodeBody,
     responses(
         (status = 200, description = "Enabled", body = EnabledView),
@@ -181,26 +220,18 @@ pub async fn confirm(
     let member = tx.member().clone();
     let backup_codes = codes.iter().map(|c| display_backup_code(c)).collect();
     tracing::info!(account = %account, "two-step verification enabled");
-    if tx.stage() == SessionStage::MfaEnrollment {
-        let (token, session) = complete_session(auth, &tx).await?;
-        tx.0.commit().await?;
-        let body = EnabledView {
-            backup_codes,
-            session: SessionView::new(&member, &session),
-        };
-        return Ok((
-            AppendHeaders(auth.session_cookies(&token, &session)?),
-            ApiJson(body),
-        )
-            .into_response());
-    }
-    let session = SessionView::new(&member, tx.session()?);
+    // The code proved the second factor: a new token, whatever the stage.
+    let (token, session) = complete_session(auth, &tx).await?;
     tx.0.commit().await?;
-    Ok(ApiJson(EnabledView {
+    let body = EnabledView {
         backup_codes,
-        session,
-    })
-    .into_response())
+        session: SessionView::new(&member, &session),
+    };
+    Ok((
+        AppendHeaders(auth.session_cookies(&token, &session)?),
+        ApiJson(body),
+    )
+        .into_response())
 }
 
 /// `POST /api/v1/account/mfa/disable`.

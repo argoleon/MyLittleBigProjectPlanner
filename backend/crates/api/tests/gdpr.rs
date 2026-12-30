@@ -447,3 +447,29 @@ async fn a_platform_super_admin_erases_a_global_account() {
     assert_problem(status, &body, 409, "account.platform_admin");
     run_jobs(&api, &db).await;
 }
+
+#[tokio::test]
+async fn an_export_asked_through_an_organizations_provider_names_no_other() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let (member, _, _) = member_of_both(&api, &db).await;
+    let sso = open(
+        &api,
+        member.account_id,
+        &db.tenant_a,
+        Proof {
+            second_factor: false,
+            sso: true,
+        },
+    )
+    .await;
+    let (status, export) = send(call(&api, &db.tenant_a, &sso, Method::POST, "/api/v1/me/exports")).await;
+    assert_eq!(status, 202, "{export}");
+    run_jobs(&api, &db).await;
+    let path = format!("/api/v1/me/exports/{}/file", export["id"].as_str().unwrap());
+    let (status, data) = send(call(&api, &db.tenant_a, &sso, Method::GET, &path)).await;
+    assert_eq!(status, 200, "{data}");
+    let memberships = data["memberships"].as_array().unwrap();
+    assert_eq!(memberships.len(), 1);
+    assert_eq!(memberships[0]["tenant"]["id"], db.tenant_a.id.to_string());
+}
