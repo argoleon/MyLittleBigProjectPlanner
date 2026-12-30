@@ -4,6 +4,9 @@
 # seconds and never reaches the ClamAV mirrors. Production runs the full
 # image (deploy/compose.yaml).
 FROM clamav/clamav:1.5_base
+# As in production (deploy/compose.yaml): a file not looked into to the end is
+# reported. /init does not read CLAMD_CONF_* when given an argument.
+RUN echo "AlertExceedsMax yes" >> /etc/clamav/clamd.conf
 COPY dev/clamav/test.hdb /var/lib/clamav/test.hdb
 # An argument starting with "-" makes the image's /init run clamd at once.
 # Without it, /init downloads the official databases first whenever

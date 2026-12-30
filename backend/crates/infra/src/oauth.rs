@@ -388,7 +388,8 @@ pub async fn find_refresh_token(
 ) -> Result<Option<RefreshToken>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
-        SELECT r.id, r.grant_id, r.family_id, g.account_id, g.client_id AS client, r.scopes, r.audience,
+        SELECT r.id, r.grant_id, r.family_id, g.account_id, g.client_id AS client, r.scopes,
+               g.scopes AS granted, r.audience,
                r.expires_at, r.used_at, COALESCE(r.revoked_at, g.revoked_at) AS revoked_at
         FROM oauth_refresh_token r JOIN oauth_grant g ON g.id = r.grant_id
         WHERE r.token_hash = $1
@@ -404,12 +405,23 @@ pub async fn find_refresh_token(
         family_id: row.family_id,
         account_id: row.account_id,
         client: row.client,
-        scopes: scopes_of(&row.scopes),
+        scopes: still_granted(&row.scopes, &row.granted),
         audience: audience_of(&row.audience),
         expires_at: row.expires_at,
         used_at: row.used_at,
         revoked_at: row.revoked_at,
     }))
+}
+
+/// The scopes of a token its grant still holds: a member who authorizes the
+/// application again with fewer narrows the tokens already issued.
+fn still_granted(token: &[String], granted: &[String]) -> Vec<Scope> {
+    let held: Vec<String> = token
+        .iter()
+        .filter(|scope| granted.contains(scope))
+        .cloned()
+        .collect();
+    scopes_of(&held)
 }
 
 /// Marks the refresh token `id` used: it has been replaced.
@@ -458,7 +470,7 @@ pub async fn find_access_token(
 ) -> Result<Option<AccessToken>, sqlx::Error> {
     let row = sqlx::query!(
         r#"
-        SELECT a.id, a.grant_id, g.account_id, a.scopes, a.audience, a.expires_at,
+        SELECT a.id, a.grant_id, g.account_id, a.scopes, g.scopes AS granted, a.audience, a.expires_at,
                g.last_used_at AS grant_last_used_at
         FROM oauth_access_token a JOIN oauth_grant g ON g.id = a.grant_id
         WHERE a.token_hash = $1 AND a.revoked_at IS NULL AND a.expires_at > $2 AND g.revoked_at IS NULL
@@ -472,7 +484,7 @@ pub async fn find_access_token(
         id: row.id,
         grant_id: row.grant_id,
         account_id: row.account_id,
-        scopes: scopes_of(&row.scopes),
+        scopes: still_granted(&row.scopes, &row.granted),
         audience: audience_of(&row.audience),
         expires_at: row.expires_at,
         grant_last_used_at: row.grant_last_used_at,

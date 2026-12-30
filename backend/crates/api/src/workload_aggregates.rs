@@ -233,6 +233,7 @@ pub async fn team(
             resource_id: None,
             team_id: Some(id),
             node_id: None,
+            visible: None,
             from: first,
             to: last,
         },

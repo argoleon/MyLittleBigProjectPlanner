@@ -17,7 +17,7 @@ Tokens need the `tickets:write` scope; service accounts can run bulk actions too
 
 ## Idempotency
 
-With an `Idempotency-Key` header, a request sent again starts nothing more: it answers the action started first, **as it stands now** (the status code of the first answer, `Idempotent-Replayed: true`). The key is the caller's: the same key with another body, or from another member, gets `422 idempotency_key.reused`. Once the action has expired (7 days), the replay answers what was stored.
+With an `Idempotency-Key` header, a request sent again starts nothing more: it answers the action started first, **as it stands now** (the status code of the first answer, `Idempotent-Replayed: true`). The key is the caller's: the same key with another body gets `422 idempotency_key.reused`, and from another member it is another key. Once the action has expired (7 days), the replay answers what was stored.
 
 The key is completed in the transaction that opens the action, before any ticket is changed, so a request cut halfway through the synchronous run never leaves the key "in flight": a replay answers the partial report, its `waiting` tickets included.
 

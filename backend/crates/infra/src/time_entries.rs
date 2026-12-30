@@ -137,22 +137,27 @@ pub async fn lock_day(conn: &mut PgConnection, account: Uuid, day: Date) -> Resu
     Ok(())
 }
 
-/// The minutes `account` logged on `day`, all tickets, `except` left out.
+/// The minutes `account` logged on `day`, `except` left out, on the tickets of
+/// `projects` (all when `None`).
 pub async fn logged_on(
     conn: &mut PgConnection,
     account: Uuid,
     day: Date,
     except: Option<Uuid>,
+    projects: Option<&[Uuid]>,
 ) -> Result<i64, sqlx::Error> {
     sqlx::query_scalar!(
         r#"
         SELECT coalesce(sum(minutes), 0)::bigint AS "minutes!"
         FROM time_entry
         WHERE account_id = $1 AND work_date = $2 AND ($3::uuid IS NULL OR id <> $3)
+          AND ($4::uuid[] IS NULL OR EXISTS (
+                  SELECT 1 FROM issue i WHERE i.id = time_entry.issue_id AND i.project_id = ANY ($4)))
         "#,
         account,
         day,
-        except
+        except,
+        projects
     )
     .fetch_one(conn)
     .await

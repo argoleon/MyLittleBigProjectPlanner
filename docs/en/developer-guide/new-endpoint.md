@@ -43,7 +43,7 @@ Every command runs in the dev containers through `just` (nothing runs natively).
 | Validation | `POST` / `PUT` body | 400 `validation_failed` with every field error |
 | Unknown JSON fields | `{"colour": …}` | 400 `invalid_json` (`deny_unknown_fields`) |
 | Creation | `POST` | 201, `Location`, `ETag`, the resource |
-| Idempotency | `Idempotency-Key: <uuid>` on `POST` | Replay: same status, body, `Location`, `ETag`, plus `Idempotent-Replayed: true`. Same key with another body: 422 `idempotency_key.reused`. Keys last 24 hours, per tenant. |
+| Idempotency | `Idempotency-Key: <uuid>` on `POST` | Replay: same status, body, `Location`, `ETag`, plus `Idempotent-Replayed: true`. Same key with another body: 422 `idempotency_key.reused`. Keys last 24 hours and belong to the member or service account who sent them. Look a key up after the permission checks: a replay answers only who may still do it. |
 | Concurrency | `If-Match: "3"` on `PUT` / `DELETE` (required) | 412 `precondition_failed` if the version changed; 428 `precondition_required` without the header |
 | Caching | `If-None-Match: "3"` on `GET` | 304 if unchanged |
 | Pagination | `?limit=50&cursor=…` (limit 1 to 200) | `{"items": [...], "nextCursor": "…" or null}`, in creation order |

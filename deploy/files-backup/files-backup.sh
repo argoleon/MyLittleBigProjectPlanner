@@ -18,8 +18,8 @@
 #   files-backup.sh prune    move the deleted objects and expire them now
 set -eu
 
-FILER="${FILES_BACKUP_FILER:-seaweedfs:8888}"
-FILER_GRPC="${FILES_BACKUP_FILER_GRPC:-seaweedfs:18888}"
+FILER="${FILES_BACKUP_FILER:-seaweedfs-private:8888}"
+FILER_GRPC="${FILES_BACKUP_FILER_GRPC:-seaweedfs-private:18888}"
 RETENTION_DAYS="${FILES_BACKUP_RETENTION_DAYS:-35}"
 CHECK_SECONDS="${FILES_BACKUP_CHECK_SECONDS:-300}"
 # Entries per request when listing the storage.

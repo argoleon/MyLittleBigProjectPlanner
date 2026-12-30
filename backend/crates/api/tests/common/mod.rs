@@ -81,10 +81,16 @@ pub fn offline_auth(tenancy: &Tenancy) -> Auth {
         public_url(tenancy),
         session_settings(),
         data_cipher(),
-        true,
+        LOCAL,
     )
     .unwrap()
 }
+
+/// The test identity provider (Keycloak) is served over plain HTTP, here.
+const LOCAL: infra::http_client::Outbound = infra::http_client::Outbound {
+    allow_http: true,
+    allow_private: true,
+};
 
 /// The key encrypting stored secrets in the tests (32 bytes in base64).
 pub const DATA_KEY: &str = "S2V5IG9mIHRoZSB0ZXN0cywgMzIgYnl0ZXMgbG9uZyE="; // gitleaks:allow
@@ -137,8 +143,7 @@ pub async fn start_on(
         public_url(&tenancy),
         session_settings(),
         data_cipher(),
-        // The test identity provider (Keycloak) is served over plain HTTP.
-        true,
+        LOCAL,
     )
     .unwrap();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

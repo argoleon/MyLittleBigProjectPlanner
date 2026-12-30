@@ -119,17 +119,33 @@ describe('AcceptInvitationPage', () => {
     expect(TestBed.inject(Router).url).toBe('/');
   });
 
-  it('lets an existing account join as it is, and goes to the second factor', async () => {
-    const { reply, text, submit } = await open();
+  it('lets an existing account join as it is, and sends it to sign in', async () => {
+    const { reply, text, root, submit } = await open();
     await reply('/api/v1/auth/invitation', { ...PREVIEW, newAccount: false });
     expect(text('.hint')).toContain('You already have an account with this email');
     await submit();
     const accepted = await reply('/api/v1/auth/invitation/accept', {
       accountType: 'internal',
       ssoRequired: false,
-      session: { ...SESSION, stage: 'mfa_challenge' },
+      session: null,
     });
     expect(accepted.request.body).toEqual({ token: 't1' });
+    expect(text('[role="status"]')).toBe('You joined Acme Industrie. Sign in with your usual account to open it.');
+    expect(root().querySelector('a.link')?.getAttribute('href')).toBe('/sign-in');
+  });
+
+  it('takes a new account to the two-step verification its organization requires', async () => {
+    const { reply, fill, submit } = await open();
+    await reply('/api/v1/auth/invitation', PREVIEW);
+    fill('displayName', 'Camille Martin');
+    fill('password', 'a long enough passphrase');
+    fill('confirmation', 'a long enough passphrase');
+    await submit();
+    await reply('/api/v1/auth/invitation/accept', {
+      accountType: 'internal',
+      ssoRequired: false,
+      session: { ...SESSION, stage: 'mfa_challenge' },
+    });
     expect(TestBed.inject(Router).url).toBe('/sign-in/verify');
   });
 

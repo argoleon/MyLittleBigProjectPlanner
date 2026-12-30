@@ -56,10 +56,10 @@ verified="$(files_metrics | sed -n 's/^mlbpp_files_backup_verified_timestamp_sec
 pass "the canary written to the storage reached the backup"
 bucket="${S3_BUCKET:-mlbpp-attachments}"
 key="backup-test/$(date +%s%N)"
-curl_backend -o /dev/null -F "file=@/etc/hostname" "http://seaweedfs:8888/buckets/$bucket/$key"
+curl_storage -o /dev/null -F "file=@/etc/hostname" "http://seaweedfs-private:8888/buckets/$bucket/$key"
 copied() { compose exec -T files-backup test -f "/data/mirror/$bucket/$key"; }
 wait_until "an object written to the storage reaches the backup" 60 copied
-curl_backend -o /dev/null -X DELETE "http://seaweedfs:8888/buckets/$bucket/$key"
+curl_storage -o /dev/null -X DELETE "http://seaweedfs-private:8888/buckets/$bucket/$key"
 sleep 3
 compose exec -T files-backup test -f "/data/mirror/$bucket/$key" || fail "the deletion reached the backup at once"
 compose exec -T files-backup /etc/mlbpp/files-backup.sh prune > /dev/null || fail "the prune failed"

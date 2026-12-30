@@ -3,6 +3,18 @@
     <h1 class="title">{{ 'oauth.consent.invalidTitle' | transloco }}</h1>
     <ui-error-state [error]="authorization.error()" [retryable]="false" [headingLevel]="2" />
     <p class="hint">{{ 'oauth.consent.invalidHint' | transloco }}</p>
+  } @else if (authorization.hasValue() && authorization.value().redirectTo && authorization.value().client?.dynamic) {
+    @let refused = authorization.value();
+    <h1 class="title">{{ 'oauth.consent.invalidTitle' | transloco }}</h1>
+    <p class="returns">
+      {{ 'oauth.consent.refusedReturn' | transloco: { client: refused.client!.name, host: refused.client!.returnsTo } }}
+      <span class="self-registered">{{ 'oauth.consent.selfRegistered' | transloco }}</span>
+    </p>
+    <div class="actions">
+      <button matButton="outlined" type="button" class="go-back" (click)="goBack(refused.redirectTo!)">
+        {{ 'oauth.consent.goBack' | transloco }}
+      </button>
+    </div>
   } @else if (!authorization.hasValue() || authorization.value().redirectTo) {
     <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
   } @else {

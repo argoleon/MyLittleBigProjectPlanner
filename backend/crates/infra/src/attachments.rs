@@ -411,7 +411,8 @@ pub enum Scanned {
     Clean { deduplicated: bool, thumbnail: bool },
     /// The signature the antivirus found.
     Infected(String),
-    /// Missing, or not the size announced.
+    /// Missing, not the size announced, or beyond what the antivirus looks
+    /// into.
     Rejected,
     /// Not waiting for a scan (scanned already, removed): nothing done.
     Skipped,
@@ -563,8 +564,12 @@ pub async fn scan(
     if read != declared {
         return refuse(conn, id, &keys, None).await;
     }
-    if let crate::antivirus::Verdict::Infected(signature) = verdict {
-        return refuse(conn, id, &keys, Some(signature)).await;
+    match verdict {
+        crate::antivirus::Verdict::Clean => {}
+        crate::antivirus::Verdict::Infected(signature) => {
+            return refuse(conn, id, &keys, Some(signature)).await;
+        }
+        crate::antivirus::Verdict::Unscanned => return refuse(conn, id, &keys, None).await,
     }
     keys.forget_upload(conn).await?;
 

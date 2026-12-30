@@ -95,7 +95,7 @@ compose up -d --wait --no-deps seaweedfs
 # shellcheck disable=SC2016 # expanded in the container
 compose run --rm --no-deps -T --entrypoint sh files-backup -c '
     set -e
-    copy() { weed filer.copy -c 16 "$1" http://seaweedfs:8888/buckets/ > /dev/null; }
+    copy() { weed filer.copy -c 16 "$1" http://seaweedfs-private:8888/buckets/ > /dev/null; }
     for bucket in /data/mirror/*; do
         [ "$(basename "$bucket")" = mlbpp-backup-canary ] || copy "$bucket"
     done

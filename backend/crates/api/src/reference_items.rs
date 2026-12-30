@@ -7,6 +7,7 @@
 //! | Convention | Where |
 //! | --- | --- |
 //! | Tenant isolation | every handler takes a [`TenantTx`] |
+//! | Permissions | [`create`], [`update`], [`delete`]: `require_…` first |
 //! | Validation with field errors | [`create`], [`update`] via `domain::reference_item::validate` |
 //! | Problem Details errors | every `Err(Problem)` |
 //! | `Idempotency-Key` | [`create`] |
@@ -30,6 +31,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 
+use crate::configs::require_config_admin;
 use crate::etag::{etag, if_none_match, require_if_match};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::fields::FieldSelection;
@@ -264,7 +266,7 @@ fn conflict_problem(conflict: WriteConflict) -> Problem {
         (status = 415, description = "Body is not JSON", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`Idempotency-Key` already used for another request", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`: missing or wrong `X-CSRF-Token`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: tenant and configuration administrators only, or `csrf.invalid`: missing or wrong `X-CSRF-Token`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn create(
@@ -274,6 +276,8 @@ pub async fn create(
     ApiQuery(params): ApiQuery<FieldsParam>,
     ApiJson(body): ApiJson<ReferenceItemBody>,
 ) -> Result<Response, Problem> {
+    // Who may write, before anything else.
+    require_config_admin(&tx)?;
     let fields = FieldSelection::parse(params.fields.as_deref(), FIELDS, DEFAULT_FIELDS)?;
     let language = Language::of(&tx, &accept);
 
@@ -455,7 +459,7 @@ pub async fn list(
         (status = 412, description = "The item changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`: missing or wrong `X-CSRF-Token`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: tenant and configuration administrators only, or `csrf.invalid`: missing or wrong `X-CSRF-Token`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn update(
@@ -467,6 +471,7 @@ pub async fn update(
     ApiJson(body): ApiJson<ReferenceItemBody>,
 ) -> Result<Response, Problem> {
     let fields = FieldSelection::parse(params.fields.as_deref(), FIELDS, DEFAULT_FIELDS)?;
+    require_config_admin(&tx)?;
     let if_match = require_if_match(&headers)?;
     let language = Language::of(&tx, &accept);
 
@@ -502,7 +507,7 @@ pub async fn update(
         (status = 412, description = "The item changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`csrf.invalid`: missing or wrong `X-CSRF-Token`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: tenant and configuration administrators only, or `csrf.invalid`: missing or wrong `X-CSRF-Token`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn delete(
@@ -510,6 +515,7 @@ pub async fn delete(
     headers: HeaderMap,
     ApiPath(id): ApiPath<Uuid>,
 ) -> Result<Response, Problem> {
+    require_config_admin(&tx)?;
     let if_match = require_if_match(&headers)?;
     repo::delete(&mut tx, id, if_match.versions())
         .await?

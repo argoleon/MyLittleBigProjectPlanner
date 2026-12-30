@@ -10,7 +10,7 @@
 #
 # The development environment (compose.dev.yaml) keeps the plain image.
 
-ARG POSTGRES_IMAGE=postgres:18
+ARG POSTGRES_IMAGE=postgres:18@sha256:6ffe8a1f493d046f17c6ba72238347d9b9c63bf90d1dd385ecee394942eaf8bc
 
 FROM ${POSTGRES_IMAGE}
 LABEL org.opencontainers.image.title="mlbpp-postgres" \

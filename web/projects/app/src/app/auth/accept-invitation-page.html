@@ -9,7 +9,7 @@
     <p class="message info" role="status">
       {{ 'auth.acceptInvitation.' + outcome | transloco: { tenant: invitation()?.tenantName ?? '' } }}
     </p>
-    @if (outcome === 'sso') {
+    @if (outcome !== 'external') {
       <a class="link" routerLink="/sign-in">{{ 'auth.acceptInvitation.signIn' | transloco }}</a>
     }
   } @else if (invitation(); as invitation) {

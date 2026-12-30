@@ -197,7 +197,7 @@ async fn enabling_mfa_shows_a_qr_code_and_eight_backup_codes_once() {
     assert_eq!(status, 200, "{enabled}");
     let codes = enabled["backupCodes"].as_array().unwrap();
     assert_eq!(codes.len(), 8);
-    assert!(codes.iter().all(|c| c.as_str().unwrap().len() == 11), "{codes:?}");
+    assert!(codes.iter().all(|c| c.as_str().unwrap().len() == 23), "{codes:?}");
     assert_eq!(enabled["session"]["stage"], "complete");
 
     let (_, state) = send(call(

@@ -629,7 +629,12 @@ async fn an_unreachable_provider_is_reported_by_the_test() {
         (status, problem["code"].as_str()),
         (502, Some("oidc_provider.unreachable"))
     );
-    assert!(problem["detail"].is_string());
+    // Without what the network answered, which would map it.
+    let detail = problem["detail"].as_str().unwrap();
+    assert!(
+        !detail.contains("127.0.0.1") && !detail.contains("onnect"),
+        "{detail}"
+    );
 }
 
 #[tokio::test]

@@ -203,15 +203,18 @@ async fn entries_are_logged_listed_totalled_changed_and_deleted() {
 
     // A member's day sums every ticket, the entry changed left out.
     let day = date!(2026 - 11 - 09);
-    assert_eq!(repo::logged_on(&mut tx, camille, day, None).await.unwrap(), 180);
     assert_eq!(
-        repo::logged_on(&mut tx, camille, day, Some(second.id))
+        repo::logged_on(&mut tx, camille, day, None, None).await.unwrap(),
+        180
+    );
+    assert_eq!(
+        repo::logged_on(&mut tx, camille, day, Some(second.id), None)
             .await
             .unwrap(),
         90
     );
     assert_eq!(
-        repo::logged_on(&mut tx, camille, date!(2026 - 11 - 10), None)
+        repo::logged_on(&mut tx, camille, date!(2026 - 11 - 10), None, None)
             .await
             .unwrap(),
         0
@@ -387,7 +390,7 @@ async fn entries_stay_in_their_tenant() {
         Totals::default()
     );
     assert_eq!(
-        repo::logged_on(&mut tx, a_admin, date!(2026 - 11 - 06), None)
+        repo::logged_on(&mut tx, a_admin, date!(2026 - 11 - 06), None, None)
             .await
             .unwrap(),
         0

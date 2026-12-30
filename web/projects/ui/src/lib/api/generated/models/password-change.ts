@@ -9,7 +9,13 @@ export interface PasswordChange {
   currentPassword: string;
 
   /**
-   * 12 to 128 characters, different from the email.
+   * 12 to 128 characters, different from the email, not a common one.
    */
   newPassword: string;
+
+  /**
+   * Also revoke the account's API tokens and the applications it
+   * authorized, in every tenant.
+   */
+  revokeAccess?: boolean;
 }

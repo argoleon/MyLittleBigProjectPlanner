@@ -316,8 +316,10 @@ pub async fn scan(
     if bytes.len() != declared {
         return refuse(conn, &logo, None).await;
     }
-    if let crate::antivirus::Verdict::Infected(signature) = verdict {
-        return refuse(conn, &logo, Some(signature)).await;
+    match verdict {
+        crate::antivirus::Verdict::Clean => {}
+        crate::antivirus::Verdict::Infected(signature) => return refuse(conn, &logo, Some(signature)).await,
+        crate::antivirus::Verdict::Unscanned => return refuse(conn, &logo, None).await,
     }
     let Some(kind) = ImageKind::sniff(&bytes).filter(|k| domain::portal_branding::logo_kind_accepted(*k))
     else {

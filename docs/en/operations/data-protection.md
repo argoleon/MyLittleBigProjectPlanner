@@ -12,7 +12,7 @@ What the application keeps, for how long, and what the operator must know to ans
 | Technical logs, which hold client IP addresses | 6 months by default in Loki (profile `observability`), then deleted; on the host, rotated by size | `LOG_RETENTION`; `LOG_MAX_SIZE`, `LOG_MAX_FILES` |
 | Traces and metrics | 14 and 15 days (profile `observability`) | `TRACE_RETENTION`, `PROMETHEUS_RETENTION` |
 | Rate limits and sign-in attempts per address (Valkey) | The time of their window, one hour at most | |
-| Sessions (Valkey) | Until they end: 8 hours idle, 7 days at most | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
+| Sessions (Valkey) | Until they end: 8 hours idle, 3 days at most | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
 | Personal data exports | 15 minutes | |
 | List exports (CSV, Excel) | 24 hours | |
 | Database backups | `BACKUP_RETENTION_FULL` weeks (4), plus up to a week | `BACKUP_RETENTION_FULL` |

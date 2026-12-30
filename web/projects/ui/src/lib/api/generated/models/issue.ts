@@ -40,6 +40,12 @@ export interface Issue {
   dueDate: (string | null);
 
   /**
+   * `true` when reported by someone outside the organization, a requester
+   * of its portals with or without an account; absent otherwise.
+   */
+  externalReporter?: boolean;
+
+  /**
    * The custom fields that hold a value, in the order of the
    * configuration.
    */

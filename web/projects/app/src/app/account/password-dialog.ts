@@ -2,6 +2,7 @@ import { Component, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormBuilder, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
+import { MatCheckboxModule } from '@angular/material/checkbox';
 import { MatDialogModule, MatDialogRef } from '@angular/material/dialog';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
@@ -19,11 +20,20 @@ export function repeatsNewPassword(confirmation: AbstractControl): ValidationErr
 
 /**
  * Changes the password with the current one. The other sessions of the
- * account end; this one stays. Closes with `true` once changed.
+ * account end; this one stays. The API tokens and authorized applications go
+ * on, unless asked otherwise. Closes with `true` once changed.
  */
 @Component({
   selector: 'app-password-dialog',
-  imports: [MatButtonModule, MatDialogModule, MatFormFieldModule, MatInputModule, ReactiveFormsModule, TranslocoPipe],
+  imports: [
+    MatButtonModule,
+    MatCheckboxModule,
+    MatDialogModule,
+    MatFormFieldModule,
+    MatInputModule,
+    ReactiveFormsModule,
+    TranslocoPipe,
+  ],
   styleUrl: '../admin/provider-dialog.scss',
   template: `
     <h2 mat-dialog-title>{{ 'account.password.title' | transloco }}</h2>
@@ -63,6 +73,7 @@ export function repeatsNewPassword(confirmation: AbstractControl): ValidationErr
             <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
           }
         </mat-form-field>
+        <mat-checkbox formControlName="revokeAccess">{{ 'account.password.revokeAccess' | transloco }}</mat-checkbox>
       </mat-dialog-content>
       <mat-dialog-actions align="end">
         <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
@@ -80,6 +91,7 @@ export class PasswordDialog {
     currentPassword: ['', Validators.required],
     newPassword: ['', [Validators.required, Validators.minLength(PASSWORD_MIN_CHARS)]],
     confirmation: ['', [Validators.required, repeatsNewPassword]],
+    revokeAccess: false,
   });
   protected readonly saving = signal(false);
   protected readonly errorKey = signal<string | null>(null);
@@ -98,9 +110,9 @@ export class PasswordDialog {
     }
     this.saving.set(true);
     this.errorKey.set(null);
-    const { currentPassword, newPassword } = this.form.getRawValue();
+    const { currentPassword, newPassword, revokeAccess } = this.form.getRawValue();
     try {
-      await this.api.invoke(changeMyPassword, { body: { currentPassword, newPassword } });
+      await this.api.invoke(changeMyPassword, { body: { currentPassword, newPassword, ...(revokeAccess ? { revokeAccess } : {}) } });
       this.dialogRef.close(true);
     } catch (error) {
       this.showError(error);

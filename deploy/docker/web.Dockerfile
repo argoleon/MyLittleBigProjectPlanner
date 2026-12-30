@@ -8,8 +8,8 @@
 #
 #   docker build -f deploy/docker/web.Dockerfile -t mlbpp-web .
 
-ARG NODE_IMAGE=node:24-trixie
-ARG RUNTIME_IMAGE=nginx:1.30-alpine
+ARG NODE_IMAGE=node:24-trixie@sha256:d1ad65ef0c4244223de9fb5fb5752cf756231585484fd1de67e1d66e156ca4c5
+ARG RUNTIME_IMAGE=nginx:1.30-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
 
 FROM ${NODE_IMAGE} AS build
 WORKDIR /src/web

@@ -79,6 +79,12 @@ pub struct CommentView {
     /// `null` otherwise.
     #[schema(required = true)]
     anonymous_requester: Option<crate::issues::AnonymousRequesterView>,
+    /// `true` when written by someone outside the organization, a requester
+    /// of its portals with or without an account; absent otherwise, and on
+    /// the answers to a comment just written.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    #[schema(required = false)]
+    external: bool,
     visibility: VisibilityView,
     /// Written by a workflow transition (its "add a comment").
     by_transition: bool,
@@ -147,6 +153,7 @@ fn view(comment: Comment, acting: &Acting) -> CommentView {
             comment.anonymous_requester_id,
             comment.anonymous_requester_email,
         ),
+        external: comment.anonymous_requester_id.is_some(),
         visibility: comment.visibility.into(),
         by_transition: comment.source == Source::Transition,
         content: comment.content,
@@ -230,8 +237,18 @@ pub async fn list(
     let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
     let acting = acting(&state, &mut tx, &project).await?;
     let comments = repo::of_issue(&mut tx, issue.id, false).await?;
+    let mut authors: Vec<Uuid> = comments.iter().filter_map(|c| c.author_id).collect();
+    authors.sort_unstable();
+    authors.dedup();
+    let external = infra::memberships::external_among(&mut tx, &authors).await?;
     tx.commit().await?;
-    Ok(ApiJson(comments.into_iter().map(|c| view(c, &acting)).collect()))
+    let views = comments.into_iter().map(|comment| {
+        let outside = comment.author_id.is_some_and(|id| external.contains(&id));
+        let mut view = view(comment, &acting);
+        view.external |= outside;
+        view
+    });
+    Ok(ApiJson(views.collect()))
 }
 
 /// `POST /api/v1/issues/{idOrKey}/comments`: idempotent with `Idempotency-Key`.

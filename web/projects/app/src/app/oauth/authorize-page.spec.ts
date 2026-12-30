@@ -149,6 +149,26 @@ describe('AuthorizePage', () => {
     expect(leave).toHaveBeenCalledWith(`${REQUEST.redirect_uri}?error=invalid_request&state=xyz`);
   });
 
+  it('asks before going back to an application that registered itself', async () => {
+    const { reply, root, text, click, leave } = await open();
+    const redirectTo = `${REQUEST.redirect_uri}?error=invalid_request&state=xyz`;
+    await reply('/api/v1/oauth/authorization', { redirectTo, client: VIEW.client });
+    expect(leave).not.toHaveBeenCalled();
+    expect(text('h1')).toBe('This authorization request cannot be accepted');
+    expect(text('.returns')).toContain('claude.ai');
+    expect(root().querySelector('button.approve')).toBeNull();
+    expect(await axeViolations(root())).toEqual([]);
+    await click(root().querySelector('button.go-back'));
+    expect(leave).toHaveBeenCalledWith(redirectTo);
+  });
+
+  it('goes straight back to an application an admin registered', async () => {
+    const { reply, leave } = await open();
+    const redirectTo = `${REQUEST.redirect_uri}?error=invalid_request&state=xyz`;
+    await reply('/api/v1/oauth/authorization', { redirectTo, client: { ...VIEW.client, dynamic: false } });
+    expect(leave).toHaveBeenCalledWith(redirectTo);
+  });
+
   it('never sends a member to an address the application did not register', async () => {
     const { reply, text, root, leave } = await open();
     await reply('/api/v1/oauth/authorization', problem(400, 'oauth.invalid_redirect_uri'), 400);

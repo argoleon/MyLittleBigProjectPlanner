@@ -290,18 +290,25 @@ pub async fn consume_password_reset(
     .await
 }
 
-/// Ends the unused password resets of `account_id` (its password just
-/// changed: older links must not work any more).
-pub async fn revoke_password_resets(conn: &mut PgConnection, account_id: Uuid) -> Result<u64, sqlx::Error> {
-    let done = sqlx::query!(
-        r#"
-        UPDATE password_reset
-        SET used_at = now(), version = version + 1
-        WHERE account_id = $1 AND used_at IS NULL
-        "#,
+/// Ends the unused password resets of `account_id`, a member of the current
+/// tenant, in every tenant (its password just changed: older links must not
+/// work any more).
+pub async fn revoke_password_resets(conn: &mut PgConnection, account_id: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT app_revoke_password_resets($1) AS "revoked!""#,
         account_id
     )
-    .execute(conn)
-    .await?;
-    Ok(done.rows_affected())
+    .fetch_one(conn)
+    .await
+}
+
+/// Revokes the personal API tokens of `account_id`, a member of the current
+/// tenant, and the applications it authorized, in every tenant; how many.
+pub async fn revoke_access(conn: &mut PgConnection, account_id: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"SELECT app_revoke_account_access($1) AS "revoked!""#,
+        account_id
+    )
+    .fetch_one(conn)
+    .await
 }

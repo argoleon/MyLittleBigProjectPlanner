@@ -498,6 +498,7 @@ async fn saturating_a_portal_answers_429_there_only() {
             state.with_portal_quota(QuotaDefaults {
                 portal: 3,
                 tenant: 100,
+                ..QuotaDefaults::default()
             }),
             settings,
         )
@@ -575,6 +576,7 @@ async fn the_portals_of_a_tenant_share_its_quota_and_a_portal_may_set_its_own() 
             state.with_portal_quota(QuotaDefaults {
                 portal: 100,
                 tenant: 4,
+                ..QuotaDefaults::default()
             }),
             settings,
         )
@@ -638,4 +640,60 @@ async fn the_portals_of_a_tenant_share_its_quota_and_a_portal_may_set_its_own() 
         .await
         .unwrap();
     assert_eq!(internal.status(), 200);
+}
+
+#[tokio::test]
+async fn an_address_over_its_quota_leaves_the_portal_to_the_others() {
+    let db = TestDb::new().await;
+    let api = common::start_with(&db, multi(), |state, settings| {
+        api::app(
+            state.with_portal_quota(QuotaDefaults {
+                portal: 6,
+                tenant: 100,
+                address: 3,
+            }),
+            settings,
+        )
+    })
+    .await;
+    let a = &db.tenant_a;
+    let id = portal(&api, a, "first", "FST").await;
+    publish(&api, a, &id, true).await;
+    at_the_start_of_a_window().await;
+
+    let from = |address: &str, path: &str| visitor(&api, a, path).header("x-forwarded-for", address);
+    // On any portal, known or not.
+    for (path, status) in [
+        ("/api/v1/portal/first/branding", 200),
+        ("/api/v1/portal/nowhere/branding", 404),
+        ("/api/v1/portal/first/branding", 200),
+    ] {
+        let response = from("192.0.2.1", path).send().await.unwrap();
+        assert_eq!(response.status(), status, "{path}");
+        assert_eq!(header(&response, "ratelimit-limit"), "3");
+    }
+    // Refused, however much it insists, without using up the portal's.
+    for _ in 0..10 {
+        let refused = from("192.0.2.1", "/api/v1/portal/first/branding")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(refused.status(), 429);
+        assert_eq!(header(&refused, "ratelimit-limit"), "3");
+        assert!(header(&refused, "retry-after").parse::<u64>().unwrap() <= 60);
+    }
+    // What the visitor claims before the proxy's own entry changes nothing.
+    let disguised = from("198.51.100.9, 192.0.2.1", "/api/v1/portal/first/branding")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(disguised.status(), 429);
+    // Another address: two requests of the portal's six were counted.
+    for _ in 0..3 {
+        let other = from("192.0.2.2", "/api/v1/portal/first/branding")
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(other.status(), 200);
+    }
 }

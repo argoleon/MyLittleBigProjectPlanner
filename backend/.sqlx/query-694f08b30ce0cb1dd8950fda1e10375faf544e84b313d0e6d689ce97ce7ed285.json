@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE idempotency_key\n        SET response_status = $2, response_body = $3, response_location = $4, response_etag = $5\n        WHERE key = $1\n          AND owner_id = coalesce(app_current_account(), '00000000-0000-0000-0000-000000000000')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int2",
+        "Jsonb",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "694f08b30ce0cb1dd8950fda1e10375faf544e84b313d0e6d689ce97ce7ed285"
+}

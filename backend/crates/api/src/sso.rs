@@ -408,7 +408,7 @@ pub async fn create_provider(
 ) -> Result<Response, Problem> {
     require_tenant_admin(&tx)?;
     let input = body.input();
-    validate_provider(&input, true, state.auth.oidc_allow_http).map_err(Problem::validation)?;
+    validate_provider(&input, true, state.auth.outbound.allow_http).map_err(Problem::validation)?;
     let id = infra::id::new_id();
     let secret = input.client_secret.as_deref().unwrap_or_default();
     let (ciphertext, nonce) = state
@@ -523,7 +523,7 @@ pub async fn update_provider(
     require_tenant_admin(&tx)?;
     let if_match = require_if_match(&headers)?;
     let input = body.input();
-    validate_provider(&input, false, state.auth.oidc_allow_http).map_err(Problem::validation)?;
+    validate_provider(&input, false, state.auth.outbound.allow_http).map_err(Problem::validation)?;
     let encrypted = match &input.client_secret {
         Some(secret) => Some(
             state
@@ -602,7 +602,7 @@ pub async fn delete_provider(
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such provider in this tenant", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 502, description = "`oidc_provider.unreachable`, with the reason in `detail`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 502, description = "`oidc_provider.unreachable`; the reason is in the logs of the server", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
 pub async fn test_provider(
@@ -617,7 +617,12 @@ pub async fn test_provider(
     tx.commit().await?;
     let metadata = infra::oidc::discover(&state.auth.http, &provider.issuer)
         .await
-        .map_err(|e| Problem::new(ErrorCode::OidcProviderUnreachable).with_detail(e.to_string()))?;
+        .map_err(|error| {
+            // The reason stays in the logs: it tells what answers where.
+            tracing::warn!(provider = %id, %error, "OIDC provider test failed");
+            Problem::new(ErrorCode::OidcProviderUnreachable)
+                .with_detail("no valid configuration could be read at this issuer")
+        })?;
     Ok(ApiJson(CheckView {
         issuer: metadata.issuer,
         authorization_endpoint: metadata.authorization_endpoint,

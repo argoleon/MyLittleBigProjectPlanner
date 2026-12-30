@@ -866,9 +866,7 @@ pub async fn create(
     }
     let action = action_of(&body.action)?;
     if let Action::Move { project_key, .. } = &action
-        && infra::nodes::project_of_key(&mut tx, project_key)
-            .await?
-            .is_none()
+        && !sees_project(&mut tx, project_key).await?
     {
         return Err(Problem::validation(vec![FieldError::new(
             "projectKey",
@@ -988,6 +986,15 @@ fn with_location(response: &mut Response, location: &str) {
 /// The answer to a request replayed with its `Idempotency-Key`: the bulk
 /// action it started, as it stands now, with the status first answered.
 /// Once the action expired, what was stored.
+/// Whether `key` is the key of a project the member sees: one hidden from
+/// them does not exist.
+async fn sees_project(tx: &mut TenantTx, key: &str) -> Result<bool, Problem> {
+    let Some(id) = infra::nodes::project_of_key(tx, key).await? else {
+        return Ok(false);
+    };
+    Ok(Sight::of(tx).await?.sees(id))
+}
+
 async fn replay(
     mut tx: TenantTx,
     accept: &AcceptLanguage,

@@ -334,32 +334,39 @@ impl SessionStore {
         Ok(deleted)
     }
 
-    /// Ends the session of `token` (sign-out).
-    pub async fn delete(&self, token: &str) -> Result<(), ValkeyError> {
+    /// Ends the session of `token` (sign-out). Whether it was open: of two
+    /// requests that end it, one only is told so.
+    pub async fn delete(&self, token: &str) -> Result<bool, ValkeyError> {
         let hash = token_hash_hex(token);
         let key = self.session_key(&hash);
         let json: Option<String> = self.valkey.get(&key).await?;
-        match json.and_then(|json| serde_json::from_str::<Session>(&json).ok()) {
-            Some(session) => self.forget(&hash, session.account_id).await,
-            None => {
-                let _: () = self.valkey.del(&key).await?;
-                Ok(())
-            }
+        let removed: i64 = self.valkey.del(&key).await?;
+        if let Some(session) = json.and_then(|json| serde_json::from_str::<Session>(&json).ok()) {
+            let _: () = self
+                .valkey
+                .srem(self.account_key(session.account_id), &hash)
+                .await?;
         }
+        Ok(removed > 0)
     }
 
     /// Ends every session of `account_id`, in every tenant (password reset,
-    /// account erasure). Returns how many were open.
+    /// account erasure), those opened meanwhile included. Returns how many
+    /// were open.
     pub async fn delete_all(&self, account_id: Uuid) -> Result<usize, ValkeyError> {
         let account_key = self.account_key(account_id);
-        let hashes: Vec<String> = self.valkey.smembers(&account_key).await?;
         let mut deleted = 0;
-        for hash in &hashes {
-            let removed: i64 = self.valkey.del(self.session_key(hash)).await?;
-            deleted += usize::try_from(removed).unwrap_or(0);
+        loop {
+            let hashes: Vec<String> = self.valkey.smembers(&account_key).await?;
+            if hashes.is_empty() {
+                return Ok(deleted);
+            }
+            for hash in &hashes {
+                let removed: i64 = self.valkey.del(self.session_key(hash)).await?;
+                deleted += usize::try_from(removed).unwrap_or(0);
+                let _: () = self.valkey.srem(&account_key, hash).await?;
+            }
         }
-        let _: () = self.valkey.del(&account_key).await?;
-        Ok(deleted)
     }
 
     /// Ends the sessions of `account_id` in `tenant_id` only (removed from

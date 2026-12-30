@@ -122,6 +122,10 @@ pub const DEFAULT_PORTAL_LIMIT: u32 = 300;
 /// Default requests a minute to all the portals of a tenant
 /// (`PORTAL_TENANT_RATE_LIMIT_PER_MINUTE`).
 pub const DEFAULT_TENANT_LIMIT: u32 = 1000;
+/// Default requests a minute to portals from one address
+/// (`PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE`): under a portal's own limit, so
+/// that one visitor never uses it up for the others.
+pub const DEFAULT_ADDRESS_LIMIT: u32 = 120;
 /// The window of the counters.
 pub const QUOTA_WINDOW_SECS: u64 = 60;
 
@@ -138,6 +142,8 @@ pub struct QuotaDefaults {
     pub portal: u32,
     /// Of all the portals of a tenant together.
     pub tenant: u32,
+    /// Of one address, on every portal.
+    pub address: u32,
 }
 
 impl Default for QuotaDefaults {
@@ -145,6 +151,7 @@ impl Default for QuotaDefaults {
         Self {
             portal: DEFAULT_PORTAL_LIMIT,
             tenant: DEFAULT_TENANT_LIMIT,
+            address: DEFAULT_ADDRESS_LIMIT,
         }
     }
 }
@@ -196,6 +203,23 @@ pub fn quota(portal: u32, tenant: u32, limits: Limits, reset: u64) -> Quota {
     }
 }
 
+/// The quota of a request that made the counter of its address `count` in
+/// this window, `reset` seconds before its end.
+pub const fn address_quota(count: u32, limit: u32, reset: u64) -> Quota {
+    Quota {
+        allowed: count <= limit,
+        limit,
+        remaining: limit.saturating_sub(count),
+        reset,
+    }
+}
+
+/// Of two quotas a request fits in, the one with the fewest requests left.
+#[must_use]
+pub const fn tightest(a: Quota, b: Quota) -> Quota {
+    if a.remaining <= b.remaining { a } else { b }
+}
+
 /// The window an instant `epoch_secs` falls in, and the seconds left in it:
 /// windows are aligned on the minute, the same on every API instance.
 pub const fn window_of(epoch_secs: u64) -> (u64, u64) {
@@ -217,6 +241,25 @@ pub fn portal_of_path(path: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_address_has_a_quota_of_its_own() {
+        let within = address_quota(120, 120, 30);
+        assert!(within.allowed);
+        assert_eq!((within.limit, within.remaining, within.reset), (120, 0, 30));
+        let over = address_quota(121, 120, 30);
+        assert!(!over.allowed);
+        assert_eq!(over.remaining, 0);
+        // One address alone never reaches a portal's default limit.
+        const { assert!(DEFAULT_ADDRESS_LIMIT < DEFAULT_PORTAL_LIMIT) };
+    }
+
+    #[test]
+    fn answers_tell_of_the_quota_with_the_fewest_requests_left() {
+        let (few, many) = (address_quota(9, 10, 30), address_quota(1, 10, 30));
+        assert_eq!(tightest(few, many), few);
+        assert_eq!(tightest(many, few), few);
+    }
 
     fn labels(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
         pairs
@@ -308,6 +351,7 @@ mod tests {
         let defaults = QuotaDefaults {
             portal: 300,
             tenant: 1000,
+            address: 120,
         };
         assert_eq!(
             limits(None, defaults),
@@ -335,7 +379,8 @@ mod tests {
             QuotaDefaults::default(),
             QuotaDefaults {
                 portal: 300,
-                tenant: 1000
+                tenant: 1000,
+                address: 120,
             }
         );
         assert!(valid_limit(1) && valid_limit(100_000));

@@ -14,7 +14,17 @@
 
 name: mlbpp
 
+# Every container starts without any Linux capability and cannot gain one;
+# the few whose entrypoint starts as root list what it needs (`cap_add`).
+x-hardened: &hardened
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+# Entrypoints that give their volume to their own user, then run as it.
+x-drops-to-user: &drops-to-user [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+
 x-restart: &restart
+  <<: *hardened
   restart: unless-stopped
   # Container logs kept on the host, rotated by size. With the observability
   # profile, Loki keeps them for LOG_RETENTION (they hold client IPs: §14).
@@ -46,7 +56,8 @@ services:
 
   traefik:
     <<: *restart
-    image: traefik:v3.7
+    image: traefik:v3.7@sha256:b6dce0b5902ca369f049d44a97f4932856472682764e2572f760694a9e61c968
+    cap_add: [NET_BIND_SERVICE]
     command:
       - --providers.docker=true
       - --providers.docker.exposedbydefault=false
@@ -69,6 +80,9 @@ services:
       - --log.format=json
       - --accesslog=true
       - --accesslog.format=json
+      # Addresses without their parameters: some carry a one-time code or
+      # the signature of a file's address.
+      - --accesslog.fields.queryparameters.defaultmode=drop
     ports:
       - "${HTTP_PORT:-80}:80"
       - "${HTTPS_PORT:-443}:443"
@@ -124,6 +138,7 @@ services:
       PORTAL_ANONYMOUS_HOURLY_LIMIT: ${PORTAL_ANONYMOUS_HOURLY_LIMIT:-5}
       PORTAL_RATE_LIMIT_PER_MINUTE: ${PORTAL_RATE_LIMIT_PER_MINUTE:-300}
       PORTAL_TENANT_RATE_LIMIT_PER_MINUTE: ${PORTAL_TENANT_RATE_LIMIT_PER_MINUTE:-1000}
+      PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE: ${PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE:-120}
       API_TOKEN_RATE_LIMIT_PER_MINUTE: ${API_TOKEN_RATE_LIMIT_PER_MINUTE:-600}
       API_USER_RATE_LIMIT_PER_MINUTE: ${API_USER_RATE_LIMIT_PER_MINUTE:-1200}
       API_ADDRESS_RATE_LIMIT_PER_MINUTE: ${API_ADDRESS_RATE_LIMIT_PER_MINUTE:-300}
@@ -212,6 +227,7 @@ services:
   # it. On the first start, it also creates the first tenant and its platform
   # super admin when BOOTSTRAP_ADMIN_EMAIL is set (docs/en/operations/installation.md).
   migrate:
+    <<: *hardened
     image: ${MLBPP_REGISTRY:-ghcr.io/argoleon}/mlbpp-api:${MLBPP_VERSION:-latest}
     command: ["migrate"]
     environment:
@@ -238,6 +254,7 @@ services:
   # restore (deploy/scripts/restore.sh), or by hand:
   #   docker compose -f deploy/compose.yaml run --rm storage-check
   storage-check:
+    <<: *hardened
     profiles: [tools]
     image: ${MLBPP_REGISTRY:-ghcr.io/argoleon}/mlbpp-api:${MLBPP_VERSION:-latest}
     command: ["storage-check"]
@@ -259,6 +276,7 @@ services:
   postgres:
     <<: *restart
     image: ${MLBPP_REGISTRY:-ghcr.io/argoleon}/mlbpp-postgres:${MLBPP_VERSION:-latest}
+    cap_add: *drops-to-user
     command:
       - postgres
       - -c
@@ -328,7 +346,7 @@ services:
 
   valkey:
     <<: *restart
-    image: valkey/valkey:9.2-alpine
+    image: valkey/valkey:9.2-alpine@sha256:63acba13b60aa26caba528dd1db935fc635607daf043cd49f76162187059784c
     user: valkey
     # The password is written to a configuration file, never to the command line.
     entrypoint: ["sh", "-c"]
@@ -352,7 +370,8 @@ services:
   # FILES_BACKUP_CHECK_SECONDS for the alerts.
   files-backup:
     <<: *restart
-    image: chrislusf/seaweedfs:4.59
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    cap_add: *drops-to-user
     entrypoint: ["/etc/mlbpp/files-backup.sh"]
     environment:
       BACKUP_TIME: ${BACKUP_TIME:-02:00}
@@ -362,7 +381,7 @@ services:
       - ./files-backup:/etc/mlbpp:ro
       - files-backup:/data
       - backup-metrics:/metrics
-    networks: [backend]
+    networks: [storage]
     depends_on:
       seaweedfs:
         condition: service_healthy
@@ -377,12 +396,18 @@ services:
   # S3-compatible file storage (attachments, L05).
   seaweedfs:
     <<: *restart
-    image: chrislusf/seaweedfs:4.59
+    image: chrislusf/seaweedfs:4.59@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    cap_add: *drops-to-user
     command:
       - server
       - -dir=/data
-      - -ip=seaweedfs
-      - -ip.bind=0.0.0.0
+      # The master, the volumes and the filer, which ask for no key, listen
+      # on the storage network only; the others reach the S3 API alone.
+      - -ip=seaweedfs-private
+      - -ip.bind=seaweedfs-private
+      - -s3.ip.bind=0.0.0.0
+      - -s3.port.iceberg=0
+      - -s3.port.lance=0
       - -master.volumeSizeLimitMB=1024
       - -volume.max=0
       - -filer
@@ -395,7 +420,11 @@ services:
     # Edge: browsers upload and download attachments through presigned URLs
     # of the application's own origin, under /<bucket>/ (path style); every
     # request is signed, the storage refuses anonymous ones.
-    networks: [backend, edge]
+    networks:
+      backend:
+      edge:
+      storage:
+        aliases: [seaweedfs-private]
     labels:
       - traefik.enable=true
       - traefik.http.routers.mlbpp-files.rule=${MLBPP_HOST_RULE:-(Host(`${MLBPP_DOMAIN}`) || HostRegexp(`^[a-z0-9-]+[.]${MLBPP_DOMAIN}$`))} && PathPrefix(`/${S3_BUCKET:-mlbpp-attachments}/`)
@@ -412,8 +441,8 @@ services:
       test:
         - CMD-SHELL
         - >-
-          wget -q -O /dev/null http://127.0.0.1:9333/cluster/healthz &&
-          wget -q -O /dev/null http://127.0.0.1:8888/ &&
+          wget -q -O /dev/null http://seaweedfs-private:9333/cluster/healthz &&
+          wget -q -O /dev/null http://seaweedfs-private:8888/ &&
           wget -q -O /dev/null http://127.0.0.1:8333/healthz
       interval: 5s
       timeout: 5s
@@ -424,7 +453,12 @@ services:
   # first start: allow a few minutes.
   clamav:
     <<: *restart
-    image: clamav/clamav:1.5
+    image: clamav/clamav:1.5@sha256:46eb6eaa5c37f92e472b9347090a5bb09f6d2ed57a0fce36af0843ddea98eddd
+    cap_add: *drops-to-user
+    environment:
+      # A file clamd cannot look into to the end (nested too deep, too large
+      # once unpacked) is reported, and refused by the worker.
+      CLAMD_CONF_AlertExceedsMax: "yes"
     volumes:
       - clamav-db:/var/lib/clamav
     networks: [backend]
@@ -439,8 +473,10 @@ services:
 
   # Creates Keycloak's database and role in the shared PostgreSQL, idempotently.
   keycloak-db-init:
+    <<: *hardened
     profiles: [sso]
     image: ${MLBPP_REGISTRY:-ghcr.io/argoleon}/mlbpp-postgres:${MLBPP_VERSION:-latest}
+    cap_add: [DAC_OVERRIDE]
     entrypoint: ["bash", "-c"]
     command:
       - |
@@ -464,7 +500,7 @@ services:
   keycloak:
     <<: *restart
     profiles: [sso]
-    image: quay.io/keycloak/keycloak:26.8
+    image: quay.io/keycloak/keycloak:26.8@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
     entrypoint: ["bash", "-c"]
     command:
       - |
@@ -509,7 +545,7 @@ services:
   prometheus:
     <<: *restart
     profiles: [observability]
-    image: prom/prometheus:v3.17.0
+    image: prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
     command:
       - --config.file=/etc/prometheus/prometheus.yml
       - --storage.tsdb.path=/prometheus
@@ -533,7 +569,7 @@ services:
   alertmanager:
     <<: *restart
     profiles: [observability]
-    image: prom/alertmanager:v0.35.1
+    image: prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
     entrypoint: ["/bin/sh", "/etc/mlbpp/alertmanager.sh"]
     environment:
       ALERT_EMAIL_TO: ${ALERT_EMAIL_TO:-}
@@ -553,7 +589,7 @@ services:
   loki:
     <<: *restart
     profiles: [observability]
-    image: grafana/loki:3.7.11
+    image: grafana/loki:3.7.11@sha256:4c86f2ad5003304c8da84d29da2279b04eb999d716f8089c88e4fa4a44b0781e
     command: ["-config.file=/etc/loki/loki.yaml", "-config.expand-env=true"]
     environment:
       # Technical logs hold client IP addresses: limited retention, 6 months
@@ -571,7 +607,9 @@ services:
   alloy:
     <<: *restart
     profiles: [observability]
-    image: grafana/alloy:v1.23.0
+    image: grafana/alloy:v1.23.0@sha256:b209f37fad4426ba7ce4bc9911a5b4db3d369502543558845c7d3699fd48fb74
+    # Runs as root, on a volume of another user.
+    cap_add: [DAC_OVERRIDE]
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
     volumes:
       - ./observability/config.alloy:/etc/alloy/config.alloy:ro
@@ -590,7 +628,7 @@ services:
   tempo:
     <<: *restart
     profiles: [observability]
-    image: grafana/tempo:2.10.11
+    image: grafana/tempo:2.10.11@sha256:e9b87299373f864bcab2ec24e7c65a02569128587f7db375fd2f6d7a0cd2a745
     command: ["-config.file=/etc/tempo/tempo.yaml", "-config.expand-env=true"]
     environment:
       TRACE_RETENTION: ${TRACE_RETENTION:-336h}
@@ -602,7 +640,7 @@ services:
   grafana:
     <<: *restart
     profiles: [observability]
-    image: grafana/grafana:12.4.18
+    image: grafana/grafana:12.4.18@sha256:89a5cff883122647a8e6bedd628d747264cc657c0bdedc04e9e281388bff8dcc
     environment:
       GF_SECURITY_ADMIN_PASSWORD__FILE: /run/secrets/grafana_admin_password
       GF_SERVER_ROOT_URL: https://${MLBPP_DOMAIN}${MLBPP_PUBLIC_PORT:-}/grafana/
@@ -634,6 +672,9 @@ networks:
   edge:
   # Services and their data stores; never exposed.
   backend:
+  # The file storage's own services and its backup (files-backup).
+  storage:
+    internal: true
 
 volumes:
   postgres-data:

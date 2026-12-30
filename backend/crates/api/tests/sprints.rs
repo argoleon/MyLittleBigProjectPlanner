@@ -1514,3 +1514,40 @@ async fn a_sprint_created_again_with_its_key_is_not_duplicated() {
         1
     );
 }
+
+#[tokio::test]
+async fn planning_a_ticket_of_another_project_needs_a_right_there() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "Identity platform", "PLAT").await;
+    let crm = project(&api, t, "Customers", "CRM").await;
+    let own = ticket(&db, t, task(plat, 1, "todo")).await;
+    let foreign = ticket(
+        &db,
+        t,
+        Ticket {
+            key: "CRM",
+            ..task(crm, 1, "todo")
+        },
+    )
+    .await;
+    let board = create_board(&api, t, plat, "Platform Scrum", "scrum").await;
+    let sprint = create_sprint(&api, t, &board, json!({})).await["id"].clone();
+    let (account, session) = member(&db, &api, t).await;
+    grant(&db, &api, t, plat, "Node admin", account).await;
+    grant(&db, &api, t, crm, "Reader", account).await;
+    let path = format!("/api/v1/boards/{board}/backlog/moves");
+    let plan = |issue: Uuid| {
+        send(
+            as_member(&api, t, &session, Method::POST, &path)
+                .json(&json!({"issueId": issue, "sprintId": sprint})),
+        )
+    };
+    assert_eq!(plan(own).await.0, 204);
+    let (status, refused) = plan(foreign).await;
+    assert_problem(status, &refused, 403, "permission.denied");
+    grant(&db, &api, t, crm, "Contributor", account).await;
+    let (status, moved) = plan(foreign).await;
+    assert_eq!(status, 204, "{moved}");
+}

@@ -48,8 +48,12 @@ pub struct PreferencesBody {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PasswordChange {
     current_password: String,
-    /// 12 to 128 characters, different from the email.
+    /// 12 to 128 characters, different from the email, not a common one.
     new_password: String,
+    /// Also revoke the account's API tokens and the applications it
+    /// authorized, in every tenant.
+    #[serde(default)]
+    revoke_access: bool,
 }
 
 /// A session of the signed-in account.
@@ -208,7 +212,7 @@ pub async fn update_preferences(
     responses(
         (status = 204, description = "Changed; the other sessions are ended"),
         (status = 400, description = "`validation_failed`: `currentPassword` `incorrect`, or \
-                                      `newPassword` `too_short`, `too_long`, `same_as_email`", body = ProblemBody, content_type = PROBLEM_JSON),
+                                      `newPassword` `too_short`, `too_long`, `same_as_email`, `too_common`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`account.no_password`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -234,11 +238,19 @@ pub async fn change_password(
         .map_err(|e| Problem::internal(&e))?;
     accounts::set_password(&mut tx, account, &new_hash).await?;
     accounts::revoke_password_resets(&mut tx, account).await?;
+    let revoked = if body.revoke_access {
+        accounts::revoke_access(&mut tx, account).await?
+    } else {
+        0
+    };
     // Before the commit: if it fails, the other sessions merely ended.
-    let ended = auth.sessions.delete_others(account, tx.session_token()?).await?;
+    let kept = tx.session_token()?.to_owned();
+    let ended = auth.sessions.delete_others(account, &kept).await?;
     tx.commit().await?;
+    // Again after it: a sign-in with the former password may have ended since.
+    auth.sessions.delete_others(account, &kept).await?;
     auth.limits.clear(&password_failures_key(account)).await?;
-    tracing::info!(account = %account, sessions_ended = ended, "password changed");
+    tracing::info!(account = %account, sessions_ended = ended, access_revoked = revoked, "password changed");
     Ok(StatusCode::NO_CONTENT)
 }
 

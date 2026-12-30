@@ -292,22 +292,24 @@ pub async fn heatmap(
         return Err(Problem::validation(vec![FieldError::new("from", "out_of_range")]));
     };
     let include_provisional = params.include_provisional.unwrap_or(true);
+    let sight = Sight::of(&mut tx).await?;
+    let visible = sight.visible();
     let resources = repo::resources(
         &mut tx,
         &Filter {
             resource_id: params.resource_id,
             team_id: params.team_id,
             node_id: params.node_id,
+            visible: visible.as_deref(),
             from: first,
             to: last,
         },
     )
     .await?;
     let sums = sums_of(&mut tx, &resources, scale, &columns).await?;
-    let sight = Sight::of(&mut tx).await?;
-    let hidden = match sight.visible() {
+    let hidden = match &visible {
         None => HashMap::new(),
-        Some(visible) => hidden_of(&mut tx, &resources, scale, &columns, (first, last), &visible).await?,
+        Some(visible) => hidden_of(&mut tx, &resources, scale, &columns, (first, last), visible).await?,
     };
     let tolerance = infra::overload::policy(&mut tx).await?.tolerance_percent;
     tx.commit().await?;

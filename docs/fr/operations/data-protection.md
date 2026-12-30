@@ -12,7 +12,7 @@ Ce que l’application garde, combien de temps, et ce que l’exploitant doit sa
 | Journaux techniques, qui contiennent les adresses IP des clients | 6 mois par défaut dans Loki (profil `observability`), puis supprimés ; sur l’hôte, rotation par taille | `LOG_RETENTION` ; `LOG_MAX_SIZE`, `LOG_MAX_FILES` |
 | Traces et métriques | 14 et 15 jours (profil `observability`) | `TRACE_RETENTION`, `PROMETHEUS_RETENTION` |
 | Limites de débit et tentatives de connexion par adresse (Valkey) | La durée de leur fenêtre, une heure au plus | |
-| Sessions (Valkey) | Jusqu’à leur fin : 8 heures d’inactivité, 7 jours au plus | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
+| Sessions (Valkey) | Jusqu’à leur fin : 8 heures d’inactivité, 3 jours au plus | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
 | Exports de données personnelles | 15 minutes | |
 | Exports de listes (CSV, Excel) | 24 heures | |
 | Sauvegardes de la base | `BACKUP_RETENTION_FULL` semaines (4), plus une semaine au plus | `BACKUP_RETENTION_FULL` |

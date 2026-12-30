@@ -3,9 +3,14 @@
 //! rustls with ring and the system's certificates. Redirects are never
 //! followed, answers are bounded in time and size, and plain HTTP is refused
 //! unless the configuration allows it (development and tests only): the URLs
-//! come from tenant admins.
+//! come from tenant admins. For the same reason, the addresses of the internal
+//! network are refused unless allowed, at the moment of the connection: what
+//! a name resolved to earlier proves nothing.
 
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
+use std::pin::Pin;
 use std::sync::Arc;
+use std::task::{Context, Poll};
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
@@ -15,8 +20,10 @@ use hyper::{Method, Request, StatusCode, Uri};
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
+use hyper_util::client::legacy::connect::dns::{GaiResolver, Name};
 use hyper_util::rt::TokioExecutor;
 use serde::de::DeserializeOwned;
+use tower_service::Service;
 
 /// Longest wait for an answer.
 const TIMEOUT: Duration = Duration::from_secs(10);
@@ -31,6 +38,8 @@ pub enum HttpError {
     Url(String),
     #[error("plain HTTP is not allowed: {0}")]
     PlainHttp(String),
+    #[error("address of the internal network: {0}")]
+    PrivateAddress(String),
     #[error("request failed: {0}")]
     Request(String),
     #[error("no answer within {} seconds", TIMEOUT.as_secs())]
@@ -41,42 +50,153 @@ pub enum HttpError {
     Body(String),
 }
 
+/// What the client may reach besides public HTTPS addresses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Outbound {
+    /// Plain `http://` URLs too (development and tests).
+    pub allow_http: bool,
+    /// The addresses of the internal network too.
+    pub allow_private: bool,
+}
+
+impl Outbound {
+    /// Whether the client must not connect to `ip`. The link-local addresses
+    /// are never those of an identity provider, even on a private network:
+    /// out of development, always refused.
+    fn refuses(self, ip: IpAddr) -> bool {
+        if self.allow_private {
+            !self.allow_http && is_link_local(ip)
+        } else {
+            is_internal(ip)
+        }
+    }
+}
+
+/// Whether `ip` is a link-local address, in either writing.
+fn is_link_local(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(ip) => ip.is_link_local(),
+        IpAddr::V6(ip) => ip.is_unicast_link_local(),
+    }
+}
+
+/// Whether `ip` is out of the public Internet: private networks, this
+/// machine, link-local addresses (the metadata services of clouds) and the
+/// reserved ranges.
+fn is_internal(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(ip) => {
+            let [a, b, c, _] = ip.octets();
+            ip.is_private()
+                || ip.is_loopback()
+                || ip.is_link_local()
+                || ip.is_documentation()
+                || a == 0
+                || a >= 224
+                || (a == 100 && (64..128).contains(&b))
+                || (a == 192 && b == 0 && c == 0)
+                || (a == 198 && (b == 18 || b == 19))
+        }
+        IpAddr::V6(ip) => {
+            let segments = ip.segments();
+            // An IPv4 address written in IPv6: mapped, or translated (NAT64).
+            if let Some(mapped) = ip.to_ipv4_mapped() {
+                return is_internal(IpAddr::V4(mapped));
+            }
+            if segments[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                let [.., a, b, c, d] = ip.octets();
+                return is_internal(IpAddr::V4(Ipv4Addr::new(a, b, c, d)));
+            }
+            // Only 2000::/3 is assigned to the public Internet.
+            segments[0] & 0xe000 != 0x2000 || (segments[0] == 0x2001 && segments[1] == 0xdb8)
+        }
+    }
+}
+
+/// The system's resolver, without the addresses of the internal network
+/// unless allowed.
+#[derive(Debug, Clone)]
+struct Resolver {
+    system: GaiResolver,
+    outbound: Outbound,
+}
+
+impl Service<Name> for Resolver {
+    type Response = std::vec::IntoIter<SocketAddr>;
+    type Error = std::io::Error;
+    type Future = Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(&mut self, cx: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        self.system.poll_ready(cx)
+    }
+
+    fn call(&mut self, name: Name) -> Self::Future {
+        let outbound = self.outbound;
+        let host = name.to_string();
+        let lookup = self.system.call(name);
+        Box::pin(async move {
+            let addresses: Vec<SocketAddr> = lookup
+                .await?
+                .filter(|address| !outbound.refuses(address.ip()))
+                .collect();
+            if addresses.is_empty() {
+                return Err(std::io::Error::other(format!("{host} has no address allowed")));
+            }
+            Ok(addresses.into_iter())
+        })
+    }
+}
+
 /// A client of external HTTPS services.
 #[derive(Clone)]
 pub struct HttpClient {
-    client: Client<HttpsConnector<HttpConnector>, Full<Bytes>>,
-    allow_http: bool,
+    client: Client<HttpsConnector<HttpConnector<Resolver>>, Full<Bytes>>,
+    outbound: Outbound,
 }
 
 impl std::fmt::Debug for HttpClient {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("HttpClient")
-            .field("allow_http", &self.allow_http)
+            .field("outbound", &self.outbound)
             .finish_non_exhaustive()
     }
 }
 
 impl HttpClient {
-    /// `allow_http`: also plain `http://` URLs (development and tests).
-    pub fn new(allow_http: bool) -> Result<Self, HttpError> {
+    pub fn new(outbound: Outbound) -> Result<Self, HttpError> {
+        let mut http = HttpConnector::new_with_resolver(Resolver {
+            system: GaiResolver::new(),
+            outbound,
+        });
+        // Whether plain HTTP is allowed is checked on the URL.
+        http.enforce_http(false);
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let connector = hyper_rustls::HttpsConnectorBuilder::new()
             .with_provider_and_native_roots(provider)
             .map_err(|e| HttpError::Tls(e.to_string()))?
             .https_or_http()
             .enable_http1()
-            .build();
+            .wrap_connector(http);
         Ok(Self {
             client: Client::builder(TokioExecutor::new()).build(connector),
-            allow_http,
+            outbound,
         })
     }
 
     fn uri(&self, url: &str) -> Result<Uri, HttpError> {
         let uri: Uri = url.parse().map_err(|_| HttpError::Url(url.to_owned()))?;
+        // An address written in the URL is not resolved: checked here.
+        let host = uri
+            .host()
+            .unwrap_or_default()
+            .trim_start_matches('[')
+            .trim_end_matches(']');
+        if host.parse::<IpAddr>().is_ok_and(|ip| self.outbound.refuses(ip)) {
+            return Err(HttpError::PrivateAddress(url.to_owned()));
+        }
         match uri.scheme_str() {
             Some("https") => Ok(uri),
-            Some("http") if self.allow_http => Ok(uri),
+            Some("http") if self.outbound.allow_http => Ok(uri),
             Some("http") => Err(HttpError::PlainHttp(url.to_owned())),
             _ => Err(HttpError::Url(url.to_owned())),
         }
@@ -141,11 +261,90 @@ impl HttpClient {
 mod tests {
     use super::*;
 
+    /// Development: plain HTTP on this machine.
+    const LOCAL: Outbound = Outbound {
+        allow_http: true,
+        allow_private: true,
+    };
+
+    #[test]
+    fn internal_addresses_are_told_from_public_ones() {
+        for internal in [
+            "10.1.2.3",
+            "172.18.0.5",
+            "192.168.1.1",
+            "127.0.0.1",
+            "169.254.169.254",
+            "0.0.0.0",
+            "100.64.0.1",
+            "198.18.0.1",
+            "224.0.0.1",
+            "255.255.255.255",
+            "::",
+            "::1",
+            "fe80::1",
+            "fd00::1",
+            "ff02::1",
+            "::ffff:10.0.0.1",
+            "64:ff9b::a9fe:a9fe",
+        ] {
+            assert!(is_internal(internal.parse().unwrap()), "{internal}");
+        }
+        for public in [
+            "93.184.215.14",
+            "1.1.1.1",
+            "172.32.0.1",
+            "2606:4700::1111",
+            "::ffff:1.1.1.1",
+        ] {
+            assert!(!is_internal(public.parse().unwrap()), "{public}");
+        }
+    }
+
+    #[test]
+    fn link_local_addresses_stay_out_of_a_private_network() {
+        let private = Outbound {
+            allow_http: false,
+            allow_private: true,
+        };
+        for refused in ["169.254.169.254", "fe80::1", "::ffff:169.254.169.254"] {
+            assert!(private.refuses(refused.parse().unwrap()), "{refused}");
+        }
+        assert!(!private.refuses("10.1.2.3".parse().unwrap()));
+        assert!(!LOCAL.refuses("127.0.0.1".parse().unwrap()));
+    }
+
+    #[tokio::test]
+    async fn the_internal_network_needs_to_be_allowed() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let strict = HttpClient::new(Outbound {
+            allow_http: true,
+            allow_private: false,
+        })
+        .unwrap();
+        for host in ["127.0.0.1", "[::1]", "[::ffff:127.0.0.1]"] {
+            let err = strict
+                .get_json::<serde_json::Value>(&format!("http://{host}:{port}/x"))
+                .await
+                .unwrap_err();
+            assert!(matches!(err, HttpError::PrivateAddress(_)), "{host}: {err}");
+        }
+        // A name that leads there: refused once resolved, nothing connects.
+        let err = strict
+            .get_json::<serde_json::Value>(&format!("http://localhost:{port}/x"))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, HttpError::Request(_)), "{err}");
+        let connected = tokio::time::timeout(Duration::from_millis(200), listener.accept()).await;
+        assert!(connected.is_err(), "nothing reached the listener");
+    }
+
     #[tokio::test]
     async fn plain_http_needs_to_be_allowed() {
-        let strict = HttpClient::new(false).unwrap();
+        let strict = HttpClient::new(Outbound::default()).unwrap();
         let err = strict
-            .get_json::<serde_json::Value>("http://127.0.0.1:1/x")
+            .get_json::<serde_json::Value>("http://example.org/x")
             .await
             .unwrap_err();
         assert!(matches!(err, HttpError::PlainHttp(_)), "{err}");
@@ -154,7 +353,7 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, HttpError::Url(_)), "{err}");
-        let lax = HttpClient::new(true).unwrap();
+        let lax = HttpClient::new(LOCAL).unwrap();
         let err = lax
             .get_json::<serde_json::Value>("http://127.0.0.1:1/x")
             .await
@@ -190,7 +389,7 @@ mod tests {
                 });
             }
         });
-        let client = HttpClient::new(true).unwrap();
+        let client = HttpClient::new(LOCAL).unwrap();
         let err = client
             .get_json::<serde_json::Value>(&format!("http://{addr}/redirect"))
             .await
