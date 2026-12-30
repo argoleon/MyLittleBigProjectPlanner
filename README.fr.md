@@ -27,6 +27,7 @@ Angular en Material Design 3 · Rust (Axum, SQLx, Tokio) · PostgreSQL · Docker
 | [Spécification, PDF](docs/fr/specification.pdf) | Le même document, avec les schémas d’architecture et de planning d’origine |
 | [Maquettes](docs/mockups/README.fr.md) | 25 écrans couvrant le périmètre du MVP |
 | [CLAUDE.md](CLAUDE.md) (anglais) | Règles de développement pour Claude Code et les contributeurs |
+| [Contribuer](CONTRIBUTING.md) (anglais) | Signaler un problème, installer l’environnement, ce qu’un changement demande ; l’[accord de licence de contribution](CLA.fr.md) (projet) |
 
 Toute la documentation existe aussi en anglais : [spécification](docs/en/specification.md) et [maquettes](docs/mockups/README.md). La spécification française est l’originale ; l’anglaise en est la traduction.
 

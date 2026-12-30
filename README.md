@@ -29,6 +29,7 @@ Angular with Material Design 3 · Rust (Axum, SQLx, Tokio) · PostgreSQL · Dock
 | [Using an AI assistant (MCP)](docs/en/mcp.md) | Connecting an AI assistant, what each tool does, with examples |
 | [Accessibility statement](docs/en/accessibility-statement.md) | RGAA 4.1.2 / WCAG 2.1 AA compliance, what is not accessible, contact; the [audit grid](docs/en/accessibility-audit.md) behind it |
 | [CLAUDE.md](CLAUDE.md) | Development guidelines for Claude Code and for contributors |
+| [Contributing](CONTRIBUTING.md) | Reporting a problem, setting up, what a change needs; the [contributor license agreement](CLA.md) (draft) |
 
 All documentation is available in French: [specification](docs/fr/specification.md) (also as [PDF](docs/fr/specification.pdf), with the original diagrams), [mockups](docs/mockups/README.fr.md), [API guide](docs/fr/api-guide.md), [AI assistant guide](docs/fr/mcp.md), [accessibility statement](docs/fr/accessibility-statement.md) and [accessibility audit](docs/fr/accessibility-audit.md). The French specification is the original; the English one is its translation.
 
