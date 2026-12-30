@@ -159,6 +159,7 @@ pub async fn find(
             resource_id: None,
             team_id: params.team_id,
             node_id: None,
+            visible: None,
             from: params.from,
             to: params.to,
         },

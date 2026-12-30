@@ -38,7 +38,7 @@ Une session se termine après une durée d’inactivité fixée par votre organi
 
 La vérification en deux étapes demande, après le mot de passe, un code à 6 chiffres affiché par une application d’authentification sur votre téléphone (toute application de codes temporaires). Votre organisation peut l’exiger ; vous pouvez aussi l’activer vous-même :
 
-1. Ouvrez le menu du compte (l’icône de compte, à droite de la barre du haut) et choisissez **Vérification en deux étapes**. Elle figure aussi sous **Sécurité** dans **Mon compte**.
+1. Ouvrez le menu du compte (l’icône de compte, à droite de la barre du haut) et choisissez **Vérification en deux étapes**. Elle figure aussi sous **Sécurité** dans **Mon compte**. Saisissez votre mot de passe actuel.
 2. Scannez le QR code avec votre application d’authentification, ou saisissez la clé affichée en dessous.
 3. Saisissez le **Code à 6 chiffres** affiché par l’application, puis choisissez **Activer**.
 4. Conservez les **Codes de secours** : **Copier** ou **Télécharger**, puis **J’ai conservé mes codes**.
@@ -98,7 +98,7 @@ Vous êtes notifié, dans l’application et par e-mail, de ce qui vous concerne
 
 Pour les événements des tickets, la configuration du projet décide qui est notifié parmi le rapporteur du ticket, son assigné, ses observateurs (**Observer**, sur la page du ticket) et les personnes mentionnées ([Administration](administration.md)). Vous n’êtes jamais notifié de vos propres modifications.
 
-La cloche ouvre **Notifications** : les plus récentes d’abord, regroupées en **Aujourd’hui**, **Cette semaine** et **Plus tôt**, filtrées par **Type de notification** et, si vous appartenez à plusieurs organisations, par **Organisation**. Choisir une notification ouvre ce qu’elle concerne et la marque comme lue ; **Tout marquer comme lu** remet le compteur à zéro.
+La cloche ouvre **Notifications** : les plus récentes d’abord, regroupées en **Aujourd’hui**, **Cette semaine** et **Plus tôt**, filtrées par **Type de notification** et, si vous appartenez à plusieurs organisations, par **Organisation** (connecté par le fournisseur d’identité d’une organisation, vous ne voyez que les siennes). Choisir une notification ouvre ce qu’elle concerne et la marque comme lue ; **Tout marquer comme lu** remet le compteur à zéro.
 
 Sur la même page, les **Préférences de notification** activent ou coupent chaque événement dans l’**Application** et par **Email**, pour toutes vos organisations. Le **Résumé quotidien par email** envoie un seul e-mail chaque jour ouvré à 8 h au lieu d’un e-mail par événement.
 

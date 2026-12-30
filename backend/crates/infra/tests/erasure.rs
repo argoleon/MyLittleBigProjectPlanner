@@ -492,7 +492,7 @@ async fn the_export_holds_the_accounts_data_only_and_expires() {
 
     // Collected for the account set in the transaction.
     let mut tx = tx_as(&db, &db.tenant_a, member.account_id).await;
-    let data = infra::exports::collect(&mut tx).await.unwrap().unwrap();
+    let data = infra::exports::collect(&mut tx, None).await.unwrap().unwrap();
     tx.commit().await.unwrap();
     assert_eq!(data["format"], "mlbpp.personal-data.v1");
     assert_eq!(data["account"]["email"], member.email.as_str());
@@ -516,7 +516,7 @@ async fn the_export_holds_the_accounts_data_only_and_expires() {
 
     // Without account set, nothing.
     let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
-    assert!(infra::exports::collect(&mut tx).await.unwrap().is_none());
+    assert!(infra::exports::collect(&mut tx, None).await.unwrap().is_none());
 }
 
 #[tokio::test]

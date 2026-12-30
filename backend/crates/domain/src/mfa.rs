@@ -20,8 +20,15 @@ pub const BACKUP_CODE_COUNT: usize = 8;
 /// Characters of a backup code, without look-alikes (0/o, 1/i/l).
 pub const BACKUP_CODE_ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
 
-/// Characters of a backup code (about 50 bits of randomness).
-pub const BACKUP_CODE_CHARS: usize = 10;
+/// Characters of a backup code (about 99 bits of randomness: nobody finds it
+/// from its hash).
+pub const BACKUP_CODE_CHARS: usize = 20;
+
+/// Characters of the codes given before v0.18.0, still accepted.
+const OLD_BACKUP_CODE_CHARS: usize = 10;
+
+/// Characters between two dashes of a backup code shown.
+const BACKUP_CODE_GROUP: usize = 5;
 
 /// Failed codes on one account before verification is refused for
 /// [`crate::account::SIGN_IN_WINDOW`].
@@ -90,8 +97,8 @@ pub enum Code {
     Backup(String),
 }
 
-/// Reads a code: 6 digits (spaces allowed) are a TOTP code; 10 characters of
-/// the backup alphabet (any case, spaces and dashes allowed) a backup code.
+/// Reads a code: 6 digits (spaces allowed) are a TOTP code; 20 characters
+/// (or 10, the former codes) of the backup alphabet (any case, spaces and dashes allowed) a backup code.
 pub fn parse_code(raw: &str) -> Option<Code> {
     let compact: String = raw
         .chars()
@@ -101,16 +108,22 @@ pub fn parse_code(raw: &str) -> Option<Code> {
     if compact.len() == usize::from(TOTP_DIGITS) && compact.bytes().all(|b| b.is_ascii_digit()) {
         return Some(Code::Totp(compact));
     }
-    if compact.len() == BACKUP_CODE_CHARS && compact.bytes().all(|b| BACKUP_CODE_ALPHABET.contains(&b)) {
+    if [BACKUP_CODE_CHARS, OLD_BACKUP_CODE_CHARS].contains(&compact.len())
+        && compact.bytes().all(|b| BACKUP_CODE_ALPHABET.contains(&b))
+    {
         return Some(Code::Backup(compact));
     }
     None
 }
 
-/// A backup code as shown to the member: `abcde-fghij`.
+/// A backup code as shown to the member: `abcde-fghjk-mnpqr-stuvw`.
 pub fn display_backup_code(code: &str) -> String {
-    let (head, tail) = code.split_at(code.len() / 2);
-    format!("{head}-{tail}")
+    let chars: Vec<char> = code.chars().collect();
+    let groups: Vec<String> = chars
+        .chunks(BACKUP_CODE_GROUP)
+        .map(|group| group.iter().collect())
+        .collect();
+    groups.join("-")
 }
 
 #[cfg(test)]
@@ -162,9 +175,11 @@ mod tests {
     }
 
     #[test]
-    fn backup_codes_are_shown_in_two_halves() {
-        assert_eq!(display_backup_code("abcdefghjk"), "abcde-fghjk");
-        let shown = display_backup_code("abcdefghjk");
-        assert_eq!(parse_code(&shown), Some(Code::Backup("abcdefghjk".to_owned())));
+    fn backup_codes_are_shown_in_groups_of_five() {
+        let code = "abcdefghjkmnpqrstuvw";
+        assert_eq!(code.len(), BACKUP_CODE_CHARS);
+        let shown = display_backup_code(code);
+        assert_eq!(shown, "abcde-fghjk-mnpqr-stuvw");
+        assert_eq!(parse_code(&shown), Some(Code::Backup(code.to_owned())));
     }
 }

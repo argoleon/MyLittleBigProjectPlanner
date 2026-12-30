@@ -72,7 +72,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
                        per address. Counted answers carry `RateLimit-Limit`, `RateLimit-Remaining` \
                        and `RateLimit-Reset` (seconds); beyond a limit: 429 `too_many_requests` with \
                        `Retry-After`. `GET /api/v1/tenant/quotas` gives the limits in force.",
-        license(name = "MIT", identifier = "MIT"),
+        license(name = "AGPL-3.0-only", identifier = "AGPL-3.0-only"),
     ),
     components(schemas(ErrorCode, ProblemBody)),
     modifiers(&SecuritySchemes),

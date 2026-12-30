@@ -30,6 +30,10 @@ use crate::tenant::{AppState, TenantTx};
 pub const TAG: &str = "exports";
 
 const PATH: &str = "/api/v1/exports";
+/// Exports a member may have waiting at once.
+const MAX_QUEUED: i64 = 5;
+/// When to ask again for one more.
+const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// What an export is in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize, ToSchema)]
@@ -181,6 +185,7 @@ fn default_name() -> String {
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`export.too_large`: more than 100,000 tickets", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 429, description = "`too_many_requests`: 5 exports of the member already wait; with `Retry-After`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 503, description = "`storage.unavailable`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -199,6 +204,11 @@ pub async fn create(
         .map_err(produce_problem)?;
     if total > MAX_ROWS {
         return Err(too_large(total));
+    }
+    if total > SYNC_MAX_ROWS && repo::queued_of(&mut tx, account).await? >= MAX_QUEUED {
+        return Err(Problem::new(ErrorCode::TooManyRequests)
+            .with_retry_after(RETRY_AFTER)
+            .with_detail(format!("{MAX_QUEUED} exports at most wait at once")));
     }
     let language = Language::of(&tx, &accept);
     let format: Format = body.format.into();

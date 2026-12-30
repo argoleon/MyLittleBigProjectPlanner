@@ -208,12 +208,16 @@ pub async fn recipients(conn: &mut PgConnection, accounts: &[Uuid]) -> Result<Ve
         .collect())
 }
 
-/// Whether `account` sees the project `project`: a tenant admin, or a role
-/// with `view` reaching it.
+/// Whether `account` sees the project `project`: a member of the internal
+/// application, tenant admin or with a role with `view` reaching it. A member
+/// made external keeps roles that no longer give anything.
 async fn sees(conn: &mut PgConnection, account: Uuid, project: Uuid) -> Result<bool, sqlx::Error> {
     let Some(member) = crate::accounts::find(conn, account).await? else {
         return Ok(false);
     };
+    if !member.account_type.reaches_internal_app() {
+        return Ok(false);
+    }
     if member.tenant_role == TenantRole::TenantAdmin {
         return Ok(true);
     }

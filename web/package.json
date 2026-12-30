@@ -1,6 +1,6 @@
 {
   "name": "web",
-  "version": "0.17.1",
+  "version": "0.18.0",
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
@@ -9,6 +9,7 @@
     "test": "ng test",
     "lint": "ng lint"
   },
+  "license": "AGPL-3.0-only",
   "private": true,
   "packageManager": "npm@11.19.1",
   "dependencies": {

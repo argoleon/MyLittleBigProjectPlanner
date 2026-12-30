@@ -651,3 +651,75 @@ async fn watching_is_chosen_and_stays_in_its_tenant() {
         assert_problem(status, &hidden, 404, "not_found");
     }
 }
+
+#[tokio::test]
+async fn a_member_made_external_is_told_nothing_more() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let project = plat(&api, t).await;
+    let (hugo, hugo_session) = member(&db, &api, t).await;
+    grant(&db, &api, t, &project, "Contributor", hugo.account_id).await;
+    // Watches PLAT-1, and asks for the digest.
+    let (status, _) = send(
+        as_member(
+            &api,
+            t,
+            &hugo_session,
+            Method::POST,
+            "/api/v1/issues/PLAT-1/comments",
+        )
+        .json(&mention(hugo.account_id, "Hugo", " on it")),
+    )
+    .await;
+    assert_eq!(status, 201);
+    let (status, _) = send(
+        as_member(
+            &api,
+            t,
+            &hugo_session,
+            Method::PUT,
+            "/api/v1/me/notification-preferences",
+        )
+        .json(&json!({"events": [], "dailyDigest": true})),
+    )
+    .await;
+    assert_eq!(status, 200);
+    let comment = |text: &'static str| {
+        admin(&api, t, Method::POST, "/api/v1/issues/PLAT-1/comments").json(&mention(
+            hugo.account_id,
+            "Hugo",
+            text,
+        ))
+    };
+    assert_eq!(send(comment(" before")).await.0, 201);
+    run_jobs(&api, &db).await;
+    let stored = || async {
+        infra::sqlx::query_scalar::<_, i64>("SELECT count(*) FROM notification WHERE account_id = $1")
+            .bind(hugo.account_id)
+            .fetch_one(&db.owner_pool)
+            .await
+            .unwrap()
+    };
+    let before = stored().await;
+    assert!(before > 0, "a member is told");
+    let mut conn = db.app_pool.acquire().await.unwrap();
+    let waiting = infra::notifications::waiting_for_digest(&mut conn, hugo.account_id)
+        .await
+        .unwrap();
+    assert!(!waiting.is_empty());
+
+    infra::sqlx::query("UPDATE membership SET account_type = 'external' WHERE account_id = $1")
+        .bind(hugo.account_id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    assert_eq!(send(comment(" internal matters")).await.0, 201);
+    run_jobs(&api, &db).await;
+    assert_eq!(stored().await, before, "an external account is told nothing");
+    // Nor what was waiting for its digest.
+    let waiting = infra::notifications::waiting_for_digest(&mut conn, hugo.account_id)
+        .await
+        .unwrap();
+    assert!(waiting.is_empty(), "{waiting:?}");
+}

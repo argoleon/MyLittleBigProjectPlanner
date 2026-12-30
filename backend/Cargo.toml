@@ -5,9 +5,9 @@ members = ["crates/domain", "crates/infra", "crates/api", "crates/worker", "crat
 exclude = ["deny-fixture"]
 
 [workspace.package]
-version = "0.17.1"
+version = "0.18.0"
 edition = "2024"
-license = "MIT"
+license = "AGPL-3.0-only"
 repository = "https://github.com/argoleon/MyLittleBigProjectPlanner"
 publish = false
 

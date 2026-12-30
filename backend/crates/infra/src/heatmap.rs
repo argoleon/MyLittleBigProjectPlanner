@@ -28,7 +28,7 @@ pub struct HeatmapResource {
 
 /// Which resources the heatmap shows.
 #[derive(Debug, Clone, Copy)]
-pub struct Filter {
+pub struct Filter<'a> {
     /// This resource only.
     pub resource_id: Option<Uuid>,
     /// The members of this team.
@@ -36,6 +36,9 @@ pub struct Filter {
     /// Those with load from `from` to `to` on tickets of this node's
     /// projects (the node itself, or those below it).
     pub node_id: Option<Uuid>,
+    /// The projects whose load counts for `node_id`: those the member sees
+    /// (`None`: all).
+    pub visible: Option<&'a [Uuid]>,
     pub from: Date,
     pub to: Date,
 }
@@ -43,7 +46,7 @@ pub struct Filter {
 /// The active resources of `filter`, by name.
 pub async fn resources(
     conn: &mut PgConnection,
-    filter: &Filter,
+    filter: &Filter<'_>,
 ) -> Result<Vec<HeatmapResource>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
@@ -56,7 +59,8 @@ pub async fn resources(
           AND ($2::uuid IS NULL OR EXISTS (
                   SELECT 1 FROM resource_day_load l
                   JOIN node_closure c ON c.descendant_id = l.project_id AND c.ancestor_id = $2
-                  WHERE l.resource_id = r.id AND l.day BETWEEN $3 AND $4))
+                  WHERE l.resource_id = r.id AND l.day BETWEEN $3 AND $4
+                    AND ($6::uuid[] IS NULL OR l.project_id = ANY($6))))
           AND ($5::uuid IS NULL OR r.id = $5)
         ORDER BY lower(coalesce(app_member_name(r.account_id), r.display_name)), r.id
         "#,
@@ -64,7 +68,8 @@ pub async fn resources(
         filter.node_id,
         filter.from,
         filter.to,
-        filter.resource_id
+        filter.resource_id,
+        filter.visible
     )
     .fetch_all(conn)
     .await?;

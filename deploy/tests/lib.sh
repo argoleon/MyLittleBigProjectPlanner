@@ -42,6 +42,11 @@ curl_backend() {
     docker run --rm --network mlbpp_backend "$CURL_IMAGE" --silent --show-error --max-time 20 "$@"
 }
 
+# curl on the storage network (the file storage's own services, without a key).
+curl_storage() {
+    docker run --rm --network mlbpp_storage "$CURL_IMAGE" --silent --show-error --max-time 20 "$@"
+}
+
 # HTTP status of a request through Traefik.
 status_of() { curl_edge --output /dev/null --write-out '%{http_code}' "$@"; }
 

@@ -85,9 +85,9 @@ sql "INSERT INTO restore_drill.marker (label) VALUES ('after-$attachment')" > /d
 # After the target: the file removed, row and object, as an erasure would;
 # an object nothing names written.
 sql "DELETE FROM attachment WHERE id = '$attachment'" > /dev/null
-curl_backend -o /dev/null -X DELETE "http://seaweedfs:8888/buckets/$bucket/$object"
+curl_storage -o /dev/null -X DELETE "http://seaweedfs-private:8888/buckets/$bucket/$object"
 late="$(sql "SELECT id FROM tenant WHERE slug = 'default'")/files/restore-drill-late"
-curl_backend -o /dev/null -F "file=@/etc/hostname" "http://seaweedfs:8888/buckets/$bucket/$late"
+curl_storage -o /dev/null -F "file=@/etc/hostname" "http://seaweedfs-private:8888/buckets/$bucket/$late"
 archive_now
 
 seconds="$(restore --target "$target")"
@@ -98,7 +98,7 @@ pass "the database is as it was at $target"
 body="$(api "https://localhost/api/v1/issues/$issue/attachments/$attachment/content" --location)"
 [ "$body" = "$content" ] || fail "the file's content is not back: $body"
 pass "the file removed after the target is back, with its row"
-[ "$(curl_backend -o /dev/null -w '%{http_code}' "http://seaweedfs:8888/buckets/$bucket/$late")" = 404 ] \
+[ "$(curl_storage -o /dev/null -w '%{http_code}' "http://seaweedfs-private:8888/buckets/$bucket/$late")" = 404 ] \
     || fail "the object written after the target is still there"
 pass "the object written after the target is removed"
 record "point-in-time restore to $target: ${seconds}s"

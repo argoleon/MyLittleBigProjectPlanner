@@ -27,7 +27,7 @@ Without the `observability` profile, Docker keeps each container's logs on the h
 
 Set `OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318` (and `ALERT_EMAIL_TO` for the alerts) in `deploy/.env`, then start the stack with `--profile observability`. Alloy collects every container's logs, receives the services' traces and metrics, and reads the state of the backups.
 
-- **Logs** go to Loki, kept `LOG_RETENTION` (6 months by default), then deleted. Traefik's access log too.
+- **Logs** go to Loki, kept `LOG_RETENTION` (6 months by default), then deleted. Traefik's access log too; it leaves out the parameters of addresses.
 - **Traces** go to Tempo, kept `TRACE_RETENTION` (14 days): one span per request, named after its route (`GET /api/v1/reference-items/{id}`). A W3C `traceparent` header from the caller continues its trace.
 - **Metrics** go to Prometheus, kept `PROMETHEUS_RETENTION` (15 days): request durations by route and status (`http_server_request_duration_seconds`), database pool (`db_client_connection_count`), Traefik's own metrics, and the backups' state.
 - **Grafana** (`https://<MLBPP_DOMAIN>/grafana`, user `admin`, password in `deploy/secrets/grafana_admin_password`) has the data sources and the dashboard Dashboards › My Little Big Project Planner › Services, with the response time targets of the specification. Explore searches the logs and traces.

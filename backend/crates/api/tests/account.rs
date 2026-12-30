@@ -391,3 +391,135 @@ async fn sessions_are_listed_with_their_device_and_revoked_one_by_one() {
     .await;
     assert_eq!(status, 404, "already ended");
 }
+
+#[tokio::test]
+async fn an_organizations_provider_opens_that_organization_alone() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let member = member_of_both(&db).await;
+    let in_beta = open(&api, member.account_id, b).await;
+    // Through alpha's provider, which alpha's admins configure.
+    let opened = store(&api)
+        .create_proven(
+            member.account_id,
+            a.id,
+            infra::sessions::SessionStage::Complete,
+            infra::sessions::Proof {
+                second_factor: false,
+                sso: true,
+            },
+        )
+        .await
+        .unwrap();
+    let sso = Browser {
+        token: opened.token,
+        csrf: opened.session.csrf_token,
+    };
+
+    // In beta: a session, an API token, an authorized application, a notification.
+    let (_, options) = send(call(
+        &api,
+        b,
+        &in_beta,
+        Method::GET,
+        "/api/v1/me/api-tokens/options",
+    ))
+    .await;
+    let (status, token) = send(
+        call(&api, b, &in_beta, Method::POST, "/api/v1/me/api-tokens").json(&json!({
+            "name": "ERP", "scopes": ["tickets:read"], "expiresOn": options["latestExpiry"]
+        })),
+    )
+    .await;
+    assert_eq!(status, 201, "{token}");
+    let (client, grant, notification) = (Uuid::now_v7(), Uuid::now_v7(), Uuid::now_v7());
+    let mut tx = infra::db::begin_tenant_tx(&db.app_pool, b.id).await.unwrap();
+    for statement in [
+        format!(
+            "INSERT INTO oauth_client (id, tenant_id, client_id, name, redirect_uris, kind, dynamic) \
+             VALUES ('{client}', '{0}', 'mlbpp_client_AAAAAAAAAAAAAAAAAAAAAA', 'ERP', ARRAY['https://erp.example/cb'], 'public', true)",
+            b.id
+        ),
+        format!(
+            "INSERT INTO oauth_grant (id, tenant_id, account_id, client_id, scopes) \
+             VALUES ('{grant}', '{}', '{}', '{client}', ARRAY['tickets:read'])",
+            b.id, member.account_id
+        ),
+        format!(
+            "INSERT INTO notification (id, tenant_id, account_id, event, details, outbox_event_id, in_app, email_wanted) \
+             VALUES ('{notification}', '{}', '{}', 'bulk_done', '{{}}', '{notification}', true, false)",
+            b.id, member.account_id
+        ),
+    ] {
+        sqlx::query(sqlx::AssertSqlSafe(statement))
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+    }
+    tx.commit().await.unwrap();
+
+    let (_, sessions) = send(call(&api, b, &in_beta, Method::GET, "/api/v1/me/sessions")).await;
+    let beta_session = sessions
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["current"] == true)
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert_eq!(sessions.as_array().unwrap().len(), 2, "its own sign-in sees both");
+
+    // Alpha's session sees and ends none of them.
+    let (_, mine) = send(call(&api, a, &sso, Method::GET, "/api/v1/me/sessions")).await;
+    assert_eq!(mine.as_array().unwrap().len(), 1, "{mine}");
+    assert_eq!(mine[0]["tenantId"], a.id.to_string());
+    for path in ["/api/v1/me/api-tokens", "/api/v1/me/oauth-grants"] {
+        let (status, list) = send(call(&api, a, &sso, Method::GET, path)).await;
+        assert_eq!((status, list), (200, json!([])), "{path}");
+        let (_, list) = send(call(&api, b, &in_beta, Method::GET, path)).await;
+        assert_eq!(list.as_array().unwrap().len(), 1, "{path}");
+    }
+    for path in [
+        format!("/api/v1/me/sessions/{beta_session}"),
+        format!(
+            "/api/v1/me/api-tokens/{}",
+            token["id"]
+                .as_str()
+                .unwrap_or_else(|| token["token"]["id"].as_str().unwrap())
+        ),
+        format!("/api/v1/me/oauth-grants/{grant}"),
+    ] {
+        let (status, _) = send(call(&api, a, &sso, Method::DELETE, &path)).await;
+        assert_eq!(status, 404, "{path}");
+    }
+    let unread = |tenant, browser| {
+        let request = call(
+            &api,
+            tenant,
+            browser,
+            Method::GET,
+            "/api/v1/me/notifications/unread",
+        );
+        async move { send(request).await.1["total"].clone() }
+    };
+    assert_eq!(unread(a, &sso).await, 0);
+    let (_, page) = send(call(&api, a, &sso, Method::GET, "/api/v1/me/notifications")).await;
+    assert_eq!(page["items"], json!([]));
+    let of_beta = format!("/api/v1/me/notifications?tenantId={}", b.id);
+    let (_, page) = send(call(&api, a, &sso, Method::GET, &of_beta)).await;
+    assert_eq!(page["items"], json!([]));
+    for body in [
+        json!({}),
+        json!({"ids": [notification]}),
+        json!({"tenantId": b.id}),
+    ] {
+        let (status, _) =
+            send(call(&api, a, &sso, Method::POST, "/api/v1/me/notifications/read").json(&body)).await;
+        assert_eq!(status, 200);
+    }
+    assert_eq!(unread(b, &in_beta).await, 1, "still unread");
+    let (status, _) = send(call(&api, b, &in_beta, Method::GET, "/api/v1/me")).await;
+    assert_eq!(status, 200, "still signed in");
+}

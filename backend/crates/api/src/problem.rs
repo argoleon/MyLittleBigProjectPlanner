@@ -63,6 +63,7 @@ pub enum ErrorCode {
     AuthInvalidCredentials,
     AuthResetTokenInvalid,
     AuthInvalidCode,
+    AuthCodeRequired,
     MfaAlreadyEnabled,
     MfaNotStarted,
     MfaRequiredByPolicy,
@@ -213,7 +214,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 155] = [
+    pub const ALL: [Self; 156] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -237,6 +238,7 @@ impl ErrorCode {
         Self::AuthInvalidCredentials,
         Self::AuthResetTokenInvalid,
         Self::AuthInvalidCode,
+        Self::AuthCodeRequired,
         Self::MfaAlreadyEnabled,
         Self::MfaNotStarted,
         Self::MfaRequiredByPolicy,
@@ -396,6 +398,7 @@ impl ErrorCode {
             Self::AuthInvalidCredentials => "auth.invalid_credentials",
             Self::AuthResetTokenInvalid => "auth.reset_token_invalid",
             Self::AuthInvalidCode => "auth.invalid_code",
+            Self::AuthCodeRequired => "auth.code_required",
             Self::MfaAlreadyEnabled => "mfa.already_enabled",
             Self::MfaNotStarted => "mfa.not_started",
             Self::MfaRequiredByPolicy => "mfa.required_by_policy",
@@ -556,6 +559,7 @@ impl ErrorCode {
             | Self::TokenInvalid
             | Self::AuthInvalidCredentials
             | Self::AuthInvalidCode
+            | Self::AuthCodeRequired
             | Self::PortalSignInRequired => StatusCode::UNAUTHORIZED,
             Self::Forbidden
             | Self::PermissionDenied
@@ -718,6 +722,7 @@ impl ErrorCode {
             Self::AuthInvalidCredentials => "Incorrect email or password",
             Self::AuthResetTokenInvalid => "This password reset link is invalid, expired or already used",
             Self::AuthInvalidCode => "Incorrect or already used verification code",
+            Self::AuthCodeRequired => "This account signs in with a verification code too",
             Self::MfaAlreadyEnabled => "Two-step verification is already enabled",
             Self::MfaNotStarted => "Start two-step verification setup first",
             Self::MfaRequiredByPolicy => "The organization requires two-step verification",
@@ -1310,7 +1315,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 148] = [
+        let expected: [(ErrorCode, u16); 149] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1334,6 +1339,7 @@ mod tests {
             (ErrorCode::AuthInvalidCredentials, 401),
             (ErrorCode::AuthResetTokenInvalid, 400),
             (ErrorCode::AuthInvalidCode, 401),
+            (ErrorCode::AuthCodeRequired, 401),
             (ErrorCode::MfaAlreadyEnabled, 409),
             (ErrorCode::MfaNotStarted, 409),
             (ErrorCode::MfaRequiredByPolicy, 409),

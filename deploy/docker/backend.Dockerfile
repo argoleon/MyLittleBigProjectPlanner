@@ -15,8 +15,8 @@
 #   see deploy/compose.ci-cache.yaml) leaves only our crates to compile.
 #   No cache mount: what they hold is not part of a layer cache.
 
-ARG RUST_IMAGE=rust:1.99.1-trixie
-ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian13:nonroot
+ARG RUST_IMAGE=rust:1.99.1-trixie@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
+ARG RUNTIME_IMAGE=gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd
 
 FROM ${RUST_IMAGE} AS chef
 RUN cargo install --locked cargo-auditable@0.7.7 cargo-chef@0.1.78 \
@@ -39,7 +39,9 @@ RUN cargo auditable build --release --locked -p api -p worker -p mcp \
 
 FROM ${RUNTIME_IMAGE} AS runtime
 LABEL org.opencontainers.image.source="https://github.com/argoleon/MyLittleBigProjectPlanner" \
-      org.opencontainers.image.licenses="MIT"
+      org.opencontainers.image.licenses="AGPL-3.0-only"
+# The AGPL text goes with every binary distributed.
+COPY LICENSE /usr/share/doc/mlbpp/LICENSE
 USER nonroot:nonroot
 
 FROM runtime AS api

@@ -305,6 +305,32 @@ async fn require_plan(state: &AppState, tx: &mut TenantTx, board: &Board) -> Res
     Ok(())
 }
 
+/// The tickets of `project` may be planned on `board`: the project is on the
+/// board's node or below, or the member edits its tickets or plans its
+/// sprints. Seeing a ticket is not enough to take it from its team.
+async fn require_plannable(
+    state: &AppState,
+    tx: &mut TenantTx,
+    board: &Board,
+    project: Uuid,
+) -> Result<(), Problem> {
+    if infra::boards::projects_below(tx, board.node_id)
+        .await?
+        .contains(&project)
+    {
+        return Ok(());
+    }
+    let permissions = crate::permissions::effective(state, tx, Some(project)).await?;
+    if is_tenant_admin(tx)
+        || permissions.contains(Permission::Edit)
+        || permissions.contains(Permission::ManageSprints)
+    {
+        return Ok(());
+    }
+    Err(Problem::new(ErrorCode::PermissionDenied)
+        .with_detail("missing permission on the ticket's project: edit or manage_sprints"))
+}
+
 fn require_scrum(board: &Board) -> Result<(), Problem> {
     if Kind::parse(&board.kind) == Some(Kind::Scrum) {
         Ok(())
@@ -546,12 +572,12 @@ pub async fn create(
     let sight = Sight::of(&mut tx).await?;
     let board = visible(&mut tx, &sight, id).await?;
     let operation = format!("POST /api/v1/boards/{}/sprints", board.id);
+    require_scrum(&board)?;
+    require_plan(&state, &mut tx, &board).await?;
     let key = match idempotency::start(&mut tx, &headers, &operation, &body).await? {
         Start::Proceed(key) => key,
         Start::Replay(response) => return Ok(response),
     };
-    require_scrum(&board)?;
-    require_plan(&state, &mut tx, &board).await?;
     repo::lock_board(&mut tx, board.id).await?;
     let sequence = repo::next_sequence(&mut tx, board.id).await?;
     let (name, goal) = checked(&body, Some(rules::default_name(&board.node_key, sequence)))?;
@@ -817,7 +843,8 @@ async fn rank(
     security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "moveBacklogIssue",
     summary = "Move a ticket between the backlog and the sprints",
-    description = "Members with `manage_sprints` on the board's node. Puts the ticket in a sprint of \
+    description = "Members with `manage_sprints` on the board's node; a ticket of a project outside \
+                   this node also needs `edit` or `manage_sprints` on its project. Puts the ticket in a sprint of \
                    this board, open, or back in the backlog (out of the open sprint it was in), and \
                    ranks it after `afterId` (or before `beforeId`). A sub-task follows its parent; \
                    a ticket planned by another board stays there.",
@@ -846,6 +873,7 @@ pub async fn move_issue(
     require_scrum(&board)?;
     require_plan(&state, &mut tx, &board).await?;
     let (issue, project) = visible_issue(&state, &mut tx, &body.issue_id.to_string()).await?;
+    require_plannable(&state, &mut tx, &board, project.id).await?;
     repo::lock_board(&mut tx, board.id).await?;
 
     let content = Content::of(&mut tx, project.id).await?;

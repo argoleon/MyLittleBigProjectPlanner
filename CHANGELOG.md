@@ -4,6 +4,55 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-30
+
+Security release: upgrade as soon as you can, in particular an installation shared by several organizations or one with request portals. It hardens the accounts, the permissions, the portals, the worker and the deployment. It is also the first version under the AGPL.
+
+### Added
+
+- A **Source code** link in the footer of every page of the application and the portals, next to the accessibility statement.
+
+### Changed
+
+- **License**: the project moves from MIT to the GNU Affero General Public License v3.0 (`AGPL-3.0-only`). Whoever distributes a modified version, or lets users interact with one over a network, must offer them its source code. Versions up to v0.17.1 remain available under MIT.
+- Turning on two-step verification asks for the account's password first, and the session goes on under a new token.
+- Signed in through an organization's identity provider, **My account** and the notifications show that organization only. An API token reads the notifications of its organization only.
+- The worker takes the jobs of each organization in turn.
+- A search corrects the typos of its first 20 unknown words. PostgreSQL cancels a statement of the API after 30 seconds (`DATABASE_STATEMENT_TIMEOUT_SECS`).
+- A member runs at most 5 bulk actions in the background and has at most 5 exports waiting at once; an account follows at most 20 real-time streams at once (`429 too_many_requests` beyond).
+- External members no longer get the notifications of the internal application.
+- Resetting a password revokes the account's API tokens and the applications it authorized; changing it does so when asked (`revokeAccess`). Passwords easy to guess are refused.
+- An existing account that accepts an invitation joins the organization, then signs in as usual. A request portal asks for the verification code of an account with two-step verification.
+- Backup codes have 20 characters. Those given before still work; turn two-step verification off, then on again, to get new ones.
+- A session ends 3 days after sign-in at the latest, instead of 7 (`SESSION_MAX_AGE_HOURS`).
+- With several organizations, identity providers on a private network need `OIDC_ALLOW_PRIVATE_ADDRESSES=true`.
+- An application authorized again with fewer scopes loses the others at once.
+- The reference items of the API are written by tenant administrators only.
+- An `Idempotency-Key` belongs to the member or service account that sent it: the same key from someone else is another request. Permissions are checked before a stored answer is given again.
+- Planning a ticket into a sprint needs its project under the board's node, or the permission to edit it or to manage its sprints.
+- The heatmap, the search and the daily total of time entries count only the projects the reader sees.
+- Request portals answer at most 120 requests a minute per address (`PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE`), besides their other limits.
+- A file the antivirus cannot look into to the end (archives nested too deep, too large once unpacked) is refused.
+- The history of tickets can only be added to: the database refuses any other change to the application.
+- The page that authorizes an application shows the scheme of a desktop application's address, not its host, and asks before going back to an application that registered itself when its request is refused.
+- Signing out forgets the account and its own themes at once.
+- MCP: `get_ticket` marks the tickets and comments written by people outside the organization (`external`); the API does too (`externalReporter`, `external`).
+- **Deployment**: every container runs without Linux capabilities, or with the few its start needs, and cannot gain any; the images are pinned by digest; the file storage's own services listen on a network of their own (`storage`); the access log leaves out the parameters of addresses.
+
+### Fixed
+
+- An occurrence moved to another project leaves its recurring series for good.
+- The query field's help no longer runs over what follows it when it takes two lines, as on the Gantt above the dependencies not met.
+
+### Upgrading from 0.17.1
+
+- **License**: from this version on, the AGPL-3.0 applies. Running the published images unchanged asks nothing new of you; if you modify the project and let others use it, offer them your source code.
+- **Migrations**: six, applied by `migrate`. One takes the occurrences already moved to another project out of their recurring series; the others move no data.
+- **Deployment files**: take those of this release, not only its images. `compose.yaml` adds the `storage` network, where the file storage's own ports (9333, 8080, 8888) now answer: a script of yours that calls them on `seaweedfs` must join that network and call `seaweedfs-private`. The S3 API does not move. An image you replace in an override file no longer has root's privileges by default: add what it needs with `cap_add`.
+- **Identity providers**: with `TENANCY_MODE=multi`, a provider on a private address is refused unless `OIDC_ALLOW_PRIVATE_ADDRESSES=true`. Set it before upgrading if members sign in through one.
+- **Configuration**: new optional variables, with their defaults: `PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE` (120; raise it if many requesters share an address), `DATABASE_STATEMENT_TIMEOUT_SECS` (30), `OIDC_ALLOW_PRIVATE_ADDRESSES`. `SESSION_MAX_AGE_HOURS` goes from 168 to 72 by default. No new secret.
+- **API clients**: no operation is removed. Writing reference items needs a tenant administrator, an `Idempotency-Key` is no longer shared between callers, and `429 too_many_requests` also answers too many bulk actions, exports or real-time streams at once. Resetting a password revokes the person's API tokens: create new ones afterwards.
+
 ## [0.17.1] - 2026-12-29
 
 Security release: upgrade as soon as you can, in particular an installation shared by several organizations or one using single sign-on.
@@ -869,6 +918,8 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.18.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.18.0
+[0.17.1]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.17.1
 [0.17.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.17.0
 [0.16.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.16.0
 [0.15.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.15.0

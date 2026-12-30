@@ -41,6 +41,10 @@ Optional profiles:
 - `sso`: `keycloak` (under `/auth`) and `keycloak-db-init`, which creates its database in the shared PostgreSQL. Needed only for SAML or LDAP sign-in.
 - `observability`: `alloy` (collects logs, traces and metrics), `loki` (logs), `tempo` (traces), `prometheus` (metrics and alert rules), `alertmanager` (emails the alerts), `grafana` (dashboards, under `/grafana`).
 
+Three networks separate them: `edge` (Traefik and what it exposes), `backend` (services and their data), and `storage`, without any way out, where the file storage's own services answer to `files-backup` only. The others reach its S3 API, with a key.
+
+Every container runs without Linux capabilities, or with the few its entrypoint needs (`cap_add` in `compose.yaml`), and with `no-new-privileges`. Images are pinned by digest: to move to another one, change the tag and the digest together (`docker buildx imagetools inspect <image>:<tag>` gives it).
+
 The images of the project (`api`, `worker`, `mcp`: distroless; `web`: nginx) run as non-root users, hold no secret, and check their own health. Each one has an SBOM.
 
 ## Files of the deployment

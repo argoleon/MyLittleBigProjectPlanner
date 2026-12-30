@@ -30,6 +30,16 @@ describe('enrollment steps', () => {
     expect(state).toEqual({ step: 'codes', backupCodes: ['abcde-fghjk'] });
   });
 
+  it('start with the password from an open session, asked again when it is refused', () => {
+    let state = enrollmentReducer(INITIAL_ENROLLMENT, { type: 'askPassword' });
+    expect(state).toEqual({ step: 'password', errorKey: null });
+    expect(enrollmentReducer(state, { type: 'setupLoaded', setup: SETUP })).toBe(state);
+    state = enrollmentReducer(state, { type: 'restart' });
+    state = enrollmentReducer(state, { type: 'passwordRefused', errorKey: 'account.password.incorrect' });
+    expect(state).toEqual({ step: 'password', errorKey: 'account.password.incorrect' });
+    expect(enrollmentReducer(state, { type: 'passwordRefused', errorKey: 'x' })).toBe(state);
+  });
+
   it('fail when no secret is drawn, and start over', () => {
     let state = enrollmentReducer(INITIAL_ENROLLMENT, { type: 'setupFailed', errorKey: 'errors.network' });
     expect(state).toEqual({ step: 'failed', errorKey: 'errors.network' });

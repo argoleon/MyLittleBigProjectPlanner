@@ -195,22 +195,13 @@ pub async fn ensure_partitions(conn: &mut PgConnection) -> Result<i32, sqlx::Err
 
 /// Removes the content of the comments of `author` from the history (what
 /// an erasure purging comments asks); the number of entries changed.
-/// Entries keep their action, comment, time and actor.
+/// Entries keep their action, comment, time and actor. The application's
+/// role may change nothing else in the history.
 pub async fn purge_comments_of(conn: &mut PgConnection, author: Uuid) -> Result<u64, sqlx::Error> {
-    let done = sqlx::query!(
-        r#"
-        UPDATE audit_log l SET old_value = l.old_value - 'content', new_value = l.new_value - 'content'
-        FROM comment c
-        WHERE l.action IN ('comment_created', 'comment_updated', 'comment_deleted')
-          AND c.id = coalesce(l.new_value ->> 'commentId', l.old_value ->> 'commentId')::uuid
-          AND c.author_id = $1
-          AND (l.old_value ? 'content' OR l.new_value ? 'content')
-        "#,
-        author
-    )
-    .execute(conn)
-    .await?;
-    Ok(done.rows_affected())
+    let purged = sqlx::query_scalar!(r#"SELECT app_purge_comment_history($1) AS "purged!""#, author)
+        .fetch_one(conn)
+        .await?;
+    Ok(u64::try_from(purged).unwrap_or(0))
 }
 
 /// The names the accounts `ids` show under in the current tenant: members

@@ -58,6 +58,7 @@ Il y a deux sortes de variables :
 | `DATABASE_MIGRATION_URL` | api, migrate, storage-check | (aucune, secret) | URL de connexion du rôle propriétaire `mlbpp_owner`. Renseignée sur `api`, elle applique les migrations en attente au démarrage ; `compose.yaml` les lance plutôt dans le service `migrate` |
 | `DATABASE_MAX_CONNECTIONS` | api, worker | `10` | Connexions du pool par instance (`compose.yaml` la transmet à l’api seulement) |
 | `DATABASE_ACQUIRE_TIMEOUT_SECS` † | api, worker | `5` | Secondes d’attente d’une connexion libre du pool avant d’échouer |
+| `DATABASE_STATEMENT_TIMEOUT_SECS` † | api | `30` | Secondes pendant lesquelles PostgreSQL exécute une requête de l’api avant de l’annuler |
 
 ### Valkey, stockage et antivirus
 
@@ -95,12 +96,14 @@ Il y a deux sortes de variables :
 | `API_BODY_LIMIT_BYTES` † | `2097152` (2 Mio) | Plus grand corps de requête ; 413 au-delà. Les pièces jointes ne passent pas par l’API |
 | `SESSION_COOKIE_SECURE` † | `true` | Cookies de session en HTTPS seulement. À désactiver uniquement pour le développement en HTTP simple |
 | `SESSION_IDLE_MINUTES` † | `480` (8 h) | Une session se termine après autant de minutes sans requête |
-| `SESSION_MAX_AGE_HOURS` † | `168` (7 jours) | Une session se termine au plus tard autant d’heures après la connexion |
+| `SESSION_MAX_AGE_HOURS` † | `72` (3 jours) | Une session se termine au plus tard autant d’heures après la connexion |
 | `DATA_ENCRYPTION_KEY` | (obligatoire, secret) | Clé AES-256, 32 octets aléatoires en base64, qui chiffre les secrets de la vérification en deux étapes et ceux des fournisseurs d’identité |
 | `OIDC_ALLOW_HTTP` † | `false` | Accepter des fournisseurs d’identité en HTTP simple : développement et tests seulement |
+| `OIDC_ALLOW_PRIVATE_ADDRESSES` † | `true` en mode `single`, `false` en `multi` | Accepter des fournisseurs d’identité aux adresses d’un réseau privé. En mode `multi`, ne l’activez que si vous faites confiance aux administrateurs de toutes les organisations |
 | `PORTAL_ANONYMOUS_HOURLY_LIMIT` | `5` | Demandes sans compte sur un portail, par heure, par adresse et par email (1 à 1 000) |
 | `PORTAL_RATE_LIMIT_PER_MINUTE` | `300` | Requêtes par minute à l’API d’un portail, sauf si le portail fixe sa propre limite |
 | `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` | `1000` | Requêtes par minute à tous les portails d’une organisation |
+| `PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE` | `120` | Requêtes par minute aux portails depuis une même adresse. À augmenter si beaucoup de demandeurs partagent une adresse, comme les bureaux d’un client |
 | `API_TOKEN_RATE_LIMIT_PER_MINUTE` | `600` | Requêtes par minute par jeton d’API ou application OAuth |
 | `API_USER_RATE_LIMIT_PER_MINUTE` | `1200` | Requêtes par minute par personne, dans l’application web |
 | `API_ADDRESS_RATE_LIMIT_PER_MINUTE` | `300` | Requêtes par minute par adresse, sans identifiant valide |

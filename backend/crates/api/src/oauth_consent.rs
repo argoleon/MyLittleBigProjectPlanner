@@ -78,10 +78,21 @@ pub struct ClientSummary {
     /// Registered by itself rather than by an admin: its name is its own
     /// claim.
     dynamic: bool,
-    /// Where the browser goes back: the host of the redirect URI, or the
-    /// application's own scheme.
+    /// Where the browser goes back: the host of the redirect URI, or, for an
+    /// application's own scheme, the scheme alone (`cursor:`): what follows
+    /// it names no website.
     #[schema(example = "claude.ai")]
     returns_to: String,
+}
+
+impl ClientSummary {
+    fn of(client: Client, redirect_uri: &str) -> Self {
+        Self {
+            name: client.name,
+            dynamic: client.dynamic,
+            returns_to: returns_to(redirect_uri),
+        }
+    }
 }
 
 /// The tenant the access is for.
@@ -96,13 +107,15 @@ pub struct TenantSummary {
 }
 
 /// What an authorization request asks, or where to send the browser back
-/// at once when it cannot be granted (`redirectTo` only).
+/// when it cannot be granted (`redirectTo` and `client` only).
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = OAuthAuthorization)]
 pub struct AuthorizationView {
     /// Set when the request is refused: the application's address with the
-    /// error. Nothing else is then set.
+    /// error. Only `client` is then set too: the page goes there at once
+    /// for an application an admin registered, and asks first for one that
+    /// registered itself.
     #[serde(skip_serializing_if = "Option::is_none")]
     redirect_to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -154,16 +167,17 @@ fn answer(uri: &str, params: &[(&str, &str)], state: Option<&str>, issuer: &str)
     Ok(url.into())
 }
 
-/// The host of `uri`, or its scheme when it has none (a native
-/// application's own scheme).
+/// The host of a web address `uri`; else its scheme, with its colon: the
+/// host an application's own scheme carries (`evil://claude.ai`) is no
+/// website, and must not pass for one.
 fn returns_to(uri: &str) -> String {
-    url::Url::parse(uri).map_or_else(
-        |_| uri.to_owned(),
-        |url| {
-            url.host_str()
-                .map_or_else(|| url.scheme().to_owned(), str::to_owned)
-        },
-    )
+    let Ok(url) = url::Url::parse(uri) else {
+        return uri.to_owned();
+    };
+    match url.host_str() {
+        Some(host) if matches!(url.scheme(), "http" | "https") => host.to_owned(),
+        _ => format!("{}:", url.scheme()),
+    }
 }
 
 /// A request checked: its client and where to answer, or the address
@@ -176,7 +190,10 @@ enum Checked {
         code_challenge: String,
         audience: domain::oauth::Audience,
     },
-    Refused(String),
+    Refused {
+        client: Client,
+        redirect_to: String,
+    },
 }
 
 async fn check(tx: &mut TenantTx, state: &AppState, params: &RequestParams) -> Result<Checked, Problem> {
@@ -198,16 +215,19 @@ async fn check(tx: &mut TenantTx, state: &AppState, params: &RequestParams) -> R
             params.state.as_deref(),
             &issuer,
         )
-        .map(Checked::Refused)
     };
+    let refused = |client: Client, redirect_to: String| Checked::Refused { client, redirect_to };
     let checked = match check_authorization(&request, redirect_uri.clone(), &issuer) {
         Ok(checked) => checked,
-        Err(error) => return refuse(error.error, error.description),
+        Err(error) => return Ok(refused(client, refuse(error.error, error.description)?)),
     };
     let member = tx.member();
     let scopes = offered_scopes(checked.scopes.as_deref(), member.account_type, member.tenant_role);
     if scopes.is_empty() {
-        return refuse("invalid_scope", "none of the requested scopes may be granted");
+        return Ok(refused(
+            client,
+            refuse("invalid_scope", "none of the requested scopes may be granted")?,
+        ));
     }
     Ok(Checked::Ask {
         client,
@@ -244,9 +264,9 @@ pub async fn describe(
     ApiQuery(params): ApiQuery<RequestParams>,
 ) -> Result<ApiJson<AuthorizationView>, Problem> {
     let view = match check(&mut tx, &state, &params).await? {
-        Checked::Refused(redirect_to) => AuthorizationView {
+        Checked::Refused { client, redirect_to } => AuthorizationView {
+            client: Some(ClientSummary::of(client, &redirect_to)),
             redirect_to: Some(redirect_to),
-            client: None,
             tenant: None,
             scopes: Vec::new(),
         },
@@ -257,11 +277,7 @@ pub async fn describe(
             ..
         } => AuthorizationView {
             redirect_to: None,
-            client: Some(ClientSummary {
-                name: client.name,
-                dynamic: client.dynamic,
-                returns_to: returns_to(&redirect_uri),
-            }),
+            client: Some(ClientSummary::of(client, &redirect_uri)),
             tenant: Some(TenantSummary {
                 name: infra::oauth::tenant_name(&mut tx).await?,
                 url: crate::oauth::issuer(&state, tx.slug()),
@@ -301,7 +317,7 @@ pub async fn decide(
     let params = &body.request;
     let issuer = crate::oauth::issuer(&state, tx.slug());
     let redirect_to = match check(&mut tx, &state, params).await? {
-        Checked::Refused(redirect_to) => redirect_to,
+        Checked::Refused { redirect_to, .. } => redirect_to,
         Checked::Ask { redirect_uri, .. } if !body.approve => answer(
             &redirect_uri,
             &[
@@ -396,7 +412,8 @@ impl From<MyGrant> for GrantView {
     security(("session" = [])),
     operation_id = "listMyOAuthGrants",
     summary = "The applications the signed-in account authorized",
-    description = "In every tenant of the account, newest first; revoked ones are left out.",
+    description = "In every tenant of the account (of this tenant only when signed in through its \
+                   identity provider), newest first; revoked ones are left out.",
     responses(
         (status = 200, description = "The applications", body = Vec<GrantView>),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -404,7 +421,10 @@ impl From<MyGrant> for GrantView {
     )
 )]
 pub async fn list_grants(mut tx: TenantTx) -> Result<ApiJson<Vec<GrantView>>, Problem> {
-    let grants = infra::oauth::list_my_grants(&mut tx).await?;
+    let mut grants = infra::oauth::list_my_grants(&mut tx).await?;
+    if let Some(tenant) = tx.confined_to() {
+        grants.retain(|g| g.tenant_id == tenant);
+    }
     tx.commit().await?;
     Ok(ApiJson(grants.into_iter().map(GrantView::from).collect()))
 }
@@ -428,6 +448,12 @@ pub async fn list_grants(mut tx: TenantTx) -> Result<ApiJson<Vec<GrantView>>, Pr
     )
 )]
 pub async fn revoke_grant(mut tx: TenantTx, ApiPath(id): ApiPath<Uuid>) -> Result<StatusCode, Problem> {
+    if let Some(tenant) = tx.confined_to() {
+        let grants = infra::oauth::list_my_grants(&mut tx).await?;
+        if !grants.iter().any(|g| g.id == id && g.tenant_id == tenant) {
+            return Err(Problem::new(ErrorCode::NotFound));
+        }
+    }
     if !infra::oauth::revoke_my_grant(&mut tx, id).await? {
         return Err(Problem::new(ErrorCode::NotFound));
     }
@@ -637,7 +663,9 @@ mod tests {
     fn the_return_address_is_named_by_its_host() {
         assert_eq!(returns_to("https://claude.ai/api/mcp/auth_callback"), "claude.ai");
         assert_eq!(returns_to("http://127.0.0.1:5000/cb"), "127.0.0.1");
-        assert_eq!(returns_to("com.example.app:/cb"), "com.example.app");
+        assert_eq!(returns_to("com.example.app:/cb"), "com.example.app:");
+        assert_eq!(returns_to("cursor://claude.ai/cb"), "cursor:");
+        assert_eq!(returns_to("claude.ai://claude.ai/cb"), "claude.ai:");
     }
 
     #[test]

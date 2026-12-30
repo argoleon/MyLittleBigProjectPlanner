@@ -140,6 +140,8 @@
     "mfa": {
       "title": "Two-step verification",
       "intro": "Protect your account: after your password, you will enter a code from an authenticator app (Microsoft Authenticator, Google Authenticator, FreeOTP…).",
+      "passwordIntro": "First confirm that it is you.",
+      "continue": "Continue",
       "scan": "Scan this QR code with your authenticator app.",
       "qrAlt": "QR code to scan with your authenticator app; the key below gives the same information.",
       "key": "Or enter this key in the app:",
@@ -169,9 +171,10 @@
       "email": "Email",
       "displayName": "Your name",
       "password": "Choose a password",
-      "existingAccount": "You already have an account with this email: accepting adds {{ tenant }} to your organizations. Your password stays the same.",
+      "existingAccount": "You already have an account with this email: accepting adds {{ tenant }} to your organizations. Your password stays the same, and you then sign in as usual.",
       "submit": "Join",
       "external": "Your account is ready. You will reach {{ tenant }} through its request portal.",
+      "existing": "You joined {{ tenant }}. Sign in with your usual account to open it.",
       "sso": "You joined {{ tenant }}. It signs you in through its identity provider.",
       "signIn": "Go to the sign-in page"
     }
@@ -542,6 +545,7 @@
       "invalid_credentials": "Incorrect email or password.",
       "reset_token_invalid": "This link is invalid, has expired or was already used. Ask for a new one.",
       "invalid_code": "Incorrect or already used code.",
+      "code_required": "This account also needs a verification code.",
       "sso_required": "Your organization signs you in through its identity provider: use the button above.",
       "oidc_failed": "Sign-in through the identity provider failed. Try again.",
       "oidc_no_member": "No member of this organization has the email of this account.",
@@ -585,6 +589,7 @@
       "unknown_field": "This field does not exist.",
       "too_short": "This is too short.",
       "same_as_email": "The password must differ from the email.",
+      "too_common": "This password is too easy to guess. Choose a longer or less common one.",
       "email": "Enter a valid email address.",
       "unknown_time_zone": "This time zone is unknown.",
       "not_default_slug": "In single-organization mode, only the configured identifier is allowed.",
@@ -932,6 +937,7 @@
       "newHint": "At least {{ count }} characters.",
       "confirmation": "Confirm the new password",
       "mismatch": "The two passwords differ.",
+      "revokeAccess": "Also revoke my API tokens and the applications I authorized",
       "submit": "Change the password",
       "changed": "Password changed. Your other sessions are signed out.",
       "incorrect": "This is not your current password."
@@ -4508,6 +4514,8 @@
       "title": "Sign in to {{ portal }}",
       "intro": "With the account you use on this portal.",
       "forgotPassword": "Forgot your password?",
+      "code": "Verification code",
+      "codeHint": "6 digits from your authenticator app, or a backup code.",
       "submit": "Sign in",
       "or": "or",
       "magicLink": "Email me a sign-in link",
@@ -4585,6 +4593,8 @@
       "refuse": "Refuse",
       "approve": "Authorize",
       "redirecting": "Going back to the application…",
+      "refusedReturn": "Nothing was authorized. {{ client }} asks to take you back to {{ host }}.",
+      "goBack": "Go back to the application",
       "invalidTitle": "This authorization request cannot be accepted",
       "invalidHint": "Go back to the application and connect it again. If this persists, tell its publisher."
     }
@@ -4594,6 +4604,9 @@
       "enabled": "Enabled",
       "disabled": "Disabled"
     }
+  },
+  "sourceCode": {
+    "link": "Source code"
   },
   "accessibility": {
     "status": "Accessibility: partially compliant",

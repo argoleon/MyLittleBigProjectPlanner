@@ -1048,7 +1048,7 @@ async fn through_a_token_a_replayed_bulk_action_starts_nothing_more_and_the_hist
         "each changed once"
     );
 
-    // The same key for another request, or by another member: refused.
+    // The same key for another request: refused.
     let low = json!({
         "selection": {"query": "project = PLAT ORDER BY key ASC"},
         "action": {"kind": "modify", "priority": "low"}
@@ -1063,7 +1063,10 @@ async fn through_a_token_a_replayed_bulk_action_starts_nothing_more_and_the_hist
             .json(&body),
     )
     .await;
-    assert_problem(status, &theirs, 422, "idempotency_key.reused");
+    // By another member, it is another key: their own action, nothing of the
+    // first one's report.
+    assert_eq!(status, 200, "{theirs}");
+    assert_ne!(theirs["id"], report["id"]);
     let (status, invalid) = send(bearer(&"k".repeat(256), &body)).await;
     assert_problem(status, &invalid, 400, "idempotency_key.invalid");
 
@@ -1080,4 +1083,119 @@ async fn through_a_token_a_replayed_bulk_action_starts_nothing_more_and_the_hist
         (&json!("interface"), &json!(hugo)),
         "{activity}"
     );
+}
+
+#[tokio::test]
+async fn a_member_has_so_many_bulk_actions_running_at_once() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "Identity platform", "PLAT").await;
+    tickets(
+        &db,
+        t,
+        Batch {
+            project: plat,
+            key: "PLAT",
+            first: 1,
+            count: i32::try_from(domain::bulk::SYNC_MAX).unwrap() + 1,
+            type_key: "task",
+            status: "todo",
+            parent: None,
+        },
+    )
+    .await;
+    let (hugo, session) = member(&db, &api, t).await;
+    grant(&db, &api, t, plat, "Contributor", hugo).await;
+    let ask = || {
+        as_member(&api, t, &session, Method::POST, "/api/v1/bulk-actions").json(&json!({
+            "selection": {"query": "project = PLAT"},
+            "action": {"kind": "transition", "statusKey": "in_progress"}
+        }))
+    };
+    for _ in 0..5 {
+        assert_eq!(send(ask()).await.0, 202);
+    }
+    let (status, refused) = send(ask()).await;
+    assert_eq!((status, &refused["code"]), (429, &json!("too_many_requests")));
+}
+
+#[tokio::test]
+async fn moving_to_a_hidden_project_answers_as_for_a_missing_one() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    project(&api, t, "Restructuring", "SECRET").await;
+    let (_, session) = member(&db, &api, t).await;
+    let mut answers = Vec::new();
+    for key in ["SECRET", "NOPE"] {
+        let (status, mut problem) = send(
+            as_member(&api, t, &session, Method::POST, "/api/v1/bulk-actions").json(
+                &json!({"selection": {"issueIds": [Uuid::nil()]}, "action": {"kind": "move", "projectKey": key}}),
+            ),
+        )
+        .await;
+        let fields = problem.as_object_mut().unwrap();
+        fields.remove("traceId");
+        fields.remove("requestId");
+        answers.push((status, problem));
+    }
+    assert_eq!(answers[0].1["code"], "validation_failed", "{answers:?}");
+    assert_eq!(answers[0], answers[1]);
+}
+
+#[tokio::test]
+async fn a_background_action_stops_with_the_access_of_its_author() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "Identity platform", "PLAT").await;
+    let count = i32::try_from(domain::bulk::SYNC_MAX).unwrap() + 1;
+    tickets(
+        &db,
+        t,
+        Batch {
+            project: plat,
+            key: "PLAT",
+            first: 1,
+            count,
+            type_key: "task",
+            status: "todo",
+            parent: None,
+        },
+    )
+    .await;
+    // Even a tenant admin, who needs no role on the project.
+    let boss = db.add_member(t, TenantRole::TenantAdmin).await.account_id;
+    let opened = infra::sessions::SessionStore::new(
+        api.valkey.clone(),
+        api.key_prefix.clone(),
+        infra::sessions::SessionLifetime {
+            idle: common::session_settings().idle,
+            max_age: common::session_settings().max_age,
+        },
+    )
+    .create(boss, t.id)
+    .await
+    .unwrap();
+    let session = (opened.token, opened.session.csrf_token);
+    let (status, queued) = send(
+        as_member(&api, t, &session, Method::POST, "/api/v1/bulk-actions").json(&json!({
+            "selection": {"query": "project = PLAT"},
+            "action": {"kind": "modify", "priority": "low"}
+        })),
+    )
+    .await;
+    assert_eq!(status, 202, "{queued}");
+    infra::sqlx::query("UPDATE membership SET status = 'suspended' WHERE account_id = $1")
+        .bind(boss)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    run_jobs(&api, &db).await;
+    let changed: i64 = infra::sqlx::query_scalar("SELECT count(*) FROM issue WHERE priority = 'low'")
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+    assert_eq!(changed, 0);
 }

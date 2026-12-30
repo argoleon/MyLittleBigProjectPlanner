@@ -283,10 +283,18 @@ async fn the_application_pools_run_without_the_jit_compiler() {
         url: infra::config::Secret::new(db.app_url()),
         max_connections: 2,
         acquire_timeout: std::time::Duration::from_secs(5),
+        statement_timeout: Some(std::time::Duration::from_millis(500)),
     })
     .unwrap();
     let jit: String = sqlx::query_scalar("SHOW jit").fetch_one(&pool).await.unwrap();
     assert_eq!(jit, "off");
+    // A statement that lasts is cancelled, its connection usable again.
+    let slow = sqlx::query("SELECT pg_sleep(5)")
+        .execute(&pool)
+        .await
+        .unwrap_err();
+    let code = slow.as_database_error().unwrap().code().unwrap();
+    assert_eq!(code, "57014");
     // In a tenant transaction too, the way every request runs.
     let mut tx = db::begin_tenant_tx(&pool, db.tenant_a.id).await.unwrap();
     let jit: String = sqlx::query_scalar("SHOW jit").fetch_one(&mut *tx).await.unwrap();

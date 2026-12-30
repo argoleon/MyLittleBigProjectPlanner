@@ -258,6 +258,20 @@ pub async fn insert(
     Ok((action, items))
 }
 
+/// The background bulk actions `account` asked for in the last day and still
+/// running.
+pub async fn running_of(conn: &mut PgConnection, account: Uuid) -> Result<i64, sqlx::Error> {
+    sqlx::query_scalar!(
+        r#"
+        SELECT count(*) AS "running!" FROM bulk_action
+        WHERE account_id = $1 AND background AND completed_at IS NULL AND created_at > now() - interval '1 day'
+        "#,
+        account
+    )
+    .fetch_one(conn)
+    .await
+}
+
 /// The bulk action `id`, whoever asked for it (the worker's view).
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<BulkAction>, sqlx::Error> {
     let row = sqlx::query_as!(
@@ -529,13 +543,19 @@ impl Context {
     pub async fn of(conn: &mut PgConnection, bulk: &BulkAction) -> Result<Self, sqlx::Error> {
         let account = bulk.account_id;
         // A member, or a service account (L15-US04) with its own tenant role.
-        let admin = match crate::accounts::find(conn, account).await? {
-            Some(member) => member.tenant_role == crate::accounts::TenantRole::TenantAdmin,
+        let role = match crate::accounts::find(conn, account).await? {
+            Some(member) => {
+                (member.active && member.account_type.reaches_internal_app()).then_some(member.tenant_role)
+            }
             None => crate::service_accounts::find(conn, account)
                 .await?
-                .is_some_and(|s| s.enabled() && s.tenant_role == crate::accounts::TenantRole::TenantAdmin),
+                .and_then(|s| s.enabled().then_some(s.tenant_role)),
         };
-        let sight = if admin {
+        let admin = role == Some(crate::accounts::TenantRole::TenantAdmin);
+        let sight = if role.is_none() {
+            // Suspended, made external or gone since: sees nothing any more.
+            Some(BTreeSet::new().into_iter().collect())
+        } else if admin {
             None
         } else {
             Some(

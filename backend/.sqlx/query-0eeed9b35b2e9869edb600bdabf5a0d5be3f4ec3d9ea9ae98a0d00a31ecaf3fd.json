@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT coalesce(sum(minutes), 0)::bigint AS \"minutes!\"\n        FROM time_entry\n        WHERE account_id = $1 AND work_date = $2 AND ($3::uuid IS NULL OR id <> $3)\n          AND ($4::uuid[] IS NULL OR EXISTS (\n                  SELECT 1 FROM issue i WHERE i.id = time_entry.issue_id AND i.project_id = ANY ($4)))\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "minutes!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Date",
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0eeed9b35b2e9869edb600bdabf5a0d5be3f4ec3d9ea9ae98a0d00a31ecaf3fd"
+}

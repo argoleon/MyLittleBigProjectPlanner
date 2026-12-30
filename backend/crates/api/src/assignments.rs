@@ -670,6 +670,8 @@ pub async fn create(
     ApiPath(id_or_key): ApiPath<String>,
     ApiJson(body): ApiJson<AssignmentBody>,
 ) -> Result<Response, Problem> {
+    let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
+    require_assign(&state, &mut tx, &project).await?;
     let key = match idempotency::start(
         &mut tx,
         &headers,
@@ -681,8 +683,6 @@ pub async fn create(
         Start::Proceed(key) => key,
         Start::Replay(response) => return Ok(response),
     };
-    let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
-    require_assign(&state, &mut tx, &project).await?;
     let resource = match infra::resources::find(&mut tx, body.resource_id).await? {
         None => {
             return Err(Problem::validation(vec![FieldError::new(

@@ -663,3 +663,41 @@ async fn tickets_are_created_with_create_ticket_and_hidden_from_other_tenants() 
     assert_problem(status, &refused, 409, "node.archived");
     get(&api, a, "/api/v1/issues/PLAT-1").await;
 }
+
+#[tokio::test]
+async fn a_replay_answers_only_who_may_still_create() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "Identity platform", "PLAT").await;
+    let (hugo, hers) = member(&db, &api, t).await;
+    let (lucas, his) = member(&db, &api, t).await;
+    grant(&db, &api, t, &plat, "Contributor", hugo).await;
+    grant(&db, &api, t, &plat, "Contributor", lucas).await;
+    let form = get(&api, t, "/api/v1/projects/PLAT/issue-form").await;
+    let body = json!({"typeId": form["typeId"], "summary": "Once"});
+    let post = |session: &Session| {
+        send(
+            as_member(&api, t, session, Method::POST, "/api/v1/projects/PLAT/issues")
+                .header("idempotency-key", "same-key")
+                .json(&body),
+        )
+    };
+    let (status, first) = post(&hers).await;
+    assert_eq!(status, 201, "{first}");
+    assert_eq!(post(&hers).await.1["id"], first["id"]);
+    // Someone else's key is their own.
+    let (status, second) = post(&his).await;
+    assert_eq!(status, 201, "{second}");
+    assert_ne!(second["id"], first["id"]);
+    // Without the right to see the project any more, no replay either.
+    let given: Uuid = infra::sqlx::query_scalar("SELECT id FROM node_role_grant WHERE account_id = $1")
+        .bind(hugo)
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+    let path = format!("/api/v1/nodes/{plat}/grants/{given}");
+    assert_eq!(send(admin(&api, t, Method::DELETE, &path)).await.0, 204);
+    let (status, refused) = post(&hers).await;
+    assert_problem(status, &refused, 404, "not_found");
+}

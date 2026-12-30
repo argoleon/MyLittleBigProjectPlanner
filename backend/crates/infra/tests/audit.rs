@@ -420,3 +420,38 @@ async fn kept_comments_stay_in_the_history_when_not_purged() {
         Some(json!({"commentId": comment_id, "content": {"type": "doc"}}))
     );
 }
+
+#[tokio::test]
+async fn the_application_adds_to_the_history_and_changes_nothing_in_it() {
+    let db = TestDb::new().await;
+    let (issue, admin) = ticket(&db).await;
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    audit::record(
+        &mut tx,
+        issue.id,
+        by(admin),
+        &[Entry::field("summary", json!("Ticket"), json!("Ticket 2"))],
+    )
+    .await
+    .unwrap();
+    let entries: i64 = sqlx::query_scalar("SELECT count(*) FROM audit_log WHERE entity_id = $1")
+        .bind(issue.id)
+        .fetch_one(&mut *tx)
+        .await
+        .unwrap();
+    assert_eq!(entries, 1);
+    drop(tx);
+    for statement in [
+        "UPDATE audit_log SET actor_id = NULL",
+        "DELETE FROM audit_log",
+        "TRUNCATE audit_log",
+        "DELETE FROM audit_log_default",
+    ] {
+        let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+        let refused = sqlx::query(statement).execute(&mut *tx).await.unwrap_err();
+        assert!(
+            refused.to_string().contains("permission denied"),
+            "{statement}: {refused}"
+        );
+    }
+}

@@ -17,6 +17,10 @@
 /// Corrections kept for one word.
 pub const MAX_CORRECTIONS: usize = 5;
 
+/// Words corrected in one search. Each one is compared with every word the
+/// tenant wrote: the unknown words after the first ones only match as typed.
+pub const MAX_CORRECTED_WORDS: usize = 20;
+
 /// Shortest word corrected, in letters.
 const MIN_LETTERS: usize = 4;
 

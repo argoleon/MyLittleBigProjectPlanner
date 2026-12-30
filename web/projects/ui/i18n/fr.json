@@ -140,6 +140,8 @@
     "mfa": {
       "title": "Vérification en deux étapes",
       "intro": "Protégez votre compte : après votre mot de passe, vous saisirez un code fourni par une application d’authentification (Microsoft Authenticator, Google Authenticator, FreeOTP…).",
+      "passwordIntro": "Confirmez d’abord que c’est bien vous.",
+      "continue": "Continuer",
       "scan": "Scannez ce QR code avec votre application d’authentification.",
       "qrAlt": "QR code à scanner avec votre application d’authentification ; la clé ci-dessous contient la même information.",
       "key": "Ou saisissez cette clé dans l’application :",
@@ -169,9 +171,10 @@
       "email": "E-mail",
       "displayName": "Votre nom",
       "password": "Choisissez un mot de passe",
-      "existingAccount": "Vous avez déjà un compte avec cet e-mail : accepter ajoute {{ tenant }} à vos organisations. Votre mot de passe ne change pas.",
+      "existingAccount": "Vous avez déjà un compte avec cet e-mail : accepter ajoute {{ tenant }} à vos organisations. Votre mot de passe ne change pas, et vous vous connecterez ensuite comme d’habitude.",
       "submit": "Rejoindre",
       "external": "Votre compte est prêt. Vous accéderez à {{ tenant }} par son portail de demandes.",
+      "existing": "Vous avez rejoint {{ tenant }}. Connectez-vous avec votre compte habituel pour y accéder.",
       "sso": "Vous avez rejoint {{ tenant }}. Elle vous connecte par son fournisseur d’identité.",
       "signIn": "Aller à la page de connexion"
     }
@@ -542,6 +545,7 @@
       "invalid_credentials": "E-mail ou mot de passe incorrect.",
       "reset_token_invalid": "Ce lien est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
       "invalid_code": "Code incorrect ou déjà utilisé.",
+      "code_required": "Ce compte demande aussi un code de vérification.",
       "sso_required": "Votre organisation vous connecte par son fournisseur d’identité : utilisez le bouton ci-dessus.",
       "oidc_failed": "La connexion par le fournisseur d’identité a échoué. Réessayez.",
       "oidc_no_member": "Aucun membre de cette organisation n’a l’e-mail de ce compte.",
@@ -585,6 +589,7 @@
       "unknown_field": "Ce champ n’existe pas.",
       "too_short": "C’est trop court.",
       "same_as_email": "Le mot de passe doit être différent de l’e-mail.",
+      "too_common": "Ce mot de passe est trop facile à deviner. Choisissez-en un plus long ou moins courant.",
       "email": "Saisissez une adresse e-mail valide.",
       "unknown_time_zone": "Ce fuseau horaire est inconnu.",
       "not_default_slug": "En mode mono-organisation, seul l’identifiant configuré est accepté.",
@@ -932,6 +937,7 @@
       "newHint": "Au moins {{ count }} caractères.",
       "confirmation": "Confirmez le mot de passe",
       "mismatch": "Les deux mots de passe diffèrent.",
+      "revokeAccess": "Révoquer aussi mes jetons d’API et les applications que j’ai autorisées",
       "submit": "Changer le mot de passe",
       "changed": "Mot de passe changé. Vos autres sessions sont déconnectées.",
       "incorrect": "Ce n’est pas votre mot de passe actuel."
@@ -4508,6 +4514,8 @@
       "title": "Connexion à {{ portal }}",
       "intro": "Avec le compte que vous utilisez sur ce portail.",
       "forgotPassword": "Mot de passe oublié ?",
+      "code": "Code de vérification",
+      "codeHint": "6 chiffres de votre application d’authentification, ou un code de secours.",
       "submit": "Se connecter",
       "or": "ou",
       "magicLink": "Recevoir un lien de connexion par e-mail",
@@ -4585,6 +4593,8 @@
       "refuse": "Refuser",
       "approve": "Autoriser",
       "redirecting": "Retour vers l’application…",
+      "refusedReturn": "Rien n’a été autorisé. {{ client }} demande à vous renvoyer vers {{ host }}.",
+      "goBack": "Revenir à l’application",
       "invalidTitle": "Cette demande d’autorisation ne peut être acceptée",
       "invalidHint": "Revenez à l’application et connectez-la à nouveau. Si cela persiste, prévenez son éditeur."
     }
@@ -4594,6 +4604,9 @@
       "enabled": "Actif",
       "disabled": "Désactivé"
     }
+  },
+  "sourceCode": {
+    "link": "Code source"
   },
   "accessibility": {
     "status": "Accessibilité : partiellement conforme",

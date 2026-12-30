@@ -507,12 +507,17 @@ async fn run_jobs(db: &TestDb) {
     while runner.next_batch(&jobs).await == worker::Batch::Processed {}
 }
 
-/// The token of the reset link emailed to `email`.
+/// The token of the reset link emailed to `email`, for the first tenant.
 async fn emailed_token(email: &str) -> (String, testkit::CaughtEmail) {
+    emailed_token_at(email, "alpha").await
+}
+
+/// The token of the reset link emailed to `email`, for the tenant `slug`.
+async fn emailed_token_at(email: &str, slug: &str) -> (String, testkit::CaughtEmail) {
     let caught = testkit::caught_email(email).await;
     let link_start = caught
         .text
-        .find("https://alpha.example.test/reset-password?token=")
+        .find(&format!("https://{slug}.example.test/reset-password?token="))
         .expect("link");
     let token: String = caught.text[link_start..]
         .split_once("token=")
@@ -673,4 +678,102 @@ async fn a_new_password_revokes_the_other_reset_links() {
     );
     let (status, body) = confirm(&api, &db.tenant_a, &first, "another new passphrase").await;
     assert_problem(status, &body, 400, "auth.reset_token_invalid");
+}
+
+/// Personal API tokens and applications of `account` still valid, in every tenant.
+async fn live_access(db: &TestDb, account: uuid::Uuid) -> i64 {
+    infra::sqlx::query_scalar(
+        "SELECT (SELECT count(*) FROM api_token WHERE account_id = $1 AND revoked_at IS NULL)
+              + (SELECT count(*) FROM oauth_grant WHERE account_id = $1 AND revoked_at IS NULL)",
+    )
+    .bind(account)
+    .fetch_one(&db.owner_pool)
+    .await
+    .unwrap()
+}
+
+/// A member of both tenants, with a reset link and an API token in each.
+async fn member_of_both(api: &TestApi, db: &TestDb) -> (testkit::TestMember, String, String) {
+    let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
+    infra::sqlx::query(
+        "INSERT INTO membership (id, tenant_id, account_id, account_type, tenant_role, status)
+         SELECT gen_random_uuid(), $1, account_id, account_type, tenant_role, status FROM membership WHERE account_id = $2",
+    )
+    .bind(db.tenant_b.id)
+    .bind(member.account_id)
+    .execute(&db.owner_pool)
+    .await
+    .unwrap();
+    let mut links = Vec::new();
+    for tenant in [&db.tenant_a, &db.tenant_b] {
+        let (cookie, csrf) = signed_in(api, tenant, &member.email, TEST_PASSWORD).await;
+        let created = with_session(
+            api.anonymous(Method::POST, tenant, "/api/v1/me/api-tokens"),
+            &cookie,
+        )
+        .header("x-csrf-token", csrf)
+        .json(&json!({"name": "Script", "scopes": ["projects:read"], "expiresOn": in_days(30)}))
+        .send()
+        .await
+        .unwrap();
+        let (status, body) = json(created).await;
+        assert_eq!(status, 201, "{body}");
+        testkit::delete_caught_emails(&member.email).await;
+        assert_eq!(request_reset(api, tenant, &member.email).await, 202);
+        run_jobs(db).await;
+        links.push(emailed_token_at(&member.email, &tenant.slug).await.0);
+    }
+    let second = links.pop().unwrap();
+    (member, links.pop().unwrap(), second)
+}
+
+#[tokio::test]
+async fn a_reset_reaches_the_links_and_tokens_of_every_tenant() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let (member, in_a, in_b) = member_of_both(&api, &db).await;
+    assert_eq!(live_access(&db, member.account_id).await, 2);
+
+    let new = "a brand new passphrase";
+    assert_eq!(confirm(&api, &db.tenant_a, &in_a, new).await.0, 204);
+    assert_eq!(live_access(&db, member.account_id).await, 0);
+    let (status, body) = confirm(&api, &db.tenant_b, &in_b, "another new passphrase").await;
+    assert_problem(status, &body, 400, "auth.reset_token_invalid");
+}
+
+#[tokio::test]
+async fn a_changed_password_revokes_the_access_only_when_asked() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let (member, _, in_b) = member_of_both(&api, &db).await;
+    let (cookie, csrf) = signed_in(&api, &db.tenant_a, &member.email, TEST_PASSWORD).await;
+    let change = |body: Value| {
+        with_session(
+            api.anonymous(Method::POST, &db.tenant_a, "/api/v1/me/password"),
+            &cookie,
+        )
+        .header("x-csrf-token", csrf.clone())
+        .json(&body)
+        .send()
+    };
+    let (first, second) = ("a brand new passphrase", "another new passphrase");
+    let changed = change(json!({"currentPassword": TEST_PASSWORD, "newPassword": first}));
+    assert_eq!(changed.await.unwrap().status(), 204);
+    assert_eq!(live_access(&db, member.account_id).await, 2);
+    let (status, body) = confirm(&api, &db.tenant_b, &in_b, "yet another passphrase").await;
+    assert_problem(status, &body, 400, "auth.reset_token_invalid");
+
+    let common = change(json!({"currentPassword": first, "newPassword": "Password2026!"}));
+    let (status, body) = json(common.await.unwrap()).await;
+    assert_problem(status, &body, 400, "validation_failed");
+    assert_eq!(body["errors"][0]["code"], "too_common", "{body}");
+
+    let changed = change(json!({"currentPassword": first, "newPassword": second, "revokeAccess": true}));
+    assert_eq!(changed.await.unwrap().status(), 204);
+    assert_eq!(live_access(&db, member.account_id).await, 0);
+}
+
+/// A date `days` from today.
+fn in_days(days: i64) -> String {
+    (time::OffsetDateTime::now_utc().date() + time::Duration::days(days)).to_string()
 }

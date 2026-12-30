@@ -311,8 +311,14 @@ describe('AccountPage', () => {
     expect(text(dialog().querySelector('mat-error'))).toBe('This is not your current password.');
 
     await type(dialog(), 'currentPassword', 'correct horse battery staple');
+    await click(dialog().querySelector('mat-checkbox input'));
     await click(dialog().querySelector('button[type="submit"]'));
-    await reply((url) => url === '/api/v1/me/password', null, 204);
+    const changed = await reply((url) => url === '/api/v1/me/password', null, 204);
+    expect(changed.request.body).toEqual({
+      currentPassword: 'correct horse battery staple',
+      newPassword: 'a much longer passphrase',
+      revokeAccess: true,
+    });
     await reply(get('/api/v1/me/sessions'), [THIS]);
     expect(text(page().querySelector('[role="status"]'))).toBe('Password changed. Your other sessions are signed out.');
   });
@@ -509,7 +515,11 @@ describe('AccountPage', () => {
     expect(mfaSwitch.getAttribute('aria-checked')).toBe('false');
     expect(text(dialog().querySelector('h2'))).toBe('Two-step verification');
     await reply(get('/api/v1/account/mfa'), { enabled: false, backupCodesLeft: 0, requiredByPolicy: false });
-    // Not enabled: the dialog starts the enrollment.
+    // Not enabled: the dialog starts the enrollment, with the password.
+    const password = dialog().querySelector<HTMLInputElement>('input[type="password"]')!;
+    password.value = 'correct horse battery';
+    password.dispatchEvent(new Event('input'));
+    await click(dialog().querySelector('form button[type="submit"]')!);
     await reply((url) => url === '/api/v1/account/mfa/setup', {
       otpauthUri: 'otpauth://totp/MLBPP:lucas?secret=JBSWY3DPEHPK3PXP',
       secret: 'JBSWY3DPEHPK3PXP',

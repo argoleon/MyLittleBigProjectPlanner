@@ -4,7 +4,7 @@ Guidance for Claude Code working in this repository.
 
 ## Project
 
-My Little Big Project Planner is an open source (MIT) project and ticket management tool: Jira-like configuration, request portals, portfolios and programs, Gantt, fine-grained resource workload, REST API and MCP server.
+My Little Big Project Planner is an open source (AGPL-3.0) project and ticket management tool: Jira-like configuration, request portals, portfolios and programs, Gantt, fine-grained resource workload, REST API and MCP server.
 
 - **Source of truth**: the specification, in `docs/en/specification.md` (English) and `docs/fr/specification.md` (French original; it prevails if the two differ). Read the relevant section before implementing a feature. If the code and the specification disagree, stop and ask; do not silently pick one.
 - **Mockups**: `docs/mockups/` (25 screens, Material Design 3, interface in French). See "Using the mockups" below.
@@ -74,7 +74,7 @@ The project follows **Gitflow**.
 
 ## Licensing (blocking)
 
-The project is MIT. Only add dependencies under MIT, Apache-2.0, BSD, ISC, 0BSD, Zlib or Unicode-3.0 (the last two decided on 2026-11-09: permissive, and unavoidable in Rust through `foldhash` and the Unicode/ICU4X crates). Fonts may be OFL-1.1. Never add GPL, LGPL, AGPL, SSPL or commercial dependencies; `cargo-deny` and the npm license check fail the build otherwise. If a needed library has an incompatible license, stop and ask.
+The project is under AGPL-3.0-only (decided on 2026-12-28; versions up to v0.17.1 were released under MIT). Its dependencies stay permissive: only add dependencies under MIT, Apache-2.0, BSD, ISC, 0BSD, Zlib or Unicode-3.0 (the last two decided on 2026-11-09: permissive, and unavoidable in Rust through `foldhash` and the Unicode/ICU4X crates). Fonts may be OFL-1.1. Never add GPL, LGPL, AGPL, SSPL or commercial dependencies; `cargo-deny` and the npm license check fail the build otherwise. If a needed library has an incompatible license, stop and ask.
 
 Accepted Rust exceptions (decided 2026-12-18, `backend/deny.toml`): the load test tool Goose (crate `loadtest`, never shipped) brings `webpki-root-certs` under CDLA-Permissive-2.0 (Mozilla's root certificates, a permissive data license) and `chrono`, unmaintained (RUSTSEC-2026-0543). Both are scoped to that crate's dependencies and never reach the images, which build `api`, `worker` and `mcp` only.
 

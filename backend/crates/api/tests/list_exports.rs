@@ -604,3 +604,31 @@ async fn an_excel_export_has_typed_cells_at_once_or_in_the_background() {
     );
     assert_eq!(sheet[1001][0], Data::String("PLAT-1001".to_owned()));
 }
+
+#[tokio::test]
+async fn a_member_has_so_many_exports_waiting_at_once() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "Identity platform", "PLAT").await;
+    let rows = i32::try_from(domain::export::SYNC_MAX_ROWS).unwrap() + 1;
+    tickets(&db, t, plat, "PLAT", 1, rows, "Ticket ").await;
+    let (lucas, session) = member(&db, &api, t).await;
+    grant(&db, &api, t, plat, "Reader", lucas.account_id).await;
+    let ask = |query: &'static str| {
+        as_member(&api, t, &session, Method::POST, "/api/v1/exports")
+            .json(&json!({"query": query, "columns": ["key"]}))
+    };
+    for _ in 0..5 {
+        assert_eq!(send(ask("project = PLAT")).await.0, 202);
+    }
+    let (status, refused) = send(ask("project = PLAT")).await;
+    assert_eq!((status, &refused["code"]), (429, &json!("too_many_requests")));
+    assert_eq!(
+        send(ask("key = PLAT-1")).await.0,
+        201,
+        "a small one is written at once"
+    );
+    run_jobs(&api, &db).await;
+    assert_eq!(send(ask("project = PLAT")).await.0, 202, "once they are done");
+}

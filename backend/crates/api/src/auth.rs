@@ -33,7 +33,7 @@ use infra::credentials;
 use infra::crypto::SecretCipher;
 use infra::email::{EMAIL_JOB, EmailJob, EmailMessage};
 use infra::exports::ExportStore;
-use infra::http_client::{HttpClient, HttpError};
+use infra::http_client::{HttpClient, HttpError, Outbound};
 use infra::oidc::LoginStore;
 use infra::permissions::PermissionCache;
 use infra::rate_limit::RateLimiter;
@@ -80,8 +80,8 @@ pub struct Auth {
     pub(crate) http: HttpClient,
     /// OIDC sign-ins waiting for the provider's answer.
     pub(crate) logins: LoginStore,
-    /// Plain-HTTP issuers are accepted (development and tests).
-    pub(crate) oidc_allow_http: bool,
+    /// What the calls to the OIDC providers may reach.
+    pub(crate) outbound: Outbound,
     /// Switches to another tenant, waiting for the browser there.
     pub(crate) switches: SwitchStore,
     /// Effective permissions of members (`crate::permissions`).
@@ -92,15 +92,15 @@ pub struct Auth {
 
 impl Auth {
     /// `key_prefix` starts every Valkey key (`mlbpp:` in production; tests
-    /// use a unique one). `oidc_allow_http`: accept plain-HTTP OIDC issuers
-    /// (development and tests only).
+    /// use a unique one). `outbound`: the OIDC providers accepted besides
+    /// those on public HTTPS addresses.
     pub fn new(
         valkey: Valkey,
         key_prefix: &str,
         public_url: PublicUrl,
         settings: SessionSettings,
         cipher: SecretCipher,
-        oidc_allow_http: bool,
+        outbound: Outbound,
     ) -> Result<Self, HttpError> {
         let lifetime = SessionLifetime {
             idle: settings.idle,
@@ -115,11 +115,11 @@ impl Auth {
             switches: SwitchStore::new(valkey.clone(), key_prefix),
             permissions: PermissionCache::new(valkey.clone(), key_prefix),
             exports: ExportStore::new(valkey, key_prefix),
-            http: HttpClient::new(oidc_allow_http)?,
+            http: HttpClient::new(outbound)?,
             public_url,
             cookie_secure: settings.cookie_secure,
             cipher,
-            oidc_allow_http,
+            outbound,
         })
     }
 
@@ -437,6 +437,23 @@ pub(crate) async fn check_password(password: String, hash: Option<String>) -> Re
     .await?)
 }
 
+/// Ends the session `token` just opened, and refuses it, when the password of
+/// `account` is no longer the one of hash `checked`: replaced while it was
+/// being checked, after which every session of the account ended, but this one.
+pub(crate) async fn still_the_password(
+    auth: &Auth,
+    conn: &mut infra::sqlx::PgConnection,
+    account: Uuid,
+    checked: Option<&str>,
+    token: &str,
+) -> Result<(), Problem> {
+    if accounts::password_hash(conn, account).await?.as_deref() == checked {
+        return Ok(());
+    }
+    auth.sessions.delete(token).await?;
+    Err(Problem::new(ErrorCode::AuthInvalidCredentials))
+}
+
 // --- Second factor ---------------------------------------------------------------
 
 /// A code typed by the member.
@@ -532,9 +549,10 @@ async fn totp_step(
 }
 
 /// Replaces the request's session with a complete one: a new token, so the
-/// one that waited for the second factor is worthless.
+/// one that waited for the second factor is worthless. 401 when that one
+/// ended meanwhile (a password reset): it must not come back under another
+/// token.
 pub(crate) async fn complete_session(auth: &Auth, tx: &StagedTenantTx) -> Result<(String, Session), Problem> {
-    auth.sessions.delete(tx.session_token()?).await?;
     // The code proved the second factor.
     let proof = infra::sessions::Proof {
         second_factor: true,
@@ -544,6 +562,11 @@ pub(crate) async fn complete_session(auth: &Auth, tx: &StagedTenantTx) -> Result
         .sessions
         .create_proven(tx.account_id(), tx.tenant_id(), SessionStage::Complete, proof)
         .await?;
+    // After the creation: whoever ends every session finds one or the other.
+    if !auth.sessions.delete(tx.session_token()?).await? {
+        auth.sessions.delete(&opened.token).await?;
+        return Err(Problem::new(ErrorCode::Unauthenticated));
+    }
     Ok((opened.token, opened.session))
 }
 
@@ -618,6 +641,7 @@ pub async fn sign_in(
         Some(found) => (Some(found.member), found.password_hash),
         None => (None, None),
     };
+    let checked = hash.clone();
     let matches = check_password(body.password, hash).await?;
     // Suspended and external members get the same answer as a wrong password.
     let member = member.filter(|m| matches && m.active && m.account_type == AccountType::Internal);
@@ -648,6 +672,14 @@ pub async fn sign_in(
         .sessions
         .create_staged(member.account_id, tx.tenant_id(), stage)
         .await?;
+    still_the_password(
+        auth,
+        &mut tx,
+        member.account_id,
+        checked.as_deref(),
+        &opened.token,
+    )
+    .await?;
     tx.commit().await?;
     tracing::info!(account = %member.account_id, stage = stage.as_str(), "password accepted");
     Ok((
@@ -789,13 +821,15 @@ pub async fn request_password_reset(
     tag = TAG,
     operation_id = "confirmPasswordReset",
     summary = "Choose a new password with a reset link",
-    description = "Sets the new password and ends every session of the account. The link works once.",
+    description = "Sets the new password, ends every session of the account and revokes its personal \
+                   API tokens and the applications it authorized, in every tenant. The link works \
+                   once.",
     security(()),
     request_body = PasswordResetConfirmation,
     responses(
         (status = 204, description = "Password changed; sign in again"),
-        (status = 400, description = "`auth.reset_token_invalid`, or the password is too short, too long \
-                                      or equal to the email (`validation_failed`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`auth.reset_token_invalid`, or the password is too short, too long, \
+                                      equal to the email or too common (`validation_failed`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "`tenant.not_found`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -821,13 +855,16 @@ pub async fn confirm_password_reset(
         .map_err(|e| Problem::internal(&e))?;
     accounts::set_password(&mut tx, account_id, &hash).await?;
     accounts::revoke_password_resets(&mut tx, account_id).await?;
+    let revoked = accounts::revoke_access(&mut tx, account_id).await?;
     // Before the commit: if it fails, the member is merely signed out.
     let ended = state.auth.sessions.delete_all(account_id).await?;
     let failures_key = format!("sign-in:email:{}:{}", tx.tenant_id(), member.email);
     tx.commit().await?;
+    // Again after it: a sign-in with the former password may have ended since.
+    state.auth.sessions.delete_all(account_id).await?;
     // The new password works at once, even after failed sign-ins.
     state.auth.limits.clear(&failures_key).await?;
-    tracing::info!(account = %account_id, sessions_ended = ended, "password reset");
+    tracing::info!(account = %account_id, sessions_ended = ended, access_revoked = revoked, "password reset");
     Ok(StatusCode::NO_CONTENT)
 }
 

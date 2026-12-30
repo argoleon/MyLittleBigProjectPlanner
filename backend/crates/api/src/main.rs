@@ -316,7 +316,10 @@ async fn run(config: ApiConfig) -> ExitCode {
         config.public_url.clone(),
         config.sessions,
         cipher,
-        config.oidc_allow_http,
+        infra::http_client::Outbound {
+            allow_http: config.oidc_allow_http,
+            allow_private: config.oidc_allow_private,
+        },
     ) {
         Ok(auth) => auth,
         Err(err) => {

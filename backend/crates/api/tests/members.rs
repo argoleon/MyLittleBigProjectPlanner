@@ -318,8 +318,10 @@ async fn an_existing_account_joins_with_its_password_unchanged() {
     assert_eq!(preview["newAccount"], false);
     let (status, accepted, cookie) = accept(&api, &db.tenant_a, json!({"token": token})).await;
     assert_eq!(status, 200, "{accepted}");
-    assert_eq!(accepted["session"]["account"]["id"], json!(beta.account_id));
-    assert!(cookie.is_some());
+    // The link proves the email, not the account: it signs in itself.
+    assert_eq!(accepted["session"], Value::Null);
+    assert_eq!(accepted["ssoRequired"], false);
+    assert_eq!(cookie, None);
     // Same account, same password, in both tenants.
     sign_in(&api, &db.tenant_a, &beta.email, TEST_PASSWORD).await;
     sign_in(&api, &db.tenant_b, &beta.email, TEST_PASSWORD).await;

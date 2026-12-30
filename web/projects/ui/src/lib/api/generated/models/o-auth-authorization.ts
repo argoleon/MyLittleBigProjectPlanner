@@ -7,14 +7,16 @@ import { OAuthTenant } from '../models/o-auth-tenant';
 
 /**
  * What an authorization request asks, or where to send the browser back
- * at once when it cannot be granted (`redirectTo` only).
+ * when it cannot be granted (`redirectTo` and `client` only).
  */
 export interface OAuthAuthorization {
   client?: (OAuthClientSummary | null);
 
   /**
    * Set when the request is refused: the application's address with the
-   * error. Nothing else is then set.
+   * error. Only `client` is then set too: the page goes there at once
+   * for an application an admin registered, and asks first for one that
+   * registered itself.
    */
   redirectTo?: (string | null);
 

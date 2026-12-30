@@ -121,3 +121,33 @@ async fn new_tables_follow_the_rls_rules() {
         );
     }
 }
+
+#[tokio::test]
+async fn a_key_belongs_to_the_account_that_sent_it() {
+    let db = TestDb::new().await;
+    let (alice, bob) = (infra::id::new_id(), infra::id::new_id());
+    let claim_as = async |account| {
+        let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+        infra::db::set_account(&mut tx, account).await.unwrap();
+        let claimed = idempotency::claim(&mut tx, "same", b"hash").await.unwrap();
+        if claimed == Claim::New {
+            let response = StoredResponse {
+                status: 201,
+                body: serde_json::json!({"by": account}),
+                location: None,
+                etag: None,
+            };
+            idempotency::complete(&mut tx, "same", &response).await.unwrap();
+        }
+        tx.commit().await.unwrap();
+        claimed
+    };
+    assert_eq!(claim_as(alice).await, Claim::New);
+    assert_eq!(claim_as(bob).await, Claim::New);
+    for account in [alice, bob] {
+        let Claim::Replay(stored) = claim_as(account).await else {
+            panic!("a replay");
+        };
+        assert_eq!(stored.body["by"], serde_json::json!(account));
+    }
+}

@@ -35,7 +35,7 @@ use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::ToSchema;
 
-use crate::auth::{ClientIp, SESSION_COOKIE, check_password, cookie};
+use crate::auth::{Accept, ClientIp, SESSION_COOKIE, check_code, check_password, cookie, still_the_password};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
 use crate::portals::{TAG, gate};
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
@@ -283,13 +283,23 @@ pub(crate) async fn open_session(
     tenant_id: Uuid,
     account_id: Uuid,
 ) -> Result<[(HeaderName, HeaderValue); 2], Problem> {
+    let opened = open_new_session(state, headers, tenant_id, account_id).await?;
+    state.auth.session_cookies(&opened.token, &opened.session)
+}
+
+/// A new session of `account_id`, in place of the one of the request.
+async fn open_new_session(
+    state: &AppState,
+    headers: &HeaderMap,
+    tenant_id: Uuid,
+    account_id: Uuid,
+) -> Result<infra::sessions::NewSession, Problem> {
     let auth = &state.auth;
     // A new token on every sign-in: a token planted before cannot be reused.
     if let Some(previous) = cookie(headers, SESSION_COOKIE) {
         auth.sessions.delete(previous).await?;
     }
-    let opened = auth.sessions.create(account_id, tenant_id).await?;
-    auth.session_cookies(&opened.token, &opened.session)
+    Ok(auth.sessions.create(account_id, tenant_id).await?)
 }
 
 /// A [`PortalEntry`] response, with the cookies of a new session if any.
@@ -319,6 +329,11 @@ pub struct PortalSignInBody {
     email: String,
     #[schema(format = Password)]
     password: String,
+    /// For an account with two-step verification, once `auth.code_required`
+    /// asked for it: 6 digits from the authenticator app, or a backup code.
+    #[serde(default)]
+    #[schema(example = "482913")]
+    code: Option<String>,
 }
 
 /// The normalized `raw` email: 400 `validation_failed` when it is not one.
@@ -608,7 +623,7 @@ pub async fn complete_sign_up(
             ("Set-Cookie" = String, description = "`mlbpp_session` and `mlbpp_csrf`"),
         )),
         (status = 400, description = "Missing email or password", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 401, description = "`auth.invalid_credentials`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`auth.invalid_credentials`; `auth.code_required`: the password is right, send it again with a `code`; `auth.invalid_code`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`portal.organization_sign_in`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such published portal", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 429, description = "`too_many_requests`, with `Retry-After`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -673,6 +688,7 @@ pub async fn sign_in(
         Some(found) => (Some(found.member), found.password_hash),
         None => (None, None),
     };
+    let checked = hash.clone();
     let matches = check_password(body.password, hash).await?;
     let who = member
         .as_ref()
@@ -680,8 +696,26 @@ pub async fn sign_in(
     match (password_sign_in(who, matches), member) {
         (PasswordSignIn::SignedIn, Some(member)) => {
             auth.limits.release(&ip_key).await?;
+            // The second factor the account chose, wherever it chose it.
+            if infra::mfa::is_enabled(&mut tx, member.account_id).await? {
+                let code = body.code.unwrap_or_default();
+                if code.trim().is_empty() {
+                    auth.limits.release(&email_key).await?;
+                    return Err(Problem::new(ErrorCode::AuthCodeRequired));
+                }
+                check_code(auth, &mut tx, member.account_id, &code, Accept::Enabled).await?;
+            }
             auth.limits.clear(&email_key).await?;
-            let cookies = open_session(&state, &headers, tx.tenant_id(), member.account_id).await?;
+            let opened = open_new_session(&state, &headers, tx.tenant_id(), member.account_id).await?;
+            still_the_password(
+                auth,
+                &mut tx,
+                member.account_id,
+                checked.as_deref(),
+                &opened.token,
+            )
+            .await?;
+            let cookies = auth.session_cookies(&opened.token, &opened.session)?;
             tx.commit().await?;
             tracing::info!(account = %member.account_id, portal = %portal.id, "signed in to a portal");
             Ok(entry_response(Joining::SignIn, Some(cookies)))

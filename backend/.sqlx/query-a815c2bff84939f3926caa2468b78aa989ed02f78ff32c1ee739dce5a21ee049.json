@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT request_hash, response_status, response_body, response_location, response_etag\n        FROM idempotency_key\n        WHERE key = $1\n        ",
+  "query": "\n        SELECT request_hash, response_status, response_body, response_location, response_etag\n        FROM idempotency_key\n        WHERE key = $1\n          AND owner_id = coalesce(app_current_account(), '00000000-0000-0000-0000-000000000000')\n        ",
   "describe": {
     "columns": [
       {
@@ -72,5 +72,5 @@
       true
     ]
   },
-  "hash": "9b94cd92bb63fd5c454161571b32188170c0c936e1e081263ae43bcfdb7bec5a"
+  "hash": "a815c2bff84939f3926caa2468b78aa989ed02f78ff32c1ee739dce5a21ee049"
 }

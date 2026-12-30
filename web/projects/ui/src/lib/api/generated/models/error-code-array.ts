@@ -30,6 +30,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'auth.invalid_credentials',
   'auth.reset_token_invalid',
   'auth.invalid_code',
+  'auth.code_required',
   'mfa.already_enabled',
   'mfa.not_started',
   'mfa.required_by_policy',

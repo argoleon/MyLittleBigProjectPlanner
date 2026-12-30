@@ -1,5 +1,5 @@
 import { Clipboard } from '@angular/cdk/clipboard';
-import { Component, OnInit, computed, inject, output, signal } from '@angular/core';
+import { Component, OnInit, booleanAttribute, computed, inject, input, output, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
@@ -20,7 +20,7 @@ import {
 
 /**
  * Enabling two-step verification, step by step (see `mfa-enrollment.state.ts`):
- * scan the QR code (or type the key), confirm with a code, keep the backup
+ * give the password (`askPassword`), scan the QR code (or type the key), confirm with a code, keep the backup
  * codes. Used by the enrollment page and the security dialog.
  */
 @Component({
@@ -38,6 +38,8 @@ import {
   templateUrl: './mfa-enrollment.html',
 })
 export class MfaEnrollment implements OnInit {
+  /** From an open session: the API wants the account's password first. */
+  readonly askPassword = input(false, { transform: booleanAttribute });
   /** The member kept the backup codes: enrollment is over. */
   readonly finished = output<void>();
 
@@ -50,6 +52,10 @@ export class MfaEnrollment implements OnInit {
   protected readonly copied = signal(false);
   protected readonly form = inject(FormBuilder).nonNullable.group({
     code: ['', [Validators.required, Validators.pattern(/^\s*\d{3}\s?\d{3}\s*$/)]],
+  });
+
+  protected readonly passwordForm = inject(FormBuilder).nonNullable.group({
+    currentPassword: ['', Validators.required],
   });
 
   protected readonly qrCode = computed(() => {
@@ -66,7 +72,7 @@ export class MfaEnrollment implements OnInit {
   });
   protected readonly errorKey = computed(() => {
     const state = this.state();
-    return state.step === 'scan' || state.step === 'failed' ? state.errorKey : null;
+    return state.step === 'starting' || state.step === 'codes' ? null : state.errorKey;
   });
   protected readonly backupCodes = computed(() => {
     const state = this.state();
@@ -74,15 +80,39 @@ export class MfaEnrollment implements OnInit {
   });
 
   ngOnInit(): void {
-    void this.start();
+    this.begin();
   }
 
-  protected async start(): Promise<void> {
+  /** The first step: the password, or the secret when it is not needed. */
+  protected begin(): void {
+    if (this.askPassword()) {
+      this.dispatch({ type: 'askPassword' });
+    } else {
+      void this.start();
+    }
+  }
+
+  protected async givePassword(): Promise<void> {
+    if (this.passwordForm.invalid) {
+      this.passwordForm.markAllAsTouched();
+      return;
+    }
+    const { currentPassword } = this.passwordForm.getRawValue();
+    this.passwordForm.reset();
+    await this.start(currentPassword);
+  }
+
+  private async start(currentPassword?: string): Promise<void> {
     this.dispatch({ type: 'restart' });
     try {
-      this.dispatch({ type: 'setupLoaded', setup: await this.api.invoke(setUpMfa) });
+      const body = currentPassword === undefined ? undefined : { currentPassword };
+      this.dispatch({ type: 'setupLoaded', setup: await this.api.invoke(setUpMfa, { body }) });
     } catch (error) {
-      this.dispatch({ type: 'setupFailed', errorKey: keyOf(error) });
+      if (isApiProblem(error) && error.fieldErrors.some((e) => e.field === 'currentPassword')) {
+        this.dispatch({ type: 'passwordRefused', errorKey: 'account.password.incorrect' });
+      } else {
+        this.dispatch({ type: 'setupFailed', errorKey: keyOf(error) });
+      }
     }
   }
 

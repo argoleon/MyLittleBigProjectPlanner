@@ -6,11 +6,11 @@ Version du 8 novembre 2026 · Jérémy
 
 ## 1. Contexte et objectifs
 
-My Little Big Project Planner est un outil open source (licence MIT) de gestion de projets et de tickets. Il réunit la souplesse de paramétrage de Jira, les portails de Jira Service Management, les portefeuilles, programmes et Gantt d'OpenProject, et une gestion fine de la charge des ressources. Un MVP utilisable en interne est livré en 8 mois, avant l'ouverture publique.
+My Little Big Project Planner est un outil open source (licence AGPL-3.0) de gestion de projets et de tickets. Il réunit la souplesse de paramétrage de Jira, les portails de Jira Service Management, les portefeuilles, programmes et Gantt d'OpenProject, et une gestion fine de la charge des ressources. Un MVP utilisable en interne est livré en 8 mois, avant l'ouverture publique.
 
 **Principes directeurs**
 
-- **Tout ouvert** : licence MIT, pas de modèle open core. Les dépendances sont uniquement sous MIT, Apache-2.0 ou BSD, ce que la CI vérifie automatiquement.
+- **Tout ouvert** : licence AGPL-3.0, pas de modèle open core. Les dépendances sont uniquement sous MIT, Apache-2.0 ou BSD, ce que la CI vérifie automatiquement.
 - **Usage interne d'abord** : le code vit dans un dépôt GitHub privé, rendu public à l'ouverture. Il est en anglais et ne contient aucune référence interne.
 - **Multi-tenant dès la conception** : déployé avec un seul tenant par défaut, le mode multi-tenant s'active par configuration.
 - **Scalable horizontalement** : services sans état, configuration par variables d'environnement, aucun service propre à un fournisseur cloud.
@@ -36,7 +36,7 @@ Ce tableau résume les choix arrêtés lors du cadrage ; les sections suivantes 
 
 | Domaine | Décision |
 | --- | --- |
-| Licence | MIT, tout ouvert, aucune dépendance GPL ou AGPL liée au code |
+| Licence | AGPL-3.0, tout ouvert, aucune dépendance tierce GPL ou AGPL liée au code |
 | Tenants | `tenant_id` partout et cloisonnement par Row-Level Security PostgreSQL ; mono-tenant par défaut |
 | Comptes | Compte global, membre d'un ou plusieurs tenants |
 | Hiérarchie | Graphe multi-parent ; portefeuille → portefeuille, programme, projet ; programme → programme, projet ; projet → projet ; racine autorisée |
@@ -239,7 +239,7 @@ Sur un résultat de recherche, le membre coche des tickets (ou tous les résulta
 
 ## 7. Planification, Gantt et calendriers
 
-Le Gantt est développé en interne : aucune librairie commerciale ou GPL n'est compatible avec la licence MIT, et les alternatives libres sont trop limitées.
+Le Gantt est développé en interne : les librairies commerciales sont incompatibles avec la licence AGPL-3.0, la politique de dépendances exclut celles sous GPL, et les alternatives libres sont trop limitées.
 
 **Gantt (MVP)**
 
@@ -412,7 +412,7 @@ Le portail permet aux internes, clients et fournisseurs de soumettre et suivre d
 
 - L'email est obligatoire. Le demandeur reçoit un lien de suivi signé, qui lui permet de consulter et commenter son ticket sans compte.
 - S'il crée ensuite un compte avec le même email vérifié, ses tickets anonymes y sont rattachés automatiquement.
-- Protection contre les abus : captcha auto-hébergé de type preuve de travail sous licence compatible MIT, rate limiting par IP et par email, champ piège invisible.
+- Protection contre les abus : captcha auto-hébergé de type preuve de travail sous licence permissive, rate limiting par IP et par email, champ piège invisible.
 
 **Fonctionnalités (MVP)**
 
@@ -791,7 +791,7 @@ Les cibles ci-dessous sont vérifiées par des tests de charge et d'accessibilit
 
 - OpenTelemetry dans le code (traces et métriques), journaux JSON structurés, avec un identifiant de corrélation par requête.
 - Endpoints de santé : `/health/live` et `/health/ready`.
-- Prometheus, Grafana et Loki fournis dans un profil compose optionnel. Ce sont des services séparés : leur licence ne touche pas le code MIT.
+- Prometheus, Grafana et Loki fournis dans un profil compose optionnel. Ce sont des services séparés : leur licence ne touche pas le code du projet.
 
 **CI/CD et code**
 
@@ -943,7 +943,7 @@ Sur le modèle de la base de connaissance de Jira Service Management, ce module 
 - **Langues** : chaque article peut avoir une version par langue, avec repli sur la langue par défaut du tenant.
 - **Recherche** :
   - plein texte PostgreSQL, multilingue ;
-  - en option, recherche sémantique via pgvector (licence PostgreSQL, compatible MIT), pour retrouver un article à partir d'une question formulée librement.
+  - en option, recherche sémantique via pgvector (licence PostgreSQL, permissive), pour retrouver un article à partir d'une question formulée librement.
 - **Retours et mesures** : « Cet article vous a-t-il aidé ? », nombre de vues, articles les plus consultés, recherches sans résultat. Ces dernières indiquent les articles à écrire.
 - **API et MCP** : outils `search_knowledge` et `get_article`. Un assistant IA peut ainsi répondre en s'appuyant sur la documentation, toujours avec les droits de l'utilisateur.
 - **Modèle de données** : `kb_space`, `kb_category`, `kb_article`, `kb_article_version`, `kb_document`, `kb_faq_item`, `kb_feedback`, `issue_article`.
@@ -959,7 +959,7 @@ Plusieurs personnes peuvent éditer un même article en même temps, en voyant l
 - **Persistance** : l'état binaire Yjs est la référence pendant l'édition. À chaque sauvegarde, le service produit une copie lisible (JSON et HTML) envoyée à l'API. Cette copie alimente la recherche, l'API, le MCP et l'affichage.
 - **Historique** : des versions instantanées remplacent l'audit champ par champ, prises toutes les N minutes et à la fermeture de la session d'édition. Elles sont consultables et restaurables.
 - **Montée en charge** : un document ouvert vit en mémoire sur une instance. Les instances se synchronisent par Valkey, déjà présent dans la stack.
-- **Points à vérifier** : la licence des extensions Tiptap avancées (commentaires ancrés, historique). Si elles ne sont pas compatibles avec MIT, on les développe en interne.
+- **Points à vérifier** : la licence des extensions Tiptap avancées (commentaires ancrés, historique). Si elles ne sont pas sous licence permissive, on les développe en interne.
 - **Estimation** : 3 à 4 semaines pour la co-édition, la persistance, les droits et les curseurs ; environ autant pour les versions et les commentaires ancrés.
 - **Portée** : la co-édition couvre les articles de la base de connaissance et le wiki. Les tickets n'en bénéficient pas (section 12).
 

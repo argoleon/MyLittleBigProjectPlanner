@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT r.id, r.grant_id, r.family_id, g.account_id, g.client_id AS client, r.scopes, r.audience,\n               r.expires_at, r.used_at, COALESCE(r.revoked_at, g.revoked_at) AS revoked_at\n        FROM oauth_refresh_token r JOIN oauth_grant g ON g.id = r.grant_id\n        WHERE r.token_hash = $1\n        FOR UPDATE OF r\n        ",
+  "query": "\n        SELECT r.id, r.grant_id, r.family_id, g.account_id, g.client_id AS client, r.scopes,\n               g.scopes AS granted, r.audience,\n               r.expires_at, r.used_at, COALESCE(r.revoked_at, g.revoked_at) AS revoked_at\n        FROM oauth_refresh_token r JOIN oauth_grant g ON g.id = r.grant_id\n        WHERE r.token_hash = $1\n        FOR UPDATE OF r\n        ",
   "describe": {
     "columns": [
       {
@@ -71,6 +71,17 @@
       },
       {
         "ordinal": 6,
+        "name": "granted",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "oauth_grant",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
         "name": "audience",
         "type_info": "Text",
         "origin": {
@@ -81,7 +92,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 8,
         "name": "expires_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "used_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "revoked_at",
         "type_info": "Timestamptz",
         "origin": "Expression"
@@ -123,9 +134,10 @@
       false,
       false,
       false,
+      false,
       true,
       null
     ]
   },
-  "hash": "d88c6d5409a298f349d6cd02b33cba49ba1c463fcf52d515da060bbbcd313c31"
+  "hash": "39672b764dd52309cc326e7e0b57851ee7bb726d0d8a165e86a9c441ac030b0c"
 }

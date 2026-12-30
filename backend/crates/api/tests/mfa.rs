@@ -72,23 +72,24 @@ fn code(secret: &str, offset_secs: i64) -> String {
 }
 
 /// Enables two-step verification for `browser`'s member: the base32 secret
-/// and the backup codes.
-async fn enable(api: &TestApi, tenant: &SeedTenant, browser: &Browser) -> (String, Vec<String>) {
-    let (status, setup) = send(call(
-        api,
-        tenant,
-        browser,
-        Method::POST,
-        "/api/v1/account/mfa/setup",
-    ))
+/// and the backup codes. The session goes on under a new token.
+async fn enable(api: &TestApi, tenant: &SeedTenant, browser: &mut Browser) -> (String, Vec<String>) {
+    let (status, setup) = send(
+        call(api, tenant, browser, Method::POST, "/api/v1/account/mfa/setup")
+            .json(&json!({"currentPassword": TEST_PASSWORD})),
+    )
     .await;
     assert_eq!(status, 200, "{setup}");
     let secret = setup["secret"].as_str().unwrap().to_owned();
-    let (status, enabled) = send(
-        call(api, tenant, browser, Method::POST, "/api/v1/account/mfa/confirm")
-            .json(&json!({"code": code(&secret, 0)})),
-    )
-    .await;
+    let res = call(api, tenant, browser, Method::POST, "/api/v1/account/mfa/confirm")
+        .json(&json!({"code": code(&secret, 0)}))
+        .send()
+        .await
+        .unwrap();
+    if let (Some(token), Some(csrf)) = (set_cookie(&res, "mlbpp_session"), set_cookie(&res, "mlbpp_csrf")) {
+        *browser = Browser { token, csrf };
+    }
+    let (status, enabled) = json(res).await;
     assert_eq!(status, 200, "{enabled}");
     let codes = enabled["backupCodes"]
         .as_array()
@@ -138,13 +139,16 @@ async fn enabling_mfa_shows_a_qr_code_and_eight_backup_codes_once() {
     .await;
     assert_problem(status, &body, 409, "mfa.not_started");
 
-    let (status, setup) = send(call(
-        &api,
-        &db.tenant_a,
-        &browser,
-        Method::POST,
-        "/api/v1/account/mfa/setup",
-    ))
+    let (status, setup) = send(
+        call(
+            &api,
+            &db.tenant_a,
+            &browser,
+            Method::POST,
+            "/api/v1/account/mfa/setup",
+        )
+        .json(&json!({"currentPassword": TEST_PASSWORD})),
+    )
     .await;
     assert_eq!(status, 200);
     let secret = setup["secret"].as_str().unwrap().to_owned();
@@ -173,21 +177,27 @@ async fn enabling_mfa_shows_a_qr_code_and_eight_backup_codes_once() {
     .await;
     assert_problem(status, &body, 401, "auth.invalid_code");
 
-    let (status, enabled) = send(
-        call(
-            &api,
-            &db.tenant_a,
-            &browser,
-            Method::POST,
-            "/api/v1/account/mfa/confirm",
-        )
-        .json(&json!({"code": code(&secret, 0)})),
+    let res = call(
+        &api,
+        &db.tenant_a,
+        &browser,
+        Method::POST,
+        "/api/v1/account/mfa/confirm",
     )
-    .await;
+    .json(&json!({"code": code(&secret, 0)}))
+    .send()
+    .await
+    .unwrap();
+    // The session goes on under a new token.
+    let browser = Browser {
+        token: set_cookie(&res, "mlbpp_session").unwrap(),
+        csrf: set_cookie(&res, "mlbpp_csrf").unwrap(),
+    };
+    let (status, enabled) = json(res).await;
     assert_eq!(status, 200, "{enabled}");
     let codes = enabled["backupCodes"].as_array().unwrap();
     assert_eq!(codes.len(), 8);
-    assert!(codes.iter().all(|c| c.as_str().unwrap().len() == 11), "{codes:?}");
+    assert!(codes.iter().all(|c| c.as_str().unwrap().len() == 23), "{codes:?}");
     assert_eq!(enabled["session"]["stage"], "complete");
 
     let (_, state) = send(call(
@@ -219,8 +229,8 @@ async fn with_mfa_the_password_alone_opens_no_session() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;
     let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
-    let (browser, _) = sign_in(&api, &db.tenant_a, &member).await;
-    let (secret, backup_codes) = enable(&api, &db.tenant_a, &browser).await;
+    let (mut browser, _) = sign_in(&api, &db.tenant_a, &member).await;
+    let (secret, backup_codes) = enable(&api, &db.tenant_a, &mut browser).await;
 
     let (pending, body) = sign_in(&api, &db.tenant_a, &member).await;
     assert_eq!(body["stage"], "mfa_challenge");
@@ -343,8 +353,8 @@ async fn repeated_wrong_codes_are_rate_limited() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;
     let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
-    let (browser, _) = sign_in(&api, &db.tenant_a, &member).await;
-    let (secret, _) = enable(&api, &db.tenant_a, &browser).await;
+    let (mut browser, _) = sign_in(&api, &db.tenant_a, &member).await;
+    let (secret, _) = enable(&api, &db.tenant_a, &mut browser).await;
     let (pending, _) = sign_in(&api, &db.tenant_a, &member).await;
     let right = code(&secret, 30);
     let wrong = if right == "000000" { "111111" } else { "000000" };
@@ -383,8 +393,8 @@ async fn parallel_codes_get_no_more_tries_than_one_after_another() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;
     let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
-    let (browser, _) = sign_in(&api, &db.tenant_a, &member).await;
-    let (secret, _) = enable(&api, &db.tenant_a, &browser).await;
+    let (mut browser, _) = sign_in(&api, &db.tenant_a, &member).await;
+    let (secret, _) = enable(&api, &db.tenant_a, &mut browser).await;
     let (pending, _) = sign_in(&api, &db.tenant_a, &member).await;
     let right = code(&secret, 30);
     // A burst of codes after the password: 5 tries, not one per request
@@ -543,8 +553,8 @@ async fn mfa_is_disabled_with_a_code_and_sign_in_is_direct_again() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;
     let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
-    let (browser, _) = sign_in(&api, &db.tenant_a, &member).await;
-    let (_, backup_codes) = enable(&api, &db.tenant_a, &browser).await;
+    let (mut browser, _) = sign_in(&api, &db.tenant_a, &member).await;
+    let (_, backup_codes) = enable(&api, &db.tenant_a, &mut browser).await;
 
     let (status, body) = send(
         call(
@@ -572,4 +582,109 @@ async fn mfa_is_disabled_with_a_code_and_sign_in_is_direct_again() {
     assert_eq!(status, 204);
     let (_, body) = sign_in(&api, &db.tenant_a, &member).await;
     assert_eq!(body["stage"], "complete");
+}
+
+#[tokio::test]
+async fn an_open_session_alone_does_not_enable_two_step_verification() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
+    let (browser, _) = sign_in(&api, &db.tenant_a, &member).await;
+    let setup = || {
+        call(
+            &api,
+            &db.tenant_a,
+            &browser,
+            Method::POST,
+            "/api/v1/account/mfa/setup",
+        )
+    };
+    for (body, reason) in [
+        (None, "required"),
+        (Some(json!({})), "required"),
+        (Some(json!({"currentPassword": ""})), "required"),
+        (Some(json!({"currentPassword": "not the password"})), "incorrect"),
+    ] {
+        let request = match &body {
+            Some(body) => setup().json(body),
+            None => setup(),
+        };
+        let (status, problem) = send(request).await;
+        assert_problem(status, &problem, 400, "validation_failed");
+        assert_eq!(problem["errors"][0]["field"], "currentPassword", "{problem}");
+        assert_eq!(problem["errors"][0]["code"], reason, "{problem}");
+    }
+    // Guesses are limited, like those of the password change.
+    let mut last = 0;
+    for _ in 0..5 {
+        last = send(setup().json(&json!({"currentPassword": "not the password"})))
+            .await
+            .0;
+    }
+    assert_eq!(last, 429);
+}
+
+#[tokio::test]
+async fn an_account_without_password_has_no_two_step_verification() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
+    let (browser, _) = sign_in(&api, &db.tenant_a, &member).await;
+    db.exec_as_owner(&format!(
+        "UPDATE account SET password_hash = NULL WHERE id = '{}'",
+        member.account_id
+    ))
+    .await;
+    let (status, problem) = send(
+        call(
+            &api,
+            &db.tenant_a,
+            &browser,
+            Method::POST,
+            "/api/v1/account/mfa/setup",
+        )
+        .json(&json!({"currentPassword": TEST_PASSWORD})),
+    )
+    .await;
+    assert_problem(status, &problem, 409, "account.no_password");
+}
+
+#[tokio::test]
+async fn enabling_two_step_verification_replaces_the_session() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let member = db.add_member(&db.tenant_a, TenantRole::Member).await;
+    let (before, _) = sign_in(&api, &db.tenant_a, &member).await;
+    let (_, setup) = send(
+        call(
+            &api,
+            &db.tenant_a,
+            &before,
+            Method::POST,
+            "/api/v1/account/mfa/setup",
+        )
+        .json(&json!({"currentPassword": TEST_PASSWORD})),
+    )
+    .await;
+    let res = call(
+        &api,
+        &db.tenant_a,
+        &before,
+        Method::POST,
+        "/api/v1/account/mfa/confirm",
+    )
+    .json(&json!({"code": code(setup["secret"].as_str().unwrap(), 0)}))
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(res.status(), 200);
+    let after = Browser {
+        token: set_cookie(&res, "mlbpp_session").expect("a new session"),
+        csrf: set_cookie(&res, "mlbpp_csrf").unwrap(),
+    };
+    let me = |browser: Browser| {
+        let request = call(&api, &db.tenant_a, &browser, Method::GET, "/api/v1/me");
+        async move { send(request).await.0 }
+    };
+    assert_eq!((me(before).await, me(after).await), (401, 200));
 }

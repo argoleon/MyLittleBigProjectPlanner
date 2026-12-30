@@ -1,10 +1,24 @@
 @switch (state().step) {
+  @case ('password') {
+    <form class="form" [formGroup]="passwordForm" (ngSubmit)="givePassword()" novalidate>
+      <p>{{ 'auth.mfa.passwordIntro' | transloco }}</p>
+      <mat-form-field class="field" appearance="outline">
+        <mat-label>{{ 'account.password.current' | transloco }}</mat-label>
+        <input matInput type="password" formControlName="currentPassword" autocomplete="current-password" required />
+        <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+      </mat-form-field>
+      @if (errorKey(); as key) {
+        <p class="message error" role="alert">{{ key | transloco }}</p>
+      }
+      <button matButton="filled" type="submit">{{ 'auth.mfa.continue' | transloco }}</button>
+    </form>
+  }
   @case ('starting') {
     <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
   }
   @case ('failed') {
     <p class="message error" role="alert">{{ errorKey() | transloco }}</p>
-    <button matButton="tonal" type="button" (click)="start()">{{ 'state.retry' | transloco }}</button>
+    <button matButton="tonal" type="button" (click)="begin()">{{ 'state.retry' | transloco }}</button>
   }
   @case ('scan') {
     <ol class="steps">

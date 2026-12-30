@@ -9,8 +9,8 @@ source "$(dirname "$0")/lib.sh"
 
 PROFILES=(--profile sso --profile observability)
 restore() {
-    unset OTEL_EXPORTER_OTLP_ENDPOINT
-    compose exec -T --user root backup chmod 0750 /var/lib/pgbackrest > /dev/null 2>&1 || true
+    unset OTEL_EXPORTER_OTLP_ENDPOINT BACKUP_TIME
+    compose exec -T backup chmod 0750 /var/lib/pgbackrest > /dev/null 2>&1 || true
     compose "${PROFILES[@]}" rm --stop --force keycloak keycloak-db-init prometheus alertmanager loki tempo alloy grafana > /dev/null 2>&1 || true
     compose up -d --wait > /dev/null 2>&1 || true
 }
@@ -18,6 +18,10 @@ trap restore EXIT
 
 section "start the sso and observability profiles, services exporting telemetry"
 export OTEL_EXPORTER_OTLP_ENDPOINT=http://alloy:4318
+# No scheduled backup for five hours: one that starts while the repository is
+# made unreadable below fails, and the service then stays unhealthy.
+BACKUP_TIME="$(date -u -d '1 hour ago' +%H:%M)"
+export BACKUP_TIME
 compose "${PROFILES[@]}" up -d --wait --wait-timeout 600
 expect_healthy keycloak prometheus api worker mcp
 # Loki, Tempo and Grafana images have no tool for a Docker health check: ask them.
@@ -72,7 +76,7 @@ wait_until "the backup metrics reach Prometheus" 120 backup_metrics
 files_metrics() { query 'mlbpp_files_backup_up' | grep -q '"value":\[[0-9.]*,"1"\]'; }
 wait_until "the file backup metrics reach Prometheus" 120 files_metrics
 # The repository made unreadable, as a disk or a share gone.
-compose exec -T --user root backup chmod 0000 /var/lib/pgbackrest
+compose exec -T backup chmod 0000 /var/lib/pgbackrest
 compose exec -T backup backup-scheduler.sh check > /dev/null 2>&1 || true
 alert_firing() {
     curl_edge -G http://alertmanager:9093/api/v2/alerts --data-urlencode 'filter=alertname="BackupRepositoryUnavailable"' \
@@ -84,7 +88,7 @@ alert_emailed() {
         | grep -q '"operators@example.test"'
 }
 wait_until "the alert is emailed to the operators" 120 alert_emailed
-compose exec -T --user root backup chmod 0750 /var/lib/pgbackrest
+compose exec -T backup chmod 0750 /var/lib/pgbackrest
 compose exec -T backup backup-scheduler.sh check > /dev/null
 alert_resolved() { ! alert_firing; }
 wait_until "the alert ends once the repository answers again" 240 alert_resolved

@@ -51,6 +51,10 @@ use crate::tenant::{AppState, TenantTx};
 
 pub const TAG: &str = "bulk-actions";
 const PATH: &str = "/api/v1/bulk-actions";
+/// Background bulk actions a member may have running at once.
+const MAX_RUNNING: i64 = 5;
+/// When to ask again for one more.
+const RETRY_AFTER: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// The tickets a bulk action takes: those ticked, or all the results of a
 /// query.
@@ -836,6 +840,7 @@ fn action_of(body: &ActionBody) -> Result<Action, Problem> {
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 429, description = "`too_many_requests`: 5 bulk actions of the member already run in the background; with `Retry-After`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 422, description = "`bulk.too_many`: more than 10,000 tickets; or `idempotency_key.reused`: the key already used for another request", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
@@ -861,9 +866,7 @@ pub async fn create(
     }
     let action = action_of(&body.action)?;
     if let Action::Move { project_key, .. } = &action
-        && infra::nodes::project_of_key(&mut tx, project_key)
-            .await?
-            .is_none()
+        && !sees_project(&mut tx, project_key).await?
     {
         return Err(Problem::validation(vec![FieldError::new(
             "projectKey",
@@ -882,6 +885,13 @@ pub async fn create(
         Run::Now => false,
         Run::Background => true,
     };
+    if background && repo::running_of(&mut tx, account).await? >= MAX_RUNNING {
+        return Err(Problem::new(ErrorCode::TooManyRequests)
+            .with_retry_after(RETRY_AFTER)
+            .with_detail(format!(
+                "{MAX_RUNNING} bulk actions at most run in the background at once"
+            )));
+    }
     let selected: Vec<Selected> = issues
         .iter()
         .map(|i| Selected {
@@ -976,6 +986,15 @@ fn with_location(response: &mut Response, location: &str) {
 /// The answer to a request replayed with its `Idempotency-Key`: the bulk
 /// action it started, as it stands now, with the status first answered.
 /// Once the action expired, what was stored.
+/// Whether `key` is the key of a project the member sees: one hidden from
+/// them does not exist.
+async fn sees_project(tx: &mut TenantTx, key: &str) -> Result<bool, Problem> {
+    let Some(id) = infra::nodes::project_of_key(tx, key).await? else {
+        return Ok(false);
+    };
+    Ok(Sight::of(tx).await?.sees(id))
+}
+
 async fn replay(
     mut tx: TenantTx,
     accept: &AcceptLanguage,

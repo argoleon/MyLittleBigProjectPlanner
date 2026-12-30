@@ -1,7 +1,8 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import {
   AccountPreferences,
   Api,
+  AuthService,
   LocaleService,
   Me,
   Tenant,
@@ -37,20 +38,40 @@ export class MyAccount {
   });
 
   private loading: Promise<void> | null = null;
+  /** Changes when the account is forgotten: an answer still on its way is dropped. */
+  private generation = 0;
+
+  constructor() {
+    const auth = inject(AuthService);
+    // Signed out: whoever signs in next, in the same page, is someone else.
+    effect(() => {
+      if (auth.session() === null) untracked(() => this.forget());
+    });
+  }
+
+  private forget(): void {
+    this.generation++;
+    this.loading = null;
+    this.meSignal.set(null);
+    this.tenantSignal.set(null);
+    this.locale.useTimeZone(null);
+  }
 
   /**
    * Loads the account and the organization, then applies the preferences.
    * Once: later calls wait for the same load, or retry after a failure.
    */
   load(): Promise<void> {
+    const generation = this.generation;
     this.loading ??= Promise.all([this.api.invoke(getMe), this.api.invoke(getCurrentTenant)]).then(
       ([me, tenant]) => {
+        if (generation !== this.generation) return;
         this.meSignal.set(me);
         this.tenantSignal.set(tenant);
         this.apply();
       },
       (error: unknown) => {
-        this.loading = null;
+        if (generation === this.generation) this.loading = null;
         throw error;
       },
     );

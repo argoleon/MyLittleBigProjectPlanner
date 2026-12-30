@@ -844,3 +844,51 @@ async fn archived_projects_take_no_time_and_tenants_keep_theirs() {
         (&json!(false), &json!(60))
     );
 }
+
+#[tokio::test]
+async fn changing_the_entry_of_someone_does_not_tell_their_time_elsewhere() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let plat = project(&api, t, "PLAT", &["Sign in"]).await;
+    let other = project(&api, t, "SECRET", &["Hidden"]).await;
+    let lucas = member_with(&api, &db, t, &plat, "Node admin").await;
+    let camille = member_with(&api, &db, t, &plat, "Contributor").await;
+    let contributor: Uuid = infra::sqlx::query_scalar(
+        "SELECT id FROM role WHERE tenant_id = $1 AND label ->> 'en' = 'Contributor'",
+    )
+    .bind(t.id)
+    .fetch_one(&db.owner_pool)
+    .await
+    .unwrap();
+    ok(
+        admin(&api, t, Method::POST, &format!("/api/v1/nodes/{other}/grants"))
+            .json(&json!({"roleId": contributor, "accountId": camille.account})),
+        201,
+    )
+    .await;
+    let entry = |duration: &str| json!({"workDate": "2026-11-06", "duration": duration});
+    let logged = ok(
+        as_member(&api, t, &camille, Method::POST, PLAT1).json(&entry("1h")),
+        201,
+    )
+    .await;
+    let hidden = "/api/v1/issues/SECRET-1/time-entries";
+    ok(
+        as_member(&api, t, &camille, Method::POST, hidden).json(&entry("8h")),
+        201,
+    )
+    .await;
+    let path = format!("/api/v1/time-entries/{}", logged["id"].as_str().unwrap());
+    let change = |who| {
+        as_member(&api, t, who, Method::PUT, &path)
+            .header("if-match", "*")
+            .json(&entry("20h"))
+    };
+    // Its author knows their own day.
+    assert_eq!(
+        refused(change(&camille)).await,
+        (400, vec![("duration".to_owned(), "day_limit".to_owned())])
+    );
+    ok(change(&lucas), 200).await;
+}

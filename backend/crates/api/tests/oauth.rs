@@ -496,6 +496,10 @@ async fn wrong_verifiers_reused_codes_and_unregistered_addresses_are_refused() {
     let to = view["redirectTo"].as_str().unwrap();
     assert_eq!(param(to, "error").as_deref(), Some("invalid_request"));
     assert_eq!(param(to, "state").as_deref(), Some("state-123"));
+    // Of whom: the page asks first when it registered itself.
+    assert_eq!(view["client"]["dynamic"], false);
+    assert_eq!(view["client"]["returnsTo"], "app.example");
+    assert!(view.get("tenant").is_none() && view.get("scopes").is_none());
 }
 
 #[tokio::test]
@@ -659,6 +663,28 @@ async fn refresh_tokens_rotate_and_a_reuse_revokes_the_family() {
         (400, Some("invalid_grant")),
         "{error}"
     );
+}
+
+#[tokio::test]
+async fn authorizing_again_with_fewer_scopes_narrows_the_tokens_issued() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let a = &db.tenant_a;
+    let session = admin(&api, a);
+    let (client, _) = register(&api, a, "public").await;
+    let wide = code(&api, a, &session, &client, "dashboards:read tickets:read").await;
+    let (status, first) = exchange(&api, a, &client, &wide, VERIFIER).await;
+    assert_eq!(status, 200, "{first}");
+    let access = first["access_token"].as_str().unwrap();
+    let dashboards = || send(with_token(&api, a, access, Method::GET, "/api/v1/dashboards"));
+    assert_eq!(dashboards().await.0, 200);
+
+    code(&api, a, &session, &client, "tickets:read").await;
+    let (status, body) = dashboards().await;
+    assert_eq!(status, 403, "{body}");
+    let (status, renewed) = refresh(&api, a, &client, first["refresh_token"].as_str().unwrap()).await;
+    assert_eq!(status, 200, "{renewed}");
+    assert_eq!(renewed["scope"], "tickets:read");
 }
 
 #[tokio::test]

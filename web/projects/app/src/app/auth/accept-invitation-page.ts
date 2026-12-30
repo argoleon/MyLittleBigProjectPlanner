@@ -19,7 +19,7 @@ import {
 import { PASSWORD_MIN_LENGTH, sameAsPassword } from './reset-password-page';
 
 /** How the page ends once the invitation is accepted, without a session. */
-type Outcome = 'external' | 'sso';
+type Outcome = 'existing' | 'external' | 'sso';
 
 /**
  * Page of an invitation link: shows who invites to which organization, then
@@ -100,7 +100,7 @@ export class AcceptInvitationPage {
       if (accepted.session) {
         await this.router.navigateByUrl(pathForStage(accepted.session.stage) ?? '/');
       } else {
-        this.outcome.set(accepted.ssoRequired ? 'sso' : 'external');
+        this.outcome.set(accepted.accountType === 'external' ? 'external' : accepted.ssoRequired ? 'sso' : 'existing');
       }
     } catch (error) {
       if (isApiProblem(error) && error.code === 'validation_failed' && error.fieldErrors.length > 0) {
