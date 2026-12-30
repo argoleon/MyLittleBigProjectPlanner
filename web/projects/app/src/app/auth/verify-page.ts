@@ -30,7 +30,7 @@ import { AuthLayout, AuthService, errorTranslationKey, isApiProblem } from 'ui';
             formControlName="code"
             [attr.inputmode]="useBackupCode() ? null : 'numeric'"
             [attr.autocomplete]="useBackupCode() ? 'off' : 'one-time-code'"
-            [attr.maxlength]="useBackupCode() ? 11 : 7"
+            [attr.maxlength]="useBackupCode() ? 32 : 7"
             autocapitalize="none"
             required
           />
