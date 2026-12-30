@@ -11,7 +11,7 @@ Un outil open source de gestion de projets et de tickets, sous licence AGPL-3.0.
 - **Gestion fine de la charge** : affectation en pourcentage, en heures par jour ou en effort total, sur plusieurs périodes ; contrôle de la capacité journalière ; tâches récurrentes.
 - **API REST et serveur MCP** pour que les assistants IA travaillent sur vos projets, toujours avec les droits de l’utilisateur.
 
-> **État** : phase de spécification et de conception. Le dépôt reste privé pendant l’usage interne et sera rendu public à l’ouverture du projet.
+> **État** : les fonctionnalités de la première version (MVP) sont développées ; il reste la recette finale sur des serveurs proches de la production. Jusqu’à la version 1.0, une version peut apporter des changements incompatibles : lisez les [notes de version](https://github.com/argoleon/MyLittleBigProjectPlanner/releases) avant de mettre à jour.
 
 ![Heatmap de charge : charge journalière par personne sur huit semaines](docs/mockups/previews/01-workload-heatmap.png)
 

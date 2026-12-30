@@ -11,7 +11,7 @@ An open source project and ticket management tool, licensed under the AGPL-3.0.
 - **Fine-grained workload**: assign people by percentage, hours per day or total effort, over several periods; daily capacity checks; recurring tasks.
 - **REST API and MCP server** so AI assistants can work with your projects, always with the user's own permissions.
 
-> **Status**: specification and design phase. The repository is private during internal use and will be made public when the project opens.
+> **Status**: the features of the first version (MVP) are developed, and final acceptance on production-like servers is still to be done. Until version 1.0, a release may bring breaking changes: read the [release notes](https://github.com/argoleon/MyLittleBigProjectPlanner/releases) before upgrading.
 
 ![Workload heatmap: daily load per person over eight weeks](docs/mockups/previews/01-workload-heatmap.png)
 
