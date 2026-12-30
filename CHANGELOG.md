@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-30
+
+Security release: upgrade as soon as you can, in particular an installation shared by several organizations or one with request portals. It hardens the accounts, the permissions, the portals, the worker and the deployment. It is also the first version under the AGPL.
+
 ### Added
 
 - A **Source code** link in the footer of every page of the application and the portals, next to the accessibility statement.
@@ -39,6 +43,15 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 - An occurrence moved to another project leaves its recurring series for good.
 - The query field's help no longer runs over what follows it when it takes two lines, as on the Gantt above the dependencies not met.
+
+### Upgrading from 0.17.1
+
+- **License**: from this version on, the AGPL-3.0 applies. Running the published images unchanged asks nothing new of you; if you modify the project and let others use it, offer them your source code.
+- **Migrations**: six, applied by `migrate`. One takes the occurrences already moved to another project out of their recurring series; the others move no data.
+- **Deployment files**: take those of this release, not only its images. `compose.yaml` adds the `storage` network, where the file storage's own ports (9333, 8080, 8888) now answer: a script of yours that calls them on `seaweedfs` must join that network and call `seaweedfs-private`. The S3 API does not move. An image you replace in an override file no longer has root's privileges by default: add what it needs with `cap_add`.
+- **Identity providers**: with `TENANCY_MODE=multi`, a provider on a private address is refused unless `OIDC_ALLOW_PRIVATE_ADDRESSES=true`. Set it before upgrading if members sign in through one.
+- **Configuration**: new optional variables, with their defaults: `PORTAL_ADDRESS_RATE_LIMIT_PER_MINUTE` (120; raise it if many requesters share an address), `DATABASE_STATEMENT_TIMEOUT_SECS` (30), `OIDC_ALLOW_PRIVATE_ADDRESSES`. `SESSION_MAX_AGE_HOURS` goes from 168 to 72 by default. No new secret.
+- **API clients**: no operation is removed. Writing reference items needs a tenant administrator, an `Idempotency-Key` is no longer shared between callers, and `429 too_many_requests` also answers too many bulk actions, exports or real-time streams at once. Resetting a password revokes the person's API tokens: create new ones afterwards.
 
 ## [0.17.1] - 2026-12-29
 
@@ -905,6 +918,8 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.18.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.18.0
+[0.17.1]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.17.1
 [0.17.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.17.0
 [0.16.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.16.0
 [0.15.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.15.0
