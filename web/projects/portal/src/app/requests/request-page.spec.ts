@@ -68,6 +68,7 @@ describe('RequestPage', () => {
       ['draft', 'screen.png', '2 kB'],
       ['draft', 'log.txt', 'Scanning', '12 bytes'],
     ]);
+    expect(main().querySelector('.side .help')?.textContent).toContain('The team that handles your request sees the files you add.');
     expect(main().querySelector('.side a.file-name')?.getAttribute('href')).toBe('/api/v1/portal/it-support/requests/SUP-7/attachments/a1/content');
     expect(main().querySelectorAll('.side a.file-name')).toHaveLength(1);
     expect(document.title).toBe('Request · Request portal');

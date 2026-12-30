@@ -4431,6 +4431,7 @@
     },
     "attachments": {
       "title": "Pièces jointes",
+      "hint": "Chaque fichier est analysé par l’antivirus avant de pouvoir être téléchargé. L’équipe qui traite votre demande voit les fichiers que vous ajoutez.",
       "unpick": "Retirer {{ name }}",
       "failed": "Non jointes : {{ names }}."
     },

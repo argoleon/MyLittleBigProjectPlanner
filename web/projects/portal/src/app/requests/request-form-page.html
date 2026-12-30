@@ -124,7 +124,7 @@
       @if (!anonymous()) {
       <section class="attachments" aria-labelledby="attachments-title">
         <h2 id="attachments-title" class="section-title">{{ 'portalRequest.attachments.title' | transloco }}</h2>
-        <p class="help">{{ 'issue.attachments.hint' | transloco }}</p>
+        <p class="help">{{ 'portalRequest.attachments.hint' | transloco }}</p>
         @if (files().length > 0) {
           <ul class="files">
             @for (file of files(); track $index) {
