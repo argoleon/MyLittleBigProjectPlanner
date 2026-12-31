@@ -4,8 +4,8 @@
 //! capacity, calendars and absences (`crate::day_capacity`).
 //!
 //! - Writing an assignment recomputes its rows in the same transaction
-//!   (`crate::assignments`); deleting it takes them along. Its absence
-//!   conflicts follow (`crate::conflicts`).
+//!   (`crate::assignments`); deleting it takes them along ([`leaving`]).
+//!   Its absence conflicts follow (`crate::conflicts`).
 //! - A change of capacity, calendar, absence or default capacity queues a
 //!   [`RECOMPUTE_JOB`] (`crate::outbox::record`): the worker recomputes the
 //!   assignments it may touch. Recomputing replaces an assignment's rows as
@@ -331,6 +331,26 @@ pub async fn recompute(
         crate::load_aggregates::mark_stale(conn, &[resource], Some(first), Some(last)).await?;
     }
     Ok(rows.len())
+}
+
+/// Marks the weeks and months the assignment `id`, about to be deleted,
+/// loads: its rows go with it, and those sums without it.
+pub async fn leaving(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    let spans = sqlx::query!(
+        r#"
+        SELECT resource_id, min(day) AS "first!", max(day) AS "last!"
+        FROM resource_day_load WHERE assignment_id = $1
+        GROUP BY resource_id
+        "#,
+        id
+    )
+    .fetch_all(&mut *conn)
+    .await?;
+    for span in spans {
+        crate::load_aggregates::mark_stale(conn, &[span.resource_id], Some(span.first), Some(span.last))
+            .await?;
+    }
+    Ok(())
 }
 
 /// The load rows of `resource_id`'s assignments from `from` to `to`

@@ -6348,7 +6348,7 @@
           "events"
         ],
         "summary": "Real-time signals (Server-Sent Events)",
-        "description": "A `text/event-stream` of the changes of the member's tenant they may see: `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a dashboard changed: `dashboardId`, `kind`), `bulk` (a background bulk action of theirs moved on: `bulkId`, `kind`), `ready` (the stream is open; its id is where it starts), `resync` (signals were missed: read everything again). Signals carry no data: read it through the API. Send `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it ends after 10 minutes, and the browser reconnects. An account follows 20 streams at once at most.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "description": "A `text/event-stream` of the changes of the member's tenant they may see: `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a dashboard changed: `dashboardId`, `kind`), `bulk` (a background bulk action of theirs moved on: `bulkId`, `kind`), `workload` (someone's load or capacity changed between the days `from` and `until`), `ready` (the stream is open; its id is where it starts), `resync` (signals were missed: read everything again). Signals carry no data: read it through the API. Send `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it ends after 10 minutes, and the browser reconnects. An account follows 20 streams at once at most.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "streamEvents",
         "parameters": [
           {
@@ -56248,7 +56248,7 @@
       },
       "RealtimeSignal": {
         "type": "object",
-        "description": "What a browser receives: which ticket changed, that the member has new\nnotifications, which dashboard changed, or that one of their bulk\nactions moved on.",
+        "description": "What a browser receives: which ticket changed, that the member has new\nnotifications, which dashboard changed, that one of their bulk actions\nmoved on, or that the workload changed.",
         "required": [
           "topic",
           "kind",
@@ -56257,7 +56257,9 @@
           "projectId",
           "actorId",
           "dashboardId",
-          "bulkId"
+          "bulkId",
+          "from",
+          "until"
         ],
         "properties": {
           "actorId": {
@@ -56283,6 +56285,14 @@
             ],
             "format": "uuid",
             "description": "The dashboard that changed (`dashboard`): `kind` says how\n(`dashboard.updated`, `dashboard.renamed`, `dashboard.shared`,\n`dashboard.deleted`)."
+          },
+          "from": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The first day whose load or capacity may have changed (`workload`).",
+            "example": "2027-01-04"
           },
           "issueId": {
             "type": [
@@ -56314,7 +56324,15 @@
           },
           "topic": {
             "type": "string",
-            "description": "`issue`, `notifications`, `dashboard` or `bulk`."
+            "description": "`issue`, `notifications`, `dashboard`, `bulk` or `workload`."
+          },
+          "until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The last one, included.",
+            "example": "2027-01-10"
           }
         }
       },

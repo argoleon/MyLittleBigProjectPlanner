@@ -4,18 +4,41 @@
  * period, team, node, provisional load), the summary, the drawn heatmap
  * and the equivalent table, a cell opened in the side panel with its
  * tickets, busy time and forced overload, accessibility; and a link from
- * the availability search opening a resource's details (L08-US10).
+ * the availability search opening a resource's details (L08-US10); and
+ * what others change (L18-US02): read again in place, once for a burst,
+ * the panel, the focus and the scroll kept.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { Routes, provideRouter } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
-import { Heatmap as HeatmapData, HeatmapCell, HeatmapGrid, provideApi, provideMaterialDefaults, toLocalDate } from 'ui';
+import { Heatmap as HeatmapData, HeatmapCell, HeatmapGrid, EVENT_SOURCE, EventSourceLike, Realtime, provideApi, provideMaterialDefaults, toLocalDate } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { anchorOf } from './heatmap-model';
 import { HeatmapPage } from './heatmap-page';
+import { WORKLOAD_REFRESH_MS } from './workload-refresh';
+
+/** A stream of real-time signals the test drives. */
+class FakeSource implements EventSourceLike {
+  readyState = 1;
+  onerror: ((event: Event) => unknown) | null = null;
+  onopen: ((event: Event) => unknown) | null = null;
+  private readonly listeners = new Map<string, ((event: MessageEvent) => void)[]>();
+
+  addEventListener(type: string, listener: (event: MessageEvent) => void): void {
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), listener]);
+  }
+
+  close(): void {
+    this.readyState = 2;
+  }
+
+  emit(type: string, data: object = {}): void {
+    for (const listener of this.listeners.get(type) ?? []) listener(new MessageEvent(type, { data: JSON.stringify(data) }));
+  }
+}
 
 const DATA: HeatmapData = {
   scale: 'week',
@@ -78,10 +101,12 @@ const CELL: HeatmapCell = {
 describe('HeatmapPage', () => {
   function setup(routes: Routes = []) {
     localStorage.clear();
+    const source = new FakeSource();
     TestBed.configureTestingModule({
-      providers: [provideRouter(routes), provideApi(), provideHttpClientTesting(), provideI18nTesting(), provideMaterialDefaults()],
+      providers: [{ provide: EVENT_SOURCE, useValue: () => source }, provideRouter(routes), provideApi(), provideHttpClientTesting(), provideI18nTesting(), provideMaterialDefaults()],
     });
     const http = TestBed.inject(HttpTestingController);
+    TestBed.inject(Realtime).start();
     const settle = async () => {
       for (let i = 0; i < 3; i++) {
         await new Promise((resolve) => setTimeout(resolve, 10));
@@ -100,7 +125,7 @@ describe('HeatmapPage', () => {
       return request;
     };
     const text = (element: Element | null | undefined) => element?.textContent?.replace(/\s+/g, ' ').trim();
-    return { http, settle, reply, text };
+    return { http, settle, reply, text, source };
   }
 
   const isHeatmap = (url: string) => url.startsWith('/api/v1/workload/heatmap?');
@@ -260,6 +285,96 @@ describe('HeatmapPage', () => {
     await reply((url) => url.startsWith('/api/v1/workload/cell?'), CELL);
     await closePanel();
     expect(document.activeElement).toBe(cell);
+  });
+
+  describe('when others change the workload (L18-US02)', () => {
+    /** Signals of the days shown: this week. */
+    const today = toLocalDate(new Date());
+    const signal = { topic: 'workload', from: today, until: today };
+    const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+    it('reads again at once, then once for a burst, and not for other days', async () => {
+      const { http, source, reply, settle, grid, host } = await open();
+      const changed = { ...DATA, rows: [{ ...DATA.rows[0], load: [1050, 1050] }, DATA.rows[1]] };
+      source.emit('workload', { ...signal, from: '2020-01-06', until: '2020-01-12' });
+      source.emit('notifications');
+      await settle();
+      expect(http.match((r) => isHeatmap(r.urlWithParams))).toEqual([]);
+
+      source.emit('workload', signal);
+      await settle();
+      const [first] = http.match((r) => isHeatmap(r.urlWithParams));
+      // Shown as it was while it is read.
+      expect(grid()?.cells()[0][0].text).toBe('112%');
+      expect(host.querySelector('section.grid mat-progress-bar')).toBeNull();
+      first.flush(changed);
+      await settle();
+      expect(grid()?.cells()[0][0].text).toBe('50%');
+
+      for (let i = 0; i < 5; i++) source.emit('workload', signal);
+      await settle();
+      expect(http.match((r) => isHeatmap(r.urlWithParams))).toEqual([]);
+      await wait(WORKLOAD_REFRESH_MS);
+      await settle();
+      const burst = http.match((r) => isHeatmap(r.urlWithParams));
+      expect(burst.length).toBe(1);
+      burst[0].flush(DATA);
+      await wait(WORKLOAD_REFRESH_MS);
+      await settle();
+      expect(http.match((r) => isHeatmap(r.urlWithParams))).toEqual([]);
+
+      // Signals were missed: everything is read again.
+      source.emit('resync');
+      await settle();
+      await reply(isHeatmap, DATA);
+    }, 15_000);
+
+    it('reads once more what was being read for the first time when it changed', async () => {
+      const kit = setup();
+      TestBed.createComponent(HeatmapPage);
+      await kit.settle();
+      kit.http.match((r) => !isHeatmap(r.urlWithParams)).forEach((r) => r.flush({ items: [], canManage: false, nextCursor: null }));
+      kit.source.emit('workload', signal);
+      await kit.settle();
+      await kit.reply(isHeatmap, DATA);
+      expect(kit.http.match((r) => isHeatmap(r.urlWithParams))).toEqual([]);
+      await wait(WORKLOAD_REFRESH_MS);
+      await kit.settle();
+      await kit.reply(isHeatmap, DATA);
+    }, 15_000);
+
+    it('keeps the panel open on its resource, its details read again', async () => {
+      const { host, source, reply, text, settle, grid } = await open();
+      grid()?.activate.emit({ row: 0, column: 0 });
+      await settle();
+      await reply((url) => url.startsWith('/api/v1/workload/cell?'), CELL);
+      source.emit('workload', signal);
+      await settle();
+      // Neither closed nor emptied meanwhile.
+      expect(text(host.querySelector('aside.panel .tile dd'))).toBe('35 h');
+      // Someone else comes first now.
+      const first = { ...DATA.rows[1], resource: { ...DATA.rows[1].resource, id: 'r0', displayName: 'Ada' } };
+      await reply(isHeatmap, { ...DATA, rows: [first, ...DATA.rows] });
+      const cell = await reply((url) => url.startsWith('/api/v1/workload/cell?'), { ...CELL, loadMinutes: 1050 });
+      expect(cell.request.params.get('resourceId')).toBe('r1');
+      expect(text(host.querySelector('aside.panel h2'))).toBe('Camille Martin');
+      expect(Array.from(host.querySelectorAll('aside.panel .tile dd')).map((dd) => text(dd))[1]).toBe('17 h 30 min');
+    });
+
+    it('keeps the focus in the table', async () => {
+      const { host, source, reply, text, settle } = await open();
+      document.body.appendChild(host);
+      Array.from(host.querySelectorAll<HTMLButtonElement>('mat-button-toggle button')).find((b) => text(b) === 'Table')?.click();
+      await settle();
+      const cell = host.querySelector<HTMLButtonElement>('tr[mat-row] button.cell-button')!;
+      cell.focus();
+      source.emit('workload', signal);
+      await settle();
+      await reply(isHeatmap, { ...DATA, rows: [{ ...DATA.rows[0], load: [1050, 1050] }, DATA.rows[1]] });
+      expect(document.activeElement).toBe(cell);
+      expect(text(cell.querySelector('[aria-hidden]'))).toBe('50%');
+      host.remove();
+    });
   });
 
   it('opens on the scale, period, team and resource a link asks for (L08-US10)', async () => {

@@ -78,7 +78,7 @@ Drawn one column wide or one row high, both gadgets show only their key figure: 
 
 ### When tickets change
 
-Gadgets update on their own: when tickets change, they read them again once the burst of changes is over, without reloading the page.
+Gadgets update on their own: when tickets change, they read them again once the burst of changes is over, without reloading the page. The **Team workload** gadget also follows absences, capacities and calendars.
 
 ## Arrange the gadgets
 

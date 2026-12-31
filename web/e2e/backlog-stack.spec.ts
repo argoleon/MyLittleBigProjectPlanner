@@ -128,8 +128,14 @@ test('a Scrum board plans tickets from its backlog into a sprint and keeps their
   await page.getByRole('menuitem', { name: `Move to ${key} Sprint 1` }).click();
   await expect(list(page, 0).locator('.key')).toHaveText([`${key}-1`, `${key}-2`]);
   await rowOf(page, `${key}-2`).getByRole('button', { name: `Plan ${key}-2` }).click();
+  // The new order shows before it is saved: wait for the answer, or the
+  // reload below may cut the request off.
+  const saved = page.waitForResponse(
+    (r) => r.request().method() === 'POST' && /\/api\/v1\/boards\/[^/]+\/backlog\/moves$/.test(r.url()) && r.ok(),
+  );
   await page.getByRole('menuitem', { name: 'Move to the top' }).click();
   await expect(list(page, 0).locator('.key')).toHaveText([`${key}-2`, `${key}-1`]);
+  await saved;
 
   // Read again: the order is kept; the query language finds the sprint's tickets.
   await page.reload();

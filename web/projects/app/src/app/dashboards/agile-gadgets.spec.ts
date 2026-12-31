@@ -8,16 +8,32 @@
  *   rates colored by level, overloads, busy time on tickets the reader does
  *   not see told without detail, the averages, the link to the full
  *   heatmap, the key figures when small with the table one click away, an
- *   empty team, read again on `refresh`;
+ *   empty team, read again on `refresh` and when others change the
+ *   workload;
  * - accessibility of both.
  */
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Type } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { Burndown, GadgetBoard, GadgetTeam, Heatmap, Sprint, addDays, mondayOf, provideApi, provideMaterialDefaults, toLocalDate } from 'ui';
+import { Subject } from 'rxjs';
+import {
+  Burndown,
+  GadgetBoard,
+  GadgetTeam,
+  Heatmap,
+  Realtime,
+  RealtimeEvent,
+  Sprint,
+  addDays,
+  mondayOf,
+  provideApi,
+  provideMaterialDefaults,
+  toLocalDate,
+} from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
+import { WORKLOAD_REFRESH_MS } from '../workload/workload-refresh';
 import { BurndownGadget } from './burndown-gadget';
 import { WorkloadHeatmapGadget } from './workload-heatmap-gadget';
 
@@ -262,6 +278,29 @@ describe('the workload mini-heatmap gadget', () => {
     expect(text('.figure .value')).toBe('40%');
     expect(text('.figure .context')).toBe('No overload over the period');
   });
+
+  it('follows the workload others change, at most once per interval (L18-US02)', async () => {
+    const told = new Subject<RealtimeEvent>();
+    TestBed.configureTestingModule({ providers: [{ provide: Realtime, useValue: { events: told } }] });
+    const { page, answer, settle, fixture } = await render(WorkloadHeatmapGadget, { team: TEAM, weeks: 4 });
+    const http = TestBed.inject(HttpTestingController);
+    const reads = () => http.match((r) => r.url === '/api/v1/workload/heatmap');
+    await answer('/api/v1/workload/heatmap', HEATMAP);
+    const tell = (event: RealtimeEvent) => told.next(event);
+    tell({ type: 'workload', from: '2020-01-06', until: '2020-01-12' });
+    await settle();
+    expect(reads()).toEqual([]);
+    tell({ type: 'workload', from, until: from });
+    // The page asks too, for the ticket changed with it.
+    fixture.componentRef.setInput('refresh', 1);
+    await answer('/api/v1/workload/heatmap', { ...HEATMAP, rows: [HEATMAP.rows[0]] });
+    expect(page().querySelectorAll('table.heatmap tbody tr')).toHaveLength(2);
+    await settle();
+    expect(reads()).toEqual([]);
+    await new Promise((resolve) => setTimeout(resolve, WORKLOAD_REFRESH_MS));
+    await answer('/api/v1/workload/heatmap', HEATMAP);
+    expect(page().querySelectorAll('table.heatmap tbody tr')).toHaveLength(3);
+  }, 15_000);
 
   it('tells a failure and retries', async () => {
     const { page, click, answer } = await render(WorkloadHeatmapGadget, { team: TEAM, weeks: 4 });

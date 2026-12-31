@@ -142,6 +142,8 @@ Sélectionnez une case pour voir ce qui compose la charge : les totaux **Capacit
 
 Au clavier, les flèches passent d’une case à l’autre, Début et Fin vont au bout de la ligne, et Entrée ouvre le détail. L’affichage **Tableau** présente les mêmes données sous forme de tableau accessible.
 
+La heatmap se tient à jour d’elle-même : quand quelqu’un modifie une affectation, une absence, une capacité, un calendrier ou une tâche récurrente, les cases suivent en quelques secondes. La case où vous êtes, le détail ouvert et la position de défilement ne bougent pas.
+
 La même charge, comparée à la capacité et totalisée, figure sur la page d’une équipe et sur celle d’un portefeuille, d’un programme ou d’un projet, dans la carte **Charge et capacité**.
 
 ## Trouver qui est disponible
