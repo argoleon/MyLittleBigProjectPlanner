@@ -5,6 +5,7 @@
 
 mod common;
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use api::{AppState, HttpSettings};
@@ -13,7 +14,7 @@ use axum::routing::get;
 use domain::tenancy::Tenancy;
 use infra::sqlx::postgres::PgPoolOptions;
 use tokio::net::TcpListener;
-use tokio::sync::oneshot;
+use tokio::sync::{Notify, oneshot};
 
 fn settings() -> HttpSettings {
     HttpSettings {
@@ -90,9 +91,13 @@ async fn liveness_needs_no_tenant_nor_database() {
 #[tokio::test]
 async fn in_flight_request_completes_after_shutdown_signal() {
     let (listener, base) = listener().await;
+    // The request is in flight once its handler runs, however slow the machine.
+    let arrived = Arc::new(Notify::new());
+    let handler_arrived = arrived.clone();
     let slow = Router::new().route(
         "/slow",
-        get(|| async {
+        get(move || async move {
+            handler_arrived.notify_one();
             tokio::time::sleep(Duration::from_millis(500)).await;
             "done"
         }),
@@ -109,7 +114,7 @@ async fn in_flight_request_completes_after_shutdown_signal() {
     ));
 
     let request = tokio::spawn(reqwest::get(format!("{base}/slow")));
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    arrived.notified().await;
     stop_tx.send(()).unwrap();
 
     let res = request.await.unwrap().unwrap();
@@ -121,9 +126,13 @@ async fn in_flight_request_completes_after_shutdown_signal() {
 #[tokio::test]
 async fn shutdown_does_not_wait_longer_than_the_grace_period() {
     let (listener, base) = listener().await;
+    // The request is in flight once its handler runs, however slow the machine.
+    let arrived = Arc::new(Notify::new());
+    let handler_arrived = arrived.clone();
     let stuck = Router::new().route(
         "/stuck",
-        get(|| async {
+        get(move || async move {
+            handler_arrived.notify_one();
             tokio::time::sleep(Duration::from_secs(60)).await;
             "never"
         }),
@@ -139,7 +148,7 @@ async fn shutdown_does_not_wait_longer_than_the_grace_period() {
     ));
 
     let _request = tokio::spawn(reqwest::get(format!("{base}/stuck")));
-    tokio::time::sleep(Duration::from_millis(100)).await;
+    arrived.notified().await;
     let started = Instant::now();
     stop_tx.send(()).unwrap();
     server.await.unwrap().unwrap();
