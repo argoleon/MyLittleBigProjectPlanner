@@ -74,7 +74,7 @@ A tenant is an isolated organization; a user account is global and can belong to
 - The tenant is resolved by subdomain (`acme.example.org`). In single-tenant mode, one domain is enough.
 - Uniqueness constraints include the tenant: a project key (`PROJ`) is unique per tenant.
 - Each tenant has its default language and time zone, default working capacity, overload tolerance, default theme and quotas (storage, API rate).
-- A tenant can be exported or deleted as a whole (portability, GDPR).
+- A tenant can be exported or deleted as a whole (portability, GDPR). Its tenant admins and the super admin can export it: an archive of its data (JSON) and its files, without any secret, kept 7 days.
 
 **Accounts and memberships**
 
@@ -87,8 +87,8 @@ A tenant is an isolated organization; a user account is global and can belong to
 
 | Level | Role |
 | --- | --- |
-| Platform | Super admin: creates and deletes tenants, erases a global account, supervision |
-| Tenant | Tenant admin: members, roles, configurations, portals, themes, authentication policy |
+| Platform | Super admin: creates, exports and deletes tenants, erases a global account, supervision |
+| Tenant | Tenant admin: members, roles, configurations, portals, themes, authentication policy, export of the tenant |
 | Tenant | Configuration admin: workflows, types and fields, without member management |
 | Tenant | Resource manager: resources, teams, capacities, calendars and absences, without member management |
 | Node | Node admin: members and roles of the node and its descendants, creation of child projects |
@@ -532,6 +532,7 @@ Permissions rely on roles granted on hierarchy nodes and inherited downwards. Po
 - **Erasure through anonymization**: name, email, avatar and personal themes removed; the author appears as "Deleted user #1234" everywhere, history included. Content is kept, with an option to purge comments.
 - **Who can erase**: a tenant admin removes a member; erasing the global account is up to the user or the super admin. The user confirms with their password; without one, a recent sign-in through the organization's identity provider is enough, if the account belongs to that organization alone. Anonymous portal requesters can be erased by their email.
 - **Right of access**: users can export their personal data as JSON, personal themes included.
+- **Portability of a tenant**: exported as a whole by its tenant admins or the super admin (§3). The archive holds personal data and the confidential projects; it is deleted after 7 days, and with the tenant. Requests and downloads are logged.
 - **Backups**: erased data remains in backups until they rotate, as the operations documentation states.
 
 ## 15. REST API

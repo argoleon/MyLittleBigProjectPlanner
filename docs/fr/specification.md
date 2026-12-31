@@ -74,7 +74,7 @@ Un tenant est une organisation isolée ; un compte utilisateur est global et peu
 - Le tenant est résolu par sous-domaine (`acme.exemple.org`). En mode mono-tenant, un domaine unique suffit.
 - Les contraintes d'unicité incluent le tenant : une clé de projet (`PROJ`) est unique par tenant.
 - Chaque tenant a sa langue et son fuseau par défaut, sa capacité de travail par défaut, sa tolérance de surcharge, son thème par défaut et ses quotas (stockage, débit d'API).
-- Un tenant peut être exporté ou supprimé en entier (portabilité, RGPD).
+- Un tenant peut être exporté ou supprimé en entier (portabilité, RGPD). Ses admins et le super-admin peuvent l'exporter : une archive de ses données (JSON) et de ses fichiers, sans aucun secret, gardée 7 jours.
 
 **Comptes et appartenances**
 
@@ -87,8 +87,8 @@ Un tenant est une organisation isolée ; un compte utilisateur est global et peu
 
 | Niveau | Rôle |
 | --- | --- |
-| Plateforme | Super-admin : création et suppression de tenants, effacement d'un compte global, supervision |
-| Tenant | Admin du tenant : membres, rôles, configurations, portails, thèmes, politique d'authentification |
+| Plateforme | Super-admin : création, export et suppression de tenants, effacement d'un compte global, supervision |
+| Tenant | Admin du tenant : membres, rôles, configurations, portails, thèmes, politique d'authentification, export du tenant |
 | Tenant | Admin de configuration : workflows, types et champs, sans gestion des membres |
 | Tenant | Gestionnaire de ressources : ressources, équipes, capacités, calendriers et absences, sans gestion des membres |
 | Nœud | Admin de nœud : membres et rôles du nœud et de ses descendants, création de projets enfants |
@@ -532,6 +532,7 @@ Les droits reposent sur des rôles attribués sur les nœuds de la hiérarchie e
 - **Effacement par anonymisation** : nom, email, avatar et thèmes personnels supprimés ; l'auteur apparaît comme « Utilisateur supprimé #1234 » partout, historique compris. Le contenu est conservé, avec une option de purge des commentaires.
 - **Qui peut effacer** : l'admin d'un tenant retire un membre ; l'effacement du compte global relève de l'utilisateur ou du super-admin. L'utilisateur confirme par son mot de passe ; sans mot de passe, une connexion récente par le fournisseur d'identité de l'organisation suffit, si le compte n'appartient qu'à elle. Les demandeurs anonymes du portail peuvent être effacés à partir de leur email.
 - **Droit d'accès** : export JSON des données personnelles par l'utilisateur, thèmes personnels compris.
+- **Portabilité d'un tenant** : export en entier par ses admins ou le super-admin (§3). L'archive contient des données personnelles et les projets confidentiels ; elle est supprimée après 7 jours, et avec le tenant. Les demandes et les téléchargements sont journalisés.
 - **Sauvegardes** : les données effacées y subsistent jusqu'à leur rotation, ce que la documentation d'exploitation précise.
 
 ## 15. API REST

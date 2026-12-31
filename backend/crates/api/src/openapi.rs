@@ -104,6 +104,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
                                                           `/.well-known/oauth-authorization-server`"),
         (name = crate::api_quota::TAG, description = "Quotas of the tenant: rate limits of the API and storage, for its admins"),
         (name = crate::themes::TAG, description = "Themes of the application shared by the members of the tenant, and its default"),
+        (name = crate::tenant_exports::TAG, description = "Exports of the whole tenant, for its admins"),
         (name = platform::TAG, description = "Platform administration, for the platform super admin"),
         (name = reference_items::TAG, description = "Reference resource showing every API convention; \
                                                      new endpoints copy it"),
@@ -364,6 +365,9 @@ mod tests {
             ("POST", "/api/v1/account/mfa/disable"),
             ("POST", "/api/v1/auth/sign-out"),
             ("GET", "/api/v1/platform/tenants"),
+            ("POST", "/api/v1/platform/tenants/{id}/exports"),
+            ("POST", "/api/v1/tenant/exports"),
+            ("GET", "/api/v1/tenant/exports/{id}/file"),
             ("POST", "/api/v1/tenant/members/{accountId}/erasure"),
         ] {
             let method = axum::http::Method::from_bytes(method.as_bytes()).unwrap();
@@ -485,6 +489,8 @@ mod tests {
         ("/api/v1/sprints/{id}/scope", PER_PARENT),
         ("/api/v1/teams", PER_TENANT),
         ("/api/v1/themes", PER_TENANT),
+        ("/api/v1/platform/tenants/{id}/exports", PER_TENANT),
+        ("/api/v1/tenant/exports", PER_TENANT),
         ("/api/v1/tenant/oauth-clients", PER_TENANT),
         ("/api/v1/tenant/oidc-providers", PER_TENANT),
         ("/api/v1/tenant/service-accounts", PER_TENANT),

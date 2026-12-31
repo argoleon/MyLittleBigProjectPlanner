@@ -123,6 +123,7 @@ pub enum ErrorCode {
     VersionNotReleased,
     ExportTooLarge,
     ExportNotReady,
+    TenantExportInProgress,
     BulkTooMany,
     PermissionDenied,
     RoleLabelTaken,
@@ -214,7 +215,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 156] = [
+    pub const ALL: [Self; 157] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -294,6 +295,7 @@ impl ErrorCode {
         Self::VersionNotReleased,
         Self::ExportTooLarge,
         Self::ExportNotReady,
+        Self::TenantExportInProgress,
         Self::BulkTooMany,
         Self::PermissionDenied,
         Self::RoleLabelTaken,
@@ -454,6 +456,7 @@ impl ErrorCode {
             Self::VersionNotReleased => "version.not_released",
             Self::ExportTooLarge => "export.too_large",
             Self::ExportNotReady => "export.not_ready",
+            Self::TenantExportInProgress => "tenant_export.in_progress",
             Self::BulkTooMany => "bulk.too_many",
             Self::PermissionDenied => "permission.denied",
             Self::RoleLabelTaken => "role.label_taken",
@@ -625,6 +628,7 @@ impl ErrorCode {
             | Self::VersionNotUnreleased
             | Self::VersionNotReleased
             | Self::ExportNotReady
+            | Self::TenantExportInProgress
             | Self::RoleLabelTaken
             | Self::RoleInUse
             | Self::AccountNoPassword
@@ -780,6 +784,7 @@ impl ErrorCode {
             Self::VersionNotReleased => "The version is not released",
             Self::ExportTooLarge => "The query finds more tickets than an export holds",
             Self::ExportNotReady => "The export is not ready",
+            Self::TenantExportInProgress => "An export of the organization is already under way",
             Self::BulkTooMany => "More tickets than a bulk action takes",
             Self::PermissionDenied => "You do not have the permission this needs",
             Self::RoleLabelTaken => "Another role already has this label",
@@ -1315,7 +1320,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 149] = [
+        let expected: [(ErrorCode, u16); 150] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1383,6 +1388,7 @@ mod tests {
             (ErrorCode::VersionNotReleased, 409),
             (ErrorCode::ExportTooLarge, 422),
             (ErrorCode::ExportNotReady, 409),
+            (ErrorCode::TenantExportInProgress, 409),
             (ErrorCode::BulkTooMany, 422),
             (ErrorCode::PermissionDenied, 403),
             (ErrorCode::RoleLabelTaken, 409),

@@ -7,6 +7,7 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 ### Added
 
 - **Home** shows the dashboard of your choice, one of yours or shared with you; with none chosen, it creates one with your tickets in one step.
+- **Administration** › **Export**: organization admins export all the data (JSON) and files of their organization in one archive, without any secret, kept 7 days. The platform super admin does it for any organization through `/api/v1/platform/tenants/{id}/exports`.
 
 ### Fixed
 

@@ -24,6 +24,7 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   { path: 'configurations', labelKey: 'admin.tabs.configurations', roles: ['tenant_admin', 'configuration_admin'] },
   { path: 'themes', labelKey: 'admin.tabs.themes', roles: ['tenant_admin'] },
   { path: 'quotas', labelKey: 'admin.tabs.quotas', roles: ['tenant_admin'] },
+  { path: 'export', labelKey: 'admin.tabs.export', roles: ['tenant_admin'] },
 ];
 
 /**

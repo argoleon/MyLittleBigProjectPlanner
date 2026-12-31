@@ -14,6 +14,7 @@ Comment installer, configurer, mettre à jour et faire tourner My Little Big Pro
 | [Observabilité](observability.md) | Points de santé, journaux, traces, métriques, tableau de bord, alertes |
 | [Sauvegardes et restauration](backup-and-restore.md) | Sauvegarde de la base et des fichiers, restauration à un instant donné, exercice de restauration |
 | [Protection des données (RGPD)](data-protection.md) | Conservation des journaux, export et effacement des données personnelles, ce qui reste dans les sauvegardes |
+| [Exporter une organisation](organization-export.md) | L’archive de toutes ses données et de tous ses fichiers : qui la demande, conservation, format, avant une suppression |
 
 Le guide utilisateur, pour les personnes qui utilisent l’application, est dans [Guide utilisateur](../user-guide/README.md).
 

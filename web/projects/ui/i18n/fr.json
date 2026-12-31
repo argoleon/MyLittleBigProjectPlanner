@@ -203,7 +203,8 @@
       "configurations": "Configurations de projet",
       "forcedOverloads": "Surcharges forcées",
       "themes": "Thèmes",
-      "quotas": "Quotas"
+      "quotas": "Quotas",
+      "export": "Export"
     },
     "auth": {
       "policyTitle": "Politique d’authentification",
@@ -530,6 +531,33 @@
       "usedLabel": "Stockage utilisé : {{ percent }} %",
       "usedUnlimited": "{{ used }} utilisés · sans limite",
       "changeHint": "Les quotas sont fixés par l’administrateur de la plateforme : contactez-le pour en modifier un."
+    },
+    "export": {
+      "intro": "Récupérez toutes les données de l’organisation dans une archive : projets, tickets, commentaires, pièces jointes, charge, temps saisis, membres et réglages, dans un format ouvert (JSON). Les mots de passe, jetons et autres secrets n’y sont pas.",
+      "warning": "L’archive contient des données personnelles et les projets confidentiels : gardez-la en lieu sûr. Elle est préparée en arrière-plan ; vous recevez un e-mail quand elle est prête. La dernière archive peut être téléchargée pendant 7 jours, puis elle est supprimée.",
+      "loading": "Chargement des exports…",
+      "request": "Exporter l’organisation",
+      "underWay": "L’export est en préparation. Vous pouvez quitter cette page.",
+      "empty": "Aucun export",
+      "emptyHint": "Les exports des 7 derniers jours apparaissent ici.",
+      "caption": "Exports de l’organisation, du plus récent au plus ancien",
+      "columns": {
+        "when": "Demandé",
+        "status": "État",
+        "contents": "Contenu",
+        "expires": "Disponible jusqu’au",
+        "download": "Archive"
+      },
+      "status": {
+        "queued": "En attente",
+        "running": "En cours",
+        "ready": "Prêt",
+        "failed": "Échoué"
+      },
+      "contents": "{{ rows }} lignes, {{ files }} fichiers",
+      "byPlatform": "Administrateur de la plateforme",
+      "formerMember": "Un ancien membre",
+      "download": "Télécharger"
     }
   },
   "errors": {
@@ -578,6 +606,9 @@
       "invalid": "La requête est mal formée.",
       "reused": "Cette demande a déjà été envoyée avec d’autres données.",
       "in_flight": "Cette demande est déjà en cours de traitement."
+    },
+    "tenant_export": {
+      "in_progress": "Un export de l’organisation est déjà en cours."
     },
     "tenant": {
       "not_found": "Cette organisation est introuvable.",
