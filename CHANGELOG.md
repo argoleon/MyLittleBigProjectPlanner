@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Fixed
+
+- On the request portals, the note under **Attachments** says who sees the files; it was the one written for the team.
+
 ## [0.18.0] - 2026-12-30
 
 Security release: upgrade as soon as you can, in particular an installation shared by several organizations or one with request portals. It hardens the accounts, the permissions, the portals, the worker and the deployment. It is also the first version under the AGPL.

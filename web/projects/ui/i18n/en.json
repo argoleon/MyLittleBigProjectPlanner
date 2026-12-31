@@ -4431,6 +4431,7 @@
     },
     "attachments": {
       "title": "Attachments",
+      "hint": "Each file is scanned by the antivirus before it can be downloaded. The team that handles your request sees the files you add.",
       "unpick": "Remove {{ name }}",
       "failed": "Not attached: {{ names }}."
     },

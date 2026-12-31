@@ -224,6 +224,7 @@ for (const language of ['en', 'fr'] as const) {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
 
     const seed = await createSeed(page, language, DEMO[language]);
+    await totalsComputed(page, [seed.portfolioId, seed.websiteId]);
 
     const shot = async (
       name: string,
@@ -277,6 +278,27 @@ async function settled(page: Page): Promise<void> {
   ).toHaveCount(0, { timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(700);
+}
+
+/**
+ * Waits for the worker to total the nodes' load: it does so three seconds
+ * after a change, once for the changes made meanwhile.
+ */
+async function totalsComputed(page: Page, nodeIds: string[]): Promise<void> {
+  await page.waitForTimeout(4_000);
+  for (const id of nodeIds) {
+    await expect
+      .poll(
+        // From the page: the browser alone maps the host to Traefik.
+        () =>
+          page.evaluate(async (id) => {
+            const response = await fetch(`/api/v1/nodes/${id}/aggregate`);
+            return ((await response.json()) as { plannedMinutes: number }).plannedMinutes;
+          }, id),
+        { message: `planned load of the node ${id}`, timeout: 60_000 },
+      )
+      .toBeGreaterThan(0);
+  }
 }
 
 /** Creates the language's demo data through the API, as the signed-in admin. */
