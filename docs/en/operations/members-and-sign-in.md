@@ -49,4 +49,9 @@ An account can belong to several organizations; a session holds one. In multi-te
 
 ## Platform super admin
 
-The platform super admin (the first administrator, `BOOTSTRAP_ADMIN_EMAIL`) manages the organizations through `/api/v1/platform/tenants` (see [Installation](installation.md#5-first-organization-and-administrator)), and erases global accounts (see [Data protection](data-protection.md)).
+The platform super admin (the first administrator, `BOOTSTRAP_ADMIN_EMAIL`) has a **Platform** entry in the navigation, which the others do not see:
+
+- **Organizations**: search, create, change (language, time zone, quotas, default capacity), [export](organization-export.md) and delete the organizations (see [Installation](installation.md#5-first-organization-and-administrator)).
+- **Accounts**: find an account by its email and erase it (see [Data protection](data-protection.md)).
+
+Sign in with your password: a sign-in through an organization's identity provider does not open the platform. The API offers the same under `/api/v1/platform`.

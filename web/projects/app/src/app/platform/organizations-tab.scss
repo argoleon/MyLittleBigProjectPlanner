@@ -1,0 +1,41 @@
+@use '../admin/admin-shared';
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  margin-bottom: var(--app-space-4);
+}
+
+.search {
+  width: 360px;
+  max-width: 100%;
+}
+
+.table-card {
+  overflow-x: auto;
+  margin-bottom: var(--app-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.table {
+  width: 100%;
+  min-width: 760px;
+  background: transparent;
+}
+
+.name {
+  display: block;
+  font: var(--mat-sys-title-small);
+  color: var(--mat-sys-primary);
+}
+
+.secondary {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}

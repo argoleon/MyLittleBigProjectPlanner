@@ -58,10 +58,18 @@ import { MfaDialog } from './mfa-dialog';
 })
 export class MainLayout {
   protected readonly auth = inject(AuthService);
-  /** Portals are the tenant admins' (§3): the others do not see the entry. */
-  protected readonly navigation = computed(() =>
-    NAVIGATION.filter((item) => item.route !== '/portals' || this.auth.session()?.account.tenantRole === 'tenant_admin'),
-  );
+  /**
+   * Portals are the tenant admins' and the platform its super admins' (§3):
+   * the others do not see these entries.
+   */
+  protected readonly navigation = computed(() => {
+    const session = this.auth.session();
+    return NAVIGATION.filter((item) => {
+      if (item.route === '/portals') return session?.account.tenantRole === 'tenant_admin';
+      if (item.route === '/platform') return session?.platformAdmin === true;
+      return true;
+    });
+  });
   protected readonly router = inject(Router);
   private readonly myAccount = inject(MyAccount);
 

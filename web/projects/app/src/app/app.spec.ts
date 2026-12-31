@@ -58,6 +58,7 @@ const SESSION = {
     tenantRole: 'member',
   },
   stage: 'complete',
+  platformAdmin: false,
   csrfToken: 'csrf-token',
   expiresAt: '2026-11-17T09:00:00Z',
 };
@@ -202,8 +203,10 @@ describe('App', () => {
     http.verify();
   });
 
-  it('renders the shell with every entry of the navigation for a tenant admin', async () => {
-    const { fixture } = await boot(null, { session: { ...SESSION, account: { ...SESSION.account, tenantRole: 'tenant_admin' } } });
+  it('renders the shell with every entry of the navigation for a tenant admin who administers the platform', async () => {
+    const { fixture } = await boot(null, {
+      session: { ...SESSION, platformAdmin: true, account: { ...SESSION.account, tenantRole: 'tenant_admin' } },
+    });
     const labels = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('nav a [matListItemTitle]')).map(
       (e) => e.textContent,
     );
@@ -220,7 +223,18 @@ describe('App', () => {
       'Portals',
       'Dashboards',
       'Administration',
+      'Platform',
     ]);
+  });
+
+  it('offers the platform administration to its super admins only (L18-US04)', async () => {
+    const { fixture } = await boot(null, { session: { ...SESSION, account: { ...SESSION.account, tenantRole: 'tenant_admin' } } });
+    expect(query(fixture, 'nav a[href="/platform"]')).toBeNull();
+    const router = TestBed.inject(Router);
+    for (const url of ['/platform', '/platform/organizations/new', '/platform/accounts']) {
+      await router.navigateByUrl(url);
+      expect(router.url).toBe('/');
+    }
   });
 
   // They were projected into the main content instead (L17-US04): the
@@ -240,7 +254,8 @@ describe('App', () => {
     const { fixture } = await boot();
     expect(query(fixture, 'nav a[href="/portals"]')).toBeNull();
     expect(Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('nav a [matListItemTitle]'))).toHaveLength(
-      NAVIGATION.length - 1,
+      // Nor the platform, which is its super admins'.
+      NAVIGATION.length - 2,
     );
     // Typed in, the address leads home.
     await navigate(fixture, '/portals');

@@ -35,7 +35,7 @@ Erasure anonymizes the account: its name, email, password, preferences and perso
 
 - **By the member**, in My account: with their password, or, for an account without one, after signing in through their organization less than 10 minutes before, and their email typed.
 - **By a tenant admin**, in Administration › Members: removes the member from that organization only.
-- **By the platform super admin**, for a global account: `POST /api/v1/platform/accounts/{id}/erasure`.
+- **By the platform super admin**, for a global account: **Platform** › **Accounts**, find it by its email, then **Erase the account** (`POST /api/v1/platform/accounts/{id}/erasure`). Looking an account up is logged with the `audit` log target.
 
 Every erasure is logged with the `audit` log target.
 

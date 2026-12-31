@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, resource, signal } from '@angular/core';
+import { Component, DestroyRef, computed, inject, input, resource, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
@@ -15,7 +15,9 @@ import {
   formatFileSize,
   formatNumber,
   isApiProblem,
+  listPlatformTenantExports,
   listTenantExports,
+  requestPlatformTenantExport,
   requestTenantExport,
 } from 'ui';
 
@@ -25,7 +27,8 @@ export const TENANT_EXPORT_POLL_MS = 5_000;
 /**
  * "Export" tab of the administration (specification §3 and §14, L18-US01):
  * the tenant admins ask for an archive of all the organization's data and
- * files, written in the background, and download it for 7 days.
+ * files, written in the background, and download it for 7 days. Also shown
+ * to the platform super admins, for any organization (L18-US04).
  */
 @Component({
   selector: 'app-export-tab',
@@ -34,11 +37,17 @@ export const TENANT_EXPORT_POLL_MS = 5_000;
   styleUrl: './export-tab.scss',
 })
 export class ExportTab {
+  /** The organization the platform super admin looks at; none: the current one. */
+  readonly organizationId = input<string>();
+
   private readonly api = inject(Api);
   private readonly locale = inject(LocaleService);
 
   protected readonly columns = ['when', 'status', 'contents', 'expires', 'download'];
-  protected readonly exports = resource({ loader: () => this.api.invoke(listTenantExports) });
+  protected readonly exports = resource({
+    params: () => ({ id: this.organizationId() }),
+    loader: ({ params: { id } }) => (id ? this.api.invoke(listPlatformTenantExports, { id }) : this.api.invoke(listTenantExports)),
+  });
   protected readonly items = computed<readonly TenantExport[]>(() => (this.exports.hasValue() ? this.exports.value().items : []));
   protected readonly underWay = computed(() => this.items().some((e) => e.status === 'queued' || e.status === 'running'));
   protected readonly requesting = signal(false);
@@ -64,7 +73,8 @@ export class ExportTab {
     this.requesting.set(true);
     this.errorKey.set(null);
     try {
-      await this.api.invoke(requestTenantExport);
+      const id = this.organizationId();
+      await (id ? this.api.invoke(requestPlatformTenantExport, { id }) : this.api.invoke(requestTenantExport));
     } catch (error) {
       this.errorKey.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));
     } finally {

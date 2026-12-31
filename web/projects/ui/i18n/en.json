@@ -48,7 +48,8 @@
     "portfolios": "Portfolios",
     "portals": "Portals",
     "dashboards": "Dashboards",
-    "administration": "Administration"
+    "administration": "Administration",
+    "platform": "Platform"
   },
   "page": {
     "comingSoon": {
@@ -4756,6 +4757,101 @@
       "isDefault": "Default",
       "empty": "No theme yet",
       "emptyHint": "Create a theme in your organization’s colors."
+    }
+  },
+  "platform": {
+    "tabs": {
+      "label": "Sections of the platform administration",
+      "organizations": "Organizations",
+      "accounts": "Accounts"
+    },
+    "status": {
+      "active": "Active",
+      "deleting": "Deletion in progress"
+    },
+    "organizations": {
+      "search": "Search by name or identifier",
+      "new": "New organization",
+      "loading": "Loading the organizations…",
+      "empty": "No organization found",
+      "emptyHint": "Try another name or identifier.",
+      "caption": "Organizations of the platform",
+      "columns": {
+        "name": "Organization",
+        "status": "Status",
+        "storage": "Storage quota",
+        "rate": "API requests per minute",
+        "created": "Created"
+      },
+      "unlimited": "Unlimited",
+      "default": "Default",
+      "more": "Show more"
+    },
+    "organization": {
+      "breadcrumb": "Path",
+      "new": "New organization",
+      "loading": "Loading the organization…",
+      "deleting": "This organization is being deleted. It can no longer be opened, and disappears from the list once all its data is removed.",
+      "identity": "Organization",
+      "name": "Name",
+      "address": "Address",
+      "slug": "Identifier",
+      "slugHint": "Used in the address of the organization. It cannot be changed later.",
+      "slugFormat": "Lower case letters, digits and hyphens only, without a hyphen at either end.",
+      "language": "Default language",
+      "languageHint": "Language of new members until they choose theirs.",
+      "timeZone": "Time zone",
+      "firstAdmin": "The organization’s admins manage its members. The first one is added on the server, with the add-member command (see the installation guide).",
+      "quotas": "Quotas",
+      "storage": "Storage for attachments",
+      "gigabytes": "GB",
+      "storageHint": "Leave empty for no limit.",
+      "rate": "API requests per minute",
+      "rateHint": "For all the tokens of the organization together. Leave empty for the platform’s default.",
+      "workload": "Workload",
+      "create": "Create the organization",
+      "save": "Save",
+      "saved": "The organization was saved.",
+      "export": "Export",
+      "delete": "Deletion",
+      "deleteHint": "Deletes the organization with all its data. Export it first if you must keep its data.",
+      "deleteAction": "Delete the organization"
+    },
+    "delete": {
+      "title": "Delete {{ name }}?",
+      "data": "All its data is deleted: projects, tickets, attachments, workload, time entries, portals and settings.",
+      "accounts": "The accounts that belong to no other organization are deleted too.",
+      "address": "Its address {{ url }} stops working at once.",
+      "exports": "Its exports are deleted: download the last one first if you need it.",
+      "irreversible": "This cannot be undone.",
+      "confirmation": "Type {{ name }} to confirm",
+      "mismatch": "This is not the name of the organization.",
+      "submit": "Delete for good"
+    },
+    "accounts": {
+      "intro": "Find an account by its email to erase it, when the person asks for it (GDPR). To remove someone from one organization only, its admins do so in Administration › Members.",
+      "email": "Email of the account",
+      "find": "Find",
+      "notFound": "No account has this email.",
+      "since": "account created on {{ date }}",
+      "organizations": "Organizations",
+      "noOrganization": "This account belongs to no organization.",
+      "lastAdmin": "Only active admin",
+      "isPlatformAdmin": "This account administers the platform: it cannot be erased while it has this role.",
+      "isLastAdmin": "This account is the only active admin of an organization: another one must be named there before it can be erased.",
+      "erase": "Erase the account",
+      "erased": "The account was erased."
+    },
+    "erase": {
+      "title": "Erase the account of {{ name }}?",
+      "intro": "The account is erased in all its organizations:",
+      "removed": "its name, email, password and preferences are deleted;",
+      "pseudonym": "the person appears everywhere as “Deleted user #N”, history included;",
+      "kept": "the content they created is kept, except their comments if you ask so;",
+      "signedOut": "all their sessions end.",
+      "mismatch": "This is not the email of the account.",
+      "purgeComments": "Also delete their comments",
+      "submit": "Erase for good"
     }
   }
 }

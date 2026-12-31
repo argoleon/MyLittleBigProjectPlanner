@@ -87,7 +87,7 @@ Plus rien n’est créé dès qu’un super administrateur existe : les démarra
   ```
 
   Tapez le mot de passe, puis Entrée.
-- **Organisations** (mode multi-organisation). Le super administrateur les gère par l’API, `/api/v1/platform/tenants`, documentée sur `https://<MLBPP_DOMAIN>/api/v1/docs/` : en créer une avec sa langue, son fuseau horaire, sa capacité par défaut, sa tolérance de surcharge et ses quotas, les modifier, ou en supprimer une. Une suppression se confirme en tapant l’identifiant (slug) de l’organisation. L’organisation cesse aussitôt de répondre, puis le worker supprime toutes ses données en arrière-plan, avec les comptes qui n’appartenaient qu’à elle.
+- **Organisations** (mode multi-organisation). Le super administrateur les gère dans **Plateforme** › **Organisations**, ou par l’API (`/api/v1/platform/tenants`) : en créer une avec sa langue, son fuseau horaire, sa capacité par défaut, sa tolérance de surcharge et ses quotas, les modifier, ou en supprimer une. Une nouvelle organisation n’a aucun membre : ajoutez son premier administrateur avec `api add-member <slug> … --role tenant_admin`, comme ci-dessus. Une suppression se confirme en tapant le nom de l’organisation (son identifiant, ou slug, par l’API). L’organisation cesse aussitôt de répondre, puis le worker supprime toutes ses données en arrière-plan, avec les comptes qui n’appartenaient qu’à elle.
 
 ## 6. Vérifier l’installation
 

@@ -87,7 +87,7 @@ Un tenant est une organisation isolée ; un compte utilisateur est global et peu
 
 | Niveau | Rôle |
 | --- | --- |
-| Plateforme | Super-admin : création, export et suppression de tenants, effacement d'un compte global, supervision |
+| Plateforme | Super-admin : création, réglages (paramètres, quotas), export et suppression de tenants, effacement d'un compte global, depuis les écrans **Plateforme** de l'application ; supervision |
 | Tenant | Admin du tenant : membres, rôles, configurations, portails, thèmes, politique d'authentification, export du tenant |
 | Tenant | Admin de configuration : workflows, types et champs, sans gestion des membres |
 | Tenant | Gestionnaire de ressources : ressources, équipes, capacités, calendriers et absences, sans gestion des membres |

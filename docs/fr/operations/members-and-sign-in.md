@@ -49,4 +49,9 @@ Un compte peut appartenir à plusieurs organisations ; une session en tient une.
 
 ## Super administrateur de la plateforme
 
-Le super administrateur de la plateforme (le premier administrateur, `BOOTSTRAP_ADMIN_EMAIL`) gère les organisations par `/api/v1/platform/tenants` (voir [Installation](installation.md#5-première-organisation-et-administrateur)), et efface les comptes globaux (voir [Protection des données](data-protection.md)).
+Le super administrateur de la plateforme (le premier administrateur, `BOOTSTRAP_ADMIN_EMAIL`) dispose d’une entrée **Plateforme** dans le menu, que les autres ne voient pas :
+
+- **Organisations** : rechercher, créer, modifier (langue, fuseau horaire, quotas, capacité par défaut), [exporter](organization-export.md) et supprimer les organisations (voir [Installation](installation.md#5-première-organisation-et-administrateur)).
+- **Comptes** : retrouver un compte par son e-mail et l’effacer (voir [Protection des données](data-protection.md)).
+
+Connectez-vous avec votre mot de passe : une connexion par le fournisseur d’identité d’une organisation n’ouvre pas la plateforme. L’API offre la même chose sous `/api/v1/platform`.

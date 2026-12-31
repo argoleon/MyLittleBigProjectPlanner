@@ -13,4 +13,5 @@ export const NAVIGATION: readonly NavItem[] = [
   { route: '/portals', labelKey: 'nav.portals', icon: 'support_agent' },
   { route: '/dashboards', labelKey: 'nav.dashboards', icon: 'dashboard' },
   { route: '/admin', labelKey: 'nav.administration', icon: 'settings' },
+  { route: '/platform', labelKey: 'nav.platform', icon: 'domain' },
 ];

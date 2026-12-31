@@ -7,7 +7,7 @@ An organization can be exported as a whole: to hand its data over (portability, 
 ## Asking for an export
 
 - **An organization admin**, in **Administration** › **Export**, for their own organization.
-- **The platform super admin**, for any organization, through the API (`https://<MLBPP_DOMAIN>/api/v1/docs/`, signed in):
+- **The platform super admin**, for any organization, in **Platform** › **Organizations** › the organization › **Export**, or through the API:
   1. `POST /api/v1/platform/tenants/{id}/exports` queues the export (`202`).
   2. `GET /api/v1/platform/tenants/{id}/exports` says where it stands: `queued`, `running`, `ready` or `failed`.
   3. `GET /api/v1/platform/tenants/{id}/exports/{exportId}/file` downloads the archive once it is ready.

@@ -63,6 +63,7 @@ Chaque code de secours sert une fois, à la place d’un code de l’application
 | **Portails** | Les portails de demandes, pour les admins de l’organisation ([Portails de demandes](portals.md)) |
 | **Tableaux de bord** | Vos tableaux de bord et ceux partagés avec vous ([Tableaux de bord](dashboards.md)) |
 | **Administration** | Les réglages de l’organisation, pour les administrateurs ([Administration](administration.md)) |
+| **Plateforme** | Les organisations et les comptes de l’installation, pour son super administrateur seulement ([Super administrateur de la plateforme](../operations/members-and-sign-in.md#super-administrateur-de-la-plateforme)) |
 
 L’**Accueil** n’est pas encore un écran à part entière : partez de **Mes tickets** ou d’un tableau de bord.
 

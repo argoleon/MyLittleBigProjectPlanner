@@ -87,7 +87,7 @@ Nothing is created again once a super admin exists: later starts change nothing.
   ```
 
   Type the password, then Enter.
-- **Organizations** (multi-tenant mode). The super admin manages them through the API, `/api/v1/platform/tenants`, documented at `https://<MLBPP_DOMAIN>/api/v1/docs/`: create one with its language, time zone, default capacity, overload tolerance and quotas, change them, or delete one. A deletion is confirmed by typing the organization's slug. The organization stops answering at once, then the worker removes all its data in the background, with the accounts that belonged to it only.
+- **Organizations** (multi-tenant mode). The super admin manages them in **Platform** › **Organizations**, or through the API (`/api/v1/platform/tenants`): create one with its language, time zone, default capacity, overload tolerance and quotas, change them, or delete one. A new organization has no member: add its first admin with `api add-member <slug> … --role tenant_admin`, as above. A deletion is confirmed by typing the organization's name (its slug through the API). The organization stops answering at once, then the worker removes all its data in the background, with the accounts that belonged to it only.
 
 ## 6. Check the installation
 
