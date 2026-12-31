@@ -59,9 +59,9 @@ pub struct Signal {
     pub bulk_id: Option<Uuid>,
     /// The first and last days whose load or capacity may have changed
     /// (`workload` only), `YYYY-MM-DD`: neither whose, nor for what.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub from: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub until: Option<String>,
 }
 
