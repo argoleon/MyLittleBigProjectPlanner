@@ -23,7 +23,8 @@ import { Router, provideRouter } from '@angular/router';
 import { Dashboard, DashboardList, DashboardShare, EVENT_SOURCE, EventSourceLike, Gadget, Realtime, provideApi, provideMaterialDefaults } from 'ui';
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
-import { DashboardsPage, REFRESH_DELAY_MS, RELOAD_DELAY_MS } from './dashboards-page';
+import { DashboardsPage, RELOAD_DELAY_MS } from './dashboards-page';
+import { REFRESH_DELAY_MS } from './gadget-refresh';
 
 const QUERY = 'assignee = currentUser() AND statusCategory != done ORDER BY priority DESC, updated DESC';
 
@@ -74,6 +75,7 @@ const LIST: DashboardList = {
     { id: 'd1', name: 'Platform steering', owner: null, mine: true, access: 'owner', shared: false, version: 3 },
   ],
   openingId: 'd1',
+  homeId: null,
 };
 
 /** An arrow key on a closed select, as a keyboard sends it. */
@@ -164,7 +166,7 @@ describe('the dashboards page', () => {
   });
 
   it('says when there is no dashboard yet and opens the first one created', async () => {
-    const { http, page, click, navigate } = await open({ list: { items: [], openingId: null } });
+    const { http, page, click, navigate } = await open({ list: { items: [], openingId: null, homeId: null } });
     expect(page().querySelector('h1')?.textContent).toBe('Dashboards');
     expect(page().querySelector('ui-empty-state')?.textContent).toContain('No dashboard yet');
     expect(page().querySelector('.selector')).toBeNull();
@@ -375,6 +377,37 @@ describe('the dashboards page', () => {
     expect(searches()).toEqual([]);
   }, 15_000);
 
+  it('makes the dashboard shown the home page from its menu, then no longer (L18-US03)', async () => {
+    const { http, page, click, settle } = await open({ shown: dashboard([]) });
+    const home = async () => {
+      await click(page().querySelector('button.dashboard-menu'));
+      const item = document.querySelector('.mat-mdc-menu-panel .home');
+      const label = item?.querySelector('.mat-mdc-menu-item-text')?.lastChild?.textContent?.trim();
+      await click(item);
+      return label;
+    };
+    const chosen = () => next(http, (r) => r.url === '/api/v1/dashboards/home');
+    const listed = async (homeId: string | null) => {
+      await settle();
+      (await next(http, (r) => r.url === '/api/v1/dashboards' && r.method === 'GET')).flush({ ...LIST, homeId });
+      await settle();
+    };
+    expect(await home()).toBe('Use as my home page');
+    let request = await chosen();
+    expect([request.request.method, request.request.body]).toEqual(['PUT', { dashboardId: 'd1' }]);
+    request.flush(null, { status: 204, statusText: 'No Content' });
+    await listed('d1');
+    expect(document.querySelector('.mat-mdc-snack-bar-label')?.textContent?.trim()).toBe('“Platform steering” is now your home page.');
+
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(await home()).toBe('No longer use as my home page');
+    request = await chosen();
+    expect(request.request.body).toEqual({ dashboardId: null });
+    request.flush({ code: 'forbidden', status: 403, title: 'No' }, { status: 403, statusText: 'Forbidden' });
+    await listed('d1');
+    expect(page().querySelector('.notice')?.textContent).toBe('You are not allowed to do this.');
+  });
+
   it('opens the dashboard chosen in the selector', async () => {
     const { page, click, navigate } = await open({ shown: dashboard([]) });
     await click(page().querySelector('mat-select .mat-mdc-select-trigger'));
@@ -410,6 +443,7 @@ describe('the dashboards page', () => {
       { id: 'd1', name: 'Platform steering', owner: { accountId: 'lb', displayName: 'Lucas Bernard' }, mine: false, access: 'viewer', shared: true, version: 3 },
     ],
     openingId: 'd1',
+  homeId: null,
   };
   const SHARES: DashboardShare[] = [
     { id: 's1', target: 'team', targetId: 't1', name: 'Platform', role: 'viewer' },

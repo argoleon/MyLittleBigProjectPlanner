@@ -488,6 +488,7 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
 fn dashboard_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     v1.routes(routes!(dashboards::list, dashboards::create))
         .routes(routes!(dashboards::set_last_viewed))
+        .routes(routes!(dashboards::set_home))
         .routes(routes!(dashboards::read, dashboards::update, dashboards::delete))
         .routes(routes!(dashboards::add_gadget))
         .routes(routes!(dashboards::update_gadget, dashboards::remove_gadget))

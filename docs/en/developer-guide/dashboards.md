@@ -31,6 +31,7 @@ Every write sends `If-Match` with the dashboard's `version` and gets the whole d
 | `POST /dashboards/{id}/gadgets` | Adds a gadget at the end, at its kind's default size unless given. `settings` must suit the kind (an empty object for `my_tickets`). |
 | `PUT` / `DELETE /dashboards/{id}/gadgets/{gadgetId}` | Changes a gadget's title, size or settings; removes it, the others renumbered. |
 | `PUT /dashboards/last-viewed` | Records the dashboard the member opened; `GET /dashboards` returns it as `openingId`, else the first one. |
+| `PUT /dashboards/home` | Chooses the member's home page (`null`: none), kept in `dashboard_home`; `GET /dashboards` returns it as `homeId`, or `null` when they do not see that dashboard. The home page (`web/projects/app/src/app/home`) shows it read only, with the same grid. |
 
 The page applies a move or a resize at once (`local` layout), then saves it. Writes go one after another, each with the version the previous one returned, so quick changes do not conflict with each other. A `412` (another tab or window) stops the editing and shows a banner with a Reload button: the page never overwrites a change made elsewhere.
 
@@ -119,6 +120,6 @@ Every write to a dashboard also queues a `dashboard` signal (`infra::dashboards:
 ## Data and privacy
 
 - `dashboard.owner_id` is nulled when the account goes.
-- Removing a member from the organization, or erasing them (GDPR), deletes their last-viewed rows, the shares naming them and their dashboards shared with no one (`infra::dashboards::delete_private_of`, the erasure step `dashboards`). Their shared dashboards stay, shown under their former name; editors keep changing them.
+- Removing a member from the organization, or erasing them (GDPR), deletes their last-viewed and home page rows, the shares naming them and their dashboards shared with no one (`infra::dashboards::delete_private_of`, the erasure step `dashboards`). Their shared dashboards stay, shown under their former name; editors keep changing them.
 - A group, team or member that goes takes its shares with it (cascades).
 - Row-Level Security isolates tenants; within a tenant, a dashboard shared with no one is read and changed by its owner only (others get `404`).

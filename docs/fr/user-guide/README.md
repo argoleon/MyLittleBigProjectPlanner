@@ -64,7 +64,7 @@ Chaque code de secours sert une fois, à la place d’un code de l’application
 | **Tableaux de bord** | Vos tableaux de bord et ceux partagés avec vous ([Tableaux de bord](dashboards.md)) |
 | **Administration** | Les réglages de l’organisation, pour les administrateurs ([Administration](administration.md)) |
 
-L’**Accueil** n’est pas encore un écran à part entière : partez de **Mes tickets** ou d’un tableau de bord.
+L’**Accueil** est la première page après la connexion : il affiche le tableau de bord de votre choix ([Choisir son accueil](dashboards.md#choisir-son-accueil)).
 
 Si vous appartenez à plusieurs organisations, le panneau commence par l’**Organisation** où vous êtes : choisissez-en une autre pour en changer. Les données de chaque organisation restent séparées ; changer d’organisation vous connecte à l’autre.
 

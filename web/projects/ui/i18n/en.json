@@ -50,11 +50,23 @@
     "dashboards": "Dashboards",
     "administration": "Administration"
   },
-  "page": {
-    "comingSoon": {
-      "title": "Coming soon",
-      "message": "This screen comes with a later work package."
+  "home": {
+    "selector": "Dashboard shown here",
+    "none": "None",
+    "open": "Open the dashboard",
+    "loading": "Loading the home page",
+    "noGadget": "Open the dashboard to add gadgets to it.",
+    "empty": {
+      "title": "Choose your home page",
+      "choose": "Choose one of your dashboards above to see it here when you sign in, or create one with your tickets.",
+      "message": "Your home page shows a dashboard of your choice. Start with one that lists your tickets, then add gadgets to it."
     },
+    "create": {
+      "action": "Create my home page",
+      "name": "My home page"
+    }
+  },
+  "page": {
     "portalHome": {
       "title": "Welcome to the portal",
       "message": "Open the address of the portal you were given."
@@ -2510,6 +2522,12 @@
     "unestimated": "{{ count }} not estimated"
   },
   "dashboards": {
+    "home": {
+      "use": "Use as my home page",
+      "remove": "No longer use as my home page",
+      "done": "“{{name}}” is now your home page.",
+      "removed": "“{{name}}” is no longer your home page."
+    },
     "selector": "Dashboard",
     "mine": "My dashboards",
     "sharedWithMe": "Shared with me",

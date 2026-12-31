@@ -628,6 +628,9 @@ async fn an_erased_members_dashboards_go_with_what_they_viewed_last() {
     dashboards::set_last_viewed(&mut tx, member.account_id, mine)
         .await
         .unwrap();
+    dashboards::set_home(&mut tx, member.account_id, Some(theirs))
+        .await
+        .unwrap();
     tx.commit().await.unwrap();
     let steps: Vec<Box<dyn ErasureStep>> = erasure::steps()
         .into_iter()
@@ -655,4 +658,5 @@ async fn an_erased_members_dashboards_go_with_what_they_viewed_last() {
         dashboards::last_viewed(&mut tx, member.account_id).await.unwrap(),
         None
     );
+    assert_eq!(dashboards::home(&mut tx, member.account_id).await.unwrap(), None);
 }

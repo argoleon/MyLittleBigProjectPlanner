@@ -542,6 +542,7 @@ mod tests {
         ("PUT /api/v1/project-configs/{id}/issue-types/order", WHOLE_VALUE),
         ("PUT /api/v1/nodes/{id}/configuration", WHOLE_VALUE),
         ("PUT /api/v1/dashboards/last-viewed", WHOLE_VALUE),
+        ("PUT /api/v1/dashboards/home", WHOLE_VALUE),
         ("PUT /api/v1/me/notification-preferences", WHOLE_VALUE),
         ("PUT /api/v1/me/preferences", WHOLE_VALUE),
         ("PUT /api/v1/me/theme-choice", WHOLE_VALUE),

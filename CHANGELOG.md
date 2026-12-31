@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- **Home** shows the dashboard of your choice, one of yours or shared with you; with none chosen, it creates one with your tickets in one step.
+
 ### Fixed
 
 - On the request portals, the note under **Attachments** says who sees the files; it was the one written for the team.

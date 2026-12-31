@@ -9,6 +9,12 @@ import { DashboardSummaryView } from '../models/dashboard-summary-view';
 export interface DashboardList {
 
   /**
+   * The one they chose as their home page; `null` when they chose none,
+   * or do not see it any more.
+   */
+  homeId: (string | null);
+
+  /**
    * Theirs and those shared with them, by name.
    */
   items: Array<DashboardSummaryView>;
