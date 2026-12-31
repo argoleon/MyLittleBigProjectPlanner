@@ -1,0 +1,200 @@
+{
+ "lot": "L18",
+ "title": "MVP completion",
+ "level": "important",
+ "depends_on": [
+  "L02",
+  "L08",
+  "L14"
+ ],
+ "summary": "Closes the gaps found between the specification and v0.17.1: export of a whole tenant, live workload heatmap, home page and platform administration screens.",
+ "stories": [
+  {
+   "id": "L18-US01",
+   "title": "Export a whole tenant",
+   "level": "important",
+   "as_a": "platform super admin",
+   "i_want": "to export all the data of an organization",
+   "so_that": "it can be handed over (portability, GDPR) or kept before the organization is deleted",
+   "acceptance": [
+    "Given an organization, When I ask for its export, Then a background job produces an archive with its data (JSON) and its files, and I am told when it is ready",
+    "Given an export, When it is produced, Then it holds only data of that organization, and no secret (password hashes, tokens, provider secrets)",
+    "Given a ready archive, When its retention ends, Then it is deleted from the storage",
+    "Given someone who is not platform super admin, When they ask for the export, Then it is refused"
+   ],
+   "spec": [
+    "§3",
+    "§14"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "L02-US01"
+   ],
+   "tech": [
+    {
+     "id": "L18-US01-T01",
+     "title": "Build the tenant export job",
+     "layer": "worker",
+     "description": "Read every business table of the tenant in a consistent snapshot, under the tenant context, and stream a documented, versioned archive (one JSON Lines file per table, attachments, manifest with counts and checksums) to the object storage. Decide whether tenant admins may also ask for it: the specification does not say.",
+     "done_when": [
+      "Integration test checks that every tenant table is either exported or on an explicit exclusion list",
+      "Cross-tenant isolation and absence of secrets are tested",
+      "Memory stays bounded on a large tenant"
+     ]
+    },
+    {
+     "id": "L18-US01-T02",
+     "title": "Expose the tenant export endpoints",
+     "layer": "backend",
+     "description": "Request, status and presigned download under `/api/v1/platform/tenants/{id}/exports`, with audit of who asked. Regenerate the OpenAPI contract and the client.",
+     "done_when": [
+      "Integration tests cover the happy path, permission denial, an unknown tenant and an expired archive"
+     ]
+    },
+    {
+     "id": "L18-US01-T03",
+     "title": "Document the tenant export",
+     "layer": "infra",
+     "description": "Describe the archive format, its retention and its use before a deletion in the operations guide (en, fr).",
+     "done_when": [
+      "`just docs-check` passes",
+      "The data protection page links to it"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "L18-US02",
+   "title": "Update the workload heatmap in real time",
+   "level": "important",
+   "as_a": "resource manager",
+   "i_want": "the heatmap to follow the changes made by others",
+   "so_that": "I never plan on an outdated load",
+   "acceptance": [
+    "Given the heatmap open, When someone changes an assignment, an absence, a capacity or a recurring series shown in it, Then the cells concerned update within seconds without a reload",
+    "Given a burst of changes, When they arrive, Then the page reads the data again at most once per short interval",
+    "Given a refresh, When it happens, Then the scroll position, the focused cell and the open detail are kept",
+    "Given a project I cannot see, When its load changes, Then the signal reveals nothing about it"
+   ],
+   "spec": [
+    "§12",
+    "§8"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "L08-US06",
+    "L05-US08"
+   ],
+   "tech": [
+    {
+     "id": "L18-US02-T01",
+     "title": "Emit workload signals on the event stream",
+     "layer": "backend",
+     "description": "Add a workload topic to `infra::events` (today: issue, notifications, dashboard, bulk), sent once the daily load is recomputed, in the request or by the worker. It carries no project nor ticket, only what is needed to know what to read again.",
+     "done_when": [
+      "Integration tests cover assignment, absence, capacity, calendar and series changes",
+      "Isolation between tenants and confidentiality are tested"
+     ]
+    },
+    {
+     "id": "L18-US02-T02",
+     "title": "Refresh the heatmap and its gadget on workload signals",
+     "layer": "frontend",
+     "description": "Subscribe the heatmap page and the dashboard mini-heatmap through the shared `Realtime` service, group the signals, read only the period shown again, and handle `resync`.",
+     "done_when": [
+      "Unit tests cover grouping, resync and the kept focus and scroll",
+      "A Playwright test with two sessions sees the change"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "L18-US03",
+   "title": "Give the application a home page",
+   "level": "important",
+   "as_a": "internal user",
+   "i_want": "a home page showing what needs my attention",
+   "so_that": "I start my day without looking for my work across the menu",
+   "acceptance": [
+    "Given I sign in, When I open Home, Then I see my open tickets with the late ones first, my unread notifications, my upcoming load and my recent dashboards and boards",
+    "Given a block without data, When it is shown, Then an empty state tells what will appear there",
+    "Given one block fails to load, When the page is shown, Then the others still work",
+    "Given the menu, When I open any entry, Then no \"coming soon\" screen remains"
+   ],
+   "spec": [
+    "§13"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "L14-US01"
+   ],
+   "tech": [
+    {
+     "id": "L18-US03-T01",
+     "title": "Design and build the home page",
+     "layer": "frontend",
+     "description": "There is no mockup and the specification does not describe this screen: agree on its content first, and add it to the specification. Build it from existing components and endpoints, then remove `coming-soon` and its translations, and update the user guide.",
+     "done_when": [
+      "Component tests cover loading, empty and error states",
+      "The axe check passes",
+      "The user guide no longer says that Home is not a screen"
+     ]
+    },
+    {
+     "id": "L18-US03-T02",
+     "title": "Test the home page end to end",
+     "layer": "e2e",
+     "description": "Playwright test: sign in, land on Home, open a late ticket from it.",
+     "done_when": [
+      "The test passes on the compose stack"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "L18-US04",
+   "title": "Administer the platform from the interface",
+   "level": "important",
+   "as_a": "platform super admin",
+   "i_want": "screens to manage organizations and global accounts",
+   "so_that": "I do not have to call the API by hand",
+   "acceptance": [
+    "Given I am platform super admin, When I open the platform administration, Then I see the organizations with their status, and can create and edit them and set their quotas",
+    "Given an organization, When I delete it, Then I must type its name to confirm, and I see that its deletion is in progress",
+    "Given a global account, When I erase it, Then I confirm after reading what is anonymized",
+    "Given any other user, When they open the address, Then the screen is not offered and the API refuses"
+   ],
+   "spec": [
+    "§3",
+    "§14",
+    "§15"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "L02-US01"
+   ],
+   "tech": [
+    {
+     "id": "L18-US04-T01",
+     "title": "Complete the platform API for the screens",
+     "layer": "backend",
+     "description": "Check what `/api/v1/platform/*` lacks for the screens (search and pagination of tenants, lookup of an account by email before an erasure, super admin flag of the signed-in user) and add it.",
+     "done_when": [
+      "Integration tests cover each endpoint added and the denials"
+     ]
+    },
+    {
+     "id": "L18-US04-T02",
+     "title": "Build the platform administration screens",
+     "layer": "frontend",
+     "description": "Lazy routes shown to super admins only: list of organizations, create and edit form (language, time zone, default capacity, quotas), delete and erase dialogs. Transloco keys in French and English.",
+     "done_when": [
+      "Component tests cover validation, denial and confirmation",
+      "axe checks pass",
+      "A Playwright test creates then deletes an organization"
+     ]
+    }
+   ]
+  }
+ ]
+}

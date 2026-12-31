@@ -1,0 +1,237 @@
+{
+ "lot": "P09",
+ "title": "Integrations",
+ "level": "post-mvp",
+ "depends_on": [
+  "L15"
+ ],
+ "summary": "Webhooks on the outbox, then Teams and Slack, Git, iCal and WASM extensions built on the API and the webhooks.",
+ "stories": [
+  {
+   "id": "P09-US01",
+   "title": "Send webhooks",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "events to be sent to my systems",
+   "so_that": "they react without polling the API",
+   "acceptance": [
+    "Given a webhook with a query, When a matching event occurs, Then it is sent with an HMAC signature and a timestamp",
+    "Given a failing receiver, When it does not answer, Then sending is retried with backoff, then disabled and reported",
+    "Given a past delivery, When I replay it, Then it is sent again with the same identifier"
+   ],
+   "spec": [
+    "§15",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P09-US01-T01",
+     "title": "Store the webhooks and their deliveries",
+     "layer": "database",
+     "description": "Subscriptions with encrypted secrets, partitioned deliveries with a retention.",
+     "done_when": [
+      "Migration applies",
+      "Isolation is tested"
+     ]
+    },
+    {
+     "id": "P09-US01-T02",
+     "title": "Deliver from the outbox",
+     "layer": "worker",
+     "description": "SSRF-safe client, order per ticket, backoff, circuit breaker, limits per tenant; filter by query under the rights of the owner.",
+     "done_when": [
+      "Integration tests cover signature, retries, forbidden addresses and confidentiality"
+     ]
+    },
+    {
+     "id": "P09-US01-T03",
+     "title": "Expose webhook management",
+     "layer": "backend",
+     "description": "Endpoints for webhooks, test, deliveries, replay and secret rotation; documented payloads.",
+     "done_when": [
+      "Integration tests cover rights and rotation"
+     ]
+    },
+    {
+     "id": "P09-US01-T04",
+     "title": "Manage the webhooks",
+     "layer": "frontend",
+     "description": "List, form with the query editor, deliveries with replay.",
+     "done_when": [
+      "Component tests cover the screens"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P09-US02",
+   "title": "Post to Teams and Slack",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "events of my project in a Teams or Slack channel",
+   "so_that": "the team follows without opening the tool",
+   "acceptance": [
+    "Given a channel linked to a project, When a chosen event occurs, Then a readable message with a link is posted",
+    "Given a confidential project, When I link it, Then I am warned of who reads the channel"
+   ],
+   "spec": [
+    "§12",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P09-US01"
+   ],
+   "tech": [
+    {
+     "id": "P09-US02-T01",
+     "title": "Format and send the messages",
+     "layer": "worker",
+     "description": "Adaptive Cards and Block Kit on top of the webhook delivery, in the language chosen for the channel.",
+     "done_when": [
+      "Integration tests run against recorded servers and cover rate limits"
+     ]
+    },
+    {
+     "id": "P09-US02-T02",
+     "title": "Link a channel to a project",
+     "layer": "frontend",
+     "description": "Settings with events, filter and test.",
+     "done_when": [
+      "Component tests cover the form"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P09-US03",
+   "title": "Link Git commits and pull requests",
+   "level": "post-mvp",
+   "as_a": "developer",
+   "i_want": "commits, branches and pull requests on the ticket they mention",
+   "so_that": "I follow the code from the ticket",
+   "acceptance": [
+    "Given a connected GitHub or GitLab repository, When a commit, branch or pull request names a key, Then it appears on the ticket",
+    "Given a rule, When a pull request is merged, Then the ticket can change status"
+   ],
+   "spec": [
+    "§15",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P09-US01"
+   ],
+   "tech": [
+    {
+     "id": "P09-US03-T01",
+     "title": "Receive the events of the Git hosts",
+     "layer": "backend",
+     "description": "Verified signatures, links by key and alias, no source code stored.",
+     "done_when": [
+      "Integration tests cover each host, forged signatures and replays"
+     ]
+    },
+    {
+     "id": "P09-US03-T02",
+     "title": "Show the development panel",
+     "layer": "frontend",
+     "description": "Panel on the ticket, repository settings.",
+     "done_when": [
+      "Component tests cover the states"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P09-US04",
+   "title": "Subscribe to an iCal feed",
+   "level": "post-mvp",
+   "as_a": "internal user",
+   "i_want": "my due dates, assignments and bookings in my calendar",
+   "so_that": "I see my work next to my meetings",
+   "acceptance": [
+    "Given a personal feed address, When my calendar reads it, Then it shows what I chose, in my time zone",
+    "Given a leaked address, When I revoke it, Then it stops working at once"
+   ],
+   "spec": [
+    "§15",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P09-US04-T01",
+     "title": "Serve the iCal feeds",
+     "layer": "backend",
+     "description": "RFC 5545, secret revocable address, all-day local dates, caching and rate limit.",
+     "done_when": [
+      "Integration tests cover rights, revocation, DST changes and recurrences"
+     ]
+    },
+    {
+     "id": "P09-US04-T02",
+     "title": "Manage my feeds",
+     "layer": "frontend",
+     "description": "Creation, content and revocation in My account.",
+     "done_when": [
+      "Component tests cover each action"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P09-US05",
+   "title": "Run WASM extensions",
+   "level": "post-mvp",
+   "as_a": "platform super admin",
+   "i_want": "to install sandboxed extensions",
+   "so_that": "the tool can be extended without changing its code",
+   "acceptance": [
+    "Given an extension, When I install it, Then I see and grant the permissions it asks for",
+    "Given an extension that exceeds its time, memory or permissions, When it runs, Then it is stopped and logged, without effect on the rest"
+   ],
+   "spec": [
+    "§15",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P09-US01"
+   ],
+   "tech": [
+    {
+     "id": "P09-US05-T01",
+     "title": "Specify the extension model",
+     "layer": "domain",
+     "description": "Architecture decision record: extension points, interface, manifest, permissions, versions, signature.",
+     "done_when": [
+      "The ADR is approved",
+      "The specification is updated"
+     ]
+    },
+    {
+     "id": "P09-US05-T02",
+     "title": "Run the extensions in a sandbox",
+     "layer": "worker",
+     "description": "WASM runtime under a permissive license, limits of time and memory, access only through the public API.",
+     "done_when": [
+      "Integration tests cover exceeded limits and forbidden access"
+     ]
+    },
+    {
+     "id": "P09-US05-T03",
+     "title": "Manage the extensions",
+     "layer": "frontend",
+     "description": "Installation, permissions, activation per tenant, logs.",
+     "done_when": [
+      "Component tests cover the screens"
+     ]
+    }
+   ]
+  }
+ ]
+}

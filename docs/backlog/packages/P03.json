@@ -1,0 +1,89 @@
+{
+ "lot": "P03",
+ "title": "Advanced search",
+ "level": "post-mvp",
+ "depends_on": [
+  "L06"
+ ],
+ "summary": "History operators and link functions in the query language.",
+ "stories": [
+  {
+   "id": "P03-US01",
+   "title": "Search tickets by their history",
+   "level": "post-mvp",
+   "as_a": "internal user",
+   "i_want": "the WAS and CHANGED operators",
+   "so_that": "I find tickets by what happened to them",
+   "acceptance": [
+    "Given `status WAS in_review`, When I search, Then I get the tickets that were once in that status, even if they left it",
+    "Given `status CHANGED AFTER -7d BY currentUser()`, When I search, Then only the matching changes count",
+    "Given a field without history, When I use these operators on it, Then the editor says so"
+   ],
+   "spec": [
+    "§6",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P03-US01-T01",
+     "title": "Add the history operators to the language",
+     "layer": "domain",
+     "description": "WAS, WAS IN, CHANGED with FROM, TO, BY, BEFORE, AFTER, DURING, in the lexer, parser, checker, completion and printer.",
+     "done_when": [
+      "Unit tests cover the grammar, the messages and round trips"
+     ]
+    },
+    {
+     "id": "P03-US01-T02",
+     "title": "Compile the history operators to SQL",
+     "layer": "backend",
+     "description": "Read `audit_log` across its monthly partitions with a suitable index, always under the rights of the reader.",
+     "done_when": [
+      "Integration tests cover each operator and confidentiality",
+      "The search targets of the load tests hold"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P03-US02",
+   "title": "Search tickets by their links",
+   "level": "post-mvp",
+   "as_a": "internal user",
+   "i_want": "functions such as `linkedTo(\"PROJ-12\")`",
+   "so_that": "I find what is tied to a ticket",
+   "acceptance": [
+    "Given a ticket key, When I use `linkedTo`, with or without a link type, Then I get the tickets linked to it",
+    "Given a linked ticket I cannot see, When I search, Then its existence is not revealed"
+   ],
+   "spec": [
+    "§6",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P03-US02-T01",
+     "title": "Add the link functions to the language",
+     "layer": "domain",
+     "description": "`linkedTo(key, type)` and `hasLink(type)`, with completion and the visual builder.",
+     "done_when": [
+      "Unit tests cover arguments and errors"
+     ]
+    },
+    {
+     "id": "P03-US02-T02",
+     "title": "Compile the link functions to SQL",
+     "layer": "backend",
+     "description": "Follow `issue_link` both ways, resolve key aliases, apply the rights to both ends.",
+     "done_when": [
+      "Integration tests cover direction, aliases and confidentiality"
+     ]
+    }
+   ]
+  }
+ ]
+}

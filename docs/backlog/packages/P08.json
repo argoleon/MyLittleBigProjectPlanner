@@ -1,0 +1,177 @@
+{
+ "lot": "P08",
+ "title": "Advanced security",
+ "level": "post-mvp",
+ "depends_on": [
+  "L02",
+  "L05"
+ ],
+ "summary": "Security levels per ticket, field-level security, passkeys and SCIM provisioning.",
+ "stories": [
+  {
+   "id": "P08-US01",
+   "title": "Restrict tickets with security levels",
+   "level": "post-mvp",
+   "as_a": "node admin",
+   "i_want": "to limit some tickets of a project to chosen people",
+   "so_that": "a sensitive subject stays confidential",
+   "acceptance": [
+    "Given a security level, When I set it on a ticket, Then only its roles, groups and people see the ticket",
+    "Given someone else, When they search, count, export, open a link or receive events, Then nothing reveals the ticket"
+   ],
+   "spec": [
+    "§14",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P08-US01-T01",
+     "title": "Store the levels and filter the tickets",
+     "layer": "database",
+     "description": "Levels per tenant or project, filter shared by all the reads of tickets.",
+     "done_when": [
+      "Migration applies",
+      "The performance targets of the search hold"
+     ]
+    },
+    {
+     "id": "P08-US01-T02",
+     "title": "Apply the levels everywhere",
+     "layer": "backend",
+     "description": "Search, boards, Gantt, aggregates, workload, notifications, real time, files, exports, portal, MCP.",
+     "done_when": [
+      "An isolation suite sweeps every endpoint that returns tickets"
+     ]
+    },
+    {
+     "id": "P08-US01-T03",
+     "title": "Set and show the security level",
+     "layer": "frontend",
+     "description": "Field on the ticket, administration of the levels, warning before losing one's own access.",
+     "done_when": [
+      "Component tests cover each case"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P08-US02",
+   "title": "Protect individual fields",
+   "level": "post-mvp",
+   "as_a": "configuration admin",
+   "i_want": "some fields to be visible or editable by chosen roles only",
+   "so_that": "sensitive values are not exposed to all",
+   "acceptance": [
+    "Given a protected field, When someone without the right reads the ticket, its history or an export, Then the field is absent",
+    "Given a query on that field, When they run it, Then it fails as for an unknown field"
+   ],
+   "spec": [
+    "§14",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P08-US02-T01",
+     "title": "Apply the rights per field",
+     "layer": "backend",
+     "description": "Read and write rules by role, in the serialization, history, search, exports, automation and MCP.",
+     "done_when": [
+      "Integration tests cover each path, and guessing by search"
+     ]
+    },
+    {
+     "id": "P08-US02-T02",
+     "title": "Configure the rights per field",
+     "layer": "frontend",
+     "description": "Matrix of roles in the field editor.",
+     "done_when": [
+      "Component tests cover the matrix"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P08-US03",
+   "title": "Sign in with a passkey",
+   "level": "post-mvp",
+   "as_a": "user",
+   "i_want": "to sign in with a passkey",
+   "so_that": "I am protected from phishing and type no password",
+   "acceptance": [
+    "Given my account, When I add a passkey, Then I can sign in with it, and it satisfies the MFA policy",
+    "Given a lost device, When I remove its passkey, Then it no longer works and I keep another way to sign in"
+   ],
+   "spec": [
+    "§14",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P08-US03-T01",
+     "title": "Add WebAuthn registration and sign-in",
+     "layer": "backend",
+     "description": "Permissively licensed library, one-time challenges, relying party compatible with tenant subdomains, notification of additions.",
+     "done_when": [
+      "Integration tests cover replay, wrong origin and a cloned authenticator"
+     ]
+    },
+    {
+     "id": "P08-US03-T02",
+     "title": "Manage and use passkeys",
+     "layer": "frontend",
+     "description": "My account, sign-in page with autofill.",
+     "done_when": [
+      "Playwright tests use a virtual authenticator",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P08-US04",
+   "title": "Provision members with SCIM",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "my directory to create and remove members",
+   "so_that": "access follows arrivals and departures",
+   "acceptance": [
+    "Given a SCIM client, When it creates, changes or deactivates a user or a group, Then members and groups follow",
+    "Given a deactivated user, When it happens, Then their sessions and tokens end at once"
+   ],
+   "spec": [
+    "§14",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P08-US04-T01",
+     "title": "Implement SCIM 2.0 for users and groups",
+     "layer": "backend",
+     "description": "`/scim/v2` with a dedicated scope, filters, PATCH, pagination; the last admin is protected.",
+     "done_when": [
+      "Integration tests replay the exchanges of Entra ID and Okta",
+      "Isolation is tested"
+     ]
+    },
+    {
+     "id": "P08-US04-T02",
+     "title": "Configure SCIM",
+     "layer": "frontend",
+     "description": "Address, token, state of the last synchronization, groups managed from outside shown read-only.",
+     "done_when": [
+      "Component tests cover the tab",
+      "The operations guide is updated"
+     ]
+    }
+   ]
+  }
+ ]
+}

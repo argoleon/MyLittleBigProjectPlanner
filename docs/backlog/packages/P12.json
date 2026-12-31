@@ -1,0 +1,119 @@
+{
+ "lot": "P12",
+ "title": "Operations at scale",
+ "level": "post-mvp",
+ "depends_on": [
+  "L17"
+ ],
+ "summary": "Helm chart for Kubernetes and high availability of PostgreSQL and Valkey.",
+ "stories": [
+  {
+   "id": "P12-US01",
+   "title": "Deploy on Kubernetes with a Helm chart",
+   "level": "post-mvp",
+   "as_a": "operator",
+   "i_want": "a Helm chart",
+   "so_that": "I run the application on my cluster",
+   "acceptance": [
+    "Given a cluster, When I install the chart, Then all the services start, migrations run once and the health probes pass",
+    "Given a new version, When I upgrade, Then the service is not interrupted",
+    "Given external PostgreSQL, Valkey or S3, When I configure them, Then the bundled ones are not installed"
+   ],
+   "spec": [
+    "§17",
+    "§19",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P12-US01-T01",
+     "title": "Write the Helm chart",
+     "layer": "infra",
+     "description": "Deployments, migration job, ingress, autoscaling, disruption budgets, network policies, non-root containers, secrets by reference.",
+     "done_when": [
+      "Lint and an installation on a local cluster run in the CI through `just`"
+     ]
+    },
+    {
+     "id": "P12-US01-T02",
+     "title": "Publish and document the chart",
+     "layer": "infra",
+     "description": "Signed release with the images, installation and upgrade guide (en, fr).",
+     "done_when": [
+      "The release workflow publishes it",
+      "`just docs-check` passes"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P12-US02",
+   "title": "Keep PostgreSQL available when a node fails",
+   "level": "post-mvp",
+   "as_a": "operator",
+   "i_want": "PostgreSQL to fail over by itself",
+   "so_that": "one machine lost does not stop the service",
+   "acceptance": [
+    "Given a primary lost, When the failover happens, Then the services reconnect without a restart, within the target time",
+    "Given heavy reads, When replicas are configured, Then they serve them without showing a user data older than their own write"
+   ],
+   "spec": [
+    "§17",
+    "§19",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P12-US02-T01",
+     "title": "Set up Patroni and the replicas",
+     "layer": "infra",
+     "description": "Reference deployment, pgBackRest with several nodes, alerts.",
+     "done_when": [
+      "A failover drill is automated and timed",
+      "Backups work after a failover"
+     ]
+    },
+    {
+     "id": "P12-US02-T02",
+     "title": "Read from the replicas",
+     "layer": "backend",
+     "description": "Second pool for chosen reads, tenant context kept, fallback to the primary when the delay is too long.",
+     "done_when": [
+      "Integration tests cover RLS on the replica and delay"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P12-US03",
+   "title": "Keep Valkey available when a node fails",
+   "level": "post-mvp",
+   "as_a": "operator",
+   "i_want": "Valkey to fail over by itself",
+   "so_that": "sessions and real time survive a failure",
+   "acceptance": [
+    "Given the primary lost, When Sentinel promotes a replica, Then users stay signed in and the event streams resume"
+   ],
+   "spec": [
+    "§17"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P12-US03-T01",
+     "title": "Support Valkey Sentinel",
+     "layer": "infra",
+     "description": "Client configuration, deployment, alerts.",
+     "done_when": [
+      "A test stops the primary and checks sessions, rate limits and events"
+     ]
+    }
+   ]
+  }
+ ]
+}

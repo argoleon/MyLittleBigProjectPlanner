@@ -1,0 +1,236 @@
+{
+ "lot": "P02",
+ "title": "Advanced project configuration",
+ "level": "post-mvp",
+ "depends_on": [
+  "L04"
+ ],
+ "summary": "Graphical workflow editor, advanced conditions, automations, calculated fields and fields fed by an external reference.",
+ "stories": [
+  {
+   "id": "P02-US01",
+   "title": "Edit workflows graphically",
+   "level": "post-mvp",
+   "as_a": "configuration admin",
+   "i_want": "to edit a workflow by drag and drop",
+   "so_that": "I see its structure while I change it",
+   "acceptance": [
+    "Given a draft workflow, When I add, move or link statuses on the diagram, Then the table shows the same changes",
+    "Given the keyboard only, When I edit the diagram, Then every action has an equivalent",
+    "Given an invalid workflow, When I publish it, Then the same checks as in the table apply and the diagram shows the problem"
+   ],
+   "spec": [
+    "§5",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P02-US01-T01",
+     "title": "Store the layout of a workflow",
+     "layer": "database",
+     "description": "Keep the position of each status with the draft and published versions; existing workflows get a computed layout.",
+     "done_when": [
+      "Migration applies",
+      "Copying and publishing a configuration keep the layout"
+     ]
+    },
+    {
+     "id": "P02-US01-T02",
+     "title": "Make the workflow diagram editable",
+     "layer": "frontend",
+     "description": "Turn the read-only diagram into an editor: create, move and link statuses, edit a transition in the existing dialog, undo.",
+     "done_when": [
+      "Component tests cover each gesture and its keyboard equivalent",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P02-US02",
+   "title": "Combine advanced conditions on transitions",
+   "level": "post-mvp",
+   "as_a": "configuration admin",
+   "i_want": "transitions whose conditions combine field values, people and linked tickets",
+   "so_that": "the workflow enforces our real rules",
+   "acceptance": [
+    "Given conditions combined with all/any groups, When a member opens a ticket, Then only the transitions they satisfy are offered",
+    "Given a refused transition through the API or MCP, When it is attempted, Then the error names the condition not met"
+   ],
+   "spec": [
+    "§5",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P02-US02-T01",
+     "title": "Define and evaluate condition groups",
+     "layer": "domain",
+     "description": "Conditions on field values, assignee or reporter, status of sub-tasks and of linked tickets, nested in all/any groups. Existing role and group conditions convert without loss.",
+     "done_when": [
+      "Unit tests cover nesting, empty groups and the conversion"
+     ]
+    },
+    {
+     "id": "P02-US02-T02",
+     "title": "Store and apply the advanced conditions",
+     "layer": "backend",
+     "description": "Extend the transition rules in the configuration API and check them in the single, bulk and portal paths.",
+     "done_when": [
+      "Integration tests cover each kind of condition and the bulk path"
+     ]
+    },
+    {
+     "id": "P02-US02-T03",
+     "title": "Build the condition editor",
+     "layer": "frontend",
+     "description": "Nested groups in the transition dialog, with a readable summary.",
+     "done_when": [
+      "Component tests cover adding, nesting and removing"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P02-US03",
+   "title": "Automate actions on tickets",
+   "level": "post-mvp",
+   "as_a": "configuration admin",
+   "i_want": "rules made of a trigger, conditions and actions",
+   "so_that": "repetitive work is done without anyone",
+   "acceptance": [
+    "Given a rule, When its trigger happens (creation, field change, transition, comment, schedule), Then its actions run if its conditions hold",
+    "Given rules that trigger one another, When a loop appears, Then it is stopped and reported",
+    "Given a rule, When I open its log, Then I see each run, its result and its errors",
+    "Given an action, When it changes a ticket, Then the history shows the rule as its origin"
+   ],
+   "spec": [
+    "§5",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P02-US03-T01",
+     "title": "Define automation rules and loop protection",
+     "layer": "domain",
+     "description": "Triggers, conditions in the query language, actions (set a field, transition, assign, comment, create a ticket, notify), maximum chain depth. No user script.",
+     "done_when": [
+      "Unit tests cover validation, depth limit and conditions"
+     ]
+    },
+    {
+     "id": "P02-US03-T02",
+     "title": "Run the rules from the outbox",
+     "layer": "worker",
+     "description": "Match outbox events to active rules, run them as a dedicated identity with explicit permissions, log each run, and limit the runs per tenant.",
+     "done_when": [
+      "Integration tests cover each trigger, retry without double run, and isolation"
+     ]
+    },
+    {
+     "id": "P02-US03-T03",
+     "title": "Build the rule editor and the run log",
+     "layer": "frontend",
+     "description": "List, editor, test on a ticket without effect, log of the runs.",
+     "done_when": [
+      "Component tests cover the editor and the log",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P02-US04",
+   "title": "Define calculated fields",
+   "level": "post-mvp",
+   "as_a": "configuration admin",
+   "i_want": "fields computed from others by a formula",
+   "so_that": "derived values are always right",
+   "acceptance": [
+    "Given a formula, When a field it uses changes, Then the value follows",
+    "Given a formula that refers to itself or to an unknown field, When I save it, Then it is refused with the reason",
+    "Given a calculated field, When I search, sort or export, Then it behaves like a field of its type"
+   ],
+   "spec": [
+    "§5",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P02-US04-T01",
+     "title": "Build the formula language",
+     "layer": "domain",
+     "description": "Typed parser and evaluator (arithmetic, dates, text, conditions) without scripts, with cycle detection.",
+     "done_when": [
+      "Unit tests cover types, empty values, division by zero and cycles"
+     ]
+    },
+    {
+     "id": "P02-US04-T02",
+     "title": "Compute and index the calculated values",
+     "layer": "backend",
+     "description": "Store the value with the ticket on each write, recompute in the background when the formula changes, refuse direct writes.",
+     "done_when": [
+      "Integration tests cover search, sort, export and recomputation"
+     ]
+    },
+    {
+     "id": "P02-US04-T03",
+     "title": "Edit formulas and show calculated fields",
+     "layer": "frontend",
+     "description": "Editor with completion and a preview on a ticket; read-only display in the screens.",
+     "done_when": [
+      "Component tests cover errors and preview"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P02-US05",
+   "title": "Feed a field from an external reference",
+   "level": "post-mvp",
+   "as_a": "configuration admin",
+   "i_want": "a list field whose values come from another system",
+   "so_that": "we do not maintain the same list twice",
+   "acceptance": [
+    "Given a source (CSV file or HTTP JSON address), When it is synchronized, Then the values offered follow it",
+    "Given a value gone from the source, When a ticket holds it, Then it stays shown and is marked obsolete",
+    "Given a failing source, When the synchronization runs, Then the last values stay and an admin is told"
+   ],
+   "spec": [
+    "§5",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P02-US05-T01",
+     "title": "Synchronize the reference values",
+     "layer": "worker",
+     "description": "Scheduled job through the SSRF-safe client, matching by external key, values stored per tenant with RLS.",
+     "done_when": [
+      "Integration tests cover additions, removals, failures and forbidden addresses"
+     ]
+    },
+    {
+     "id": "P02-US05-T02",
+     "title": "Configure a source and pick its values",
+     "layer": "frontend",
+     "description": "Source settings with a connection test; field with a server-side search for long lists.",
+     "done_when": [
+      "Component tests cover both"
+     ]
+    }
+   ]
+  }
+ ]
+}
