@@ -198,6 +198,7 @@ export type { HierarchyRow } from './models/hierarchy-row';
 export type { HolderKind } from './models/holder-kind';
 export type { HolidaySet } from './models/holiday-set';
 export type { HolidayView } from './models/holiday-view';
+export type { HomeDashboardBody } from './models/home-dashboard-body';
 export type { Invitation } from './models/invitation';
 export type { InvitationAccepted } from './models/invitation-accepted';
 export type { InvitationPage } from './models/invitation-page';

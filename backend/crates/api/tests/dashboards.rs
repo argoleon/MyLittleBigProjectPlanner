@@ -8,7 +8,8 @@
 //! for confidential load; shares (L14-US04) with members, groups, teams and
 //! the whole organization, viewers and editors, the strongest role, the
 //! reader's own rights on gadgets, revocation, real-time signals, and
-//! shared dashboards outliving their owner's departure.
+//! shared dashboards outliving their owner's departure; and the one each
+//! member chose as their home page (L18-US03).
 
 #![allow(clippy::unwrap_used)]
 
@@ -114,7 +115,7 @@ async fn a_member_creates_dashboards_and_opens_the_last_viewed_one_first() {
 
     let (status, empty) = send(by(&api, a, &mine, Method::GET, "/api/v1/dashboards")).await;
     assert_eq!(status, 200);
-    assert_eq!(empty, json!({"items": [], "openingId": null}));
+    assert_eq!(empty, json!({"items": [], "openingId": null, "homeId": null}));
 
     let res = by(&api, a, &mine, Method::POST, "/api/v1/dashboards")
         .header("idempotency-key", "first-dashboard")
@@ -500,6 +501,81 @@ async fn a_member_owns_fifty_dashboards_and_a_dashboard_thirty_gadgets_at_most()
         (status, problem["code"].as_str()),
         (409, Some("dashboard.gadget_limit"))
     );
+}
+
+/// Makes `dashboard` (`null`: none) the home page of `session`.
+async fn choose_home(
+    api: &TestApi,
+    tenant: &SeedTenant,
+    session: &(String, String),
+    dashboard: &Value,
+) -> (u16, Value) {
+    send(
+        by(api, tenant, session, Method::PUT, "/api/v1/dashboards/home")
+            .json(&json!({"dashboardId": dashboard})),
+    )
+    .await
+}
+
+async fn home_of(api: &TestApi, tenant: &SeedTenant, session: &(String, String)) -> Value {
+    let (status, list) = send(by(api, tenant, session, Method::GET, "/api/v1/dashboards")).await;
+    assert_eq!(status, 200, "{list}");
+    list["homeId"].clone()
+}
+
+#[tokio::test]
+async fn each_member_chooses_a_dashboard_they_see_as_their_home_page() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let (_, lucas) = member(&db, &api, a).await;
+    let (camille_id, camille) = member(&db, &api, a).await;
+    let (_, beta) = member(&db, &api, b).await;
+    let first = create(&api, a, &lucas, "First").await;
+    let second = create(&api, a, &lucas, "Second").await;
+    assert_eq!(
+        home_of(&api, a, &lucas).await,
+        Value::Null,
+        "none until one is chosen"
+    );
+
+    // Chosen, changed, then none.
+    for chosen in [&first["id"], &second["id"], &Value::Null, &second["id"]] {
+        assert_eq!(choose_home(&api, a, &lucas, chosen).await.0, 204);
+        assert_eq!(home_of(&api, a, &lucas).await, *chosen);
+    }
+
+    // Not one that is not shared with them, in the tenant or out of it.
+    for (tenant, session) in [(a, &camille), (b, &beta)] {
+        let (status, problem) = choose_home(&api, tenant, session, &second["id"]).await;
+        assert_eq!((status, &problem["code"]), (404, &json!("not_found")));
+        assert_eq!(home_of(&api, tenant, session).await, Value::Null);
+    }
+
+    // Shared with Camille, who chooses it: each has their own.
+    let path = format!("/api/v1/dashboards/{}", id_of(&second));
+    let viewer = json!({"target": "member", "targetId": camille_id, "role": "viewer"});
+    let shares = format!("{path}/shares");
+    let again = Some(viewer.clone());
+    let (status, shared) = write(&api, a, &lucas, Method::POST, &shares, &second, Some(viewer)).await;
+    assert_eq!(status, 201, "{shared}");
+    assert_eq!(choose_home(&api, a, &camille, &second["id"]).await.0, 204);
+    assert_eq!(choose_home(&api, a, &lucas, &first["id"]).await.0, 204);
+    assert_eq!(home_of(&api, a, &camille).await, second["id"]);
+
+    // No longer shared: none, until it is again.
+    let share = format!("{shares}/{}", shared["shares"][0]["id"].as_str().unwrap());
+    let (status, revoked) = write(&api, a, &lucas, Method::DELETE, &share, &shared, None).await;
+    assert_eq!(status, 200, "{revoked}");
+    assert_eq!(home_of(&api, a, &camille).await, Value::Null);
+    let (_, shared) = write(&api, a, &lucas, Method::POST, &shares, &revoked, again).await;
+    assert_eq!(home_of(&api, a, &camille).await, second["id"]);
+
+    // Deleted: none.
+    let (status, _) = write(&api, a, &lucas, Method::DELETE, &path, &shared, None).await;
+    assert_eq!(status, 204);
+    assert_eq!(home_of(&api, a, &camille).await, Value::Null);
+    assert_eq!(home_of(&api, a, &lucas).await, first["id"]);
 }
 
 #[tokio::test]

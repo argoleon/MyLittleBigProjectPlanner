@@ -485,6 +485,7 @@ Le MVP couvre les rapports agiles, la charge et des tableaux de bord composables
   - burndown de sprint ;
   - mini-heatmap de charge ;
   - « mes tickets ».
+- **Accueil** : la page affichée après la connexion est le tableau de bord que chaque membre choisit, un des siens ou un qu'on partage avec lui, en lecture seule. Sans choix, elle propose d'en choisir un ou d'en créer un avec ses tickets.
 - **Rapports standards** : burndown, vélocité, heatmap de charge, agrégats de charge et d'avancement par programme et portefeuille.
 - **BI** : via l'API (pagination par curseur, sélection des champs). Pas d'accès direct à la base, qui contournerait le cloisonnement des tenants.
 - **Après le MVP** :

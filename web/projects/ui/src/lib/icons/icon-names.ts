@@ -51,7 +51,6 @@ export const ICON_NAMES: ReadonlySet<string> = new Set([
   'compress',
   'computer',
   'confirmation_number',
-  'construction',
   'content_copy',
   'corporate_fare',
   'dark_mode',

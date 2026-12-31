@@ -45,6 +45,11 @@
       <button mat-menu-item type="button" class="new-dashboard" (click)="create()">
         <mat-icon aria-hidden="true">add</mat-icon>{{ 'dashboards.create.title' | transloco }}
       </button>
+      @if (saved() && list.hasValue()) {
+        <button mat-menu-item type="button" class="home" (click)="setHome(!isHome())">
+          <mat-icon aria-hidden="true">home</mat-icon>{{ (isHome() ? 'dashboards.home.remove' : 'dashboards.home.use') | transloco }}
+        </button>
+      }
       @if (saved()?.canEdit) {
         <button mat-menu-item type="button" class="rename" [disabled]="conflict()" (click)="rename()">
           <mat-icon aria-hidden="true">edit</mat-icon>{{ 'dashboards.rename.title' | transloco }}

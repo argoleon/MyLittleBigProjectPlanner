@@ -204,6 +204,7 @@ export type { HierarchyRow } from './models/hierarchy-row';
 export type { HolderKind } from './models/holder-kind';
 export type { HolidaySet } from './models/holiday-set';
 export type { HolidayView } from './models/holiday-view';
+export type { HomeDashboardBody } from './models/home-dashboard-body';
 export type { Invitation } from './models/invitation';
 export type { InvitationAccepted } from './models/invitation-accepted';
 export type { InvitationPage } from './models/invitation-page';
@@ -879,6 +880,8 @@ export type { ListDashboards$Params as ListDashboards$Params } from './fn/dashbo
 export { listDashboards as listDashboards } from './fn/dashboards/list-dashboards';
 export type { CreateDashboard$Params as CreateDashboard$Params } from './fn/dashboards/create-dashboard';
 export { createDashboard as createDashboard } from './fn/dashboards/create-dashboard';
+export type { SetHomeDashboard$Params as SetHomeDashboard$Params } from './fn/dashboards/set-home-dashboard';
+export { setHomeDashboard as setHomeDashboard } from './fn/dashboards/set-home-dashboard';
 export type { SetLastViewedDashboard$Params as SetLastViewedDashboard$Params } from './fn/dashboards/set-last-viewed-dashboard';
 export { setLastViewedDashboard as setLastViewedDashboard } from './fn/dashboards/set-last-viewed-dashboard';
 export type { ListDashboardShareCandidates$Params as ListDashboardShareCandidates$Params } from './fn/dashboards/list-dashboard-share-candidates';
