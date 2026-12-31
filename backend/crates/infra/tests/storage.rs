@@ -25,6 +25,49 @@ fn through_proxy(client: &reqwest::Client, method: reqwest::Method, url: &str) -
 }
 
 #[tokio::test]
+async fn a_large_object_is_written_in_parts() {
+    let storage = testkit::storage().await;
+    storage.ensure_bucket().await.unwrap();
+    let object = infra::storage::tenant_export_key(new_id(), new_id());
+    let first = vec![b'a'; 5 * 1024 * 1024];
+    let upload = storage.start_upload(&object).await.unwrap();
+    let etags = [
+        storage
+            .upload_part(&object, &upload, 1, first.clone().into())
+            .await
+            .unwrap(),
+        storage
+            .upload_part(&object, &upload, 2, b"end".to_vec().into())
+            .await
+            .unwrap(),
+    ];
+    // Nothing to read until every part is there.
+    assert_eq!(storage.size_of(&object).await.unwrap(), None);
+    storage.finish_upload(&object, &upload, &etags).await.unwrap();
+    assert_eq!(
+        storage.size_of(&object).await.unwrap(),
+        Some(first.len() as u64 + 3)
+    );
+
+    // Given up: nothing is left, and giving up twice is fine.
+    let other = infra::storage::tenant_export_key(new_id(), new_id());
+    let upload = storage.start_upload(&other).await.unwrap();
+    storage
+        .upload_part(&other, &upload, 1, b"part".to_vec().into())
+        .await
+        .unwrap();
+    storage.abort_upload(&other, &upload).await.unwrap();
+    storage.abort_upload(&other, &upload).await.unwrap();
+    assert_eq!(storage.size_of(&other).await.unwrap(), None);
+    assert!(
+        storage
+            .finish_upload(&other, &upload, &["\"etag\"".to_owned()])
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test]
 async fn files_go_up_and_down_through_presigned_urls_of_the_browsers_origin() {
     let storage = testkit::storage().await;
     storage.ensure_bucket().await.unwrap();

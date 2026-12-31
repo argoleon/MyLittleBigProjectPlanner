@@ -14,6 +14,7 @@ How to install, configure, upgrade and run My Little Big Project Planner with Do
 | [Observability](observability.md) | Health endpoints, logs, traces, metrics, the dashboard, the alerts |
 | [Backups and restore](backup-and-restore.md) | Database and file backups, restoring to a point in time, the restore drill |
 | [Data protection (GDPR)](data-protection.md) | Retention of logs, personal data export and erasure, what stays in backups |
+| [Exporting an organization](organization-export.md) | The archive of all its data and files: who asks for it, retention, format, before a deletion |
 
 The user guide, for the people using the application, is in [User guide](../user-guide/README.md).
 

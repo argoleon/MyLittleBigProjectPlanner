@@ -11,8 +11,9 @@
 //! storage at `S3_ENDPOINT`, plain HTTP inside the backend network.
 //!
 //! Every object of a tenant sits under its id: `<tenant>/uploads/<id>`,
-//! `<tenant>/files/<id>`, `<tenant>/thumbnails/<id>.png`, so a tenant's files
-//! are removed with its prefix. Browsers write to `uploads/` only, through a
+//! `<tenant>/files/<id>`, `<tenant>/thumbnails/<id>.png`,
+//! `<tenant>/tenant-exports/<id>.zip`, so a tenant's files are removed with
+//! its prefix. Browsers write to `uploads/` only, through a
 //! URL that works [`URL_LIFETIME`]: the scan copies an upload to `files/`
 //! first, and what it checked is what is served (L17-US03).
 
@@ -20,12 +21,12 @@ use std::time::Duration;
 
 use http_body_util::{BodyExt, Full};
 use hyper::body::{Bytes, Incoming};
-use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE};
+use hyper::header::{CONTENT_LENGTH, CONTENT_TYPE, ETAG};
 use hyper::{Method, Request, StatusCode};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::rt::TokioExecutor;
-use rusty_s3::actions::ListObjectsV2;
+use rusty_s3::actions::{CreateMultipartUpload, ListObjectsV2};
 use rusty_s3::{Bucket, Credentials, S3Action, UrlStyle};
 use uuid::Uuid;
 
@@ -35,6 +36,8 @@ use crate::config::StorageConfig;
 pub const URL_LIFETIME: Duration = Duration::from_secs(15 * 60);
 /// How long the storage may take to start answering a request.
 const TIMEOUT: Duration = Duration::from_secs(30);
+/// How long it may take to put the parts of a large object together.
+const FINISH_TIMEOUT: Duration = Duration::from_secs(10 * 60);
 
 #[derive(Debug, thiserror::Error)]
 pub enum StorageError {
@@ -65,6 +68,12 @@ pub fn upload_key(tenant: Uuid, attachment: Uuid) -> String {
 /// presigned URL ever writes to it.
 pub fn file_key(tenant: Uuid, attachment: Uuid) -> String {
     format!("{tenant}/files/{attachment}")
+}
+
+/// The key of the archive of a whole organization (L18-US01), in a directory
+/// of its own: the file backup does not keep these once deleted.
+pub fn tenant_export_key(tenant: Uuid, export: Uuid) -> String {
+    format!("{tenant}/tenant-exports/{export}.zip")
 }
 
 /// The key of the thumbnail of an attachment of `tenant`.
@@ -306,6 +315,106 @@ impl Storage {
         } else {
             Err(Self::failed(response).await)
         }
+    }
+
+    /// Starts writing a large object at `key` in parts; the upload's id.
+    pub async fn start_upload(&self, key: &str) -> Result<String, StorageError> {
+        let url = self
+            .bucket
+            .create_multipart_upload(Some(&self.credentials), key)
+            .sign(URL_LIFETIME);
+        let response = self
+            .send(Self::request(Method::POST, &url, Bytes::new())?)
+            .await?;
+        if !response.status().is_success() {
+            return Err(Self::failed(response).await);
+        }
+        let body = Self::text(response).await?;
+        let created = CreateMultipartUpload::parse_response(&body)
+            .map_err(|e| StorageError::Request(format!("multipart upload: {e}")))?;
+        Ok(created.upload_id().to_owned())
+    }
+
+    /// Writes the part `number` (from 1; 5 MiB at least, but for the last
+    /// one) of the upload `upload` of `key`; its `ETag`.
+    pub async fn upload_part(
+        &self,
+        key: &str,
+        upload: &str,
+        number: u16,
+        content: Bytes,
+    ) -> Result<String, StorageError> {
+        let url = self
+            .bucket
+            .upload_part(Some(&self.credentials), key, number, upload)
+            .sign(URL_LIFETIME);
+        let response = self.send(Self::request(Method::PUT, &url, content)?).await?;
+        if !response.status().is_success() {
+            return Err(Self::failed(response).await);
+        }
+        response
+            .headers()
+            .get(ETAG)
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned)
+            .ok_or_else(|| StorageError::Request("a part without ETag".to_owned()))
+    }
+
+    /// Makes the object of the parts written, whose `ETag`s are given in
+    /// their order.
+    pub async fn finish_upload(&self, key: &str, upload: &str, etags: &[String]) -> Result<(), StorageError> {
+        let action = self.bucket.complete_multipart_upload(
+            Some(&self.credentials),
+            key,
+            upload,
+            etags.iter().map(String::as_str),
+        );
+        let url = action.sign(URL_LIFETIME);
+        let request = Self::request(Method::POST, &url, Bytes::from(action.body()))?;
+        // The storage may take its time to put many parts together.
+        let response = tokio::time::timeout(FINISH_TIMEOUT, self.client.request(request))
+            .await
+            .map_err(|_| StorageError::Timeout)?
+            .map_err(|e| StorageError::Request(e.to_string()))?;
+        let status = response.status();
+        if !status.is_success() {
+            return Err(Self::failed(response).await);
+        }
+        // It can fail after its 200: the error is in the body.
+        let body = Self::text(response).await?;
+        if body.contains("<Error>") {
+            return Err(StorageError::Status {
+                status: status.as_u16(),
+                body,
+            });
+        }
+        Ok(())
+    }
+
+    /// Gives up the upload `upload` of `key`: its parts are removed. Nothing
+    /// if it is over.
+    pub async fn abort_upload(&self, key: &str, upload: &str) -> Result<(), StorageError> {
+        let url = self
+            .bucket
+            .abort_multipart_upload(Some(&self.credentials), key, upload)
+            .sign(URL_LIFETIME);
+        let response = self
+            .send(Self::request(Method::DELETE, &url, Bytes::new())?)
+            .await?;
+        match response.status() {
+            status if status.is_success() || status == StatusCode::NOT_FOUND => Ok(()),
+            _ => Err(Self::failed(response).await),
+        }
+    }
+
+    async fn text(response: hyper::Response<Incoming>) -> Result<String, StorageError> {
+        let body = response
+            .into_body()
+            .collect()
+            .await
+            .map_err(|e| StorageError::Request(e.to_string()))?
+            .to_bytes();
+        Ok(String::from_utf8_lossy(&body).into_owned())
     }
 
     /// Copies `from` to `to` within the bucket, on the storage's side;
