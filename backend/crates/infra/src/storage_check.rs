@@ -166,6 +166,18 @@ pub async fn files_of_tenant(conn: &mut PgConnection) -> Result<TenantFiles, sql
             files.reference(Some(key));
         }
     }
+    // Archives of the organization: known, but not expected, as the file
+    // backup does not keep them (L18-US01).
+    let archives =
+        sqlx::query!("SELECT id, tenant_id FROM tenant_export WHERE status IN ('running', 'ready')")
+            .fetch_all(&mut *conn)
+            .await?;
+    for archive in archives {
+        files.reference(Some(&crate::storage::tenant_export_key(
+            archive.tenant_id,
+            archive.id,
+        )));
+    }
     // Objects a job is about to delete (an upload once its content is kept
     // elsewhere, a removed attachment's): known, the worker removes them.
     let queued = sqlx::query_scalar!(

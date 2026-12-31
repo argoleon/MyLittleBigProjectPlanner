@@ -1,0 +1,35 @@
+@use './admin-shared';
+
+.intro {
+  max-width: 720px;
+  margin: 0 0 var(--app-space-4);
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.actions {
+  margin-bottom: var(--app-space-4);
+}
+
+.progress {
+  margin: 0 0 var(--app-space-4);
+  font: var(--mat-sys-body-medium);
+}
+
+.table-card {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.table {
+  min-width: 720px;
+  background: transparent;
+}
+
+.secondary {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}

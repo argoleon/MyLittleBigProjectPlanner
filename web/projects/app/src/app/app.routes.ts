@@ -373,6 +373,11 @@ export const routes: Routes = [
             loadComponent: () => import('./admin/quotas-tab').then((m) => m.QuotasTab),
           },
           {
+            path: 'export',
+            title: 'admin.tabs.export',
+            loadComponent: () => import('./admin/export-tab').then((m) => m.ExportTab),
+          },
+          {
             path: 'configurations',
             title: 'admin.tabs.configurations',
             loadComponent: () => import('./configuration/configurations-tab').then((m) => m.ConfigurationsTab),

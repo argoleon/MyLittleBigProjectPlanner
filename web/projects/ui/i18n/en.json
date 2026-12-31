@@ -191,7 +191,8 @@
       "configurations": "Project configurations",
       "forcedOverloads": "Forced overloads",
       "themes": "Themes",
-      "quotas": "Quotas"
+      "quotas": "Quotas",
+      "export": "Export"
     },
     "auth": {
       "policyTitle": "Authentication policy",
@@ -518,6 +519,33 @@
       "usedLabel": "Storage used: {{ percent }}%",
       "usedUnlimited": "{{ used }} used · no limit",
       "changeHint": "Quotas are set by the platform administrator: contact them to change one."
+    },
+    "export": {
+      "intro": "Get all the data of the organization in one archive: projects, tickets, comments, attachments, workload, time entries, members and settings, in an open format (JSON). Passwords, tokens and other secrets are left out.",
+      "warning": "The archive holds personal data and the confidential projects: keep it in a safe place. It is prepared in the background; you receive an email when it is ready. The last archive can be downloaded for 7 days, then it is deleted.",
+      "loading": "Loading the exports…",
+      "request": "Export the organization",
+      "underWay": "The export is being prepared. You can leave this page.",
+      "empty": "No export",
+      "emptyHint": "The exports of the last 7 days appear here.",
+      "caption": "Exports of the organization, newest first",
+      "columns": {
+        "when": "Requested",
+        "status": "Status",
+        "contents": "Contents",
+        "expires": "Available until",
+        "download": "Archive"
+      },
+      "status": {
+        "queued": "Waiting",
+        "running": "In progress",
+        "ready": "Ready",
+        "failed": "Failed"
+      },
+      "contents": "{{ rows }} rows, {{ files }} files",
+      "byPlatform": "Platform administrator",
+      "formerMember": "A former member",
+      "download": "Download"
     }
   },
   "errors": {
@@ -566,6 +594,9 @@
       "invalid": "The request is malformed.",
       "reused": "This request was already sent with different data.",
       "in_flight": "This request is already being processed."
+    },
+    "tenant_export": {
+      "in_progress": "An export of the organization is already under way."
     },
     "tenant": {
       "not_found": "This organization cannot be found.",

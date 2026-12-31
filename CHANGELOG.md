@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- **Administration** › **Export**: organization admins export all the data (JSON) and files of their organization in one archive, without any secret, kept 7 days. The platform super admin does it for any organization through `/api/v1/platform/tenants/{id}/exports`.
+
 ### Fixed
 
 - On the request portals, the note under **Attachments** says who sees the files; it was the one written for the team.
