@@ -1,7 +1,8 @@
 //! Integration tests: the weekly and monthly load kept by the worker
 //! (L08-US06), against PostgreSQL with row-level security. An assignment
 //! written, then an absence declared: after the jobs run, the stored sums
-//! of the week and the month follow, and nothing is left to recompute.
+//! of the week and the month follow, and nothing is left to recompute. The
+//! assignment deleted, its load leaves them too (L18-US02).
 
 #![allow(clippy::unwrap_used)]
 
@@ -160,10 +161,11 @@ async fn the_worker_keeps_the_weekly_load_in_step_with_assignments_and_absences(
             value: 50,
         }],
     };
-    assignments::insert(&mut tx, new_id(), issue, nathan, &input, None)
+    let assignment = assignments::insert(&mut tx, new_id(), issue, nathan, &input, None)
         .await
         .unwrap()
-        .unwrap();
+        .unwrap()
+        .id;
     tx.commit().await.unwrap();
     drain(&db).await;
     assert_eq!(
@@ -209,6 +211,25 @@ async fn the_worker_keeps_the_weekly_load_in_step_with_assignments_and_absences(
         })
     );
     assert_eq!(planned(&db, project).await, 840);
+
+    // Deleted: its load leaves the week and the project's figures.
+    let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
+    assignments::delete(&mut tx, assignment, None, None)
+        .await
+        .unwrap()
+        .unwrap();
+    tx.commit().await.unwrap();
+    drain(&db).await;
+    assert_eq!(
+        week(&db, nathan, monday).await,
+        Some(Sums {
+            load: 0,
+            provisional: 0,
+            capacity: 1680,
+            scheduled: 2100,
+        })
+    );
+    assert_eq!(planned(&db, project).await, 0);
     let mut tx = begin_tenant_tx(&db.app_pool, a.id).await.unwrap();
     let left: i64 = infra::sqlx::query_scalar("SELECT count(*) FROM load_aggregate_stale")
         .fetch_one(&mut *tx)

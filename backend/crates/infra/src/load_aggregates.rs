@@ -8,7 +8,9 @@
 //!   [`AGGREGATES_JOB`] is queued shortly after unless one is coming.
 //! - The worker runs [`recompute`]: it takes every mark of the tenant and
 //!   stores the sums of those periods, from the capacity
-//!   (`crate::day_capacity`) and the daily load.
+//!   (`crate::day_capacity`) and the daily load. The browsers showing them
+//!   are told ([`crate::events`], L18-US02): one signal for all the changes
+//!   taken together, once every scale is up to date.
 //! - [`compute`] gives the same sums for any periods without storing them:
 //!   the heatmap uses it for days, and for periods it finds missing.
 //! - With a resource's sums, its shares by project are stored
@@ -25,6 +27,8 @@ use time::{Date, OffsetDateTime};
 use uuid::Uuid;
 
 use crate::capacity::{local_date, sql_date};
+use crate::events::{Signal, Topic};
+use crate::notifications::{PUBLISH_JOB, PublishJob};
 
 /// Kind of the job that recomputes the stale aggregates of its tenant.
 pub const AGGREGATES_JOB: &str = "workload.aggregates";
@@ -203,6 +207,11 @@ pub async fn recompute(conn: &mut PgConnection) -> Result<usize, sqlx::Error> {
     )
     .fetch_all(&mut *conn)
     .await?;
+    signal(
+        conn,
+        marks.iter().map(|m| (m.period_kind.as_str(), m.period_start)),
+    )
+    .await?;
     // By resource, each with its marked periods.
     let mut by_resource: Marked = BTreeMap::new();
     for mark in marks {
@@ -293,6 +302,50 @@ pub async fn recompute(conn: &mut PgConnection) -> Result<usize, sqlx::Error> {
     }
     store_project_totals(conn, &touched.into_iter().collect::<Vec<_>>()).await?;
     Ok(stored)
+}
+
+/// Tells the browsers of the tenant, once this transaction is committed,
+/// that the load or capacity changed within `marked` periods (kind, start).
+/// Every member may read the heatmap, others' tickets as busy time: the days
+/// alone reveal nothing more.
+async fn signal(
+    conn: &mut PgConnection,
+    marked: impl Iterator<Item = (&str, Date)>,
+) -> Result<(), sqlx::Error> {
+    // The weeks are enough when there are some: months only widen them.
+    let (weeks, months): (Vec<_>, Vec<_>) = marked
+        .filter_map(|(kind, start)| {
+            let scale = if kind == "week" { Scale::Week } else { Scale::Month };
+            let start = local_date(start)?;
+            let end = periods(scale, start, start).first()?.end;
+            Some((scale, start, end))
+        })
+        .partition(|(scale, _, _)| *scale == Scale::Week);
+    let days = if weeks.is_empty() { months } else { weeks };
+    let (Some(from), Some(until)) = (
+        days.iter().map(|(_, start, _)| *start).min(),
+        days.iter().map(|(_, _, end)| *end).max(),
+    ) else {
+        return Ok(());
+    };
+    let job = PublishJob {
+        signals: vec![Signal {
+            topic: Topic::Workload,
+            kind: None,
+            issue_id: None,
+            issue_key: None,
+            project_id: None,
+            actor_id: None,
+            recipients: Vec::new(),
+            dashboard_id: None,
+            bulk_id: None,
+            from: Some(from.to_string()),
+            until: Some(until.to_string()),
+        }],
+    };
+    let payload = serde_json::to_value(job).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
+    crate::jobs::enqueue(conn, PUBLISH_JOB, &payload).await?;
+    Ok(())
 }
 
 /// The (resource, period start) pairs stored, together.

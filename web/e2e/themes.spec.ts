@@ -62,6 +62,7 @@ for (const theme of ['light', 'dark'] as const) {
       await editor.getByRole('textbox', { name: 'Main color', exact: true }).fill('#2e7d32');
       await editor.getByRole('textbox', { name: 'Accent (optional)', exact: true }).fill('#ff8f00');
       await editor.getByRole('radio', { name: 'Sharp' }).click();
+      await animationsDone(page);
       expect(await accessibilityViolations(page)).toEqual([]);
       await editor.getByRole('button', { name: 'Save' }).click();
       await expect(page.getByRole('status')).toHaveText('Theme “Forest” saved.');
@@ -72,14 +73,21 @@ for (const theme of ['light', 'dark'] as const) {
       await expect(page.locator('html')).toHaveAttribute('data-corners', 'sharp');
       expect(await primary(page)).toMatch(/^light-dark/);
       await expect(page.getByRole('listbox')).toHaveCount(0);
+      await animationsDone(page);
       expect(await accessibilityViolations(page)).toEqual([]);
 
       await page.goto('/');
       await expect(page.locator('html')).toHaveAttribute('data-custom-theme', /:1$/);
       await expect(page.locator('main h1')).toBeVisible();
+      await animationsDone(page);
       expect(await accessibilityViolations(page)).toEqual([]);
     });
   });
+}
+
+/** Colors are read once settled: a message fading in lacks contrast. */
+async function animationsDone(page: Page) {
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 }
 
 test('a member makes an advanced theme in My account; unreadable colors are refused', async ({ page }) => {
@@ -97,6 +105,7 @@ test('a member makes an advanced theme in My account; unreadable colors are refu
   await expect(editor.getByText(/^Contrast of 1\.\d with “Background”/)).toBeVisible();
   await editor.getByRole('button', { name: 'Save' }).click();
   await expect(editor.getByRole('alert')).toHaveText('Fix the colors marked before saving.');
+  await animationsDone(page);
   expect(await accessibilityViolations(page)).toEqual([]);
   await text.fill('#3e2723');
   await editor.getByRole('button', { name: 'Save' }).click();
@@ -109,6 +118,7 @@ test('a member makes an advanced theme in My account; unreadable colors are refu
   await pick('Light');
   await expect.poll(() => surface(page)).toBe('rgb(255, 248, 225)');
   await expect(page.getByRole('menu')).toHaveCount(0);
+  await animationsDone(page);
   expect(await accessibilityViolations(page)).toEqual([]);
   await pick('Standard');
   await expect.poll(() => surface(page)).not.toBe('rgb(255, 248, 225)');

@@ -8,9 +8,11 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 - **Administration** › **Export**: organization admins export all the data (JSON) and files of their organization in one archive, without any secret, kept 7 days. The platform super admin does it for any organization.
 - **Platform**: the platform super admin manages the organizations (search, creation, settings and quotas, export, deletion) and erases an account found by its email, without calling the API by hand.
+- The workload heatmap and the team workload gadget update on their own, within seconds, when someone changes an assignment, an absence, a capacity, a calendar or a recurring task.
 
 ### Fixed
 
+- Removing an assignment takes its load out of the weekly and monthly heatmap, and out of the load of the project and its ancestors.
 - On the request portals, the note under **Attachments** says who sees the files; it was the one written for the team.
 
 ## [0.18.0] - 2026-12-30

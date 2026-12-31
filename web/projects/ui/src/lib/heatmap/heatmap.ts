@@ -9,6 +9,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 
@@ -23,6 +24,8 @@ export type HeatmapLevel = 'off' | 'absent' | 'free' | 'low' | 'medium' | 'high'
 
 /** A row header: a resource, or the averages. */
 export interface HeatmapRowHeader {
+  /** What the row is: the focused cell follows it when the rows change. */
+  readonly id?: string;
   readonly label: string;
   readonly sublabel?: string;
 }
@@ -228,8 +231,16 @@ export class HeatmapGrid implements AfterViewInit {
   private palette: Palette | null = null;
   private frame = 0;
   private focusedInside = false;
+  /** The rows the focused cell was among. */
+  private rowsBefore: readonly HeatmapRowHeader[] = [];
 
   constructor() {
+    effect(() => {
+      const rows = this.rows();
+      const columns = this.columns();
+      this.cells();
+      untracked(() => this.keepFocus(rows, columns.length));
+    });
     effect(() => {
       // Redraw when the data or the focus changes.
       this.rows();
@@ -276,6 +287,24 @@ export class HeatmapGrid implements AfterViewInit {
     if (!row || !column || !cell) return '';
     const period = [column.label, column.sublabel].filter(Boolean).join(' ');
     return `${row.label}, ${period}: ${cell.description}`;
+  }
+
+  /**
+   * New data (read again, L18-US02): the focused cell stays on its row,
+   * wherever that went, and within the grid; a screen reader on it is told
+   * if it says something else.
+   */
+  private keepFocus(rows: readonly HeatmapRowHeader[], columns: number): void {
+    const at = this.focused();
+    const id = this.rowsBefore[at.row]?.id;
+    this.rowsBefore = rows;
+    const moved = id === undefined ? -1 : rows.findIndex((row) => row.id === id);
+    const row = moved >= 0 ? moved : Math.max(0, Math.min(at.row, rows.length - 1));
+    const column = Math.max(0, Math.min(at.column, columns - 1));
+    if (row !== at.row || column !== at.column) this.focused.set({ row, column });
+    if (this.focusedInside && document.activeElement === this.scroller().nativeElement) {
+      this.announcement.set(this.describe(this.focused()));
+    }
   }
 
   protected onFocus(): void {
