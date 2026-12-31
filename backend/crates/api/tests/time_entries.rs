@@ -892,3 +892,49 @@ async fn changing_the_entry_of_someone_does_not_tell_their_time_elsewhere() {
     );
     ok(change(&lucas), 200).await;
 }
+
+/// The insertion of an entry shares its ticket's lock (foreign key), and the
+/// remaining work takes it alone: two members doing one then the other would
+/// wait for each other.
+#[tokio::test]
+async fn time_logged_at_once_on_a_ticket_is_all_kept() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    project(&api, t, "PLAT", &["Migrate to OIDC"]).await;
+
+    // Another transaction shares the ticket: both requests go as far as they
+    // can before they need it alone.
+    let mut sharing = infra::db::begin_tenant_tx(&db.app_pool, t.id).await.unwrap();
+    infra::sqlx::query("SELECT id FROM issue WHERE key = 'PLAT-1' FOR KEY SHARE")
+        .fetch_one(&mut *sharing)
+        .await
+        .unwrap();
+    // On two days: the entries of one person on one day already take turns.
+    let log = |day: &str| {
+        let request = admin(&api, t, Method::POST, PLAT1).json(&json!({"workDate": day, "duration": "1h"}));
+        tokio::spawn(send(request))
+    };
+    let (first, second) = (log("2026-11-05"), log("2026-11-06"));
+    let mut waiting = 0;
+    for _ in 0..100 {
+        waiting = infra::sqlx::query_scalar::<_, i64>(
+            "SELECT count(DISTINCT l.pid) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+             WHERE a.datname = current_database() AND NOT l.granted",
+        )
+        .fetch_one(&db.owner_pool)
+        .await
+        .unwrap();
+        if waiting == 2 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(waiting, 2, "both requests should wait for the ticket");
+    sharing.commit().await.unwrap();
+
+    let ((first, a), (second, b)) = (first.await.unwrap(), second.await.unwrap());
+    assert_eq!((first, second), (201, 201), "{a} {b}");
+    let listed = ok(admin(&api, t, Method::GET, PLAT1), 200).await;
+    assert_eq!(listed["totalMinutes"], 120);
+}
