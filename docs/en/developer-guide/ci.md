@@ -40,6 +40,12 @@ It is a gate, on the medians of the three runs: at each scale, the rows drawn wi
 
 `.github/workflows/release.yml` runs on a version tag (`vX.Y.Z`, set on `main` when a release is finished) and on a release candidate (`vX.Y.Z-rc.N`, set on a `release/X.Y.Z` branch for the acceptance environment): it tests the images, publishes them to GitHub Container Registry (`ghcr.io/argoleon/mlbpp-*:vX.Y.Z`, plus `latest` for a release, never for a candidate) and keeps their SBOMs for a year. `just contract-check` compares with the last release, never with a candidate.
 
+### CodeQL
+
+`.github/workflows/codeql.yml` runs GitHub's static security analysis on every pull request to `develop` and `main`, on pushes to the long-lived branches, and every week; its alerts are in the repository's Security tab. It is the one workflow without a `just` recipe: CodeQL only runs through its own action. It needs CodeQL's *default setup* to be off (Settings › Advanced Security), as GitHub refuses the results of a workflow while it is on.
+
+Rust test code is left out, since its fixed passwords and assertion messages look like leaks: the `tests/` directories, `testkit` and `loadtest` by `.github/codeql/config.yml`, the `#[cfg(test)]` modules by the extractor's option `cargo_cfg_overrides` in the workflow. An alert on code that ships is fixed, or dismissed in the Security tab with the reason.
+
 ### Policies enforced
 
 - **Licenses** (CLAUDE.md, "Licensing"): `backend/deny.toml` for crates, `web/scripts/check-licenses.mjs` for npm packages, the latter checking the shipped bundles themselves for tools-only licenses.

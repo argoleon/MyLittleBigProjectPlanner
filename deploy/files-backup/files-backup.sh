@@ -10,6 +10,9 @@
 #   FILES_BACKUP_RETENTION_DAYS are deleted: a restore to any point of the
 #   database's backups finds its files, and an erased file leaves the
 #   backups with them (specification §14).
+#   The archives of whole organizations (L18-US01) and the parts of
+#   unfinished uploads are not set aside: once deleted from the storage, they
+#   leave the backup.
 # - Every FILES_BACKUP_CHECK_SECONDS, a canary object is written to the
 #   storage and must reach the mirror: the metrics (FILES_BACKUP_METRICS_DIR,
 #   Prometheus text) say when it last did, for the alerts.
@@ -87,6 +90,14 @@ prune() {
             *)
                 log "the filer did not list $source_dir: prune stopped" >&2
                 return 1
+                ;;
+        esac
+        case "$dir/" in
+            */tenant-exports/* | */.uploads/*)
+                while read -r name; do
+                    rm -f "${local_dir:?}/${name:?}"
+                done < "$STATE/gone.list"
+                continue
                 ;;
         esac
         while read -r name; do

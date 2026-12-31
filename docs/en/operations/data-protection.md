@@ -15,6 +15,7 @@ What the application keeps, for how long, and what the operator must know to ans
 | Sessions (Valkey) | Until they end: 8 hours idle, 3 days at most | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
 | Personal data exports | 15 minutes | |
 | List exports (CSV, Excel) | 24 hours | |
+| Archive of a whole organization | 7 days, the last one only | |
 | Database backups | `BACKUP_RETENTION_FULL` weeks (4), plus up to a week | `BACKUP_RETENTION_FULL` |
 | Deleted files, in the file backup | `FILES_BACKUP_RETENTION_DAYS` days (35) | `FILES_BACKUP_RETENTION_DAYS` |
 
@@ -23,6 +24,10 @@ The database holds no IP address. Keep `LOG_RETENTION` limited: 6 months follows
 ## Right of access
 
 Members export their personal data as JSON in My account: the worker gathers it, and it can be downloaded for 15 minutes.
+
+## Portability of an organization
+
+An organization admin, or the platform super admin, exports all the data and files of an organization in one archive, without any secret: see [Exporting an organization](organization-export.md).
 
 ## Right to erasure
 
@@ -42,4 +47,4 @@ After a restore, an account erased after the backup's time comes back. Erase it 
 
 ## Deleting an organization
 
-When the platform super admin deletes an organization, it stops answering at once, then the worker removes all its data in the background, and the accounts that belonged to it only. Its data also stays in the backups until they rotate.
+When the platform super admin deletes an organization, it stops answering at once, then the worker removes all its data in the background, and the accounts that belonged to it only. Its data also stays in the backups until they rotate. To keep a copy, [export the organization](organization-export.md) and download the archive first: it is deleted with the organization.

@@ -1,6 +1,6 @@
 # Administration
 
-This page is for organization admins, and for configuration admins where it says so. It covers the members of the organization, their invitations and groups, the roles, the authentication settings, the project configurations (issue types, fields, workflows, screens, notifications), the workload settings, the forced overloads, the quotas and the service accounts. Installing the application, its environment variables and Keycloak are in the operations guide: see [Members and sign-in](../operations/members-and-sign-in.md).
+This page is for organization admins, and for configuration admins where it says so. It covers the members of the organization, their invitations and groups, the roles, the authentication settings, the project configurations (issue types, fields, workflows, screens, notifications), the workload settings, the forced overloads, the quotas, the export of the organization and the service accounts. Installing the application, its environment variables and Keycloak are in the operations guide: see [Members and sign-in](../operations/members-and-sign-in.md).
 
 En français : [Administration](../../fr/user-guide/administration.md)
 
@@ -197,6 +197,15 @@ A change is seen the next time a member opens the application. When you delete a
 ## Quotas
 
 The **Quotas** tab shows the limits in force: API requests per minute (for all the organization's tokens and applications together, for each token or application, for each person in the web interface, and for requests without sign-in) and the attachment storage used. Beyond a limit, requests are refused for a moment. The platform administrator sets the quotas: ask them to change one.
+
+## Export
+
+The **Export** tab puts all the data of the organization in one archive: projects (confidential ones included), tickets, comments, attachments, workload, time entries, members and settings, in an open format (JSON). Passwords, tokens and other secrets are left out.
+
+1. Select **Export the organization**. The archive is prepared in the background: you can leave the page.
+2. An email tells you when it is ready. Back in the **Export** tab, select **Download**.
+
+The last archive can be downloaded for 7 days by every organization admin, then it is deleted; a new export replaces it. It holds personal data: keep it in a safe place. Its content is described in [Exporting an organization](../operations/organization-export.md).
 
 ## Service accounts
 

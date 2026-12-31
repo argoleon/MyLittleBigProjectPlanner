@@ -155,6 +155,17 @@ async fn run(config: WorkerConfig) -> ExitCode {
         token.clone(),
         worker::DIGESTS_EVERY,
     ));
+    if let Some(storage) = &storage {
+        tokio::spawn(worker::tenant_exports::run_exports(
+            worker::tenant_exports::TenantExporter::new(
+                pool.clone(),
+                storage.clone(),
+                config.public_url.clone(),
+            ),
+            token.clone(),
+            worker::tenant_exports::EXPORTS_EVERY,
+        ));
+    }
     let handler = std::sync::Arc::new(worker::jobs::Jobs {
         mailer,
         exports,
