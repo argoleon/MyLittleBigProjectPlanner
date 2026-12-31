@@ -11,7 +11,7 @@ Un outil open source de gestion de projets et de tickets, sous licence AGPL-3.0.
 - **Gestion fine de la charge** : affectation en pourcentage, en heures par jour ou en effort total, sur plusieurs périodes ; contrôle de la capacité journalière ; tâches récurrentes.
 - **API REST et serveur MCP** pour que les assistants IA travaillent sur vos projets, toujours avec les droits de l’utilisateur.
 
-> **État** : phase de spécification et de conception. Le dépôt reste privé pendant l’usage interne et sera rendu public à l’ouverture du projet.
+> **État** : les fonctionnalités de la première version (MVP) sont développées ; il reste la recette finale sur des serveurs proches de la production. Jusqu’à la version 1.0, une version peut apporter des changements incompatibles : lisez les [notes de version](https://github.com/argoleon/MyLittleBigProjectPlanner/releases) avant de mettre à jour.
 
 ![Heatmap de charge : charge journalière par personne sur huit semaines](docs/mockups/previews/01-workload-heatmap.png)
 
@@ -27,6 +27,7 @@ Angular en Material Design 3 · Rust (Axum, SQLx, Tokio) · PostgreSQL · Docker
 | [Spécification, PDF](docs/fr/specification.pdf) | Le même document, avec les schémas d’architecture et de planning d’origine |
 | [Maquettes](docs/mockups/README.fr.md) | 25 écrans couvrant le périmètre du MVP |
 | [CLAUDE.md](CLAUDE.md) (anglais) | Règles de développement pour Claude Code et les contributeurs |
+| [Contribuer](CONTRIBUTING.md) (anglais) | Signaler un problème, installer l’environnement, ce qu’un changement demande ; l’[accord de licence de contribution](CLA.fr.md) (projet) |
 
 Toute la documentation existe aussi en anglais : [spécification](docs/en/specification.md) et [maquettes](docs/mockups/README.md). La spécification française est l’originale ; l’anglaise en est la traduction.
 
