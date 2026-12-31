@@ -407,6 +407,8 @@ pub async fn delete(
     let Some(before) = find(conn, id).await? else {
         return Ok(Err(WriteConflict::NotFound));
     };
+    // Its load goes with it: the weeks and months it was in change.
+    crate::day_load::leaving(conn, id).await?;
     sqlx::query!("DELETE FROM assignment WHERE id = $1", id)
         .execute(&mut *conn)
         .await?;

@@ -107,7 +107,7 @@
         />
       } @else {
         <div class="table-scroll">
-          <table mat-table [dataSource]="tableRows()" class="table">
+          <table mat-table [dataSource]="tableRows()" [trackBy]="trackRow" class="table">
             <caption class="cdk-visually-hidden">{{ 'workload.heatmap.caption' | transloco }}</caption>
             <ng-container matColumnDef="resource" sticky>
               <th mat-header-cell *matHeaderCellDef scope="col">{{ 'workload.heatmap.resource' | transloco }}</th>

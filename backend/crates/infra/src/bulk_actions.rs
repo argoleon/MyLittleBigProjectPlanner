@@ -507,6 +507,8 @@ async fn signal(conn: &mut PgConnection, bulk: &BulkAction, remaining: i32) -> R
             recipients: vec![bulk.account_id],
             dashboard_id: None,
             bulk_id: Some(bulk.id),
+            from: None,
+            until: None,
         }],
     };
     let payload = serde_json::to_value(job).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
