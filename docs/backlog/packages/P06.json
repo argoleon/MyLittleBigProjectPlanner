@@ -1,0 +1,305 @@
+{
+ "lot": "P06",
+ "title": "Time and costs",
+ "level": "post-mvp",
+ "depends_on": [
+  "L10"
+ ],
+ "summary": "Weekly timesheet and timer, approval and locking of periods, rates, budgets against actuals, earned value, export to ERP and payroll.",
+ "stories": [
+  {
+   "id": "P06-US01",
+   "title": "Fill in a weekly timesheet",
+   "level": "post-mvp",
+   "as_a": "internal user",
+   "i_want": "to enter my week in a grid",
+   "so_that": "I log my time in a minute",
+   "acceptance": [
+    "Given a week, When I open it, Then I see my tickets in rows, the days in columns, and the totals against my capacity",
+    "Given the grid, When I type durations, Then the entries are created, changed or removed with the same rules as on a ticket",
+    "Given a past week, When I copy its rows, Then the tickets come back without their durations"
+   ],
+   "spec": [
+    "§10",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P06-US01-T01",
+     "title": "Read and write a week in one call",
+     "layer": "backend",
+     "description": "Endpoint for a week, atomic write with version checks, suggestions from the assignments.",
+     "done_when": [
+      "Integration tests cover the 24 h limit, stale versions and rights"
+     ]
+    },
+    {
+     "id": "P06-US01-T02",
+     "title": "Build the timesheet grid",
+     "layer": "frontend",
+     "description": "Grid with full keyboard navigation in My time.",
+     "done_when": [
+      "Component tests cover typing, totals and errors",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P06-US02",
+   "title": "Track time with a timer",
+   "level": "post-mvp",
+   "as_a": "internal user",
+   "i_want": "to start and stop a timer on a ticket",
+   "so_that": "I do not have to remember my durations",
+   "acceptance": [
+    "Given a running timer, When I open another page or device, Then it is still running",
+    "Given a timer stopped, When I confirm, Then a time entry is proposed that I can adjust",
+    "Given a timer running, When I start another one, Then I choose what to do with the first"
+   ],
+   "spec": [
+    "§10",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P06-US02-T01",
+     "title": "Store the running timer",
+     "layer": "backend",
+     "description": "One timer per person and tenant, kept on the server, with a reminder when it runs too long.",
+     "done_when": [
+      "Integration tests cover start, stop, midnight and time zones"
+     ]
+    },
+    {
+     "id": "P06-US02-T02",
+     "title": "Show the timer everywhere",
+     "layer": "frontend",
+     "description": "Control in the top bar and on the ticket.",
+     "done_when": [
+      "Component tests cover start, stop and conflict"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P06-US03",
+   "title": "Approve timesheets and lock periods",
+   "level": "post-mvp",
+   "as_a": "manager",
+   "i_want": "to approve the time of my team and lock past periods",
+   "so_that": "the figures used for billing no longer move",
+   "acceptance": [
+    "Given a submitted week, When I approve or reject it, Then its author is notified, with my reason if rejected",
+    "Given a locked period, When anyone writes time in it, through any channel, Then it is refused",
+    "Given an unlock, When it is done, Then it is traced"
+   ],
+   "spec": [
+    "§10",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P06-US01"
+   ],
+   "tech": [
+    {
+     "id": "P06-US03-T01",
+     "title": "Add submission, approval and locks",
+     "layer": "backend",
+     "description": "States per person and week, locks per tenant, checked in the common write path of the time entries.",
+     "done_when": [
+      "Integration tests cover web, API, MCP and import writes in a locked period"
+     ]
+    },
+    {
+     "id": "P06-US03-T02",
+     "title": "Build the approval screens",
+     "layer": "frontend",
+     "description": "Submission in the timesheet, inbox for the approvers, locks in the administration.",
+     "done_when": [
+      "Component tests cover the states",
+      "A Playwright test covers submit then approve"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P06-US04",
+   "title": "Set hourly rates",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "rates by resource, role, project and period",
+   "so_that": "time turns into cost and revenue",
+   "acceptance": [
+    "Given several rates that apply, When a cost is computed, Then the documented priority decides",
+    "Given a rate changed from a date, When past time is valued, Then it keeps the former rate",
+    "Given a member without the right to see costs, When they use the application, Then no rate nor cost appears"
+   ],
+   "spec": [
+    "§10",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P06-US04-T01",
+     "title": "Define rates and their priority",
+     "layer": "domain",
+     "description": "Cost and billing rates, currency, effective dates, choice of the most specific one; exact decimals.",
+     "done_when": [
+      "Unit tests cover priority, dates and rounding"
+     ]
+    },
+    {
+     "id": "P06-US04-T02",
+     "title": "Store the rates and protect them",
+     "layer": "backend",
+     "description": "Tables with RLS, new permission to see costs, applied to the API, exports and MCP.",
+     "done_when": [
+      "Integration tests cover each denial"
+     ]
+    },
+    {
+     "id": "P06-US04-T03",
+     "title": "Manage the rates",
+     "layer": "frontend",
+     "description": "Screen with effective dates and a check of the rate that applies.",
+     "done_when": [
+      "Component tests cover priority and history"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P06-US05",
+   "title": "Follow budgets against actuals",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "to compare the budget of a project with what is spent",
+   "so_that": "I react before it is exceeded",
+   "acceptance": [
+    "Given a budget in hours or money, When time is logged, Then the spent, the committed and the remaining follow",
+    "Given a program or portfolio, When I open it, Then budgets add up with the weights of the links, each project counted once",
+    "Given a threshold, When it is crossed, Then the project managers are notified"
+   ],
+   "spec": [
+    "§4",
+    "§10",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P06-US04"
+   ],
+   "tech": [
+    {
+     "id": "P06-US05-T01",
+     "title": "Compute the budgets and their aggregates",
+     "layer": "backend",
+     "description": "Budget on nodes, figures computed by the worker as for the other aggregates.",
+     "done_when": [
+      "Integration tests cover several parents, weights and thresholds"
+     ]
+    },
+    {
+     "id": "P06-US05-T02",
+     "title": "Show the budget on projects and portfolios",
+     "layer": "frontend",
+     "description": "Budget card, trend, columns in the portfolio view.",
+     "done_when": [
+      "Component tests cover display and hidden costs"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P06-US06",
+   "title": "Measure earned value",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "the earned value indicators",
+   "so_that": "I know if the project is late or over budget",
+   "acceptance": [
+    "Given a baseline and a budget, When I open the report, Then I see planned value, earned value, actual cost, their indexes and the estimate at completion",
+    "Given missing data, When an indicator cannot be computed, Then the report says what is missing"
+   ],
+   "spec": [
+    "§10",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P06-US05",
+    "P04-US05"
+   ],
+   "tech": [
+    {
+     "id": "P06-US06-T01",
+     "title": "Compute the earned value indicators",
+     "layer": "domain",
+     "description": "Definitions, choice of the measure of progress, indexes and forecasts.",
+     "done_when": [
+      "Unit tests cover reference cases and divisions by zero"
+     ]
+    },
+    {
+     "id": "P06-US06-T02",
+     "title": "Build the earned value report",
+     "layer": "frontend",
+     "description": "Curves with an accessible table.",
+     "done_when": [
+      "Component and API integration tests pass",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P06-US07",
+   "title": "Export time and costs to ERP and payroll",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "to export approved time to our ERP or payroll",
+   "so_that": "nothing is typed again",
+   "acceptance": [
+    "Given a period, When I export it, Then a file in the format I configured holds approved entries only",
+    "Given an entry already exported, When I export again, Then it is not sent twice unless I ask for it"
+   ],
+   "spec": [
+    "§10",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P06-US03",
+    "P06-US04"
+   ],
+   "tech": [
+    {
+     "id": "P06-US07-T01",
+     "title": "Produce configurable exports",
+     "layer": "worker",
+     "description": "Mapping of columns and codes, CSV first, record of each batch and its entries.",
+     "done_when": [
+      "Integration tests cover batches, replay and formula injection"
+     ]
+    },
+    {
+     "id": "P06-US07-T02",
+     "title": "Configure and run the exports",
+     "layer": "frontend",
+     "description": "Export profiles, history of the batches.",
+     "done_when": [
+      "Component tests cover both"
+     ]
+    }
+   ]
+  }
+ ]
+}

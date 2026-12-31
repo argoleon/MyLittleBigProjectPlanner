@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create the MVP backlog on GitHub from packages/L*.json.
+"""Create the backlog on GitHub from packages/L*.json (MVP) and P*.json (after the MVP).
 
 Idempotent: every issue body carries a hidden marker `<!-- backlog-id: X -->`;
 existing issues are found by that marker and never recreated. Progress is also
@@ -9,11 +9,13 @@ Usage:
   create_backlog.py --dry-run          # print what would be created
   create_backlog.py                    # create labels, milestones, issues, sub-issues, deps
   create_backlog.py --project "Title"  # also create/fill a GitHub Project (v2)
+  create_backlog.py --lots L18,P01     # only these work packages, the project included
 """
 import argparse
 import glob
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -30,6 +32,7 @@ LABELS = {
     "tech-story": ("5319E7", "Technical story attached to a user story"),
     "essential": ("B60205", "Essential: gates the MVP production release"),
     "important": ("FBCA04", "Important: may slip just after the MVP"),
+    "post-mvp": ("0E8A16", "After the MVP: roadmap, section 21 of the specification"),
     "layer:database": ("C5DEF5", "Schema, migrations, RLS"),
     "layer:domain": ("C5DEF5", "Business rules in crates/domain"),
     "layer:backend": ("C5DEF5", "API, infra crates"),
@@ -71,7 +74,7 @@ def save_state(state):
 
 def load_backlog():
     lots = []
-    for path in sorted(glob.glob(os.path.join(HERE, "packages", "L*.json"))):
+    for path in sorted(glob.glob(os.path.join(HERE, "packages", "[LP]*.json"))):
         with open(path) as f:
             lots.append(json.load(f))
     return lots
@@ -124,15 +127,22 @@ def tech_body(lot, s, t):
 """
 
 
+_existing = None
+
+
 def find_existing(marker_id):
-    q = f'repo:{REPO} in:body "backlog-id: {marker_id}"'
-    res = gh(["api", "-X", "GET", "search/issues", "-f", f"q={q}"], check=False)
-    if res.returncode != 0:
-        return None
-    for item in json.loads(res.stdout).get("items", []):
-        if f"backlog-id: {marker_id} -->" in (item.get("body") or ""):
-            return {"number": item["number"], "id": item["id"], "node_id": item["node_id"]}
-    return None
+    """The issue holding this marker, from one listing of the repository's issues."""
+    global _existing
+    if _existing is None:
+        _existing = {}
+        res = gh(["api", "--paginate", f"repos/{REPO}/issues?state=all&per_page=100",
+                  "--jq", ".[] | {number, id, node_id, body: (.body // \"\")[0:80]}"])
+        for line in res.stdout.splitlines():
+            item = json.loads(line)
+            marker = re.match(r"<!-- backlog-id: (\S+) -->", item.pop("body"))
+            if marker:
+                _existing[marker.group(1)] = item
+    return _existing.get(marker_id)
 
 
 def ensure_labels(dry):
@@ -210,9 +220,9 @@ def link_dependency(state, blocked, blocker, key):
     save_state(state)
 
 
-def ensure_project(state, title, dry):
+def ensure_project(state, title, lots, dry):
     if dry:
-        print(f"project + {title} (all issues added)")
+        print(f"project + {title} (all issues of these work packages added)")
         return
     if "project_number" not in state:
         res = gh(["project", "list", "--owner", OWNER, "--format", "json", "--limit", "100"])
@@ -224,8 +234,9 @@ def ensure_project(state, title, dry):
             state["project_number"] = json.loads(res.stdout)["number"]
         save_state(state)
         gh(["project", "link", str(state["project_number"]), "--owner", OWNER, "--repo", REPO], check=False)
+    wanted = {lot["lot"] for lot in lots}
     for key, rec in state["issues"].items():
-        if key in state["project_items"]:
+        if key in state["project_items"] or key.split("-")[0] not in wanted:
             continue
         url = f"https://github.com/{REPO}/issues/{rec['number']}"
         res = gh(["project", "item-add", str(state["project_number"]), "--owner", OWNER, "--url", url], check=False)
@@ -272,7 +283,7 @@ def main():
                         link_dependency(state, state["issues"][s["id"]], state["issues"][dep], f"{s['id']}<{dep}")
 
     if a.project:
-        ensure_project(state, a.project, a.dry_run)
+        ensure_project(state, a.project, lots, a.dry_run)
     print("done")
 
 

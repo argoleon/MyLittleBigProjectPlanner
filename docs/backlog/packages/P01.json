@@ -1,0 +1,165 @@
+{
+ "lot": "P01",
+ "title": "Import from Jira and OpenProject",
+ "level": "post-mvp",
+ "depends_on": [
+  "L05",
+  "L10"
+ ],
+ "summary": "Import projects from Jira and OpenProject: current state, comments, attachments and time entries, with incremental imports. Identifiers are kept in external_ref, already in the data model.",
+ "stories": [
+  {
+   "id": "P01-US01",
+   "title": "Import the projects and tickets of a Jira site",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "to import chosen Jira projects",
+   "so_that": "my teams move without typing their tickets again",
+   "acceptance": [
+    "Given a Jira connection, When I test it, Then I see the projects it can read",
+    "Given chosen projects, When I map types, statuses, fields and users, Then a dry run reports what will be created and what cannot be mapped",
+    "Given an import, When it ends, Then the tickets hold their current state and links, and their Jira key is kept as an external reference",
+    "Given a failure midway, When I resume, Then nothing is created twice"
+   ],
+   "spec": [
+    "§5",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P01-US01-T01",
+     "title": "Define the import model and the mapping rules",
+     "layer": "domain",
+     "description": "Source-neutral model (project, ticket, link, comment, file, time entry, user) and rules that propose and validate the mapping of types, statuses, fields and users.",
+     "done_when": [
+      "Unit tests cover the proposals, the missing mappings and unmatched users"
+     ]
+    },
+    {
+     "id": "P01-US01-T02",
+     "title": "Build the Jira reader and the import job",
+     "layer": "worker",
+     "description": "Read the Jira REST API page by page within its rate limits, convert the rich text to the Tiptap format, and write by resumable batches with the `import` origin in the history. Outgoing calls go through the SSRF-safe client; credentials are stored encrypted.",
+     "done_when": [
+      "Integration tests run against a recorded Jira server",
+      "Resume and idempotency through `external_ref` are tested"
+     ]
+    },
+    {
+     "id": "P01-US01-T03",
+     "title": "Build the import assistant",
+     "layer": "frontend",
+     "description": "Stepper: connection, projects, mapping, dry run, progress and report. Shared by all sources.",
+     "done_when": [
+      "Component tests cover each step and its errors",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P01-US02",
+   "title": "Import comments, attachments and time entries",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "the comments, files and time entries of the tickets to follow",
+   "so_that": "no context is lost in the move",
+   "acceptance": [
+    "Given an imported ticket, When I open it, Then its comments and time entries show their original author and date",
+    "Given an imported file, When it arrives, Then it goes through the antivirus and counts in the storage quota",
+    "Given an author without an account, When their content is imported, Then their name is shown without creating an account"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P01-US01"
+   ],
+   "tech": [
+    {
+     "id": "P01-US02-T01",
+     "title": "Import comments, files and time entries",
+     "layer": "worker",
+     "description": "Extend the job: keep dates and authors, keep internal comments internal, stream the files to the object storage, send no notification for imported content.",
+     "done_when": [
+      "Integration tests cover private comments, infected files, quota reached and unknown authors"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P01-US03",
+   "title": "Import projects from OpenProject",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "to import chosen OpenProject projects",
+   "so_that": "I can also leave OpenProject",
+   "acceptance": [
+    "Given an OpenProject connection, When I import projects, Then their work packages, hierarchy, relations, comments, files and time entries are imported",
+    "Given a relation that this version cannot represent, When the dry run ends, Then it is listed in the report"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P01-US01",
+    "P01-US02"
+   ],
+   "tech": [
+    {
+     "id": "P01-US03-T01",
+     "title": "Build the OpenProject reader",
+     "layer": "worker",
+     "description": "Read the OpenProject API v3 and convert it to the source-neutral import model; the rest of the job is shared.",
+     "done_when": [
+      "Integration tests run against a recorded server",
+      "Hierarchy and relations are covered"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P01-US04",
+   "title": "Run incremental imports",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "to run an import again and get only what changed",
+   "so_that": "both tools can live side by side during the transition",
+   "acceptance": [
+    "Given a finished import, When I run it again, Then only tickets created or changed at the source since then are handled",
+    "Given a ticket changed on both sides, When the import runs, Then the conflict is reported and follows the rule I chose"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P01-US01"
+   ],
+   "tech": [
+    {
+     "id": "P01-US04-T01",
+     "title": "Detect changes and conflicts",
+     "layer": "worker",
+     "description": "Keep a cursor per source project and the version last imported per ticket; skip, overwrite or report according to the chosen rule.",
+     "done_when": [
+      "Integration tests cover no change, change at the source, change here, and change on both sides"
+     ]
+    },
+    {
+     "id": "P01-US04-T02",
+     "title": "Show the import history and its reports",
+     "layer": "frontend",
+     "description": "List the past imports with their counts, conflicts and errors, and start one again.",
+     "done_when": [
+      "Component tests cover the report and the conflicts"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,388 @@
+{
+ "lot": "P05",
+ "title": "Advanced workload",
+ "level": "post-mvp",
+ "depends_on": [
+  "L08",
+  "L11"
+ ],
+ "summary": "Equipment and rooms, skills, distribution profiles, MS Project modes, leveling proposals, resource requests, approval and import of absences.",
+ "stories": [
+  {
+   "id": "P05-US01",
+   "title": "Manage equipment and rooms as resources",
+   "level": "post-mvp",
+   "as_a": "resource manager",
+   "i_want": "resources of type equipment, room and object",
+   "so_that": "they are planned like people",
+   "acceptance": [
+    "Given a new resource, When I choose its type, Then equipment, rooms and objects have a capacity and a calendar like people",
+    "Given the heatmap and the availability search, When I filter by type, Then only those resources are shown"
+   ],
+   "spec": [
+    "§8",
+    "§9",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P05-US01-T01",
+     "title": "Extend the resource types",
+     "layer": "domain",
+     "description": "New types in `domain::resources`, without account nor personal data; rules on what each type allows.",
+     "done_when": [
+      "Unit tests cover each type",
+      "Migration and integration tests cover the API"
+     ]
+    },
+    {
+     "id": "P05-US01-T02",
+     "title": "Show the new types in the resource screens",
+     "layer": "frontend",
+     "description": "Creation, icons, filters in the resources, heatmap and availability pages.",
+     "done_when": [
+      "Component tests cover creation and filters"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P05-US02",
+   "title": "Book rooms and equipment by time slot",
+   "level": "post-mvp",
+   "as_a": "internal user",
+   "i_want": "to book a room or a piece of equipment for a time slot",
+   "so_that": "nobody else takes it at the same time",
+   "acceptance": [
+    "Given a free slot, When I book it, Then it appears in the calendar of the resource",
+    "Given an overlapping slot, When I book it, Then it is refused, even when two people book at once",
+    "Given a booking, When it is counted, Then it also weighs on the daily load of the resource"
+   ],
+   "spec": [
+    "§9",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P05-US01"
+   ],
+   "tech": [
+    {
+     "id": "P05-US02-T01",
+     "title": "Expose one-off bookings",
+     "layer": "backend",
+     "description": "Reuse `time_slot` and its exclusion constraint for bookings without a recurring series; rights to book and to cancel.",
+     "done_when": [
+      "Integration tests cover concurrent bookings, time zones and cancellation"
+     ]
+    },
+    {
+     "id": "P05-US02-T02",
+     "title": "Build the booking calendar",
+     "layer": "frontend",
+     "description": "Day and week views per resource, creation by mouse and keyboard, accessible list view.",
+     "done_when": [
+      "Component tests cover conflicts and keyboard",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P05-US03",
+   "title": "Describe and search skills",
+   "level": "post-mvp",
+   "as_a": "resource manager",
+   "i_want": "to give skills and levels to resources",
+   "so_that": "I find who can do a task",
+   "acceptance": [
+    "Given the skills of the organization, When I edit a resource, Then I give it skills with a level",
+    "Given the availability search, When I ask for a skill and a level, Then only matching resources are proposed",
+    "Given a generic resource with skills, When I replace it, Then matching people come first"
+   ],
+   "spec": [
+    "§8",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P05-US03-T01",
+     "title": "Store skills and use them in the availability search",
+     "layer": "backend",
+     "description": "Translatable catalog per tenant, levels per resource, filter in availability and in the MCP tool `find_availability`.",
+     "done_when": [
+      "Integration tests cover filters, rights and isolation"
+     ]
+    },
+    {
+     "id": "P05-US03-T02",
+     "title": "Edit skills and filter by them",
+     "layer": "frontend",
+     "description": "Catalog in the administration, skills on the resource, filter in the search.",
+     "done_when": [
+      "Component tests cover the three screens"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P05-US04",
+   "title": "Spread the effort with distribution profiles",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "to spread an effort other than evenly",
+   "so_that": "the planned load looks like the real work",
+   "acceptance": [
+    "Given a total effort, When I choose front-loaded, back-loaded, bell or custom, Then the days follow the profile and their sum is exactly the effort",
+    "Given an absence or a holiday, When the profile is applied, Then the rules of the even mode still hold"
+   ],
+   "spec": [
+    "§8",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P05-US04-T01",
+     "title": "Compute the distribution profiles",
+     "layer": "domain",
+     "description": "Weights applied to the working days, rounding to the minute without loss.",
+     "done_when": [
+      "Property tests check the total",
+      "Unit tests cover part time, holidays and DST changes"
+     ]
+    },
+    {
+     "id": "P05-US04-T02",
+     "title": "Choose a profile on a segment",
+     "layer": "frontend",
+     "description": "Selector with a preview of the days, editor of the custom profile.",
+     "done_when": [
+      "Component tests cover the preview",
+      "API tests cover each profile"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P05-US05",
+   "title": "Plan with the MS Project modes",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "fixed units, fixed work and fixed duration",
+   "so_that": "changing one value adjusts the right other one",
+   "acceptance": [
+    "Given a mode, When I change the units, the work or the duration, Then the value to recompute is the one that the mode defines",
+    "Given an existing segment, When this version is installed, Then its load does not change"
+   ],
+   "spec": [
+    "§8",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P05-US05-T01",
+     "title": "Define the three modes",
+     "layer": "domain",
+     "description": "Relation between work, units and duration on the working days of the resource.",
+     "done_when": [
+      "Unit tests cover each mode and each change"
+     ]
+    },
+    {
+     "id": "P05-US05-T02",
+     "title": "Store and apply the modes",
+     "layer": "backend",
+     "description": "Mode on the assignment, overload control on the result, contract and client.",
+     "done_when": [
+      "Integration tests cover changes and overload"
+     ]
+    },
+    {
+     "id": "P05-US05-T03",
+     "title": "Choose the mode in the assignment dialog",
+     "layer": "frontend",
+     "description": "Show which value will be recomputed before saving.",
+     "done_when": [
+      "Component tests cover each mode"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P05-US06",
+   "title": "Get leveling proposals",
+   "level": "post-mvp",
+   "as_a": "resource manager",
+   "i_want": "proposals to resolve overloads",
+   "so_that": "I do not search for each solution by hand",
+   "acceptance": [
+    "Given overloaded resources, When I ask for proposals, Then I get options (move, spread, reassign) with their effects on dates and load",
+    "Given a proposal, When I accept it, Then it is applied only if nothing changed meanwhile",
+    "Given no solution, When the search ends, Then I am told why"
+   ],
+   "spec": [
+    "§8",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P05-US06-T01",
+     "title": "Build the leveling engine",
+     "layer": "domain",
+     "description": "Heuristic within slack, priorities and dependencies; result explained and deterministic.",
+     "done_when": [
+      "Unit and property tests check that no proposal creates a new overload"
+     ]
+    },
+    {
+     "id": "P05-US06-T02",
+     "title": "Compute the proposals in the background",
+     "layer": "worker",
+     "description": "Bounded time and scope, result kept for a short time, visible only to who asked.",
+     "done_when": [
+      "Integration tests cover limits and confidential projects"
+     ]
+    },
+    {
+     "id": "P05-US06-T03",
+     "title": "Compare and apply the proposals",
+     "layer": "frontend",
+     "description": "Before and after on the heatmap, acceptance one by one.",
+     "done_when": [
+      "Component tests cover comparison, acceptance and an outdated proposal"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P05-US07",
+   "title": "Request a resource",
+   "level": "post-mvp",
+   "as_a": "project manager",
+   "i_want": "to ask for a resource and have the request answered",
+   "so_that": "assignments are agreed with whoever manages the people",
+   "acceptance": [
+    "Given a need (person or profile, period, load), When I send it, Then the resource managers are notified",
+    "Given a request, When a manager accepts, proposes someone else or refuses, Then I am notified, and an acceptance creates the assignment",
+    "Given a pending request, When the heatmap is shown, Then its load can appear as provisional"
+   ],
+   "spec": [
+    "§8",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P05-US07-T01",
+     "title": "Manage the resource requests",
+     "layer": "backend",
+     "description": "States, rights, history, notifications, and creation of the assignment under the overload control.",
+     "done_when": [
+      "Integration tests cover each transition, denials and overload on acceptance"
+     ]
+    },
+    {
+     "id": "P05-US07-T02",
+     "title": "Build the request screens",
+     "layer": "frontend",
+     "description": "Form from a ticket or the availability search, inbox for the managers.",
+     "done_when": [
+      "Component tests cover form and inbox",
+      "A Playwright test covers request then acceptance"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P05-US08",
+   "title": "Approve absences",
+   "level": "post-mvp",
+   "as_a": "manager",
+   "i_want": "to approve the absences of my team",
+   "so_that": "the capacity counts only agreed absences",
+   "acceptance": [
+    "Given the approval turned on by the organization, When a person enters an absence, Then it stays pending until answered",
+    "Given a pending absence, When the capacity is computed, Then the setting of the organization decides whether it counts",
+    "Given an answer, When it is given, Then the person is notified"
+   ],
+   "spec": [
+    "§8",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P05-US08-T01",
+     "title": "Add the approval of absences",
+     "layer": "backend",
+     "description": "Status, approver of a resource or team (teams have no manager today: to be specified), setting per tenant off by default, notifications.",
+     "done_when": [
+      "Integration tests cover states, rights and the effect on capacity and conflicts"
+     ]
+    },
+    {
+     "id": "P05-US08-T02",
+     "title": "Show and answer the pending absences",
+     "layer": "frontend",
+     "description": "Status on the absences, list to approve, distinct display in the heatmap.",
+     "done_when": [
+      "Component tests cover the states",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P05-US09",
+   "title": "Import absences from an HR system or Exchange",
+   "level": "post-mvp",
+   "as_a": "resource manager",
+   "i_want": "absences to come from the HR system or Exchange",
+   "so_that": "nobody types them twice",
+   "acceptance": [
+    "Given a source, When it is synchronized, Then absences are created, changed and removed here, matched by external identifier",
+    "Given an imported absence, When someone edits it here, Then it is refused with its origin",
+    "Given a health-related reason at the source, When it is imported, Then only the dates and the type \"other\" are kept"
+   ],
+   "spec": [
+    "§8",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P05-US09-T01",
+     "title": "Expose an idempotent absence import",
+     "layer": "backend",
+     "description": "Bulk endpoint keyed by external identifier, for service accounts, with a report.",
+     "done_when": [
+      "Integration tests cover creation, change, removal, overlap and replay"
+     ]
+    },
+    {
+     "id": "P05-US09-T02",
+     "title": "Synchronize absences from Exchange",
+     "layer": "worker",
+     "description": "Read out-of-office periods through Microsoft Graph with the least permissions, on a schedule.",
+     "done_when": [
+      "Integration tests run against a recorded server",
+      "Credentials are stored encrypted"
+     ]
+    }
+   ]
+  }
+ ]
+}
