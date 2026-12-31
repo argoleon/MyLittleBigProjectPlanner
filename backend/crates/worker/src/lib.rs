@@ -1,8 +1,9 @@
 //! Background job service: runs the jobs of the PostgreSQL queue
-//! ([`jobs`]). Cancellation is checked between batches only, so a batch that
+//! ([`jobs`]) and the exports of whole organizations ([`tenant_exports`]). Cancellation is checked between batches only, so a batch that
 //! has started always finishes.
 
 pub mod jobs;
+pub mod tenant_exports;
 
 use std::future::Future;
 use std::time::Duration;

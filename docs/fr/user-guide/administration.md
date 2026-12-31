@@ -1,6 +1,6 @@
 # Administration
 
-Cette page s’adresse aux administrateurs de l’organisation, et aux administrateurs de configuration là où elle le précise. Elle couvre les membres de l’organisation, leurs invitations et leurs groupes, les rôles, les réglages d’authentification, les configurations de projet (types de ticket, champs, workflows, écrans, notifications), les réglages de charge, les surcharges forcées, les quotas et les comptes de service. L’installation, les variables d’environnement et Keycloak relèvent du guide d’exploitation : voir [Membres et connexion](../operations/members-and-sign-in.md).
+Cette page s’adresse aux administrateurs de l’organisation, et aux administrateurs de configuration là où elle le précise. Elle couvre les membres de l’organisation, leurs invitations et leurs groupes, les rôles, les réglages d’authentification, les configurations de projet (types de ticket, champs, workflows, écrans, notifications), les réglages de charge, les surcharges forcées, les quotas, l’export de l’organisation et les comptes de service. L’installation, les variables d’environnement et Keycloak relèvent du guide d’exploitation : voir [Membres et connexion](../operations/members-and-sign-in.md).
 
 In English: [Administration](../../en/user-guide/administration.md)
 
@@ -197,6 +197,15 @@ Une modification est visible à la prochaine ouverture de l’application. Quand
 ## Quotas
 
 L’onglet **Quotas** affiche les limites en vigueur : les requêtes à l’API par minute (pour tous les jetons et applications de l’organisation ensemble, pour chaque jeton ou application, pour chaque personne dans l’interface web, et pour les requêtes sans connexion) et le stockage des pièces jointes utilisé. Au-delà d’une limite, les requêtes sont refusées un moment. L’administrateur de la plateforme fixe les quotas : adressez-vous à lui pour en modifier un.
+
+## Export
+
+L’onglet **Export** réunit toutes les données de l’organisation dans une archive : projets (confidentiels compris), tickets, commentaires, pièces jointes, charge, temps saisis, membres et réglages, dans un format ouvert (JSON). Les mots de passe, jetons et autres secrets n’y sont pas.
+
+1. Choisissez **Exporter l’organisation**. L’archive est préparée en arrière-plan : vous pouvez quitter la page.
+2. Un e-mail vous prévient quand elle est prête. De retour dans l’onglet **Export**, choisissez **Télécharger**.
+
+La dernière archive peut être téléchargée pendant 7 jours par tous les administrateurs de l’organisation, puis elle est supprimée ; un nouvel export la remplace. Elle contient des données personnelles : gardez-la en lieu sûr. Son contenu est décrit dans [Exporter une organisation](../operations/organization-export.md).
 
 ## Comptes de service
 

@@ -36,7 +36,7 @@ use crate::tenant::{AppState, TenantTx};
 /// OpenAPI tag of the platform endpoints.
 pub const TAG: &str = "platform";
 
-const PATH: &str = "/api/v1/platform/tenants";
+pub(crate) const PATH: &str = "/api/v1/platform/tenants";
 
 /// A transaction on behalf of a signed-in platform super admin.
 #[derive(Debug)]
@@ -349,7 +349,7 @@ pub struct DeleteParams {
 
 // --- Helpers --------------------------------------------------------------------
 
-fn conflict_problem(conflict: PlatformConflict) -> Problem {
+pub(crate) fn conflict_problem(conflict: PlatformConflict) -> Problem {
     match conflict {
         PlatformConflict::Forbidden => Problem::new(ErrorCode::Forbidden),
         PlatformConflict::NotFound => Problem::new(ErrorCode::NotFound),

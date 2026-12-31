@@ -51,6 +51,10 @@ url = "2"
 rusty-s3 = "0.11.0"
 image = { version = "0.25.10", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
 rust_xlsxwriter = { version = "0.103.0", default-features = false }
+# Archives of an organization (L18-US01), written as a stream; the version
+# rust_xlsxwriter brings.
+zip = { version = "9.5.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+futures-util = { version = "0.3", default-features = false }
 
 [dev-dependencies]
 reqwest = { version = "0.13.5", default-features = false }

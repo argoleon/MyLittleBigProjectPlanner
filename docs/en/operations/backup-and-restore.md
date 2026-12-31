@@ -28,7 +28,7 @@ Without `pgbackrest_cipher_pass`, the database backups cannot be read; without `
 
 ## Files
 
-The `files-backup` service follows the storage's changes and copies every file to the `files-backup` volume as soon as it is written. A deleted file is not deleted from the backup at once: once a day, after `BACKUP_TIME`, the files gone from the storage are moved to `deleted/<day>/` in the volume and kept `FILES_BACKUP_RETENTION_DAYS` days. A database restored to any point of its backups therefore finds its files.
+The `files-backup` service follows the storage's changes and copies every file to the `files-backup` volume as soon as it is written. A deleted file is not deleted from the backup at once: once a day, after `BACKUP_TIME`, the files gone from the storage are moved to `deleted/<day>/` in the volume and kept `FILES_BACKUP_RETENTION_DAYS` days. A database restored to any point of its backups therefore finds its files. The archives of whole organizations ([Exporting an organization](organization-export.md)) are the exception: once deleted, they leave the backup.
 
 Every `FILES_BACKUP_CHECK_SECONDS` (300), the service writes a canary file to the storage and checks that it reaches the backup. It turns unhealthy when the canary has not arrived for 30 minutes.
 

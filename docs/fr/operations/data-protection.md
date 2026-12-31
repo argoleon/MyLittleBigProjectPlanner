@@ -15,6 +15,7 @@ Ce que l’application garde, combien de temps, et ce que l’exploitant doit sa
 | Sessions (Valkey) | Jusqu’à leur fin : 8 heures d’inactivité, 3 jours au plus | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
 | Exports de données personnelles | 15 minutes | |
 | Exports de listes (CSV, Excel) | 24 heures | |
+| Archive d’une organisation entière | 7 jours, la dernière seulement | |
 | Sauvegardes de la base | `BACKUP_RETENTION_FULL` semaines (4), plus une semaine au plus | `BACKUP_RETENTION_FULL` |
 | Fichiers supprimés, dans la sauvegarde des fichiers | `FILES_BACKUP_RETENTION_DAYS` jours (35) | `FILES_BACKUP_RETENTION_DAYS` |
 
@@ -23,6 +24,10 @@ La base ne contient aucune adresse IP. Gardez `LOG_RETENTION` limitée : 6 mois 
 ## Droit d’accès
 
 Les membres exportent leurs données personnelles en JSON dans Mon compte : le worker les rassemble, et l’export se télécharge pendant 15 minutes.
+
+## Portabilité d’une organisation
+
+Un administrateur de l’organisation, ou le super administrateur de la plateforme, exporte toutes les données et tous les fichiers d’une organisation dans une archive, sans aucun secret : voir [Exporter une organisation](organization-export.md).
 
 ## Droit à l’effacement
 
@@ -42,4 +47,4 @@ Après une restauration, un compte effacé après l’instant de la sauvegarde r
 
 ## Supprimer une organisation
 
-Quand le super administrateur de la plateforme supprime une organisation, elle cesse aussitôt de répondre, puis le worker supprime toutes ses données en arrière-plan, et les comptes qui n’appartenaient qu’à elle. Ses données restent elles aussi dans les sauvegardes jusqu’à leur rotation.
+Quand le super administrateur de la plateforme supprime une organisation, elle cesse aussitôt de répondre, puis le worker supprime toutes ses données en arrière-plan, et les comptes qui n’appartenaient qu’à elle. Ses données restent elles aussi dans les sauvegardes jusqu’à leur rotation. Pour en garder une copie, [exportez l’organisation](organization-export.md) et téléchargez d’abord l’archive : elle est supprimée avec l’organisation.

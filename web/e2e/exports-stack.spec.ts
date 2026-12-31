@@ -3,7 +3,8 @@
  * the tenant admin exports a search to CSV and the browser downloads it
  * from the storage through the reverse proxy: UTF-8 with a byte order mark,
  * the columns displayed with their headers, a text starting like a formula
- * neutralized; then to Excel, a workbook from the storage too.
+ * neutralized; then to Excel, a workbook from the storage too. The whole
+ * organization is exported by the worker, then downloaded (L18-US01).
  *
  * Runs with `just compose-e2e` only: deploy/tests/e2e.sh creates the admin
  * and passes E2E_ADMIN_EMAIL and E2E_ADMIN_SECRET.
@@ -80,4 +81,26 @@ test('a search is exported to CSV and downloaded from the storage', async ({ pag
   const zip = await readFile((await excel.path())!);
   expect(zip.subarray(0, 2).toString('latin1')).toBe('PK');
   expect(zip.length).toBeGreaterThan(4_000);
+});
+
+test('the whole organization is exported and downloaded from the storage', async ({ page }) => {
+  test.setTimeout(180_000);
+  await signIn(page, adminEmail!, adminSecret!);
+  await page.goto('/admin/export');
+  const request = page.getByRole('button', { name: 'Export the organization' });
+  await request.click();
+  await expect(page.getByText('The export is being prepared.')).toBeVisible();
+  await expect(request).toBeDisabled();
+  // Read again by the page itself, until the worker is done.
+  await expect(request).toBeEnabled({ timeout: 120_000 });
+  const newest = page.getByRole('row').nth(1);
+  await expect(newest).toContainText('Ready');
+  const downloaded = page.waitForEvent('download');
+  await newest.getByRole('link', { name: 'Download' }).click();
+  const archive = await downloaded;
+  expect(archive.suggestedFilename()).toMatch(/-export-\d{4}-\d{2}-\d{2}\.zip$/);
+  const zip = await readFile((await archive.path())!);
+  expect(zip.subarray(0, 2).toString('latin1')).toBe('PK');
+  // The names of the files are readable in the archive.
+  for (const name of ['data/issue.jsonl', 'manifest.json']) expect(zip.includes(name)).toBe(true);
 });

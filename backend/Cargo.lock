@@ -128,6 +128,7 @@ dependencies = [
  "utoipa-swagger-ui",
  "uuid",
  "worker",
+ "zip",
 ]
 
 [[package]]
@@ -1695,6 +1696,7 @@ dependencies = [
  "domain",
  "flate2",
  "fred",
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-rustls",
@@ -1729,6 +1731,7 @@ dependencies = [
  "tracing-subscriber",
  "url",
  "uuid",
+ "zip",
 ]
 
 [[package]]
