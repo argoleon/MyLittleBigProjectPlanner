@@ -7,6 +7,7 @@ import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import { Api, ErrorState, GadgetTeam, LocaleService, getWorkloadHeatmap, toLocalDate } from 'ui';
 
 import { buildModel } from '../workload/heatmap-model';
+import { followWorkload } from '../workload/workload-refresh';
 import { heatmapRange } from './dashboard-layout';
 
 /**
@@ -17,7 +18,8 @@ import { heatmapRange } from './dashboard-layout';
  * with a last row of averages. It is a data table, its cells described in
  * full to screen readers; its link opens the full heatmap on the team.
  * Small (a column wide or a row high), it shows this week's average and
- * the overloads instead, the table one button away.
+ * the overloads instead, the table one button away. It follows the changes
+ * of the workload as they happen (L18-US02).
  */
 @Component({
   selector: 'app-workload-heatmap-gadget',
@@ -66,8 +68,9 @@ export class WorkloadHeatmapGadget {
   protected readonly thisWeek = computed(() => this.model()?.columns[0]?.label ?? '');
 
   constructor() {
+    const readAgain = followWorkload(this.range, () => [this.heatmap]);
     effect(() => {
-      if (this.refresh() > 0) untracked(() => this.heatmap.reload());
+      if (this.refresh() > 0) untracked(readAgain);
     });
   }
 

@@ -9,7 +9,8 @@
 //! or its lag changed from either end, with the ticket's project. A
 //! dashboard changed (L14-US04) reaches the browsers of its tenant, by id
 //! only. A background bulk action moving on (L15-US05) reaches its
-//! requester's browsers only.
+//! requester's browsers only. Whatever changes the workload (L18-US02) is
+//! told to the browsers of its tenant by its days only, once for a burst.
 
 #![allow(clippy::unwrap_used)]
 
@@ -488,6 +489,196 @@ async fn a_dashboard_changed_reaches_the_browsers_of_its_tenant_by_its_id_only()
     assert_eq!(other.next(Duration::from_secs(1)).await, None, "another tenant");
 }
 
+/// [`run_jobs`], the ones that wait a moment after the change included.
+async fn run_all_jobs(api: &TestApi, db: &TestDb, tenant: &SeedTenant) {
+    for _ in 0..4 {
+        let mut tx = infra::db::begin_tenant_tx(&db.app_pool, tenant.id).await.unwrap();
+        infra::sqlx::query("UPDATE job SET run_at = now() WHERE run_at > now()")
+            .execute(&mut *tx)
+            .await
+            .unwrap();
+        tx.commit().await.unwrap();
+        run_jobs(api, db).await;
+    }
+}
+
+/// The next `workload` signal, whatever comes before it.
+async fn workload(follower: &mut Follower) -> Value {
+    loop {
+        let signal = follower.expect().await;
+        if signal.event == "workload" {
+            return signal.data;
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_workload_change_is_told_by_its_days_only_whatever_changes_it() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let (a, b) = (&db.tenant_a, &db.tenant_b);
+    let node = project(&api, a, "PLAT").await;
+    let write = async |method: Method, path: String, body: Value| {
+        let request = admin(&api, a, method, &path).header("if-match", "*");
+        let request = if body.is_null() {
+            request
+        } else {
+            request.json(&body)
+        };
+        let (status, answer) = send(request).await;
+        assert!((200..300).contains(&status), "{path}: {status} {answer}");
+        answer
+    };
+    let camille = write(
+        Method::POST,
+        "/api/v1/resources".to_owned(),
+        json!({"kind": "generic", "displayName": "Camille Martin"}),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let form = write(
+        Method::GET,
+        "/api/v1/projects/PLAT/issue-form".to_owned(),
+        Value::Null,
+    )
+    .await;
+    let task = form["types"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["key"] == "task")
+        .unwrap()["id"]
+        .clone();
+    // PLAT-2, without dates: its assignments go anywhere.
+    write(
+        Method::POST,
+        "/api/v1/projects/PLAT/issues".to_owned(),
+        json!({"typeId": task, "summary": "Migration"}),
+    )
+    .await;
+    // A Monday three weeks from now, always within the horizon kept.
+    let today = time::OffsetDateTime::now_utc().date();
+    let monday = today + time::Duration::days(21 - i64::from(today.weekday().number_days_from_monday()));
+    let day = |n: i64| (monday + time::Duration::days(n)).to_string();
+    run_all_jobs(&api, &db, a).await;
+
+    // Neither project nor role: the member does not see PLAT.
+    let (_, outsider) = member(&db, &api, a).await;
+    let (_, beta) = member(&db, &api, b).await;
+    let mut follows = Follower::open(&api, a, &outsider, None).await.1.unwrap();
+    assert_eq!(follows.expect().await.event, "ready");
+    let mut other = Follower::open(&api, b, &beta, None).await.1.unwrap();
+    assert_eq!(other.expect().await.event, "ready");
+
+    // An assignment made then moved to the next week: a burst, told once.
+    let assignment = write(
+        Method::POST,
+        "/api/v1/issues/PLAT-2/assignments".to_owned(),
+        json!({"resourceId": camille, "segments": [
+            {"start": day(0), "end": day(1), "mode": "hours_per_day", "value": 60}
+        ]}),
+    )
+    .await["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    write(
+        Method::PUT,
+        format!("/api/v1/assignments/{assignment}"),
+        json!({"provisional": false, "segments": [
+            {"start": day(7), "end": day(8), "mode": "hours_per_day", "value": 60}
+        ]}),
+    )
+    .await;
+    run_all_jobs(&api, &db, a).await;
+    let told = follows.expect().await;
+    assert_eq!(
+        (told.event.as_str(), &told.data["from"], &told.data["until"]),
+        ("workload", &json!(day(0)), &json!(day(13)))
+    );
+    // Nothing of the project, the ticket, the resource or who did it.
+    let told = told.data.to_string();
+    for hidden in [
+        node.as_str(),
+        "PLAT",
+        &assignment,
+        &camille,
+        &api.session(a).member.account_id.to_string(),
+    ] {
+        assert!(!told.contains(hidden), "{hidden} in {told}");
+    }
+    assert_eq!(follows.next(Duration::from_secs(1)).await, None, "told once");
+
+    // A day off, then a capacity period.
+    write(
+        Method::POST,
+        format!("/api/v1/resources/{camille}/absences"),
+        json!({"kind": "leave", "start": day(1), "end": day(1)}),
+    )
+    .await;
+    run_all_jobs(&api, &db, a).await;
+    let told = workload(&mut follows).await;
+    assert_eq!((&told["from"], &told["until"]), (&json!(day(0)), &json!(day(6))));
+    write(
+        Method::POST,
+        format!("/api/v1/resources/{camille}/capacity-patterns"),
+        json!({"effectiveFrom": day(7), "minutes": [420, 420, 0, 420, 420, 0, 0]}),
+    )
+    .await;
+    run_all_jobs(&api, &db, a).await;
+    let told = workload(&mut follows).await;
+    assert_eq!(told["from"], day(7));
+
+    // A day closed for the whole organization.
+    let calendars = write(Method::GET, "/api/v1/calendars".to_owned(), Value::Null).await;
+    let organization = calendars["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["kind"] == "tenant")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    write(
+        Method::POST,
+        format!("/api/v1/calendars/{organization}/exceptions"),
+        json!({"day": day(9), "kind": "non_working"}),
+    )
+    .await;
+    run_all_jobs(&api, &db, a).await;
+    let told = workload(&mut follows).await;
+    assert_eq!((&told["from"], &told["until"]), (&json!(day(7)), &json!(day(13))));
+
+    // The assignment deleted.
+    write(
+        Method::DELETE,
+        format!("/api/v1/assignments/{assignment}"),
+        Value::Null,
+    )
+    .await;
+    run_all_jobs(&api, &db, a).await;
+    let told = workload(&mut follows).await;
+    assert_eq!((&told["from"], &told["until"]), (&json!(day(7)), &json!(day(13))));
+
+    // A recurring series that loads her.
+    write(
+        Method::POST,
+        format!("/api/v1/nodes/{node}/recurring-series"),
+        json!({"summary": "On call", "typeId": task, "duration": "1h", "frequency": "weekly",
+               "startsOn": day(0), "resourceIds": [camille]}),
+    )
+    .await;
+    run_all_jobs(&api, &db, a).await;
+    let told = workload(&mut follows).await;
+    assert!(told["from"].as_str().unwrap() <= day(0).as_str(), "{told}");
+    assert!(told["until"].as_str().unwrap() > day(13).as_str(), "{told}");
+
+    assert_eq!(other.next(Duration::from_secs(1)).await, None, "another tenant");
+}
+
 #[tokio::test]
 async fn a_bulk_action_moving_on_reaches_its_requester_only() {
     let db = TestDb::new().await;
@@ -514,6 +705,8 @@ async fn a_bulk_action_moving_on_reaches_its_requester_only() {
             recipients: vec![lucas_id],
             dashboard_id: None,
             bulk_id: Some(bulk),
+            from: None,
+            until: None,
         };
         log.append(a.id, &signal).await.unwrap();
     }
@@ -582,6 +775,8 @@ async fn a_browser_that_missed_too_much_reads_everything_again_without_a_replay(
         recipients: Vec::new(),
         dashboard_id: Some(Uuid::now_v7()),
         bulk_id: None,
+        from: None,
+        until: None,
     };
     let old = log.append(a.id, &signal).await.unwrap();
     let mut last = String::new();

@@ -4,8 +4,13 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+### Added
+
+- The workload heatmap and the team workload gadget update on their own, within seconds, when someone changes an assignment, an absence, a capacity, a calendar or a recurring task.
+
 ### Fixed
 
+- Removing an assignment takes its load out of the weekly and monthly heatmap, and out of the load of the project and its ancestors.
 - On the request portals, the note under **Attachments** says who sees the files; it was the one written for the team.
 
 ## [0.18.0] - 2026-12-30
