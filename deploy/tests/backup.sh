@@ -68,4 +68,15 @@ compose exec -T files-backup test -f "/data/deleted/$(date -u +%F)/$bucket/$key"
 ! compose exec -T files-backup test -f "/data/mirror/$bucket/$key" || fail "the deleted object is still in the mirror"
 pass "a deleted object stays in the backup, set aside until its retention ends"
 
+# An archive of a whole organization (L18-US01) leaves the backup with the storage.
+key="backup-test/tenant-exports/$(date +%s%N).zip"
+curl_storage -o /dev/null -F "file=@/etc/hostname" "http://seaweedfs-private:8888/buckets/$bucket/$key"
+wait_until "an organization's archive reaches the backup" 60 copied
+curl_storage -o /dev/null -X DELETE "http://seaweedfs-private:8888/buckets/$bucket/$key"
+sleep 3
+compose exec -T files-backup /etc/mlbpp/files-backup.sh prune > /dev/null || fail "the prune failed"
+! compose exec -T files-backup test -f "/data/mirror/$bucket/$key" || fail "the deleted archive is still in the mirror"
+! compose exec -T files-backup test -f "/data/deleted/$(date -u +%F)/$bucket/$key" || fail "the deleted archive was set aside"
+pass "a deleted archive of an organization leaves the backup"
+
 echo "[$TEST_NAME] all passed"

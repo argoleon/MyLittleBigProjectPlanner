@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE tenant_export SET locked_until = now() + make_interval(secs => $3)\n        WHERE id = $1 AND locked_by = $2 AND status = 'running'\n          AND EXISTS (SELECT 1 FROM tenant t WHERE t.id = tenant_id AND t.status = 'active')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9efc4a23f35ecfe67629369f65cb44cf7ee8b5e52a14377186039485a82f2402"
+}

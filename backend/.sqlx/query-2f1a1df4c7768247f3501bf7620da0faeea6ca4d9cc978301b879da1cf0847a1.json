@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE tenant_export SET expires_at = now(), version = version + 1 WHERE status = 'ready' AND id <> $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2f1a1df4c7768247f3501bf7620da0faeea6ca4d9cc978301b879da1cf0847a1"
+}

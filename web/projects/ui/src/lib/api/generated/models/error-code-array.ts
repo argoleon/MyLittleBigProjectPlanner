@@ -86,6 +86,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'version.not_released',
   'export.too_large',
   'export.not_ready',
+  'tenant_export.in_progress',
   'bulk.too_many',
   'permission.denied',
   'role.label_taken',

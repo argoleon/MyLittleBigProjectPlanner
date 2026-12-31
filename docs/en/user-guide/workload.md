@@ -142,6 +142,8 @@ Select a cell to see what makes up the load: the **Capacity**, **Planned** and *
 
 With the keyboard, the arrows move between cells, Home and End go to the ends of the row, and Enter opens the details. The **Table** view shows the same data as an accessible table.
 
+The heatmap stays up to date on its own: when someone changes an assignment, an absence, a capacity, a calendar or a recurring task, the cells follow within a few seconds. The cell you are on, the open details and the scroll position do not move.
+
 The same load and capacity, summed up, appear on a team's page and on the page of a portfolio, program or project, in the **Load and capacity** card.
 
 ## Find who is available

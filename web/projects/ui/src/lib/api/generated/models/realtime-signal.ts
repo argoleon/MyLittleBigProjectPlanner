@@ -4,8 +4,8 @@
 
 /**
  * What a browser receives: which ticket changed, that the member has new
- * notifications, which dashboard changed, or that one of their bulk
- * actions moved on.
+ * notifications, which dashboard changed, that one of their bulk actions
+ * moved on, or that the workload changed.
  */
 export interface RealtimeSignal {
 
@@ -26,6 +26,11 @@ export interface RealtimeSignal {
    * `dashboard.deleted`).
    */
   dashboardId: (string | null);
+
+  /**
+   * The first day whose load or capacity may have changed (`workload`).
+   */
+  from: (string | null);
   issueId: (string | null);
   issueKey: (string | null);
 
@@ -41,7 +46,12 @@ export interface RealtimeSignal {
   projectId: (string | null);
 
   /**
-   * `issue`, `notifications`, `dashboard` or `bulk`.
+   * `issue`, `notifications`, `dashboard`, `bulk` or `workload`.
    */
   topic: string;
+
+  /**
+   * The last one, included.
+   */
+  until: (string | null);
 }

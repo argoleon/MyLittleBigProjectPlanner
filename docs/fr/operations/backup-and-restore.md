@@ -28,7 +28,7 @@ Sans `pgbackrest_cipher_pass`, les sauvegardes de la base sont illisibles ; sans
 
 ## Fichiers
 
-Le service `files-backup` suit les changements du stockage et copie chaque fichier dans le volume `files-backup` dès son écriture. Un fichier supprimé ne disparaît pas tout de suite de la sauvegarde : une fois par jour, après `BACKUP_TIME`, les fichiers absents du stockage sont déplacés dans `deleted/<jour>/` du volume et gardés `FILES_BACKUP_RETENTION_DAYS` jours. Une base restaurée à n’importe quel instant de ses sauvegardes retrouve donc ses fichiers.
+Le service `files-backup` suit les changements du stockage et copie chaque fichier dans le volume `files-backup` dès son écriture. Un fichier supprimé ne disparaît pas tout de suite de la sauvegarde : une fois par jour, après `BACKUP_TIME`, les fichiers absents du stockage sont déplacés dans `deleted/<jour>/` du volume et gardés `FILES_BACKUP_RETENTION_DAYS` jours. Une base restaurée à n’importe quel instant de ses sauvegardes retrouve donc ses fichiers. Les archives d’organisations entières ([Exporter une organisation](organization-export.md)) font exception : une fois supprimées, elles quittent la sauvegarde.
 
 Toutes les `FILES_BACKUP_CHECK_SECONDS` (300), le service écrit un fichier témoin dans le stockage et vérifie qu’il atteint la sauvegarde. Il passe en mauvaise santé quand le témoin n’est pas arrivé depuis 30 minutes.
 

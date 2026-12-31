@@ -69,7 +69,7 @@ Larges d’une colonne ou hauts d’une ligne, ces deux gadgets n’affichent qu
 
 ### Quand les tickets changent
 
-Les gadgets se mettent à jour d’eux-mêmes : quand des tickets changent, ils les relisent une fois la rafale de modifications terminée, sans recharger la page.
+Les gadgets se mettent à jour d’eux-mêmes : quand des tickets changent, ils les relisent une fois la rafale de modifications terminée, sans recharger la page. Le gadget **Charge de l'équipe** suit aussi les absences, les capacités et les calendriers.
 
 ## Disposer les gadgets
 

@@ -3,7 +3,8 @@
  * view, the keyboard moves of the focused cell and the cell under a point
  * (unit); and the component (integration): a focused cell said by the
  * live region as the arrows move it, Enter and a click opening a cell,
- * the grid scrolled to the focused cell, accessibility.
+ * the grid scrolled to the focused cell, accessibility; and new data: the
+ * focused cell follows its row, the scroll is kept (L18-US02).
  */
 import { Component, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
@@ -60,9 +61,9 @@ const cell = (text: string, level: HeatmapCellData['level'] = 'medium'): Heatmap
   template: `
     <ui-heatmap
       style="width: 600px"
-      [rows]="rows"
+      [rows]="rows()"
       [columns]="columns"
-      [cells]="cells"
+      [cells]="cells()"
       label="Workload of the team"
       instructions="Arrows move between cells, Enter opens one."
       corner="Resource"
@@ -71,9 +72,11 @@ const cell = (text: string, level: HeatmapCellData['level'] = 'medium'): Heatmap
   `,
 })
 class Host {
-  readonly rows = Array.from({ length: 30 }, (_, i) => ({ label: `Resource ${i}`, sublabel: 'Dev back' }));
+  readonly rows = signal(Array.from({ length: 30 }, (_, i) => ({ id: `r${i}`, label: `Resource ${i}`, sublabel: 'Dev back' })));
   readonly columns = Array.from({ length: 12 }, (_, i) => ({ label: `W${45 + i}`, sublabel: 'Nov 2–8' }));
-  readonly cells = this.rows.map((_, r) => this.columns.map((_, c) => cell(`${r * 10 + c} %`, r === 0 && c === 2 ? 'over' : 'medium')));
+  readonly cells = signal(
+    this.rows().map((_, r) => this.columns.map((_, c) => cell(`${r * 10 + c} %`, r === 0 && c === 2 ? 'over' : 'medium'))),
+  );
   readonly opened = signal<HeatmapPosition | null>(null);
 }
 
@@ -124,6 +127,39 @@ describe('Heatmap', () => {
     expect(live()).toBe('Resource 29, W56 Nov 2–8: 301 % of the capacity');
     await key('PageUp');
     expect(fixture.componentInstance.opened()).toEqual({ row: 0, column: 2 });
+    fixture.nativeElement.remove();
+  });
+
+  it('keeps the focused cell on its row and the scroll when new data comes', async () => {
+    const { grid, live, key, fixture } = await open();
+    grid.style.height = '300px';
+    grid.focus();
+    await key('End', true);
+    await key('ArrowUp');
+    const top = grid.scrollTop;
+    expect(top).toBeGreaterThan(0);
+    const host = fixture.componentInstance;
+    const rows = host.rows();
+    const show = async (shown: typeof rows, cells: HeatmapCellData[][]) => {
+      host.rows.set(shown);
+      host.cells.set(cells);
+      fixture.detectChanges();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      fixture.detectChanges();
+    };
+    // The same cell says its new load, without moving.
+    const loads = rows.map(() => host.columns.map(() => cell('77 %')));
+    await show(rows, loads);
+    expect(live()).toBe('Resource 28, W56 Nov 2–8: 77 % of the capacity');
+    // Someone comes first: the focus stays on the same resource.
+    await show([{ id: 'new', label: 'Ada', sublabel: 'Dev back' }, ...rows], [host.columns.map(() => cell('5 %')), ...loads]);
+    expect(live()).toBe('Resource 28, W56 Nov 2–8: 77 % of the capacity');
+    expect(grid.scrollTop).toBe(top);
+    await key('Enter');
+    expect(host.opened()).toEqual({ row: 29, column: 11 });
+    // Fewer rows, its own gone: still within the grid.
+    await show(rows.slice(0, 3), loads.slice(0, 3));
+    expect(live()).toBe('Resource 2, W56 Nov 2–8: 77 % of the capacity');
     fixture.nativeElement.remove();
   });
 

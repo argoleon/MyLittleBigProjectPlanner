@@ -1,0 +1,84 @@
+<p class="intro">{{ 'admin.export.intro' | transloco }}</p>
+<p class="intro">{{ 'admin.export.warning' | transloco }}</p>
+@if (exports.error()) {
+  <ui-error-state [error]="exports.error()" [headingLevel]="2" (retry)="exports.reload()" />
+} @else if (!exports.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'admin.export.loading' | transloco" />
+} @else {
+  <div class="actions">
+    <button matButton="filled" type="button" [disabled]="requesting() || underWay()" (click)="request()">
+      <mat-icon aria-hidden="true">archive</mat-icon>
+      {{ 'admin.export.request' | transloco }}
+    </button>
+  </div>
+  @if (errorKey(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+  }
+  <div role="status">
+    @if (underWay()) {
+      <p class="progress">{{ 'admin.export.underWay' | transloco }}</p>
+    }
+  </div>
+  @if (items().length === 0) {
+    <ui-empty-state icon="archive" [title]="'admin.export.empty' | transloco" [message]="'admin.export.emptyHint' | transloco" />
+  } @else {
+    <div class="table-card">
+      <table mat-table [dataSource]="items()" class="table">
+        <caption class="cdk-visually-hidden">{{ 'admin.export.caption' | transloco }}</caption>
+        <ng-container matColumnDef="when">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'admin.export.columns.when' | transloco }}</th>
+          <td mat-cell *matCellDef="let export">
+            {{ export.createdAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}
+            <span class="secondary">
+              @if (export.byPlatform) {
+                {{ 'admin.export.byPlatform' | transloco }}
+              } @else {
+                {{ export.requestedBy ?? ('admin.export.formerMember' | transloco) }}
+              }
+            </span>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'admin.export.columns.status' | transloco }}</th>
+          <td mat-cell *matCellDef="let export">{{ 'admin.export.status.' + export.status | transloco }}</td>
+        </ng-container>
+        <ng-container matColumnDef="contents">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'admin.export.columns.contents' | transloco }}</th>
+          <td mat-cell *matCellDef="let export">
+            @if (export.sizeBytes !== null) {
+              {{ size(export.sizeBytes) }}
+              <span class="secondary">{{ 'admin.export.contents' | transloco: { rows: count(export.rows), files: count(export.files) } }}</span>
+            } @else {
+              –
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="expires">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'admin.export.columns.expires' | transloco }}</th>
+          <td mat-cell *matCellDef="let export">
+            @if (export.status === 'ready' && export.expiresAt) {
+              {{ export.expiresAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}
+            } @else {
+              –
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="download">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'admin.export.columns.download' | transloco }}</th>
+          <td mat-cell *matCellDef="let export">
+            @if (export.downloadPath) {
+              <a matButton="outlined" [href]="export.downloadPath">
+                <mat-icon aria-hidden="true">download</mat-icon>
+                {{ 'admin.export.download' | transloco }}
+              </a>
+            } @else {
+              –
+            }
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let export; columns: columns"></tr>
+      </table>
+    </div>
+  }
+}

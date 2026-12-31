@@ -16,6 +16,7 @@ import {
   HeatmapGrid,
   HeatmapCellSegment,
   HeatmapPosition,
+  HeatmapRowHeader,
   HeatmapScale,
   InstantPipe,
   LocalDatePipe,
@@ -31,9 +32,24 @@ import {
 } from 'ui';
 
 import { anchorOf, buildModel, rangeOf, shift } from './heatmap-model';
+import { followWorkload } from './workload-refresh';
 
 /** How the heatmap is shown: drawn, or as a table. */
 export type HeatmapView = 'heatmap' | 'table';
+
+/** A cell opened: whose, and the first day of its period. */
+interface OpenedCell {
+  readonly resourceId: string;
+  readonly from: string;
+}
+
+/** What the side panel reads. */
+interface CellQuery {
+  readonly resourceId: string;
+  readonly from: string;
+  readonly to: string;
+  readonly nodeId: string | undefined;
+}
 
 /** The node types a filter offers, in order. */
 const NODE_TYPES = ['portfolio', 'program', 'project'] as const;
@@ -45,6 +61,8 @@ const NODE_TYPES = ['portfolio', 'program', 'project'] as const;
  * provisional load in or out. A cell, clicked or opened with the keyboard,
  * tells its capacity, load and tickets in a side panel; time on tickets the
  * member does not see shows as busy. The table view lists the same data.
+ * What others change shows within seconds (L18-US02): the data is read
+ * again in place, the scroll, the focused cell and the open panel kept.
  */
 @Component({
   selector: 'app-heatmap-page',
@@ -114,23 +132,31 @@ export class HeatmapPage {
   protected readonly tableColumns = computed(() => ['resource', ...(this.model()?.columns.map((_, i) => `p${i}`) ?? [])]);
   protected readonly tableRows = computed(() => (this.model()?.rows ?? []).map((row, index) => ({ row, index })));
 
+  /** The table's rows stay in place, and keep the focus, when read again. */
+  protected readonly trackRow = (_: number, item: { row: HeatmapRowHeader }) => item.row.id;
+
   /** The cell opened in the side panel. */
-  protected readonly selected = signal<HeatmapPosition | null>(null);
+  protected readonly selected = signal<OpenedCell | null>(null);
   protected readonly selection = computed(() => {
-    const at = this.selected();
+    const opened = this.selected();
     const data = this.data.hasValue() ? this.data.value() : null;
-    if (!at || !data) return null;
-    const row = data.rows[at.row];
-    const period = data.periods[at.column];
-    return row && period ? { resource: row.resource, period, column: this.model()?.columns[at.column] } : null;
+    if (!opened || !data) return null;
+    const row = data.rows.find((r) => r.resource.id === opened.resourceId);
+    const column = data.periods.findIndex((p) => p.start === opened.from);
+    return row && column >= 0 ? { resource: row.resource, period: data.periods[column], column: this.model()?.columns[column] } : null;
   });
-  protected readonly cell = resource({
-    params: () => {
+  /** The same until another cell is asked for: the heatmap read again does not empty the panel. */
+  private readonly cellQuery = computed<CellQuery | undefined>(
+    () => {
       const selection = this.selection();
       return selection
         ? { resourceId: selection.resource.id, from: selection.period.start, to: selection.period.end, nodeId: this.nodeId() ?? undefined }
         : undefined;
     },
+    { equal: (a, b) => a?.resourceId === b?.resourceId && a?.from === b?.from && a?.to === b?.to && a?.nodeId === b?.nodeId },
+  );
+  protected readonly cell = resource({
+    params: () => this.cellQuery(),
     loader: ({ params }) => this.api.invoke(getWorkloadCell, params),
   });
 
@@ -139,17 +165,15 @@ export class HeatmapPage {
 
   constructor() {
     this.follow(inject(ActivatedRoute).snapshot.queryParamMap);
+    followWorkload(this.range, () => [this.data, this.cell]);
     effect(() => {
       const pending = this.pending;
       if (!pending || !this.data.hasValue()) return;
       const data = this.data.value();
       this.pending = null;
-      const row = data.rows.findIndex((r) => r.resource.id === pending.resourceId);
-      const column = Math.max(
-        0,
-        data.periods.findIndex((p) => p.start <= pending.date && pending.date <= p.end),
-      );
-      if (row >= 0) untracked(() => this.selected.set({ row, column }));
+      const row = data.rows.find((r) => r.resource.id === pending.resourceId);
+      const period = data.periods.find((p) => p.start <= pending.date && pending.date <= p.end) ?? data.periods[0];
+      if (row && period) untracked(() => this.selected.set({ resourceId: row.resource.id, from: period.start }));
     });
   }
 
@@ -199,8 +223,10 @@ export class HeatmapPage {
 
   /** A cell opened: the averages row has no details. */
   protected open(at: HeatmapPosition): void {
-    const resources = this.data.hasValue() ? this.data.value().rows.length : 0;
-    this.selected.set(at.row < resources ? at : null);
+    const data = this.data.hasValue() ? this.data.value() : null;
+    const row = data?.rows[at.row];
+    const period = data?.periods[at.column];
+    this.selected.set(row && period ? { resourceId: row.resource.id, from: period.start } : null);
     const active = this.document.activeElement;
     if (active instanceof HTMLElement && active !== this.document.body) this.opener = active;
   }
