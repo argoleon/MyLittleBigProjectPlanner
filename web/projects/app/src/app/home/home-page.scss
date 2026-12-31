@@ -28,13 +28,17 @@
 
 .actions {
   display: flex;
+  flex: 0 1 auto;
   flex-wrap: wrap;
   align-items: center;
+  max-width: 100%;
   gap: var(--app-space-3);
 }
 
+// Wide enough for its label in French, with the text spacing of RGAA 10.12.
 .selector {
-  width: min(20rem, 100%);
+  width: 22rem;
+  max-width: 100%;
 }
 
 .notice {

@@ -17,7 +17,7 @@ Sous le titre, une ligne indique à qui appartient le tableau de bord quand ce n
 L’**Accueil**, première page après la connexion, affiche un de vos tableaux de bord ou un tableau partagé avec vous. Ce choix n’engage que vous, dans chaque organisation.
 
 - Si rien n’est encore choisi, sélectionnez **Créer mon accueil** : vous obtenez un tableau de bord qui liste vos tickets, auquel vous pouvez ajouter des gadgets.
-- Pour afficher un autre tableau de bord, choisissez-le dans **Tableau de bord affiché ici** sur l’**Accueil**, ou ouvrez-le et choisissez **En faire mon accueil** dans son menu d’actions. **Aucun** vide la page.
+- Pour afficher un autre tableau de bord, choisissez-le dans **Tableau de bord affiché** sur l’**Accueil**, ou ouvrez-le et choisissez **En faire mon accueil** dans son menu d’actions. **Aucun** vide la page.
 
 L’accueil se consulte en lecture seule : **Ouvrir le tableau de bord** vous mène là où il se modifie. Si le tableau de bord est supprimé ou n’est plus partagé avec vous, l’accueil propose d’en choisir un autre.
 

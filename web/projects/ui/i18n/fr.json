@@ -51,7 +51,7 @@
     "administration": "Administration"
   },
   "home": {
-    "selector": "Tableau de bord affiché ici",
+    "selector": "Tableau de bord affiché",
     "none": "Aucun",
     "open": "Ouvrir le tableau de bord",
     "loading": "Chargement de l’accueil",
