@@ -276,6 +276,9 @@ test('a transition restricted to project managers, one requiring a field, one wi
   const review = contributor.getByRole('dialog', { name: 'Send to review' });
   const remaining = review.getByRole('spinbutton', { name: /^Remaining work/ });
   await expect(remaining).toHaveValue('');
+  // Material animates a field 300 ms after it shows: an error shown before
+  // would be opaque, then start fading in while axe measures it.
+  await expect(remaining.locator('xpath=ancestor::mat-form-field')).toHaveClass(/mat-form-field-animations-enabled/);
   await review.getByRole('button', { name: 'Send to review' }).click();
   // Refused in the dialog, the error under the field and read with it.
   await expect(remaining).toHaveAccessibleDescription('This field is required.');
