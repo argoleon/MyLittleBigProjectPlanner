@@ -640,12 +640,13 @@ pub async fn accept(
         .sessions
         .create_staged(account_id, tx.tenant_id(), stage)
         .await?;
+    let session = SessionView::load(&mut tx, &member, &opened.session).await?;
     tx.commit().await?;
     Ok((
         AppendHeaders(auth.session_cookies(&opened.token, &opened.session)?),
         ApiJson(InvitationAccepted {
             account_type,
-            session: Some(SessionView::new(&member, &opened.session)),
+            session: Some(session),
             sso_required: false,
         }),
     )

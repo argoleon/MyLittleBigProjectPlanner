@@ -12,6 +12,11 @@ import { PlatformTenantPage } from '../../models/platform-tenant-page';
 export interface ListTenants$Params {
 
 /**
+ * Only the tenants whose name or slug contains this text, case ignored.
+ */
+  q?: string;
+
+/**
  * Page size, from 1 to 200 (default 50).
  */
   limit?: number;
@@ -30,6 +35,7 @@ export interface ListTenants$Params {
 export function listTenants(http: HttpClient, rootUrl: string, params?: ListTenants$Params, context?: HttpContext): Observable<StrictHttpResponse<PlatformTenantPage>> {
   const rb = new RequestBuilder(rootUrl, listTenants.PATH, 'get');
   if (params) {
+    rb.query('q', params.q, {});
     rb.query('limit', params.limit, {});
     rb.query('cursor', params.cursor, {});
     rb.query('fields', params.fields, {});

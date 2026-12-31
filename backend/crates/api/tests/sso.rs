@@ -236,6 +236,9 @@ async fn a_tenants_provider_never_opens_the_platform() {
     let (status, body) = json(get("/api/v1/platform/tenants").await.unwrap()).await;
     assert_eq!(status, 403, "{body}");
     assert_eq!(body["code"], "forbidden");
+    // Nor are its screens offered (L18-US04).
+    let (_, session) = json(get("/api/v1/auth/session").await.unwrap()).await;
+    assert_eq!(session["platformAdmin"], false, "{session}");
 }
 
 #[tokio::test]

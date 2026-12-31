@@ -16,19 +16,24 @@ use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use domain::account::normalize_email;
 use domain::tenancy::Tenancy;
 use domain::tenant::{TenantSettingsInput, validate_new_tenant, validate_settings};
 use domain::validation::FieldError;
 use infra::idempotency::{Claim, StoredResponse};
 use infra::platform::{self as repo, PlatformConflict, Tenant, TenantSettings, TenantStatus};
+use infra::sessions::{Session, SessionStage};
+use infra::sqlx::PgConnection;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 
+use crate::auth::TenantRoleView;
 use crate::etag::{etag, if_none_match, require_if_match};
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
 use crate::idempotency;
+use crate::me::AccountTypeView;
 use crate::pagination::{PageBody, PageParams, encode_cursor};
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::tenant::{AppState, TenantTx};
@@ -37,6 +42,8 @@ use crate::tenant::{AppState, TenantTx};
 pub const TAG: &str = "platform";
 
 pub(crate) const PATH: &str = "/api/v1/platform/tenants";
+/// Longest `?q=` of the list: the longest name.
+const MAX_QUERY_CHARS: usize = 200;
 
 /// A transaction on behalf of a signed-in platform super admin.
 #[derive(Debug)]
@@ -327,10 +334,13 @@ pub struct TenantPage {
     next_cursor: Option<String>,
 }
 
-/// `?limit=&cursor=` of the list.
+/// `?q=&limit=&cursor=` of the list.
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListParams {
+    /// Only the tenants whose name or slug contains this text, case ignored.
+    #[param(max_length = 200, example = "acme")]
+    pub q: Option<String>,
     /// Page size, from 1 to 200 (default 50).
     #[param(minimum = 1, maximum = 200)]
     pub limit: Option<usize>,
@@ -347,6 +357,75 @@ pub struct DeleteParams {
     pub confirm: Option<String>,
 }
 
+/// Body of the account lookup.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = PlatformAccountLookup)]
+pub struct LookupBody {
+    /// The account's email, whole; case is ignored.
+    #[schema(example = "lucas.bernard@acme.example")]
+    email: String,
+}
+
+/// A global account, as the platform super admin sees it before erasing it.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PlatformAccount)]
+pub struct PlatformAccountView {
+    id: Uuid,
+    #[schema(example = "lucas.bernard@acme.example")]
+    email: String,
+    #[schema(example = "Lucas Bernard")]
+    display_name: String,
+    /// A platform super admin: it cannot be erased before it loses that role.
+    platform_admin: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    /// The tenants it belongs to, by name.
+    tenants: Vec<AccountTenantView>,
+}
+
+/// A tenant a global account belongs to.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PlatformAccountTenant)]
+pub struct AccountTenantView {
+    id: Uuid,
+    #[schema(example = "acme")]
+    slug: String,
+    #[schema(example = "Acme Industrie")]
+    name: String,
+    account_type: AccountTypeView,
+    tenant_role: TenantRoleView,
+    /// The only active admin of this tenant: the account cannot be erased
+    /// before another one is named.
+    last_admin: bool,
+}
+
+impl From<repo::Account> for PlatformAccountView {
+    fn from(account: repo::Account) -> Self {
+        Self {
+            id: account.id,
+            email: account.email,
+            display_name: account.display_name,
+            platform_admin: account.platform_admin,
+            created_at: account.created_at,
+            tenants: account
+                .tenants
+                .into_iter()
+                .map(|t| AccountTenantView {
+                    id: t.id,
+                    slug: t.slug,
+                    name: t.name,
+                    account_type: t.account_type.into(),
+                    tenant_role: t.tenant_role.into(),
+                    last_admin: t.last_admin,
+                })
+                .collect(),
+        }
+    }
+}
+
 // --- Helpers --------------------------------------------------------------------
 
 pub(crate) fn conflict_problem(conflict: PlatformConflict) -> Problem {
@@ -358,6 +437,18 @@ pub(crate) fn conflict_problem(conflict: PlatformConflict) -> Problem {
             Problem::new(ErrorCode::TenantSlugTaken).with_errors(vec![FieldError::new("slug", "taken")])
         }
     }
+}
+
+/// Whether the holder of `session` may administer the platform, as
+/// [`PlatformAdmin`] decides: the front end offers its screens to them only.
+pub(crate) async fn administers(
+    conn: &mut PgConnection,
+    session: &Session,
+) -> Result<bool, infra::sqlx::Error> {
+    if session.sso || session.stage != SessionStage::Complete {
+        return Ok(false);
+    }
+    repo::is_platform_admin(conn, session.account_id).await
 }
 
 /// Checks `input` and its time zone against the database, then converts it.
@@ -406,12 +497,12 @@ fn to_json(view: &TenantView) -> Result<serde_json::Value, Problem> {
     tag = TAG,
     security(("session" = [])),
     operation_id = "listTenants",
-    summary = "List every tenant",
-    description = "Platform super admin only. In creation order; follow `nextCursor` until it is `null`.",
+    summary = "List the tenants",
+    description = "Platform super admin only. All of them, or those `q` finds, in creation order; follow `nextCursor` until it is `null`.",
     params(ListParams),
     responses(
         (status = 200, description = "A page of tenants", body = TenantPage),
-        (status = 400, description = "Invalid `limit` or `cursor`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "Invalid `q`, `limit` or `cursor`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`: not a platform super admin", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -427,7 +518,11 @@ pub async fn list(
     }
     .resolve()?;
     let actor = tx.actor();
-    let page = repo::list(&mut tx, actor, after, limit)
+    let query = params.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+    if query.is_some_and(|q| q.chars().count() > MAX_QUERY_CHARS) {
+        return Err(Problem::validation(vec![FieldError::new("q", "too_long")]));
+    }
+    let page = repo::list(&mut tx, actor, query, after, limit)
         .await?
         .map_err(conflict_problem)?;
     tx.commit().await?;
@@ -659,4 +754,39 @@ pub async fn delete(
     tx.commit().await?;
     tracing::info!(tenant = %deleting.id, slug = %deleting.slug, "tenant deletion started");
     Ok((StatusCode::ACCEPTED, ApiJson(TenantView::new(deleting, &state))).into_response())
+}
+
+/// `POST /api/v1/platform/accounts/lookup`: a `POST`, so that the email
+/// stays out of the addresses, which proxies log.
+#[utoipa::path(
+    post,
+    path = "/platform/accounts/lookup",
+    tag = TAG,
+    security(("session" = [])),
+    operation_id = "lookUpAccount",
+    summary = "Find a global account by its email",
+    description = "Platform super admin only. The account with this very email, and the tenants it \
+                   belongs to: to check it before erasing it. Changes nothing.",
+    request_body = LookupBody,
+    responses(
+        (status = 200, description = "The account", body = PlatformAccountView),
+        (status = 400, description = "Invalid `email`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: not a platform super admin, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No account has this email", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn look_up_account(
+    mut tx: PlatformAdmin,
+    ApiJson(body): ApiJson<LookupBody>,
+) -> Result<ApiJson<PlatformAccountView>, Problem> {
+    let email = normalize_email(&body.email)
+        .ok_or_else(|| Problem::validation(vec![FieldError::new("email", "email")]))?;
+    let actor = tx.actor();
+    let account = repo::account_by_email(&mut tx, actor, &email)
+        .await?
+        .map_err(conflict_problem)?;
+    tx.commit().await?;
+    tracing::info!(target: "audit", actor = %actor, account = %account.id, "account looked up by a platform super admin");
+    Ok(ApiJson(account.into()))
 }

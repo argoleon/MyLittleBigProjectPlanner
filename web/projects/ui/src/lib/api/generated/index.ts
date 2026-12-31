@@ -358,6 +358,9 @@ export type { PasswordResetRequest } from './models/password-reset-request';
 export type { Permission } from './models/permission';
 export type { PersonalDataExport } from './models/personal-data-export';
 export type { Ping } from './models/ping';
+export type { PlatformAccount } from './models/platform-account';
+export type { PlatformAccountLookup } from './models/platform-account-lookup';
+export type { PlatformAccountTenant } from './models/platform-account-tenant';
 export type { PlatformTenant } from './models/platform-tenant';
 export type { PlatformTenantPage } from './models/platform-tenant-page';
 export type { Portal } from './models/portal';
@@ -1149,6 +1152,8 @@ export type { ListSeriesOccurrences$Params as ListSeriesOccurrences$Params } fro
 export { listSeriesOccurrences as listSeriesOccurrences } from './fn/recurring-series/list-series-occurrences';
 export type { ListResourceRecurringSeries$Params as ListResourceRecurringSeries$Params } from './fn/recurring-series/list-resource-recurring-series';
 export { listResourceRecurringSeries as listResourceRecurringSeries } from './fn/recurring-series/list-resource-recurring-series';
+export type { LookUpAccount$Params as LookUpAccount$Params } from './fn/platform/look-up-account';
+export { lookUpAccount as lookUpAccount } from './fn/platform/look-up-account';
 export type { EraseAccount$Params as EraseAccount$Params } from './fn/platform/erase-account';
 export { eraseAccount as eraseAccount } from './fn/platform/erase-account';
 export type { ListTenants$Params as ListTenants$Params } from './fn/platform/list-tenants';

@@ -325,6 +325,14 @@ pub async fn current(conn: &mut PgConnection, id: Uuid) -> Result<Exported, sqlx
     .await
 }
 
+/// Slug of a tenant where the platform super admin who asked for the export
+/// `id` of the current tenant signs in, if there is one.
+pub async fn platform_slug(conn: &mut PgConnection, id: Uuid) -> Result<Option<String>, sqlx::Error> {
+    sqlx::query_scalar!(r#"SELECT app_tenant_export_platform_slug($1) AS "slug""#, id)
+        .fetch_one(conn)
+        .await
+}
+
 /// Whether the current tenant is gone or being deleted.
 pub async fn tenant_deleted(conn: &mut PgConnection) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar!(

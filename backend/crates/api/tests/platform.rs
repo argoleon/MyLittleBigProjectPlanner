@@ -1,6 +1,7 @@
 //! Integration tests of the platform endpoints (L02-US01) on real
-//! PostgreSQL and Valkey: tenant creation, settings and quotas, deletion with
-//! its background purge, and access for platform super admins only.
+//! PostgreSQL and Valkey: tenant creation, search, settings and quotas,
+//! deletion with its background purge, lookup of an account by its email
+//! (L18-US04), and access for platform super admins only.
 
 #![allow(clippy::unwrap_used)]
 
@@ -13,6 +14,7 @@ use serde_json::{Value, json};
 use testkit::{SeedTenant, TestDb};
 
 const PATH: &str = "/api/v1/platform/tenants";
+const LOOKUP: &str = "/api/v1/platform/accounts/lookup";
 
 /// The API, with the signed-in administrator of tenant alpha made platform
 /// super admin (the one of beta stays a mere tenant admin).
@@ -352,6 +354,113 @@ async fn deleting_a_tenant_needs_its_slug_and_purges_it_in_the_background() {
 }
 
 #[tokio::test]
+async fn tenants_are_searched_by_name_or_slug_page_by_page() {
+    let db = TestDb::new().await;
+    let api = start_as_super_admin(&db, multi()).await;
+    for (slug, name) in [
+        ("acme", "Acme Industrie"),
+        ("north", "ACME Nord"),
+        ("odd", "100% _sure_"),
+    ] {
+        let mut body = acme();
+        body["slug"] = json!(slug);
+        body["name"] = json!(name);
+        let (status, created) = create(&api, &db, body).await;
+        assert_eq!(status, 201, "{created}");
+    }
+    let search = async |query: &str| {
+        let (status, page) = send(&api, &db.tenant_a, Method::GET, &format!("{PATH}?{query}"), None).await;
+        assert_eq!(status, 200, "{page}");
+        let slugs: Vec<String> = page["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["slug"].as_str().unwrap().to_owned())
+            .collect();
+        (slugs, page["nextCursor"].as_str().map(str::to_owned))
+    };
+    assert_eq!(search("q=Acme").await.0, ["acme", "north"]);
+    assert_eq!(search("q=%20NORTH%20").await.0, ["north"], "by slug, trimmed");
+    assert_eq!(search("q=%25").await.0, ["odd"], "not a pattern");
+    assert_eq!(search("q=_sure").await.0, ["odd"]);
+    assert!(search("q=nobody").await.0.is_empty());
+    assert_eq!(search("q=").await.0.len(), 5, "all of them");
+
+    let (first, next) = search("q=acme&limit=1").await;
+    assert_eq!(first, ["acme"]);
+    let (second, end) = search(&format!("q=acme&limit=1&cursor={}", next.unwrap())).await;
+    assert_eq!((second.as_slice(), end), (&["north".to_owned()][..], None));
+
+    let long = "x".repeat(201);
+    let (status, problem) = send(&api, &db.tenant_a, Method::GET, &format!("{PATH}?q={long}"), None).await;
+    assert_problem(status, &problem, 400, "validation_failed");
+}
+
+#[tokio::test]
+async fn an_account_is_looked_up_by_its_email_with_its_tenants() {
+    let db = TestDb::new().await;
+    let api = start_as_super_admin(&db, multi()).await;
+    let look_up = async |email: &str| {
+        send(
+            &api,
+            &db.tenant_a,
+            Method::POST,
+            LOOKUP,
+            Some(json!({"email": email})),
+        )
+        .await
+    };
+
+    // The admin of beta, its only one.
+    let beta = &api.session(&db.tenant_b).member;
+    let (status, account) = look_up(&format!(" {} ", beta.email.to_uppercase())).await;
+    assert_eq!(status, 200, "{account}");
+    assert_eq!(account["id"], json!(beta.account_id));
+    assert!(account["displayName"].is_string());
+    assert_eq!(account["platformAdmin"], false);
+    assert_eq!(
+        account["tenants"],
+        json!([{
+            "id": db.tenant_b.id, "slug": db.tenant_b.slug, "name": account["tenants"][0]["name"],
+            "accountType": "internal", "tenantRole": "tenant_admin", "lastAdmin": true
+        }])
+    );
+
+    let (_, own) = look_up(&api.session(&db.tenant_a).member.email).await;
+    assert_eq!(own["platformAdmin"], true, "{own}");
+
+    let (status, problem) = look_up("nobody@example.test").await;
+    assert_problem(status, &problem, 404, "not_found");
+    let (status, problem) = look_up("beta").await;
+    assert_problem(status, &problem, 400, "validation_failed");
+    assert_eq!(problem["errors"][0]["field"], "email");
+
+    // Erased: no longer found.
+    let (status, created) = create(&api, &db, acme()).await;
+    assert_eq!(status, 201, "{created}");
+    infra::sqlx::query("DELETE FROM membership WHERE account_id = $1")
+        .bind(beta.account_id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    assert_eq!(look_up(&beta.email).await.1["tenants"], json!([]));
+    let erasure = format!("/api/v1/platform/accounts/{}/erasure", beta.account_id);
+    let (status, _) = send(&api, &db.tenant_a, Method::POST, &erasure, Some(json!({}))).await;
+    assert_eq!(status, 204);
+    assert_eq!(look_up(&beta.email).await.0, 404);
+}
+
+#[tokio::test]
+async fn the_session_tells_who_administers_the_platform() {
+    let db = TestDb::new().await;
+    let api = start_as_super_admin(&db, multi()).await;
+    for (tenant, expected) in [(&db.tenant_a, true), (&db.tenant_b, false)] {
+        let (status, session) = send(&api, tenant, Method::GET, "/api/v1/auth/session", None).await;
+        assert_eq!((status, &session["platformAdmin"]), (200, &json!(expected)));
+    }
+}
+
+#[tokio::test]
 async fn only_platform_super_admins_reach_tenant_management() {
     let db = TestDb::new().await;
     let api = start_as_super_admin(&db, multi()).await;
@@ -367,6 +476,11 @@ async fn only_platform_super_admins_reach_tenant_management() {
             Some(json!({"name": "x", "defaultLocale": "fr", "timeZone": "UTC"})),
         ),
         (Method::DELETE, format!("{alpha}?confirm=alpha"), None),
+        (
+            Method::POST,
+            LOOKUP.to_owned(),
+            Some(json!({"email": api.session(&db.tenant_a).member.email})),
+        ),
     ] {
         let mut request = api
             .request(method.clone(), &db.tenant_b, &path)

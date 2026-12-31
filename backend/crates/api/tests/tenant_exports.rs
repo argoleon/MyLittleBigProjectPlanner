@@ -365,6 +365,15 @@ async fn the_platform_super_admin_exports_any_organization() {
     let files = unzip(bytes);
     assert_eq!(lines(&files, "issue")[0]["summary"], "Ticket of beta");
 
+    // Told by email, with the page of the platform on their own organization.
+    let mail: Value =
+        infra::sqlx::query_scalar("SELECT payload FROM job WHERE payload::text LIKE '%tenant_export_ready%'")
+            .fetch_one(&db.owner_pool)
+            .await
+            .unwrap();
+    let page = format!("https://{}.example.test/platform/organizations/{}", a.slug, b.id);
+    assert!(mail.to_string().contains(&page), "{mail}");
+
     // Its organization sees it was exported, not by whom.
     let (_, seen) = send(api.request(Method::GET, b, PATH)).await;
     assert_eq!(

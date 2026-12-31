@@ -15979,6 +15979,83 @@
         ]
       }
     },
+    "/api/v1/platform/accounts/lookup": {
+      "post": {
+        "tags": [
+          "platform"
+        ],
+        "summary": "Find a global account by its email",
+        "description": "Platform super admin only. The account with this very email, and the tenants it belongs to: to check it before erasing it. Changes nothing.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "operationId": "lookUpAccount",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlatformAccountLookup"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The account",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAccount"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid `email`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`: no valid session",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`: not a platform super admin, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No account has this email",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          }
+        ]
+      }
+    },
     "/api/v1/platform/accounts/{accountId}/erasure": {
       "post": {
         "tags": [
@@ -16066,10 +16143,21 @@
         "tags": [
           "platform"
         ],
-        "summary": "List every tenant",
-        "description": "Platform super admin only. In creation order; follow `nextCursor` until it is `null`.\n\n**API token:** refused, web front end only (403 `session_required`).",
+        "summary": "List the tenants",
+        "description": "Platform super admin only. All of them, or those `q` finds, in creation order; follow `nextCursor` until it is `null`.\n\n**API token:** refused, web front end only (403 `session_required`).",
         "operationId": "listTenants",
         "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "description": "Only the tenants whose name or slug contains this text, case ignored.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 200
+            },
+            "example": "acme"
+          },
           {
             "name": "limit",
             "in": "query",
@@ -16112,7 +16200,7 @@
             }
           },
           "400": {
-            "description": "Invalid `limit` or `cursor`",
+            "description": "Invalid `q`, `limit` or `cursor`",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -53900,6 +53988,98 @@
           }
         }
       },
+      "PlatformAccount": {
+        "type": "object",
+        "description": "A global account, as the platform super admin sees it before erasing it.",
+        "required": [
+          "id",
+          "email",
+          "displayName",
+          "platformAdmin",
+          "createdAt",
+          "tenants"
+        ],
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "displayName": {
+            "type": "string",
+            "example": "Lucas Bernard"
+          },
+          "email": {
+            "type": "string",
+            "example": "lucas.bernard@acme.example"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "platformAdmin": {
+            "type": "boolean",
+            "description": "A platform super admin: it cannot be erased before it loses that role."
+          },
+          "tenants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlatformAccountTenant"
+            },
+            "description": "The tenants it belongs to, by name."
+          }
+        }
+      },
+      "PlatformAccountLookup": {
+        "type": "object",
+        "description": "Body of the account lookup.",
+        "required": [
+          "email"
+        ],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "The account's email, whole; case is ignored.",
+            "example": "lucas.bernard@acme.example"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PlatformAccountTenant": {
+        "type": "object",
+        "description": "A tenant a global account belongs to.",
+        "required": [
+          "id",
+          "slug",
+          "name",
+          "accountType",
+          "tenantRole",
+          "lastAdmin"
+        ],
+        "properties": {
+          "accountType": {
+            "$ref": "#/components/schemas/AccountType"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lastAdmin": {
+            "type": "boolean",
+            "description": "The only active admin of this tenant: the account cannot be erased\nbefore another one is named."
+          },
+          "name": {
+            "type": "string",
+            "example": "Acme Industrie"
+          },
+          "slug": {
+            "type": "string",
+            "example": "acme"
+          },
+          "tenantRole": {
+            "$ref": "#/components/schemas/TenantRole"
+          }
+        }
+      },
       "PlatformTenant": {
         "type": "object",
         "description": "A tenant as the platform super admin sees it.",
@@ -59268,6 +59448,7 @@
         "required": [
           "account",
           "stage",
+          "platformAdmin",
           "csrfToken",
           "expiresAt"
         ],
@@ -59283,6 +59464,10 @@
             "type": "string",
             "format": "date-time",
             "description": "The session ends at this time at the latest, or earlier when unused."
+          },
+          "platformAdmin": {
+            "type": "boolean",
+            "description": "May administer the platform (`/api/v1/platform`): a platform super\nadmin signed in with their password."
           },
           "stage": {
             "$ref": "#/components/schemas/SessionStage",
