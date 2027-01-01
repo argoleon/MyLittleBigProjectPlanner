@@ -52,11 +52,25 @@ export function fieldMapping(value: string): ImportFieldMapping {
     : { action: value as ImportFieldMapping['action'] };
 }
 
+/**
+ * The key proposed for a project known as `key` at its source: 2 to 10
+ * capital letters and digits, a letter first. Empty when too little is left.
+ */
+export function projectKey(key: string): string {
+  const kept = key
+    .normalize('NFD')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '')
+    .replace(/^[0-9]+/, '')
+    .slice(0, 10);
+  return kept.length >= 2 ? kept : '';
+}
+
 function projectForm(project: ImportProject): ProjectTargetForm {
   const { target } = project;
   const form: ProjectTargetForm = new FormGroup({
     mode: new FormControl<'new' | 'existing'>(target?.projectId ? 'existing' : 'new', { nonNullable: true }),
-    key: text(target?.key ?? project.key, true),
+    key: text(target?.key ?? projectKey(project.key), true),
     name: text(target?.name ?? project.name, true),
     projectId: text(target?.projectId, true),
   });

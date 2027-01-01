@@ -1,4 +1,4 @@
-//! Imports from another tool, Jira first (specification §21, P01): the
+//! Imports from another tool, Jira or OpenProject (specification §21, P01): the
 //! source-neutral description of what a source holds, the mapping of its
 //! types, statuses, fields, priorities and people to those of a project
 //! configuration, and what each ticket becomes with it.
@@ -138,6 +138,8 @@ pub enum SourceValue {
     Path(Vec<String>),
     /// Identifiers of people of the source.
     People(Vec<String>),
+    /// Ticked or not.
+    Flag(bool),
 }
 
 /// A ticket of the source.
@@ -250,6 +252,8 @@ fn propose_type<'a, 'b>(source: &SourceType, targets: &'b [TargetType<'a>]) -> O
     let key = match normalized(&source.name).as_str() {
         "new feature" | "feature" | "user story" | "nouvelle fonctionnalité" => "story",
         "defect" | "incident" | "anomalie" => "bug",
+        // What OpenProject groups work under.
+        "phase" | "summary task" => "epic",
         _ => "task",
     };
     targets.iter().find(|t| !t.is_subtask && t.key == key)
@@ -851,6 +855,7 @@ impl Plan<'_> {
                 select(target, names, name, findings)
             }
             (Kind::CascadingSelect, SourceValue::Path(path)) => cascade(target, path, name, findings),
+            (Kind::Checkbox, SourceValue::Flag(ticked)) => Value::Bool(*ticked),
             (Kind::User, SourceValue::People(people)) => {
                 let mut found: Vec<u128> = Vec::new();
                 for person in people {
@@ -1069,8 +1074,14 @@ fn dates(
 pub fn relation(name: &str, outward: bool) -> (Relation, bool) {
     let (from, to) = match normalized(name).as_str() {
         "blocks" => (Relation::Blocks, Relation::BlockedBy),
+        "blocked" => (Relation::BlockedBy, Relation::Blocks),
         "duplicate" | "duplicates" => (Relation::Duplicates, Relation::DuplicatedBy),
-        "depends" | "depends on" | "dependency" | "dependent" => (Relation::DependsOn, Relation::RequiredBy),
+        "duplicated" => (Relation::DuplicatedBy, Relation::Duplicates),
+        // What follows a ticket starts once it ends, as what depends on it.
+        "depends" | "depends on" | "dependency" | "dependent" | "requires" | "follows" => {
+            (Relation::DependsOn, Relation::RequiredBy)
+        }
+        "required" | "precedes" => (Relation::RequiredBy, Relation::DependsOn),
         "relates" | "relates to" | "related" => (Relation::RelatesTo, Relation::RelatesTo),
         _ => return (Relation::RelatesTo, false),
     };
@@ -1768,6 +1779,20 @@ mod tests {
         assert_eq!(relation("Blocks", false), (Relation::BlockedBy, true));
         assert_eq!(relation("Duplicate", false), (Relation::DuplicatedBy, true));
         assert_eq!(relation("Cloners", true), (Relation::RelatesTo, false));
+        // Of OpenProject, read either way.
+        for (kind, reverse, expected) in [
+            ("blocks", "blocked", Relation::Blocks),
+            ("duplicates", "duplicated", Relation::Duplicates),
+            ("requires", "required", Relation::DependsOn),
+            ("follows", "precedes", Relation::DependsOn),
+        ] {
+            assert_eq!(relation(kind, true), (expected, true), "{kind}");
+            assert_eq!(relation(reverse, false), (expected, true), "{reverse}");
+            assert_eq!(relation(kind, false), relation(reverse, true), "{kind}");
+        }
+        for unknown in ["includes", "partof"] {
+            assert_eq!(relation(unknown, true), (Relation::RelatesTo, false));
+        }
     }
 
     #[test]

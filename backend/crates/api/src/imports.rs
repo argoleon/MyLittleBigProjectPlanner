@@ -69,7 +69,30 @@ fn source_problem(error: &SourceError) -> Problem {
 pub enum SystemView {
     /// Jira Cloud.
     Jira,
+    /// OpenProject, hosted or not.
+    #[serde(rename = "openproject")]
+    OpenProject,
 }
+
+impl From<SystemView> for System {
+    fn from(system: SystemView) -> Self {
+        match system {
+            SystemView::Jira => Self::Jira,
+            SystemView::OpenProject => Self::OpenProject,
+        }
+    }
+}
+
+/// The view of a stored system, which the database checks.
+fn system_view(stored: &str) -> SystemView {
+    match System::parse(stored) {
+        Some(System::OpenProject) => SystemView::OpenProject,
+        Some(System::Jira) | None => SystemView::Jira,
+    }
+}
+
+/// What OpenProject takes for a login, before an API token.
+const OPENPROJECT_LOGIN: &str = "apikey";
 
 /// A connection as the admin writes it.
 #[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
@@ -91,8 +114,9 @@ pub struct ConnectionBody {
     /// Address of the site (HTTPS).
     site: String,
     /// Email of the account the API token belongs to: the import reads what
-    /// this account sees.
-    login: String,
+    /// this account sees. Required for Jira; ignored for OpenProject, whose
+    /// token is enough.
+    login: Option<String>,
     /// API token. Required on creation, and when the site or the login
     /// changes; otherwise, absent keeps the stored one. Never returned.
     token: Option<String>,
@@ -103,7 +127,10 @@ impl ConnectionBody {
         ConnectionInput {
             name: self.name.trim().to_owned(),
             site: self.site.trim().trim_end_matches('/').to_owned(),
-            login: self.login.trim().to_owned(),
+            login: match self.system {
+                SystemView::Jira => self.login.as_deref().unwrap_or_default().trim().to_owned(),
+                SystemView::OpenProject => OPENPROJECT_LOGIN.to_owned(),
+            },
             token: self.token.as_ref().map(|t| t.trim().to_owned()),
         }
     }
@@ -127,7 +154,9 @@ pub struct ConnectionView {
     name: String,
     #[schema(example = "https://example.atlassian.net")]
     site: String,
-    login: String,
+    /// None for OpenProject.
+    #[schema(required = true)]
+    login: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     version: i64,
@@ -135,12 +164,13 @@ pub struct ConnectionView {
 
 impl From<Connection> for ConnectionView {
     fn from(connection: Connection) -> Self {
+        let system = system_view(&connection.system);
         Self {
             id: connection.id,
-            system: SystemView::Jira,
+            system,
             name: connection.name,
             site: connection.site,
-            login: connection.login,
+            login: (system == SystemView::Jira).then_some(connection.login),
             created_at: connection.created_at,
             version: connection.version,
         }
@@ -224,7 +254,7 @@ pub async fn list_connections(mut tx: TenantTx) -> Result<ApiJson<ConnectionList
             ("ETag" = String, description = "Version of the connection"),
             ("Location" = String, description = "URL of the connection"),
         )),
-        (status = 400, description = "`validation_failed` (`name`, `site`, `login`, `token`) or invalid JSON", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed` (`system`, `name`, `site`, `login`, `token`) or invalid JSON", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 409, description = "`idempotency_key.in_flight`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -253,12 +283,11 @@ pub async fn create_connection(
         .cipher
         .encrypt(id.as_bytes(), token.as_bytes())
         .map_err(|e| Problem::internal(&e))?;
-    let SystemView::Jira = body.system;
     let secret = Encrypted {
         ciphertext: &ciphertext,
         nonce: &nonce,
     };
-    let created = repo::create_connection(&mut tx, id, System::Jira, &fields(&input), secret).await?;
+    let created = repo::create_connection(&mut tx, id, body.system.into(), &fields(&input), secret).await?;
     let version = created.version;
     tracing::info!(target: "audit", actor = %tx.account_id(), connection = %id, site = %created.site, "import connection added");
     let view = ConnectionView::from(created);
@@ -331,7 +360,7 @@ pub async fn read_connection(
         (status = 200, description = "The updated connection", body = ConnectionView, headers(
             ("ETag" = String, description = "New version of the connection"),
         )),
-        (status = 400, description = "`validation_failed` (`name`, `site`, `login`, `token`) or invalid JSON", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed` (`system`, `name`, `site`, `login`, `token`) or invalid JSON", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such connection in this tenant", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -355,6 +384,9 @@ pub async fn update_connection(
         .is_some_and(|versions| !versions.contains(&current.version))
     {
         return Err(Problem::new(ErrorCode::PreconditionFailed));
+    }
+    if system_view(&current.system) != body.system {
+        return Err(Problem::validation(vec![FieldError::new("system", "immutable")]));
     }
     let moved = current.site != input.site || current.login != input.login;
     input
@@ -462,7 +494,8 @@ pub async fn source_projects(
     let token = String::from_utf8(token).map_err(|e| Problem::internal(&e))?;
     let http =
         infra::http_client::HttpClient::new(state.imports.outbound()).map_err(|e| Problem::internal(&e))?;
-    let source = Source::new(System::Jira, http, &connection.site, &connection.login, &token);
+    let system = system_view(&connection.system).into();
+    let source = Source::new(system, http, &connection.site, &connection.login, &token);
     let account = source.account().await.map_err(|e| source_problem(&e))?;
     let projects = source.projects().await.map_err(|e| source_problem(&e))?;
     Ok(ApiJson(SourceProjectList {
@@ -637,7 +670,7 @@ async fn views(tx: &mut TenantTx, imports: Vec<Import>) -> Result<Vec<ImportView
         .into_iter()
         .map(|import| ImportView {
             id: import.id,
-            system: SystemView::Jira,
+            system: system_view(&import.system),
             connection_id: import.connection_id,
             requested_by: import.requested_by.and_then(|id| names.get(&id).cloned()),
             state: import.state.into(),

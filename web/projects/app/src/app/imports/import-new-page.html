@@ -56,7 +56,7 @@
           <li class="connection">
             <div class="connection-text">
               <span class="connection-name">{{ item.name }}</span>
-              <span class="secondary">{{ item.site }} · {{ item.login }}</span>
+              <span class="secondary">{{ systemName(item.system) }} · {{ item.site }}{{ item.login ? ' · ' + item.login : '' }}</span>
             </div>
             <button
               matButton="tonal"

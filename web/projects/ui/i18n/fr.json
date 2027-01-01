@@ -4907,7 +4907,7 @@
     "start": "Lancer l’import",
     "remap": "Modifier la correspondance",
     "list": {
-      "intro": "Reprenez les projets et les tickets d’un site Jira Cloud. Rien n’est créé avant que vous ayez vérifié ce que fait l’import.",
+      "intro": "Reprenez les projets et les tickets d’un site Jira Cloud ou d’une instance OpenProject. Rien n’est créé avant que vous ayez vérifié ce que fait l’import.",
       "new": "Nouvel import",
       "empty": "Aucun import",
       "emptyHint": "Les imports de l’organisation apparaissent ici.",
@@ -4940,7 +4940,7 @@
     },
     "source": {
       "title": "Choisissez la source",
-      "intro": "L’import lit ce que le compte de la connexion voit dans Jira. La connexion est testée avant de continuer.",
+      "intro": "L’import lit ce que voit le compte de la connexion. La connexion est testée avant de continuer.",
       "connections": "Connexions",
       "none": "Aucune connexion pour l’instant : ajoutez-en une.",
       "use": "Utiliser",
@@ -4952,14 +4952,17 @@
     "connection": {
       "add": "Ajouter une connexion",
       "edit": "Modifier la connexion",
+      "system": "Outil",
       "name": "Nom",
       "nameHint": "Pour la reconnaître ici",
       "site": "Adresse du site",
       "siteHint": "Par exemple https://exemple.atlassian.net",
+      "siteHintOpenProject": "Par exemple https://openproject.exemple.com",
       "login": "Email du compte Atlassian",
       "loginHint": "Un compte qui voit les projets à importer",
       "token": "Jeton d’API",
       "tokenHint": "Créé dans les paramètres de sécurité du compte Atlassian. Stocké chiffré, jamais réaffiché.",
+      "tokenHintOpenProject": "Créé dans OpenProject, dans les jetons d’accès d’un compte qui voit les projets à importer. Stocké chiffré, jamais réaffiché.",
       "tokenKeep": "Laissez vide pour garder l’actuel. Obligatoire si le site ou le compte change.",
       "save": "Enregistrer et tester",
       "delete": {
@@ -4972,7 +4975,7 @@
       "title": "Choisissez les projets",
       "signedIn": "{{ name }} : connecté en tant que {{ account }}.",
       "none": "Aucun projet",
-      "noneHint": "Ce compte ne voit aucun projet : utilisez un autre compte, ou donnez-lui accès dans Jira.",
+      "noneHint": "Ce compte ne voit aucun projet : utilisez un autre compte, ou donnez-lui accès dans la source.",
       "filter": "Filtrer par nom ou par clé",
       "noMatch": "Aucun projet ne correspond.",
       "chosen": "Sélectionnés : {{ n }} sur {{ max }} au plus",
@@ -5104,7 +5107,7 @@
     "reason": {
       "unauthorized": "La source refuse le compte ou son jeton : modifiez la connexion.",
       "not_found": "Rien n’a été trouvé à cette adresse, ou le compte ne voit plus le projet.",
-      "address_refused": "Cette adresse n’est pas autorisée : le site doit être public, en HTTPS.",
+      "address_refused": "Cette adresse n’est pas autorisée : le site doit être public, en HTTPS, sauf si l’exploitant du service en autorise d’autres.",
       "busy": "La source reçoit trop de requêtes : réessayez plus tard.",
       "unavailable": "La source ne répond pas : réessayez plus tard.",
       "unexpected_answer": "La source a répondu de façon inattendue : vérifiez l’adresse du site.",

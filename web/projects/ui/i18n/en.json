@@ -4907,7 +4907,7 @@
     "start": "Start the import",
     "remap": "Change the mapping",
     "list": {
-      "intro": "Bring in the projects and tickets of a Jira Cloud site. Nothing is created before you have checked what the import does.",
+      "intro": "Bring in the projects and tickets of a Jira Cloud site or an OpenProject instance. Nothing is created before you have checked what the import does.",
       "new": "New import",
       "empty": "No import",
       "emptyHint": "The imports of the organization appear here.",
@@ -4940,7 +4940,7 @@
     },
     "source": {
       "title": "Choose the source",
-      "intro": "The import reads what the account of the connection sees in Jira. The connection is tested before you go on.",
+      "intro": "The import reads what the account of the connection sees. The connection is tested before you go on.",
       "connections": "Connections",
       "none": "No connection yet: add one.",
       "use": "Use",
@@ -4952,14 +4952,17 @@
     "connection": {
       "add": "Add a connection",
       "edit": "Change the connection",
+      "system": "Tool",
       "name": "Name",
       "nameHint": "To recognize it here",
       "site": "Address of the site",
       "siteHint": "For example https://example.atlassian.net",
+      "siteHintOpenProject": "For example https://openproject.example.com",
       "login": "Email of the Atlassian account",
       "loginHint": "An account that sees the projects to import",
       "token": "API token",
       "tokenHint": "Created in the security settings of the Atlassian account. Stored encrypted, never shown again.",
+      "tokenHintOpenProject": "Created in OpenProject, in the access tokens of an account that sees the projects to import. Stored encrypted, never shown again.",
       "tokenKeep": "Leave empty to keep the current one. Required if the site or the account changes.",
       "save": "Save and test",
       "delete": {
@@ -4972,7 +4975,7 @@
       "title": "Choose the projects",
       "signedIn": "{{ name }}: signed in as {{ account }}.",
       "none": "No project",
-      "noneHint": "This account sees no project: use another account, or give it access in Jira.",
+      "noneHint": "This account sees no project: use another account, or give it access in the source.",
       "filter": "Filter by name or key",
       "noMatch": "No project matches.",
       "chosen": "Selected: {{ n }} of {{ max }} at most",
@@ -5104,7 +5107,7 @@
     "reason": {
       "unauthorized": "The source refuses the account or its token: change the connection.",
       "not_found": "Nothing was found at this address, or the account no longer sees the project.",
-      "address_refused": "This address is not allowed: the site must be public, over HTTPS.",
+      "address_refused": "This address is not allowed: the site must be public, over HTTPS, unless whoever runs this service allows others.",
       "busy": "The source receives too many requests: try again later.",
       "unavailable": "The source does not answer: try again later.",
       "unexpected_answer": "The source answered something unexpected: check the address of the site.",

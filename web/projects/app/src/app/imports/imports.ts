@@ -1,4 +1,13 @@
-import { Import, ImportFinding, ImportState } from 'ui';
+import { Import, ImportFinding, ImportState, ImportSystem } from 'ui';
+
+/** The tools projects are imported from: proper names, never translated. */
+const SYSTEM_NAMES: Readonly<Record<ImportSystem, string>> = { jira: 'Jira', openproject: 'OpenProject' };
+export const IMPORT_SYSTEMS = Object.keys(SYSTEM_NAMES) as readonly ImportSystem[];
+
+/** The name of the tool `system`, as stored if it is another one. */
+export function systemName(system: string): string {
+  return (SYSTEM_NAMES as Readonly<Record<string, string>>)[system] ?? system;
+}
 
 /** How often an import is read again while the worker has it. */
 export const IMPORT_POLL_MS = 3_000;

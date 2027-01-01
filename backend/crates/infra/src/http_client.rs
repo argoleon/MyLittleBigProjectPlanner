@@ -2,7 +2,7 @@
 //! sources of imports).
 //!
 //! rustls with ring and the system's certificates. Redirects are never
-//! followed, answers are bounded in time and size, and plain HTTP is refused
+//! followed, but to the storage of a file and without credentials; answers are bounded in time and size, and plain HTTP is refused
 //! unless the configuration allows it (development and tests only): the URLs
 //! come from tenant admins. For the same reason, the addresses of the internal
 //! network are refused unless allowed, at the moment of the connection: what
@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::{Bytes, Incoming};
-use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue, RETRY_AFTER};
+use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue, LOCATION, RETRY_AFTER};
 use hyper::{Method, Request, Response, StatusCode, Uri};
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::Client;
@@ -155,6 +155,17 @@ impl Service<Name> for Resolver {
     }
 }
 
+/// Where `response`, to a request of `url`, redirects, when it is another
+/// site: on the same one, it would be a page to sign in.
+fn elsewhere<B>(url: &str, response: &Response<B>) -> Option<url::Url> {
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let from = url::Url::parse(url).ok()?;
+    let to = from.join(response.headers().get(LOCATION)?.to_str().ok()?).ok()?;
+    (to.origin() != from.origin()).then_some(to)
+}
+
 /// A client of external HTTPS services.
 #[derive(Clone)]
 pub struct HttpClient {
@@ -278,10 +289,38 @@ impl HttpClient {
             .page_request(Method::GET, url, authorization, "*/*")?
             .body(Full::new(Bytes::new()))
             .map_err(|e| HttpError::Request(e.to_string()))?;
-        let response = tokio::time::timeout(PAGE_TIMEOUT, self.client.request(request))
+        Self::file_of(self.open(request).await?).await
+    }
+
+    /// [`Self::get_file`], from a source that may keep its files in a
+    /// storage of its own: one redirect to another site is followed, without
+    /// the credentials, under the same rules on addresses.
+    pub async fn get_stored_file(&self, url: &str, authorization: &str) -> Result<Incoming, HttpError> {
+        let request = self
+            .page_request(Method::GET, url, authorization, "*/*")?
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        let response = self.open(request).await?;
+        let Some(storage) = elsewhere(url, &response) else {
+            return Self::file_of(response).await;
+        };
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(self.uri(storage.as_str())?)
+            .header(ACCEPT, "*/*")
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        Self::file_of(self.open(request).await?).await
+    }
+
+    async fn open(&self, request: Request<Full<Bytes>>) -> Result<Response<Incoming>, HttpError> {
+        tokio::time::timeout(PAGE_TIMEOUT, self.client.request(request))
             .await
             .map_err(|_| HttpError::Timeout)?
-            .map_err(|e| HttpError::Request(e.to_string()))?;
+            .map_err(|e| HttpError::Request(e.to_string()))
+    }
+
+    async fn file_of(response: Response<Incoming>) -> Result<Incoming, HttpError> {
         if response.status() == StatusCode::OK {
             Ok(response.into_body())
         } else {
@@ -409,6 +448,30 @@ mod tests {
         }
         assert!(!private.refuses("10.1.2.3".parse().unwrap()));
         assert!(!LOCAL.refuses("127.0.0.1".parse().unwrap()));
+    }
+
+    #[test]
+    fn a_file_is_only_looked_for_on_another_site() {
+        let url = "https://source.test/api/file/1";
+        let to = |status: u16, location: &str| {
+            let answer = Response::builder()
+                .status(status)
+                .header(LOCATION, location)
+                .body(())
+                .unwrap();
+            elsewhere(url, &answer).map(String::from)
+        };
+        let stored = "https://storage.test/a?signature=b";
+        assert_eq!(to(302, stored).as_deref(), Some(stored));
+        assert_eq!(to(200, stored), None);
+        for here in [
+            "/login",
+            "https://source.test/login",
+            "https://source.test:443/a",
+            "https://",
+        ] {
+            assert_eq!(to(302, here), None, "{here}");
+        }
     }
 
     #[tokio::test]

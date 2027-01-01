@@ -200,22 +200,29 @@ The **Quotas** tab shows the limits in force: API requests per minute (for all t
 
 ## Import
 
-The **Import** tab brings the projects and tickets of a Jira Cloud site into the organization. Nothing is created before you start the import at the last step, and you can leave the page at any time: the import is found again in the tab.
+The **Import** tab brings the projects and tickets of a Jira Cloud site or an OpenProject instance into the organization. Nothing is created before you start the import at the last step, and you can leave the page at any time: the import is found again in the tab.
 
-1. Select **New import**, then **Add a connection**: the address of the site, the email of an Atlassian account and one of its API tokens, created in the security settings of that account. The import reads what this account sees. **Save and test** lists the projects it reads.
+1. Select **New import**, then **Add a connection**, and choose the tool. For **Jira**: the address of the site, the email of an Atlassian account and one of its API tokens, created in the security settings of that account. For **OpenProject**: the address and an API token, created in the access tokens of an account. The import reads what this account sees. **Save and test** lists the projects it reads.
 2. Choose the projects (20 at most), then **Read the tickets**.
 3. Check the mapping:
    - the **Project configuration** the imported projects use;
    - where each project goes: **A new project**, where the tickets keep their numbers, or **An existing project** of that configuration, where they are numbered after its own;
    - the equivalent of each type and each status, all required;
    - what each field becomes: an existing field, the start date, or **Create this field**. A field to create is added to the configuration, which is then published: it appears in all its projects. Publish or discard the draft of the configuration first;
-   - the priorities, and the members the people of Jira are. No account is created for someone without a member.
+   - the priorities, and the members the people of the source are. No account is created for someone without a member.
 4. **Save and check** shows what the import will do: the tickets and links to create, the tickets left out, and what cannot be represented. Go back with **Change the mapping** as often as needed.
 5. **Start the import**. Nobody is notified. At the end, the report gives what was created and links to the projects.
 
-The tickets come with their current state, description, fields, parent and links, not their past history. Their page shows their Jira key, with a link to the original.
+The tickets come with their current state, description, fields, parent and links, not their past history. Their page shows their key at the source, with a link to the original.
 
-Their comments, time entries and files follow, with their original author and date. Someone without a member here is shown by name, followed by "(no account)". Comments are **Internal**, except those the requester saw in a service project of Jira, which are **Public (portal)**. The report lists the comments and time kept for some people in Jira: here, everyone who sees the ticket sees them. Files are copied last, and each can be downloaded once the antivirus has scanned it. A file that is too large, or beyond the storage quota, is left out and listed in the report.
+Their comments, time entries and files follow, with their original author and date. Someone without a member here is shown by name, followed by "(no account)". Comments are **Internal**, except those the requester saw in a service project of Jira, which are **Public (portal)**. The report lists the comments and time kept for some people at the source, internal comments of OpenProject included: here, everyone who sees the ticket sees them. Files are copied last, and each can be downloaded once the antivirus has scanned it. A file that is too large, or beyond the storage quota, is left out and listed in the report.
+
+With OpenProject:
+
+- The work packages of subprojects are not read with their parent project: choose each of them.
+- The hierarchy follows the parent types your configuration allows. OpenProject accepts any, such as a task under a feature: allow it in the issue types of the configuration first, or the ticket is created without its parent, as the report says.
+- "Follows" and "precedes" become dependencies, with their lag. "Includes" and "part of" have no equivalent: they become simple links, listed in the report.
+- An account that does not see the time of a project imports none.
 
 An import that stops says why: a token refused, a source that does not answer, a configuration that changed. Once the cause is fixed, select **Resume**: it goes on where it stopped and creates nothing twice. An unfinished import left untouched for 30 days is deleted.
 

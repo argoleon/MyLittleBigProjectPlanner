@@ -7,5 +7,6 @@ import { ImportSystem } from './import-system';
  * Each possible value of `ImportSystem`
  */
 export const IMPORT_SYSTEM: ImportSystem[] = [
-  'jira'
+  'jira',
+  'openproject'
 ];

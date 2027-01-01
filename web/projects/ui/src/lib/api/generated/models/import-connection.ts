@@ -9,7 +9,11 @@ import { ImportSystem } from '../models/import-system';
 export interface ImportConnection {
   createdAt: string;
   id: string;
-  login: string;
+
+  /**
+   * None for OpenProject.
+   */
+  login: (string | null);
   name: string;
   site: string;
   system: ImportSystem;

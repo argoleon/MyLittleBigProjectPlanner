@@ -169,6 +169,23 @@ test('an admin imports a Jira project', async ({ page }) => {
   await expect(page.getByRole('link', { name: 'Support', exact: true })).toHaveAttribute('href', '/nodes/n1');
 });
 
+test('an admin connects OpenProject with a token only', async ({ page }) => {
+  await mockImports(page);
+  await page.goto('/admin/import/new');
+  await page.getByRole('button', { name: 'Add a connection' }).click();
+  await page.getByRole('combobox', { name: 'Tool' }).click();
+  await page.getByRole('option', { name: 'OpenProject' }).click();
+  await expect(page.getByLabel('Email of the Atlassian account')).toHaveCount(0);
+  await page.getByLabel('Name').fill('Our OpenProject');
+  await page.getByLabel('Address of the site').fill('https://op.example');
+  await page.getByLabel('API token').fill('a-token');
+  expect(await accessibilityViolations(page), 'connection').toEqual([]);
+  const created = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith('/import-connections'));
+  await page.getByRole('button', { name: 'Save and test' }).click();
+  expect((await created).postDataJSON()).toEqual({ system: 'openproject', name: 'Our OpenProject', site: 'https://op.example', token: 'a-token' });
+  await expect(page.getByRole('checkbox', { name: 'Support (SUP)' })).toBeVisible();
+});
+
 for (const [theme, language] of [['light', 'fr'], ['dark', 'en']] as const) {
   test.describe(`accessibility (${theme}, ${language})`, () => {
     test.use({ theme, language });

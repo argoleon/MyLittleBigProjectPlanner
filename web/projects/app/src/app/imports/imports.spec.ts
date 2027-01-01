@@ -15,7 +15,7 @@ import { ImportNewPage } from './import-new-page';
 import { ImportPage } from './import-page';
 import { IMPORT_POLL_MS, canGiveUp, isRunning, lossKey, reasonKey } from './imports';
 import { ImportsTab } from './imports-tab';
-import { adaptStatuses, controlsByPath, fieldMapping, fieldValue, mappingForm, mappingInput, startingMapping } from './mapping-form';
+import { adaptStatuses, controlsByPath, fieldMapping, fieldValue, mappingForm, mappingInput, projectKey, startingMapping } from './mapping-form';
 
 const IMPORTS = '/api/v1/imports';
 const CONNECTIONS = '/api/v1/import-connections';
@@ -283,6 +283,20 @@ describe('mapping form', () => {
   });
 });
 
+describe('projectKey', () => {
+  it('makes a valid key of the name a project has at its source', () => {
+    for (const [given, expected] of [
+      ['SUP', 'SUP'],
+      ['web-shop', 'WEBSHOP'],
+      ['2026-été_mobile-app', 'ETEMOBILEA'],
+      ['x', ''],
+      ['123', ''],
+    ]) {
+      expect(projectKey(given)).toBe(expected);
+    }
+  });
+});
+
 describe('ImportsTab', () => {
   it('lists the imports and follows the one under way', async () => {
     const { answer, show, text, poll } = setup();
@@ -387,6 +401,38 @@ describe('ImportNewPage', () => {
     expect(text(page.querySelector('ui-empty-state'))).toContain('This account sees no project');
     await click(button(page, 'Back'));
     expect(text(page)).toContain('Support Jira');
+  });
+
+  it('asks only for a token with OpenProject, and keeps the tool of a connection', async () => {
+    const { answer, show, text, click, button, type, field, pick, dialog } = setup();
+    const page = await show(ImportNewPage);
+    await answer('GET', CONNECTIONS, { items: [] });
+    await click(button(page, 'Add a connection'));
+    expect(text(dialog())).toContain('Created in the security settings of the Atlassian account');
+    await pick(dialog(), 'Tool', 'OpenProject');
+    expect(text(dialog())).not.toContain('Email of the Atlassian account');
+    expect(text(dialog())).toContain('Created in OpenProject');
+    expect(await axeViolations(dialog())).toEqual([]);
+    const [name, site, token] = Array.from(dialog().querySelectorAll('input'));
+    await type(name, 'Our OpenProject');
+    await type(site, 'https://op.example');
+    await type(token, 'a-token');
+    await click(button(dialog(), 'Save and test'));
+    const created: ImportConnection = { ...CONNECTION, system: 'openproject', name: 'Our OpenProject', site: 'https://op.example', login: null };
+    const sent = await answer('POST', CONNECTIONS, created, 201);
+    expect(sent.body).toEqual({ system: 'openproject', name: 'Our OpenProject', site: 'https://op.example', token: 'a-token' });
+    await answer('GET', `${CONNECTIONS}/c1/projects`, { account: 'Ana Silva', items: [] });
+    await answer('GET', CONNECTIONS, { items: [created] });
+    await click(button(page, 'Back'));
+    expect(text(page.querySelector('.connection'))).toContain('OpenProject · https://op.example');
+
+    await click(page.querySelector('button[aria-label="Change Our OpenProject"]'));
+    expect(field(dialog(), 'Tool').querySelector('mat-select')!.getAttribute('aria-disabled')).toBe('true');
+    await click(button(dialog(), 'Save and test'));
+    const saved = await answer('PUT', `${CONNECTIONS}/c1`, created);
+    expect(saved.body).toEqual({ system: 'openproject', name: 'Our OpenProject', site: 'https://op.example' });
+    await answer('GET', `${CONNECTIONS}/c1/projects`, { account: 'Ana Silva', items: [] });
+    await answer('GET', CONNECTIONS, { items: [created] });
   });
 
   it('deletes a connection once confirmed', async () => {

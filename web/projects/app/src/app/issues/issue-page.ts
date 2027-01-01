@@ -29,6 +29,7 @@ import {
   listMyNodePermissions,
 } from 'ui';
 
+import { systemName } from '../imports/imports';
 import type { EditOutcome } from './issue-edit-dialog';
 import { IssueActivity } from './issue-activity';
 import { IssueAssignments } from './issue-assignments';
@@ -94,6 +95,7 @@ export class IssuePage {
   private readonly router = inject(Router);
 
   protected readonly chipCategory = chipCategory;
+  protected readonly systemName = systemName;
   /** The number of comments, for their tab's label. */
   protected readonly commentCount = signal(0);
   /** The time spent on the ticket in minutes (L10-US01), for its tab's label and the details. */

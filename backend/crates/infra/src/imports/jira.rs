@@ -21,7 +21,7 @@ use time::format_description::well_known::Rfc3339;
 
 use super::adf;
 use super::docs::{CommentDoc, FileDoc, LinkDoc, TicketDoc, WorkDoc, merge};
-use super::source::{Page, ReadTicket, SourceError, SourceProject};
+use super::source::{Page, ReadTicket, SourceError, SourceProject, checked, query, source_error};
 use crate::http_client::{HttpClient, HttpError};
 
 /// Tickets asked per page.
@@ -141,45 +141,6 @@ struct IssueBean {
     id: String,
     key: String,
     fields: BTreeMap<String, Value>,
-}
-
-fn source_error(err: HttpError) -> SourceError {
-    match err {
-        HttpError::Status {
-            status: 401 | 403, ..
-        } => SourceError::Unauthorized,
-        HttpError::Status { status: 404, .. } => SourceError::NotFound,
-        HttpError::Status {
-            status: 429,
-            retry_after,
-            ..
-        } => SourceError::Busy(retry_after),
-        HttpError::Status {
-            status: 500..,
-            retry_after,
-            ..
-        } => SourceError::Unavailable(retry_after),
-        HttpError::Status { status, body, .. } => SourceError::Refused(format!("{status}: {body}")),
-        HttpError::Timeout | HttpError::Request(_) => SourceError::Unavailable(None),
-        HttpError::PrivateAddress(_) | HttpError::PlainHttp(_) | HttpError::Url(_) => SourceError::Address,
-        HttpError::Tls(e) | HttpError::Body(e) => SourceError::Answer(e),
-    }
-}
-
-/// An id of Jira (a project, a ticket, a file), as a query or a path takes
-/// it: digits, nothing to escape.
-fn checked(id: &str) -> Result<&str, SourceError> {
-    if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
-        Ok(id)
-    } else {
-        Err(SourceError::NotFound)
-    }
-}
-
-fn query(pairs: &[(&str, &str)]) -> String {
-    url::form_urlencoded::Serializer::new(String::new())
-        .extend_pairs(pairs)
-        .finish()
 }
 
 impl Jira {
@@ -652,6 +613,7 @@ fn ticket(issue: &IssueBean, metas: &[FieldBean]) -> Result<(ReadTicket, Catalog
                 outward: outward.is_some(),
                 external_id: str_of(other, "id")?.to_owned(),
                 external_key: str_of(other, "key")?.to_owned(),
+                lag: 0,
             })
         })
         .collect();
