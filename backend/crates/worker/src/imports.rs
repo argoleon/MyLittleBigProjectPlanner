@@ -14,9 +14,9 @@ use infra::crypto::SecretCipher;
 use infra::http_client::HttpClient;
 use infra::imports::content::{self, CopyError, Room, ToCopy};
 use infra::imports::docs::{ReportDoc, merge};
-use infra::imports::plan::{self, PlanError, Planner};
+use infra::imports::plan::{self, Done, PlanError, Planner};
 use infra::imports::source::{Metadata, Source, SourceError, System};
-use infra::imports::{self as repo, Claimed, Import, MAX_ATTEMPTS};
+use infra::imports::{self as repo, Claimed, Import, MAX_ATTEMPTS, update};
 use infra::sqlx::{PgPool, Postgres, Transaction};
 use infra::storage::{Storage, StorageError};
 use tokio_util::sync::CancellationToken;
@@ -283,7 +283,7 @@ impl Importer {
         if import.total_count == 0 {
             let mut total = 0;
             for project in &projects {
-                total += source.count(&project.external_id).await?;
+                total += source.count(&project.external_id, project.since).await?;
             }
             let mut tx = self.step(claimed).await?;
             repo::set_total(&mut tx, claimed.id, total).await?;
@@ -311,7 +311,7 @@ impl Importer {
         let mut cursor = project.cursor.clone();
         loop {
             let page = match source
-                .page(&project.external_id, cursor.as_deref(), metadata)
+                .page(&project.external_id, cursor.as_deref(), project.since, metadata)
                 .await
             {
                 // Its tickets already stored are replaced, not added.
@@ -359,7 +359,24 @@ impl Importer {
             let Some(last) = items.last() else { break };
             after = Some((last.depth, last.number, last.id));
             for (item, (prepared, mut findings)) in items.iter().zip(planner.prepare(&items, &mut refused)) {
-                if prepared.is_some() {
+                let mut follows = prepared.is_some();
+                let done = match (&item.existing, prepared) {
+                    (Some(known), prepared) if import.previous_id.is_some() => {
+                        let prepared = prepared.as_ref();
+                        let update =
+                            update::compare(&mut tx, &planner, import, item, known, prepared, findings)
+                                .await?;
+                        findings = update.findings;
+                        follows = update.follows;
+                        update.done
+                    }
+                    (_, Some(_)) => {
+                        findings.extend(planner.foresee_number(&mut tx, item).await?);
+                        Done::Created
+                    }
+                    (_, None) => Done::Skipped,
+                };
+                if follows {
                     let (ready, losses) = content::prepare(&planner, item);
                     findings.extend(losses);
                     report.comments += ready.comments();
@@ -371,10 +388,9 @@ impl Importer {
                         findings.extend(losses);
                     }
                 }
-                plan::count(&mut report, prepared.is_some(), &findings, &item.external_key);
+                plan::count(&mut report, done, &findings, &item.external_key);
             }
-            let done = i32::try_from(report.created + report.skipped).unwrap_or(i32::MAX);
-            repo::set_progress(&mut tx, claimed.id, done, &report).await?;
+            repo::set_progress(&mut tx, claimed.id, report.handled(), &report).await?;
             tx.commit().await?;
         }
         // The links once every refused ticket is known.
@@ -385,7 +401,8 @@ impl Importer {
             let Some(last) = items.last() else { break };
             after = Some((last.depth, last.number, last.id));
             for item in &items {
-                if item.existing.is_some() || refused.contains(&item.external_id) {
+                let known = item.existing.is_some() && import.previous_id.is_none();
+                if known || refused.contains(&item.external_id) {
                     continue;
                 }
                 for finding in plan::foresee_links(&mut tx, import, item, &refused).await? {
@@ -428,6 +445,8 @@ impl Importer {
             import = %claimed.id,
             tenant = %claimed.tenant_id,
             created = report.created,
+            updated = report.updated,
+            conflicts = report.conflicts,
             skipped = report.skipped,
             files = report.files,
             "import completed"
@@ -455,24 +474,40 @@ impl Importer {
         let planner = Planner::load(&mut tx, import).await?;
         let mut report = self.report(&mut tx, claimed).await?;
         for (item, (prepared, mut findings)) in items.iter().zip(planner.prepare_to_write(&items)) {
-            let issue = match &prepared {
-                Some(prepared) => {
-                    let issue = planner.write(&mut tx, import, item, prepared).await?;
-                    let (ready, losses) = content::prepare(&planner, item);
-                    content::write(&mut tx, import, item, issue, &ready).await?;
-                    findings.extend(losses);
-                    report.comments += ready.comments();
-                    report.time_entries += ready.time_entries();
-                    report.files_left += ready.files();
-                    Some(issue)
+            let (done, issue) = match (&item.existing, prepared) {
+                (Some(known), prepared) if import.previous_id.is_some() => {
+                    let prepared = prepared.as_ref();
+                    let update =
+                        update::compare(&mut tx, &planner, import, item, known, prepared, findings).await?;
+                    update::apply(&mut tx, &planner, import, item, known, &update).await?;
+                    findings = update.findings;
+                    (update.done, update.follows.then_some(known.issue_id))
                 }
-                None => None,
+                (_, Some(prepared)) => {
+                    let (issue, lost) = planner.write(&mut tx, import, item, &prepared).await?;
+                    findings.extend(lost);
+                    (Done::Created, Some(issue))
+                }
+                (known, None) => {
+                    // Running this import again brings what it leaves.
+                    if let Some(known) = known {
+                        repo::mark_behind(&mut tx, item, known.issue_id).await?;
+                    }
+                    (Done::Skipped, None)
+                }
             };
+            if let Some(issue) = issue {
+                let (ready, losses) = content::prepare(&planner, item);
+                content::write(&mut tx, import, item, issue, &ready).await?;
+                findings.extend(losses);
+                report.comments += ready.comments();
+                report.time_entries += ready.time_entries();
+                report.files_left += ready.files();
+            }
             repo::mark_written(&mut tx, item.id, issue).await?;
-            plan::count(&mut report, issue.is_some(), &findings, &item.external_key);
+            plan::count(&mut report, done, &findings, &item.external_key);
         }
-        let done = i32::try_from(report.created + report.skipped).unwrap_or(i32::MAX);
-        repo::set_progress(&mut tx, claimed.id, done, &report).await?;
+        repo::set_progress(&mut tx, claimed.id, report.handled(), &report).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -480,7 +515,7 @@ impl Importer {
     /// Creates the links of the next tickets; `false` when none is left.
     async fn link_batch(&self, claimed: &Claimed, import: &Import) -> Result<bool, RunError> {
         let mut tx = self.step(claimed).await?;
-        let tickets = repo::to_link(&mut tx, claimed.id, BATCH).await?;
+        let tickets = repo::to_link(&mut tx, import, BATCH).await?;
         if tickets.is_empty() {
             return Ok(false);
         }
@@ -494,8 +529,7 @@ impl Importer {
         }
         let ids: Vec<_> = tickets.iter().map(|t| t.id).collect();
         repo::mark_linked(&mut tx, &ids).await?;
-        let done = i32::try_from(report.created + report.skipped).unwrap_or(i32::MAX);
-        repo::set_progress(&mut tx, claimed.id, done, &report).await?;
+        repo::set_progress(&mut tx, claimed.id, report.handled(), &report).await?;
         tx.commit().await?;
         Ok(true)
     }
@@ -578,14 +612,13 @@ impl Importer {
         if expected {
             match outcome {
                 Ok(size) => {
-                    content::attach(&mut tx, file, size, object).await?;
+                    content::attach(&mut tx, claimed.id, file, size, object).await?;
                     report.files += 1;
                 }
                 Err(loss) => report.add(&Finding::new(loss, file.name.clone()), &file.external_key),
             }
         }
-        let done = i32::try_from(report.created + report.skipped).unwrap_or(i32::MAX);
-        repo::set_progress(&mut tx, claimed.id, done, &report).await?;
+        repo::set_progress(&mut tx, claimed.id, report.handled(), &report).await?;
         tx.commit().await?;
         Ok(expected && outcome.is_ok())
     }

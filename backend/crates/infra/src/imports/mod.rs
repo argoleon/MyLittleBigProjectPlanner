@@ -7,6 +7,7 @@
 //! - [`docs`]: what is stored as JSON;
 //! - [`content`]: the comments, time and files of the tickets;
 //! - [`plan`]: what the tickets become, and their creation;
+//! - [`update`]: what an import run again does of those already here;
 //! - here, the rows. The worker runs the imports (`worker::imports`).
 
 pub mod adf;
@@ -17,10 +18,13 @@ mod markdown;
 pub mod openproject;
 pub mod plan;
 pub mod source;
+pub mod update;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
-use domain::import::{Catalog, State};
+use domain::import::{Catalog, ConflictRule, State};
+use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnection, PgPool};
 use sqlx::types::Json;
 use time::OffsetDateTime;
@@ -209,6 +213,9 @@ pub struct Import {
     pub created_at: OffsetDateTime,
     pub completed_at: Option<OffsetDateTime>,
     pub version: i64,
+    /// The completed import this one runs again.
+    pub previous_id: Option<Uuid>,
+    pub conflict_rule: ConflictRule,
 }
 
 impl Import {
@@ -236,6 +243,8 @@ struct ImportRow {
     created_at: OffsetDateTime,
     completed_at: Option<OffsetDateTime>,
     version: i64,
+    previous_id: Option<Uuid>,
+    conflict_rule: String,
 }
 
 impl From<ImportRow> for Import {
@@ -256,6 +265,8 @@ impl From<ImportRow> for Import {
             created_at: row.created_at,
             completed_at: row.completed_at,
             version: row.version,
+            previous_id: row.previous_id,
+            conflict_rule: ConflictRule::parse(&row.conflict_rule).unwrap_or_default(),
         }
     }
 }
@@ -274,6 +285,12 @@ pub struct ImportProject {
     /// The existing project, or the one created.
     pub project_id: Option<Uuid>,
     pub creates_project: bool,
+    /// Where an earlier import left it: only what changed since is read, and
+    /// it goes to the same project.
+    pub since: Option<OffsetDateTime>,
+    /// Its new tickets keep their numbers in the existing project, which an
+    /// import created.
+    pub keeps_numbers: bool,
 }
 
 /// Asks for an import of `projects` from the connection `from`: the worker
@@ -317,13 +334,89 @@ pub async fn create(
     Ok(())
 }
 
+/// How far back a source is read again before the last import started: its
+/// clock and ours may differ.
+const CLOCK_MARGIN_MINUTES: i32 = 10;
+
+/// Asks for the completed import `previous` again, from the connection
+/// `from`: the same projects, configuration and mapping, for what changed
+/// since. `false` if another one of this site is under way.
+pub async fn create_again(
+    conn: &mut PgConnection,
+    id: Uuid,
+    previous: &Import,
+    from: &Connection,
+    requested_by: Uuid,
+) -> Result<bool, sqlx::Error> {
+    let created = sqlx::query!(
+        r#"
+        INSERT INTO data_import (id, tenant_id, connection_id, system, site, requested_by, config_id, catalog, mapping,
+                                 previous_id, conflict_rule)
+        SELECT $1, app_current_tenant(), $3, system, site, $4, config_id, catalog, mapping, id, conflict_rule
+        FROM data_import WHERE id = $2
+        ON CONFLICT (tenant_id, system, site) WHERE previous_id IS NOT NULL AND state <> 'completed' DO NOTHING
+        "#,
+        id,
+        previous.id,
+        from.id,
+        requested_by
+    )
+    .execute(&mut *conn)
+    .await?;
+    if created.rows_affected() == 0 {
+        return Ok(false);
+    }
+    // From its start, or from the oldest change seen and not brought. A
+    // project deleted here since is read as a new one.
+    for project in projects(conn, previous.id).await? {
+        sqlx::query!(
+            r#"
+        INSERT INTO data_import_project (id, tenant_id, import_id, position, external_id, external_key, name,
+                                         project_id, creates_project, keeps_numbers, target_key, target_name, since)
+        SELECT $7, app_current_tenant(), $1, p.position, p.external_id, p.external_key, p.name,
+               p.project_id, p.project_id IS NULL, p.project_id IS NOT NULL AND (p.creates_project OR p.keeps_numbers),
+               CASE WHEN p.project_id IS NULL THEN p.target_key END,
+               CASE WHEN p.project_id IS NULL THEN p.target_name END,
+               CASE WHEN p.project_id IS NOT NULL THEN
+                   least($3::timestamptz - make_interval(mins => $4),
+                         (SELECT min(r.behind_since) FROM external_ref r WHERE r.system = $5 AND r.site = $6))
+               END
+        FROM data_import_project p WHERE p.import_id = $2 AND p.external_id = $8
+        "#,
+            id,
+            previous.id,
+            previous.created_at,
+            CLOCK_MARGIN_MINUTES,
+            previous.system,
+            previous.site,
+            crate::id::new_id(),
+            project.external_id
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(true)
+}
+
+/// A connection to the site of `import`: its own, or one that replaced it.
+pub async fn connection_to(
+    conn: &mut PgConnection,
+    import: &Import,
+) -> Result<Option<Connection>, sqlx::Error> {
+    Ok(connections(conn)
+        .await?
+        .into_iter()
+        .filter(|c| c.system == import.system && c.site == import.site)
+        .max_by_key(|c| Some(c.id) == import.connection_id))
+}
+
 /// The last imports of the tenant, newest first; only `id` when given.
 pub async fn list(conn: &mut PgConnection, id: Option<Uuid>) -> Result<Vec<Import>, sqlx::Error> {
     let rows = sqlx::query_as!(
         ImportRow,
         r#"
         SELECT id, connection_id, system, site, requested_by, config_id, state, failure, prepared, done_count,
-               total_count, created_at, completed_at, version
+               total_count, created_at, completed_at, version, previous_id, conflict_rule
         FROM data_import
         WHERE $1::uuid IS NULL OR id = $1
         ORDER BY created_at DESC, id DESC
@@ -348,7 +441,7 @@ pub async fn projects_of(
     let rows = sqlx::query!(
         r#"
         SELECT import_id, external_id, external_key, name, cursor, read_done, target_key, target_name, project_id,
-               creates_project
+               creates_project, since, keeps_numbers
         FROM data_import_project WHERE import_id = ANY($1)
         ORDER BY import_id, position
         "#,
@@ -369,8 +462,47 @@ pub async fn projects_of(
                 target_name: row.target_name,
                 project_id: row.project_id,
                 creates_project: row.creates_project,
+                since: row.since,
+                keeps_numbers: row.keeps_numbers,
             };
             (row.import_id, project)
+        })
+        .collect())
+}
+
+/// What an import did, in figures.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Counts {
+    pub created: i64,
+    pub updated: i64,
+    pub conflicts: i64,
+    pub skipped: i64,
+}
+
+/// The figures of those of the imports `ids` that are completed.
+pub async fn counts_of(conn: &mut PgConnection, ids: &[Uuid]) -> Result<BTreeMap<Uuid, Counts>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        SELECT id, coalesce((report ->> 'created')::bigint, 0) AS "created!",
+               coalesce((report ->> 'updated')::bigint, 0) AS "updated!",
+               coalesce((report ->> 'conflicts')::bigint, 0) AS "conflicts!",
+               coalesce((report ->> 'skipped')::bigint, 0) AS "skipped!"
+        FROM data_import WHERE id = ANY($1) AND state = 'completed'
+        "#,
+        ids
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|row| {
+            let counts = Counts {
+                created: row.created,
+                updated: row.updated,
+                conflicts: row.conflicts,
+                skipped: row.skipped,
+            };
+            (row.id, counts)
         })
         .collect())
 }
@@ -425,19 +557,21 @@ pub async fn save_mapping(
     expected_versions: Option<&[i64]>,
     config: Uuid,
     mapping: &MappingDoc,
+    rule: ConflictRule,
     targets: &[(String, ProjectTarget)],
 ) -> WriteResult<()> {
     let saved = sqlx::query!(
         r#"
         UPDATE data_import
-        SET config_id = $3, mapping = $4, report = NULL, state = 'mapping', failure = NULL, version = version + 1
+        SET config_id = $3, mapping = $4, conflict_rule = $5, report = NULL, state = 'mapping', failure = NULL, version = version + 1
         WHERE id = $1 AND ($2::bigint[] IS NULL OR version = ANY($2)) AND NOT prepared
           AND (state IN ('mapping', 'checked') OR (failure IS NOT NULL AND state IN ('checking', 'writing')))
         "#,
         id,
         expected_versions,
         config,
-        Json(mapping) as _
+        Json(mapping) as _,
+        rule.as_str()
     )
     .execute(&mut *conn)
     .await?;
@@ -726,9 +860,23 @@ pub async fn restart_project(conn: &mut PgConnection, id: Uuid, project: &str) -
     Ok(())
 }
 
-/// Ends the reading: orders the tickets, parents first, and waits for the
-/// mapping.
+/// Ends the reading: forgets the tickets an import run again has nothing new
+/// of, orders the others, parents first, and waits for the mapping.
 pub async fn finish_reading(conn: &mut PgConnection, id: Uuid) -> Result<(), sqlx::Error> {
+    // Sources are read from a little before the last time.
+    sqlx::query!(
+        r#"
+        DELETE FROM data_import_item i
+        USING data_import d, external_ref r
+        WHERE i.import_id = $1 AND d.id = $1 AND d.previous_id IS NOT NULL
+          AND r.system = d.system AND r.site = d.site AND r.external_id = i.external_id
+          AND r.behind_since IS NULL AND r.source_updated_at >= (i.payload ->> 'updated_at')::timestamptz
+          AND NOT coalesce((i.payload ->> 'time_changed')::boolean, false)
+        "#,
+        id
+    )
+    .execute(&mut *conn)
+    .await?;
     let rows = sqlx::query!(
         "SELECT id, external_id, parent_external_id FROM data_import_item WHERE import_id = $1",
         id
@@ -773,6 +921,39 @@ pub async fn finish_reading(conn: &mut PgConnection, id: Uuid) -> Result<(), sql
     Ok(())
 }
 
+/// What is known here of a ticket imported earlier.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Known {
+    pub issue_id: Uuid,
+    /// The version of the source last brought: its date and its values.
+    pub source_updated_at: Option<OffsetDateTime>,
+    pub source_hash: Option<String>,
+    /// The version of the ticket here that import left.
+    pub issue_version: Option<i64>,
+    /// What came with it: see [`part`].
+    pub parts: BTreeSet<String>,
+}
+
+/// What an import brings with a ticket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Comment,
+    Work,
+    File,
+    Link,
+}
+
+/// How a reference remembers that `id`, of the kind `kind`, was brought.
+pub fn part(kind: Part, id: &str) -> String {
+    let kind = match kind {
+        Part::Comment => 'c',
+        Part::Work => 'w',
+        Part::File => 'f',
+        Part::Link => 'l',
+    };
+    format!("{kind}:{id}")
+}
+
 /// A ticket read, with what is known here of it and of its parent.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Item {
@@ -785,7 +966,7 @@ pub struct Item {
     pub depth: i32,
     pub doc: TicketDoc,
     /// The ticket an earlier import created for it.
-    pub existing: Option<Uuid>,
+    pub existing: Option<Known>,
     pub parent_external_id: Option<String>,
     /// Its parent among the tickets read: its type and project.
     pub parent_read: Option<(String, String)>,
@@ -816,6 +997,8 @@ pub async fn items(
                i.project_external_id AS "project_external_id!", i.type_external_id AS "type_external_id!",
                i.number AS "number!", i.depth AS "depth!", i.payload AS "payload!: Json<TicketDoc>",
                i.parent_external_id, own.issue_id AS "existing?",
+               own.source_updated_at AS "source_updated_at?", own.source_hash AS "source_hash?",
+               own.issue_version AS "issue_version?", own.parts AS "parts?",
                p.type_external_id AS "parent_type?", p.project_external_id AS "parent_project?",
                h.id AS "here_id?", h.type_id AS "here_type?", h.project_id AS "here_project?"
         FROM next i
@@ -848,7 +1031,13 @@ pub async fn items(
             number: row.number,
             depth: row.depth,
             doc: row.payload.0,
-            existing: row.existing,
+            existing: row.existing.map(|issue_id| Known {
+                issue_id,
+                source_updated_at: row.source_updated_at,
+                source_hash: row.source_hash,
+                issue_version: row.issue_version,
+                parts: row.parts.unwrap_or_default().into_iter().collect(),
+            }),
             parent_external_id: row.parent_external_id,
             parent_read: row.parent_type.zip(row.parent_project),
             parent_here: match (row.here_id, row.here_type, row.here_project) {
@@ -967,19 +1156,28 @@ pub struct ToLink {
     pub external_key: String,
     pub issue_id: Uuid,
     pub doc: TicketDoc,
+    /// What was brought of it: see [`part`].
+    pub parts: BTreeSet<String>,
 }
 
-/// The next tickets to link, `limit` at most.
-pub async fn to_link(conn: &mut PgConnection, id: Uuid, limit: i64) -> Result<Vec<ToLink>, sqlx::Error> {
+/// The next tickets of `import` to link, `limit` at most.
+pub async fn to_link(
+    conn: &mut PgConnection,
+    import: &Import,
+    limit: i64,
+) -> Result<Vec<ToLink>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
-        SELECT id, external_key, issue_id AS "issue_id!", payload AS "payload: Json<TicketDoc>"
-        FROM data_import_item
-        WHERE import_id = $1 AND NOT linked AND issue_id IS NOT NULL
-        ORDER BY id
-        LIMIT $2
+        SELECT i.id, i.external_key, i.issue_id AS "issue_id!", i.payload AS "payload: Json<TicketDoc>", r.parts
+        FROM data_import_item i
+        JOIN external_ref r ON r.system = $2 AND r.site = $3 AND r.external_id = i.external_id
+        WHERE i.import_id = $1 AND NOT i.linked AND i.issue_id IS NOT NULL
+        ORDER BY i.id
+        LIMIT $4
         "#,
-        id,
+        import.id,
+        import.system,
+        import.site,
         limit
     )
     .fetch_all(conn)
@@ -991,6 +1189,7 @@ pub async fn to_link(conn: &mut PgConnection, id: Uuid, limit: i64) -> Result<Ve
             external_key: row.external_key,
             issue_id: row.issue_id,
             doc: row.payload.0,
+            parts: row.parts.into_iter().collect(),
         })
         .collect())
 }
@@ -1066,6 +1265,113 @@ pub async fn issue_of(
     .await
 }
 
+/// Identifies the values of `item` at the source, apart from what people add
+/// to it: a conflict is about them.
+pub fn fingerprint(item: &Item) -> String {
+    let doc = &item.doc;
+    let fields: BTreeMap<&String, String> = doc
+        .fields
+        .iter()
+        .map(|(id, value)| (id, format!("{value:?}")))
+        .collect();
+    let values = serde_json::json!([
+        item.type_external_id,
+        item.parent_external_id,
+        doc.status_id,
+        doc.summary,
+        doc.description,
+        doc.priority,
+        doc.reporter,
+        doc.assignee,
+        doc.due_date,
+        fields,
+    ]);
+    crate::attachments::hex(&Sha256::digest(values.to_string()))
+}
+
+/// Records that the ticket `issue` holds the version read of `item`, as it
+/// is here now.
+pub async fn mark_brought(conn: &mut PgConnection, item: &Item, issue: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE external_ref
+        SET source_updated_at = $3, source_hash = $4, behind_since = NULL, external_key = $5,
+            issue_version = (SELECT version FROM issue WHERE id = $1)
+        WHERE issue_id = $1 AND external_id = $2
+        "#,
+        issue,
+        item.external_id,
+        item.doc.updated_at,
+        fingerprint(item),
+        item.external_key
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Records that the version read of `item` was seen: what changed here stays
+/// known as such.
+pub async fn mark_seen(conn: &mut PgConnection, item: &Item, issue: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE external_ref SET source_updated_at = $3, source_hash = $4, behind_since = NULL, external_key = $5
+        WHERE issue_id = $1 AND external_id = $2
+        "#,
+        issue,
+        item.external_id,
+        item.doc.updated_at,
+        fingerprint(item),
+        item.external_key
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Records that the version read of `item` was not brought, if it is newer
+/// than the last one: the next run reads it again.
+pub async fn mark_behind(conn: &mut PgConnection, item: &Item, issue: Uuid) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE external_ref SET behind_since = least(behind_since, $3)
+        WHERE issue_id = $1 AND external_id = $2 AND (source_updated_at IS NULL OR source_updated_at < $3)
+        "#,
+        issue,
+        item.external_id,
+        item.doc.updated_at
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Remembers that `parts` were brought with the ticket `issue` of the site
+/// of `import`: see [`part`].
+pub async fn remember_parts(
+    conn: &mut PgConnection,
+    import: Uuid,
+    issue: Uuid,
+    parts: &[String],
+) -> Result<(), sqlx::Error> {
+    if parts.is_empty() {
+        return Ok(());
+    }
+    sqlx::query!(
+        r#"
+        UPDATE external_ref r SET parts = r.parts || $3
+        FROM data_import d
+        WHERE d.id = $1 AND r.issue_id = $2 AND r.system = d.system AND r.site = d.site
+        "#,
+        import,
+        issue,
+        parts
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// Records where the ticket `issue` comes from; `false` if another ticket
 /// already comes from there.
 pub async fn insert_ref(
@@ -1076,8 +1382,9 @@ pub async fn insert_ref(
 ) -> Result<bool, sqlx::Error> {
     let inserted = sqlx::query!(
         r#"
-        INSERT INTO external_ref (id, tenant_id, issue_id, system, site, external_id, external_key)
-        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6)
+        INSERT INTO external_ref (id, tenant_id, issue_id, system, site, external_id, external_key,
+                                  source_updated_at, source_hash, issue_version)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, (SELECT version FROM issue WHERE id = $2))
         ON CONFLICT ON CONSTRAINT external_ref_unique DO NOTHING
         "#,
         crate::id::new_id(),
@@ -1085,7 +1392,9 @@ pub async fn insert_ref(
         import.system,
         import.site,
         item.external_id,
-        item.external_key
+        item.external_key,
+        item.doc.updated_at,
+        fingerprint(item)
     )
     .execute(conn)
     .await?;

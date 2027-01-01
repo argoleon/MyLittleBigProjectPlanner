@@ -1,9 +1,10 @@
-import { Component, computed, effect, inject, input, output, resource, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, linkedSignal, output, resource, signal, untracked } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
+import { MatRadioModule } from '@angular/material/radio';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslocoPipe } from '@jsverse/transloco';
 import {
@@ -11,8 +12,10 @@ import {
   ConfigProject,
   ErrorState,
   ISSUE_PRIORITY,
+  ImportConflictRule,
   ImportDetail,
   ImportField,
+  ImportProject,
   ProjectConfig,
   TranslatedPipe,
   checkImport,
@@ -31,7 +34,9 @@ import { MappingForm, ProjectTargetForm, adaptStatuses, applyMode, controlsByPat
  * The mapping of an import (specification §21, P01-US01): the configuration
  * of its projects, where each goes, and what the types, statuses, fields,
  * priorities and people of the source become. Starts from the API's
- * proposal; saving it starts the dry run.
+ * proposal; saving it starts the dry run. An import run again (P01-US04)
+ * starts from what was chosen the last time, stays in its projects, and
+ * asks what to do of the tickets changed on both sides.
  */
 @Component({
   selector: 'app-import-mapping',
@@ -42,6 +47,7 @@ import { MappingForm, ProjectTargetForm, adaptStatuses, applyMode, controlsByPat
     MatFormFieldModule,
     MatInputModule,
     MatProgressBarModule,
+    MatRadioModule,
     MatSelectModule,
     ReactiveFormsModule,
     TranslatedPipe,
@@ -105,6 +111,8 @@ export class ImportMappingStep {
   });
 
   protected readonly form = signal<MappingForm | null>(null);
+  protected readonly rules: readonly ImportConflictRule[] = ['report', 'keep', 'overwrite'];
+  protected readonly rule = linkedSignal(() => this.detail().import.conflictRule);
   protected readonly people = signal<Readonly<Record<string, string>>>({});
   protected readonly saving = signal(false);
   protected readonly errorKey = signal<string | null>(null);
@@ -128,6 +136,11 @@ export class ImportMappingStep {
   protected pickConfig(id: string): void {
     this.errorKey.set(null);
     this.picked.set(id);
+  }
+
+  /** Where `project` can go: one already imported stays where it is. */
+  protected projectsFor(project: ImportProject, all: readonly ConfigProject[]): readonly ConfigProject[] {
+    return project.since ? all.filter((choice) => choice.id === project.projectId) : all;
   }
 
   protected switchMode(project: ProjectTargetForm): void {
@@ -172,7 +185,10 @@ export class ImportMappingStep {
       const saved = await this.api.invoke(saveImportMapping, {
         id,
         'If-Match': `"${Math.max(version, this.savedVersion)}"`,
-        body: mappingInput(configId, form, this.people()),
+        body: {
+          ...mappingInput(configId, form, this.people()),
+          ...(this.detail().import.previousId && { conflictRule: this.rule() }),
+        },
       });
       this.savedVersion = saved.import.version;
       this.changed.emit(await this.api.invoke(checkImport, { id, 'If-Match': `"${saved.import.version}"` }));

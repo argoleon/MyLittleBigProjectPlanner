@@ -2,7 +2,8 @@
  * Tests of the import assistant (P01-US01), the API mocked at the HTTP
  * level and the real translations: the list, each step (connection tested
  * or refused, projects, mapping, dry run, progress, stop and resume,
- * report), and the rules of the mapping form; accessibility of each step.
+ * report), running an import again with its conflicts (P01-US04), and the
+ * rules of the mapping form; accessibility of each step.
  */
 import { Type } from '@angular/core';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -41,9 +42,12 @@ const ITEM: Import = {
   canMap: true,
   doneCount: 0,
   totalCount: 1200,
-  projects: [{ id: '10', key: 'SUP', name: 'Support', target: null, projectId: null }],
+  projects: [{ id: '10', key: 'SUP', name: 'Support', target: null, projectId: null, since: null }],
   createdAt: '2027-01-05T09:30:00Z',
   completedAt: null,
+  previousId: null,
+  conflictRule: 'report',
+  counts: null,
   version: 7,
 };
 
@@ -307,8 +311,9 @@ describe('ImportsTab', () => {
     expect(cells[1]).toBe('Reading the source');
     expect(cells[2]).toBe('1,200');
     expect(cells[3]).toContain('Ana Silva');
-    expect(cells[5]).toContain('Stopped: needs your attention');
-    expect(cells[7]).toContain('A former member');
+    expect(cells[7]).toContain('Stopped: needs your attention');
+    expect(cells[7]).toContain(text(page.querySelector('.stopped + .secondary')));
+    expect(cells[9]).toContain('A former member');
     expect(page.querySelector('td a')?.getAttribute('href')).toBe('/admin/import/i1');
     expect(await axeViolations(page)).toEqual([]);
 
@@ -574,6 +579,10 @@ describe('ImportPage: mapping', () => {
 describe('ImportPage: running', () => {
   const REPORT = {
     created: 1180,
+    updated: 0,
+    unchanged: 0,
+    conflicts: 0,
+    conflictTickets: [],
     skipped: 20,
     linked: 340,
     comments: 5400,
@@ -674,5 +683,142 @@ describe('ImportPage: running', () => {
     await click(button(dialog(), 'Give up'));
     await answer('DELETE', `${IMPORTS}/i1`, null, 204);
     expect(navigate).toHaveBeenCalledWith(['/admin/import']);
+  });
+});
+
+describe('an import run again', () => {
+  const COUNTS = { created: 3, updated: 12, conflicts: 2, skipped: 1 };
+  const SINCE = '2027-01-05T09:30:00Z';
+  const again = (change: Partial<Import> = {}, more: Partial<ImportDetail> = {}) =>
+    at(
+      {
+        id: 'i1',
+        previousId: 'i0',
+        projects: [
+          { ...ITEM.projects[0], projectId: 'n1', since: SINCE, target: { projectId: 'n1', key: null, name: null } as never },
+        ],
+        ...change,
+      },
+      { configId: 'k2', mapping: { ...PROPOSAL.mapping, people: {} }, ...more },
+    );
+  const REPORT = {
+    created: 3,
+    updated: 12,
+    unchanged: 5,
+    conflicts: 1201,
+    conflictTickets: [
+      { externalKey: 'SUP-4', key: 'SUP-4' },
+      { externalKey: 'SUP-9', key: 'OPS-41' },
+    ],
+    skipped: 1,
+    linked: 0,
+    comments: 7,
+    timeEntries: 0,
+    files: 0,
+    filesLeft: 0,
+    newFields: [],
+    findings: [{ loss: 'type_kept', about: '', count: 1, examples: ['SUP-7'] }],
+  };
+
+  it('lists what each import did, and starts one again', async () => {
+    const { answer, show, text, click } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const page = await show(ImportsTab);
+    await answer('GET', IMPORTS, {
+      items: [
+        { ...ITEM, id: 'i2', previousId: 'i1', state: 'completed', counts: COUNTS },
+        { ...ITEM, state: 'completed', counts: { created: 1180, updated: 0, conflicts: 0, skipped: 0 } },
+        { ...ITEM, id: 'i3' },
+      ],
+    });
+    const rows = Array.from(page.querySelectorAll('tr[mat-row]'));
+    const results = (row: Element) => Array.from(row.querySelectorAll('.result li')).map(text);
+    expect(text(rows[0].querySelector('td'))).toContain('Run again');
+    expect(results(rows[0])).toEqual(['Created: 3', 'Updated: 12', 'Conflicts: 2', 'Left out: 1']);
+    expect(results(rows[1])).toEqual(['Created: 1,180']);
+    expect(results(rows[2])).toEqual([]);
+    expect(rows[2].querySelector('button')).toBeNull();
+    expect(await axeViolations(page)).toEqual([]);
+
+    const button = rows[1].querySelector('button')!;
+    expect(button.getAttribute('aria-label')).toBe('Import Support (SUP) again');
+    await click(button);
+    await answer('POST', `${IMPORTS}/i1/again`, refused(409, 'import.already_running'), 409);
+    expect(text(page.querySelector('[role=alert]'))).toContain('already being imported again');
+    await click(button);
+    await answer('POST', `${IMPORTS}/i1/again`, again({ id: 'i4', state: 'reading' }), 201);
+    expect(page.querySelector('[role=alert]')).toBeNull();
+    expect(navigate).toHaveBeenCalledWith(['/admin/import', 'i4']);
+  });
+
+  it('starts from the last choices, stays in its project, and asks for the rule', async () => {
+    const { openMapping, answer, text, click, button, field, options } = setup();
+    const page = await openMapping(again());
+    expect(text(page)).toContain('It starts from the choices of the previous import.');
+    expect(text(page)).toContain('Only the tickets created or changed at the source since Jan 5, 2027');
+    expect(page.querySelector('.hint a')?.getAttribute('href')).toBe('/admin/import/i0');
+    // The proposal holds the last choices, and what is new.
+    expect(field(page, 'Import into')).toBeUndefined();
+    const project = Array.from(page.querySelectorAll('mat-select')).find((s) => text(s) === 'Operations (OPS)');
+    expect(project).toBeDefined();
+    await click(project!.querySelector('.mat-mdc-select-trigger'));
+    expect(options()).toHaveLength(1);
+    await click(options()[0]);
+
+    const radios = Array.from(page.querySelectorAll('mat-radio-button'));
+    expect(radios.map((r) => r.classList.contains('mat-mdc-radio-checked'))).toEqual([true, false, false]);
+    expect(await axeViolations(page)).toEqual([]);
+    await click(radios[2].querySelector('input'));
+    await click(button(page, 'Save and check'));
+    const saved = await answer('PUT', `${IMPORTS}/i1/mapping`, again({ version: 8 }));
+    expect(saved.body).toMatchObject({ conflictRule: 'overwrite', projects: { '10': { projectId: 'n1' } }, mapping: { people: { p1: 'm1' } } });
+    await answer('POST', `${IMPORTS}/i1/check`, again({ state: 'checking', version: 9 }));
+  });
+
+  it('does not ask for a rule the first time', async () => {
+    const { openMapping } = setup();
+    const page = await openMapping();
+    expect(page.querySelector('mat-radio-group')).toBeNull();
+  });
+
+  it('reports the tickets changed on both sides, and what becomes of them', async () => {
+    const { open, text, button, click, answer } = setup();
+    const navigate = vi.spyOn(TestBed.inject(Router), 'navigate').mockResolvedValue(true);
+    const page = await open(again({ state: 'completed', conflictRule: 'report', counts: COUNTS }, { report: REPORT }));
+    expect(Array.from(page.querySelectorAll('.count')).map(text).slice(0, 5)).toEqual([
+      'Tickets created3',
+      'Tickets updated12',
+      'Tickets without a new value5',
+      'Conflicts1,201',
+      'Tickets left out1',
+    ]);
+    const conflicts = page.querySelector('[aria-labelledby="import-both-sides"]')!;
+    expect(text(conflicts)).toContain('the next import will report them again');
+    expect(Array.from(conflicts.querySelectorAll('a')).map((a) => [text(a), a.getAttribute('href')])).toEqual([
+      ['SUP-4', '/issues/SUP-4'],
+      ['SUP-9 (here OPS-41)', '/issues/OPS-41'],
+    ]);
+    expect(text(conflicts)).toContain('And 1,199 more.');
+    expect(text(page)).toContain('Its sub-tickets cannot stay under its new type: not updated');
+    expect(await axeViolations(page)).toEqual([]);
+
+    await click(button(page, 'Import again'));
+    await answer(
+      'POST',
+      `${IMPORTS}/i1/again`,
+      refused(409, 'import.source_unreachable', [{ field: 'connection', code: 'connection_missing' }]),
+      409,
+    );
+    expect(text(page.querySelector('[role=alert]'))).toContain('No connection leads to this site any more');
+    await click(button(page, 'Import again'));
+    await answer('POST', `${IMPORTS}/i1/again`, again({ id: 'i5', state: 'reading' }), 201);
+    expect(navigate).toHaveBeenCalledWith(['/admin/import', 'i5']);
+  });
+
+  it('says in the dry run what the rule will do', async () => {
+    const { open, text } = setup();
+    const page = await open(again({ state: 'checked', conflictRule: 'overwrite' }, { report: REPORT }));
+    expect(text(page)).toContain('They will take the values of the source.');
+    expect(text(page)).toContain('Tickets to update12');
   });
 });

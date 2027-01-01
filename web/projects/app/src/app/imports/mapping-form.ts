@@ -176,7 +176,10 @@ export function controlsByPath(form: MappingForm): Record<string, AbstractContro
   return paths;
 }
 
-/** The mapping to start from: the one saved for this configuration, else the one proposed. */
+/**
+ * The mapping to start from: the one saved for this configuration, else the
+ * one proposed, which already holds the last one for an import run again.
+ */
 export function startingMapping(detail: ImportDetail, configId: string, proposal: ImportProposal): ImportMapping {
-  return detail.configId === configId && detail.mapping ? detail.mapping : proposal.mapping;
+  return detail.configId === configId && detail.mapping && !detail.import.previousId ? detail.mapping : proposal.mapping;
 }

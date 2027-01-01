@@ -1,0 +1,56 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, coalesce((report ->> 'created')::bigint, 0) AS \"created!\",\n               coalesce((report ->> 'updated')::bigint, 0) AS \"updated!\",\n               coalesce((report ->> 'conflicts')::bigint, 0) AS \"conflicts!\",\n               coalesce((report ->> 'skipped')::bigint, 0) AS \"skipped!\"\n        FROM data_import WHERE id = ANY($1) AND state = 'completed'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "created!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "updated!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "conflicts!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "skipped!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "22819111450aad9eb4aec8c48202eb02bef126424aa11fa99866ccf492604672"
+}

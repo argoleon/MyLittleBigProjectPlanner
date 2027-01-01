@@ -529,6 +529,9 @@ pub struct TicketDoc {
     pub work: Vec<WorkDoc>,
     #[serde(default)]
     pub files: Vec<FileDoc>,
+    /// Read for its time alone: the source does not date the ticket by it.
+    #[serde(default)]
+    pub time_changed: bool,
 }
 
 /// Tickets that lost the same thing.
@@ -544,6 +547,17 @@ pub struct FindingDoc {
     pub examples: Vec<String>,
 }
 
+/// A ticket changed on both sides since the last import.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ImportConflict)]
+pub struct ConflictDoc {
+    /// Its key at the source.
+    pub external_key: String,
+    /// Its key here.
+    pub key: String,
+}
+
 /// What an import does, foreseen by the dry run then counted for real.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase", default)]
@@ -551,6 +565,21 @@ pub struct FindingDoc {
 pub struct ReportDoc {
     #[schema(required = true)]
     pub created: i64,
+    /// Tickets imported earlier whose values are replaced by those of the
+    /// source, without a conflict.
+    #[schema(required = true)]
+    pub updated: i64,
+    /// Tickets imported earlier whose values stay: only what was added to
+    /// them comes.
+    #[schema(required = true)]
+    pub unchanged: i64,
+    /// Tickets changed on both sides: the rule of the import applies.
+    #[schema(required = true)]
+    pub conflicts: i64,
+    /// The first 500 of them.
+    #[schema(required = true)]
+    pub conflict_tickets: Vec<ConflictDoc>,
+    /// Tickets left out, or as they are.
     #[schema(required = true)]
     pub skipped: i64,
     #[schema(required = true)]
@@ -574,10 +603,29 @@ pub struct ReportDoc {
 
 /// Examples kept per finding.
 const EXAMPLES: usize = 10;
+/// Conflicts named.
+const MAX_CONFLICTS: usize = 500;
 /// Most findings told apart; the next ones lose what they are about.
 const MAX_FINDINGS: usize = 500;
 
 impl ReportDoc {
+    /// The tickets handled.
+    pub fn handled(&self) -> i32 {
+        let all = self.created + self.updated + self.unchanged + self.conflicts + self.skipped;
+        i32::try_from(all).unwrap_or(i32::MAX)
+    }
+
+    /// Counts the conflict of the ticket `external_key`, `key` here.
+    pub fn add_conflict(&mut self, external_key: &str, key: String) {
+        self.conflicts += 1;
+        if self.conflict_tickets.len() < MAX_CONFLICTS {
+            self.conflict_tickets.push(ConflictDoc {
+                external_key: external_key.to_owned(),
+                key,
+            });
+        }
+    }
+
     /// Counts `finding` for the ticket `ticket`.
     pub fn add(&mut self, finding: &Finding, ticket: &str) {
         let loss = finding.loss.as_str();
@@ -696,6 +744,7 @@ mod tests {
     #[test]
     fn a_ticket_reads_back_with_its_values() {
         let ticket = TicketDoc {
+            time_changed: false,
             summary: "S".to_owned(),
             status_id: "1".to_owned(),
             description: None,
@@ -769,5 +818,23 @@ mod tests {
         }
         assert_eq!(report.findings.len(), MAX_FINDINGS + 1);
         assert_eq!(report.findings[MAX_FINDINGS].count, 11);
+    }
+
+    #[test]
+    fn a_report_counts_every_conflict_and_names_the_first_ones() {
+        let mut report = ReportDoc {
+            created: 1,
+            skipped: 2,
+            ..ReportDoc::default()
+        };
+        for n in 0..=MAX_CONFLICTS {
+            report.add_conflict(&format!("SUP-{n}"), format!("OPS-{n}"));
+        }
+        assert_eq!(report.conflict_tickets.len(), MAX_CONFLICTS);
+        assert_eq!(report.conflict_tickets[3].key, "OPS-3");
+        assert_eq!(report.handled(), 504);
+        // One of before conflicts existed still reads.
+        let old: ReportDoc = serde_json::from_str(r#"{"created": 3}"#).unwrap();
+        assert_eq!((old.created, old.conflicts), (3, 0));
     }
 }

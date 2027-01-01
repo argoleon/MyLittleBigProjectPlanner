@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE issue\n        SET type_id = $2, status_id = $3, parent_id = $4, summary = $5, description = $6, priority = $7,\n            reporter_id = $8, assignee_id = $9, start_date = $10, due_date = $11, fields = $12,\n            version = version + 1, updated_at = now()\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Date",
+        "Date",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e01c31366f0feb587619af875357efe5f6ce7e383fcb812e1da75b04916c0c6d"
+}

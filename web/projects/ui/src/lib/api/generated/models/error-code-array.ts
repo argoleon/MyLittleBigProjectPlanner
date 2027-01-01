@@ -90,6 +90,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'tenant_export.in_progress',
   'import.source_unreachable',
   'import.wrong_state',
+  'import.already_running',
   'bulk.too_many',
   'permission.denied',
   'role.label_taken',

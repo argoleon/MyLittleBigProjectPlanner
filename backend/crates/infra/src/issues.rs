@@ -245,6 +245,36 @@ pub async fn update(conn: &mut PgConnection, id: Uuid, edited: &Edited<'_>) -> R
     find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
+/// Replaces the values of a ticket by those of `after`, read again from
+/// another tool (P01-US04), and bumps its version.
+pub async fn replace(conn: &mut PgConnection, after: &Issue) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE issue
+        SET type_id = $2, status_id = $3, parent_id = $4, summary = $5, description = $6, priority = $7,
+            reporter_id = $8, assignee_id = $9, start_date = $10, due_date = $11, fields = $12,
+            version = version + 1, updated_at = now()
+        WHERE id = $1
+        "#,
+        after.id,
+        after.type_id,
+        after.status_id,
+        after.parent_id,
+        after.summary,
+        after.description,
+        after.priority,
+        after.reporter_id,
+        after.assignee_id,
+        after.start_date,
+        after.due_date,
+        after.fields
+    )
+    .execute(&mut *conn)
+    .await?;
+    crate::aggregates::mark_tickets_stale(conn, &[after.project_id]).await?;
+    Ok(())
+}
+
 /// The sub-tasks (direct children) of the ticket `id`, oldest first.
 pub async fn children(conn: &mut PgConnection, id: Uuid) -> Result<Vec<Issue>, sqlx::Error> {
     sqlx::query_as!(

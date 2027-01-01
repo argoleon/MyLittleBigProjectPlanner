@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, connection_id, system, site, requested_by, config_id, state, failure, prepared, done_count,\n               total_count, created_at, completed_at, version\n        FROM data_import\n        WHERE $1::uuid IS NULL OR id = $1\n        ORDER BY created_at DESC, id DESC\n        LIMIT 100\n        ",
+  "query": "\n        SELECT id, connection_id, system, site, requested_by, config_id, state, failure, prepared, done_count,\n               total_count, created_at, completed_at, version, previous_id, conflict_rule\n        FROM data_import\n        WHERE $1::uuid IS NULL OR id = $1\n        ORDER BY created_at DESC, id DESC\n        LIMIT 100\n        ",
   "describe": {
     "columns": [
       {
@@ -156,6 +156,28 @@
             "name": "version"
           }
         }
+      },
+      {
+        "ordinal": 14,
+        "name": "previous_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "previous_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "conflict_rule",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "conflict_rule"
+          }
+        }
       }
     ],
     "parameters": {
@@ -177,8 +199,10 @@
       false,
       false,
       true,
+      false,
+      true,
       false
     ]
   },
-  "hash": "681548495dca0cfed45e7fa7c8633c4bcd42027b3b2eb062a1cb14dc1e8feb33"
+  "hash": "4ee6f8cbc2b5bfdb77940eac0c41e85d3e3c658c0592d966b85b1babd7e63068"
 }

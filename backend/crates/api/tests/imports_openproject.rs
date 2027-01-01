@@ -117,10 +117,21 @@ async fn answer(
             )
         }
         ["projects", "3", "work_packages"] => {
-            assert_eq!(filters, json!([]), "the closed ones too");
+            // The closed ones too; those changed since when run again.
+            let since = filters[0]["updatedAt"]["values"][0].as_str().map(str::to_owned);
+            if since.is_none() {
+                assert_eq!(filters, json!([]));
+            } else {
+                assert_eq!(filters[0]["updatedAt"]["operator"], "<>d");
+            }
+            let changed = |ticket: &&Value| {
+                let at = ticket["updatedAt"].as_str().unwrap();
+                since.as_deref().is_none_or(|since| at >= since)
+            };
+            let found: Vec<Value> = state.work_packages.iter().filter(changed).cloned().collect();
             assert_eq!(asked["includeSubprojects"], "false");
             assert_eq!(asked["sortBy"], r#"[["id","asc"]]"#);
-            let page = collection(&state.work_packages, &asked);
+            let page = collection(&found, &asked);
             if asked["pageSize"] != "1" {
                 state.asked.push(asked["offset"].parse().unwrap());
                 if std::mem::take(&mut state.shrinks) {
@@ -156,6 +167,21 @@ async fn answer(
             collection(&found, &asked)
         }
         ["time_entries"] if state.no_time => return refusal(StatusCode::FORBIDDEN, "MissingPermission"),
+        ["time_entries"] if filters[0].get("project_id").is_some() => {
+            assert_eq!(filters[0]["project_id"]["values"], json!(["3"]));
+            let since = filters[1]["updated_at"]["values"][0].as_str().unwrap();
+            let changed = |entry: &&Value| entry["updatedAt"].as_str().is_some_and(|at| at >= since);
+            let found: Vec<Value> = state.time_entries.iter().filter(changed).cloned().collect();
+            collection(&found, &asked)
+        }
+        ["work_packages", id] => match state
+            .work_packages
+            .iter()
+            .find(|w| w["id"].as_u64() == id.parse().ok())
+        {
+            Some(found) => found.clone(),
+            None => return refusal(StatusCode::NOT_FOUND, "NotFound"),
+        },
         ["time_entries"] => {
             let ids = if filters[0].get("work_package").is_some() {
                 &filters[0]["work_package"]["values"]
@@ -703,4 +729,56 @@ async fn a_project_that_loses_work_packages_while_read_is_read_again() {
             .await,
         5
     );
+}
+
+#[tokio::test]
+async fn an_import_run_again_brings_the_changes_and_the_time() {
+    let scene = Scene::new().await;
+    let path = scene.read().await;
+    scene.checked(&path).await;
+    scene.ok(Method::POST, &format!("{path}/start"), None).await;
+    scene.work().await;
+    {
+        // One changed; another one only has new time, which does not date it.
+        let now = time::OffsetDateTime::now_utc() + time::Duration::hours(1);
+        let now = json!(format!("{}T{:02}:00:00.000Z", now.date(), now.hour()));
+        let mut source = scene.state.lock().unwrap();
+        source.work_packages[3]["subject"] = json!("Card refused twice");
+        source.work_packages[3]["updatedAt"] = now.clone();
+        for (id, of) in [(604, 103), (605, 999)] {
+            source.time_entries.push(json!({
+                "_type": "TimeEntry", "id": id, "of": of.to_string(), "hours": "PT1H", "spentOn": "2025-06-10",
+                "comment": {"format": "plain", "raw": ""}, "createdAt": now, "updatedAt": now,
+                "_links": {"user": to("users", 5, "Bob Elsewhere"), "entity": to("work_packages", of, "?")}}));
+        }
+    }
+    let new = scene.ok(Method::POST, &format!("{path}/again"), None).await;
+    let new = format!("{IMPORTS}/{}", new["import"]["id"].as_str().unwrap());
+    scene.work().await;
+    let read = scene.ok(Method::GET, &new, None).await;
+    assert_eq!(read["import"]["totalCount"], 2, "{read}");
+    // What was chosen the last time holds: no need to map it again.
+    scene.ok(Method::POST, &format!("{new}/check"), None).await;
+    scene.work().await;
+    scene.ok(Method::POST, &format!("{new}/start"), None).await;
+    scene.work().await;
+    let done = scene.ok(Method::GET, &new, None).await;
+    assert_eq!(done["import"]["state"], "completed", "{done}");
+    let count = |name: &str| done["report"][name].as_i64().unwrap();
+    assert_eq!(
+        (
+            count("updated"),
+            count("unchanged"),
+            count("timeEntries"),
+            count("comments")
+        ),
+        (1, 1, 1, 0),
+        "{done}"
+    );
+    let bug = scene.ok(Method::GET, "/api/v1/issues/SHOP-110", None).await;
+    assert_eq!(bug["summary"], "Card refused twice");
+    let time = scene
+        .ok(Method::GET, "/api/v1/issues/SHOP-103/time-entries", None)
+        .await;
+    assert_eq!(time["items"][0]["minutes"], 60, "{time}");
 }

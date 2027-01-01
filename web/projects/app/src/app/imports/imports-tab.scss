@@ -22,7 +22,7 @@
 }
 
 .table {
-  min-width: 720px;
+  min-width: 960px;
   background: transparent;
 }
 
@@ -38,4 +38,24 @@
 
 .stopped {
   color: var(--mat-sys-error);
+}
+
+.result {
+  margin: 0;
+  padding: var(--app-space-2) 0;
+  list-style: none;
+  font: var(--mat-sys-body-small);
+}
+
+.attention {
+  font-weight: var(--mat-sys-label-large-weight);
+}
+
+.error {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-error);
+}
+
+.table a {
+  color: var(--mat-sys-primary);
 }

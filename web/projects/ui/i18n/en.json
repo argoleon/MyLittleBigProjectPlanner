@@ -921,7 +921,8 @@
     },
     "import": {
       "source_unreachable": "The source cannot be reached or answered badly.",
-      "wrong_state": "The import has moved on since: reload the page."
+      "wrong_state": "The import has moved on since: reload the page.",
+      "already_running": "This site is already being imported again: finish that import or give it up first."
     }
   },
   "dialog": {
@@ -4916,10 +4917,17 @@
         "projects": "Projects",
         "state": "State",
         "tickets": "Tickets",
-        "when": "Requested"
+        "when": "Requested",
+        "result": "Result",
+        "actions": "Actions"
       },
       "stopped": "Stopped: needs your attention",
-      "formerMember": "A former member"
+      "formerMember": "A former member",
+      "again": "Run again",
+      "created": "Created: {{ n }}",
+      "updated": "Updated: {{ n }}",
+      "conflicts": "Conflicts: {{ n }}",
+      "skipped": "Left out: {{ n }}"
     },
     "state": {
       "reading": "Reading the source",
@@ -5039,7 +5047,9 @@
       "priorities": "Priorities",
       "priorityOf": "Priority for “{{ name }}”",
       "check": "Save and check",
-      "incomplete": "Some choices are missing or invalid: see the fields in error."
+      "incomplete": "Some choices are missing or invalid: see the fields in error.",
+      "introAgain": "It starts from the choices of the previous import. Review what is new, then start the check: nothing is changed yet.",
+      "projectsHintAgain": "A project already imported stays where it is."
     },
     "people": {
       "title": "People",
@@ -5061,7 +5071,10 @@
         "comments": "Comments to create",
         "timeEntries": "Time entries to create",
         "files": "Files to copy",
-        "newFields": "Fields added to the configuration: {{ names }}"
+        "newFields": "Fields added to the configuration: {{ names }}",
+        "updated": "Tickets to update",
+        "unchanged": "Tickets without a new value",
+        "conflicts": "Conflicts"
       },
       "done": {
         "created": "Tickets created",
@@ -5070,12 +5083,30 @@
         "comments": "Comments created",
         "timeEntries": "Time entries created",
         "files": "Files copied",
-        "newFields": "Fields added to the configuration: {{ names }}"
+        "newFields": "Fields added to the configuration: {{ names }}",
+        "updated": "Tickets updated",
+        "unchanged": "Tickets without a new value",
+        "conflicts": "Conflicts"
       },
       "refused": "Tickets left out",
       "lost": "What the tickets lose",
       "nothingLost": "Everything can be represented here.",
-      "tickets": "Tickets: {{ n }} (for example {{ examples }})"
+      "tickets": "Tickets: {{ n }} (for example {{ examples }})",
+      "conflicts": "Tickets changed on both sides",
+      "rule": {
+        "foreseen": {
+          "report": "They will stay as they are here.",
+          "keep": "They will keep their values here.",
+          "overwrite": "They will take the values of the source."
+        },
+        "done": {
+          "report": "They stayed as they are here; the next import will report them again.",
+          "keep": "They kept their values here.",
+          "overwrite": "They took the values of the source."
+        }
+      },
+      "here": "{{ ticket }} (here {{ here }})",
+      "moreConflicts": "And {{ n }} more."
     },
     "loss": {
       "unmapped": "Type or status without an equivalent:",
@@ -5102,7 +5133,10 @@
       "file_too_large": "File too large, left out:",
       "file_over_quota": "File left out, the storage quota is reached:",
       "file_unavailable": "File empty, or no longer given by the source:",
-      "unknown": "Other loss:"
+      "unknown": "Other loss:",
+      "number_taken": "Its number is already taken here: the ticket is numbered after the last one",
+      "moved_here": "Moved here to another project: not updated",
+      "type_kept": "Its sub-tickets cannot stay under its new type: not updated"
     },
     "reason": {
       "unauthorized": "The source refuses the account or its token: change the connection.",
@@ -5122,6 +5156,28 @@
       "requester_missing": "The person who asked for it is no longer a member: start another import.",
       "interrupted": "It was interrupted several times: resume it, and see the logs of the worker if it stops again.",
       "unknown": "The cause is unknown: see the logs of the worker."
+    },
+    "again": {
+      "action": "Import again",
+      "actionOf": "Import {{ names }} again",
+      "hint": "If the original tool is still in use, import again: only the tickets created or changed since are brought.",
+      "since": "Only the tickets created or changed at the source since {{ date }} are brought.",
+      "previous": "See the previous import",
+      "noConnection": "No connection leads to this site any more: add one, then try again."
+    },
+    "conflicts": {
+      "title": "Tickets changed on both sides",
+      "hint": "What should happen to a ticket changed both at the source and here since the last import? The report lists them in every case. Comments, time and files added at the source always come.",
+      "rule": {
+        "report": "Report them to me",
+        "keep": "Keep the values here",
+        "overwrite": "Take the values of the source"
+      },
+      "ruleHint": {
+        "report": "Nothing changes here; the next import reports them again.",
+        "keep": "They are no longer reported, unless they change again at the source.",
+        "overwrite": "The changes made here are replaced; the history of the tickets keeps them."
+      }
     }
   }
 }

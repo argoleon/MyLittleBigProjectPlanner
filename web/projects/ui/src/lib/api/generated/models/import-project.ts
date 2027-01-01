@@ -19,5 +19,11 @@ export interface ImportProject {
    * The project here its tickets go to, once it exists.
    */
   projectId: (string | null);
+
+  /**
+   * Only what changed at the source since is read, into the same project;
+   * `null` for the whole project.
+   */
+  since: (string | null);
   target: (ImportProjectTarget | null);
 }
