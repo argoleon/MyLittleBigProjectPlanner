@@ -485,6 +485,7 @@ The MVP covers agile reports, workload and composable dashboards. BI tools conne
   - sprint burndown;
   - workload mini-heatmap;
   - "my tickets".
+- **Home**: the page shown after signing in is the dashboard each member chooses, one of theirs or shared with them, read only. Without one, it offers to choose it or to create one with their tickets.
 - **Standard reports**: burndown, velocity, workload heatmap, load and progress aggregates by program and portfolio.
 - **BI**: through the API (cursor pagination, field selection). No direct database access, which would bypass tenant isolation.
 - **After the MVP**:

@@ -6,6 +6,7 @@ import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatIconModule } from '@angular/material/icon';
 import { MatMenuModule } from '@angular/material/menu';
 import { MatSelectChange, MatSelectModule } from '@angular/material/select';
+import { MatSnackBar } from '@angular/material/snack-bar';
 import { Router } from '@angular/router';
 import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
@@ -28,22 +29,22 @@ import {
   listDashboards,
   pickedFromList,
   removeGadget,
+  setHomeDashboard,
   setLastViewedDashboard,
   updateDashboard,
   updateGadget,
 } from 'ui';
-import { Subject, debounceTime, filter, firstValueFrom } from 'rxjs';
+import { Subject, debounceTime, firstValueFrom } from 'rxjs';
 
 import { DashboardGrid, GadgetMove, GadgetResize } from './dashboard-grid';
 import { MAX_GADGETS, ifMatch, kindInfo, moved, placements, resized, sameLayout, shown } from './dashboard-layout';
 import { DashboardNameDialog, DashboardNameDialogData } from './dashboard-name-dialog';
 import { selectorGroups, sharingLine } from './dashboard-sharing';
+import { gadgetRefresh } from './gadget-refresh';
 import { GadgetCatalogDialog } from './gadget-catalog-dialog';
 import { GadgetSettingsDialog, GadgetSettingsDialogData, GadgetSettingsResult } from './gadget-settings-dialog';
 import { ShareDashboardDialog, ShareDashboardDialogData } from './share-dashboard-dialog';
 
-/** Quiet time after a burst of ticket changes before the gadgets read them again. */
-export const REFRESH_DELAY_MS = 2000;
 /** Quiet time after a burst of changes to a dashboard (elsewhere) before it is read again. */
 export const RELOAD_DELAY_MS = 500;
 
@@ -95,6 +96,7 @@ export class DashboardsPage {
   private readonly dialog = inject(MatDialog);
   private readonly router = inject(Router);
   private readonly transloco = inject(TranslocoService);
+  private readonly snackBar = inject(MatSnackBar);
   protected readonly maxGadgets = MAX_GADGETS;
 
   protected readonly list = resource({ loader: () => this.api.invoke(listDashboards, {}) });
@@ -120,6 +122,8 @@ export class DashboardsPage {
   protected readonly editable = computed(() => (this.saved()?.canEdit ?? false) && !this.conflict());
   /** Their dashboards and those shared with them, apart. */
   protected readonly groups = computed(() => (this.list.hasValue() ? selectorGroups(this.list.value().items) : []));
+  /** Whether the dashboard shown is the member's home page (L18-US03). */
+  protected readonly isHome = computed(() => this.list.hasValue() && this.list.value().homeId === this.savedId());
   /** Whose dashboard it is and whom it is shared with. */
   protected readonly sharing = computed(() => {
     const saved = this.saved();
@@ -138,7 +142,7 @@ export class DashboardsPage {
   private readonly pending = signal(0);
   protected readonly saving = computed(() => this.pending() > 0);
   /** Bumped once tickets changed: the gadgets read them again. */
-  protected readonly refresh = signal(0);
+  protected readonly refresh = gadgetRefresh();
   private queue: Promise<unknown> = Promise.resolve();
   private recorded: string | null = null;
   private readonly changedElsewhere = new Subject<void>();
@@ -146,13 +150,6 @@ export class DashboardsPage {
 
   constructor() {
     const realtime = inject(Realtime);
-    realtime.events
-      .pipe(
-        filter((event) => event.type === 'issue' || event.type === 'resync'),
-        debounceTime(REFRESH_DELAY_MS),
-        takeUntilDestroyed(),
-      )
-      .subscribe(() => this.refresh.update((n) => n + 1));
     realtime.events.pipe(takeUntilDestroyed()).subscribe((event) => {
       if (event.type === 'resync') {
         this.changedElsewhere.next();
@@ -323,6 +320,21 @@ export class DashboardsPage {
     await this.write((saved) =>
       this.api.invoke(removeGadget, { id: saved.id, gadgetId: gadget.id, 'If-Match': ifMatch(saved.version) }),
     );
+  }
+
+  /** Makes the dashboard shown the member's home page, or no longer. */
+  protected async setHome(home: boolean): Promise<void> {
+    const saved = this.saved();
+    if (!saved) return;
+    try {
+      await this.api.invoke(setHomeDashboard, { body: { dashboardId: home ? saved.id : null } });
+      this.notice.set(null);
+      const key = home ? 'dashboards.home.done' : 'dashboards.home.removed';
+      this.snackBar.open(this.transloco.translate(key, { name: saved.name }), undefined, { duration: 8000 });
+    } catch (error) {
+      this.notice.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));
+    }
+    this.list.reload();
   }
 
   protected create(): void {

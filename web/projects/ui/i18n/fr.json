@@ -51,11 +51,23 @@
     "administration": "Administration",
     "platform": "Plateforme"
   },
-  "page": {
-    "comingSoon": {
-      "title": "Bientôt disponible",
-      "message": "Cet écran arrive avec un prochain lot."
+  "home": {
+    "selector": "Tableau de bord affiché",
+    "none": "Aucun",
+    "open": "Ouvrir le tableau de bord",
+    "loading": "Chargement de l’accueil",
+    "noGadget": "Ouvrez le tableau de bord pour y ajouter des gadgets.",
+    "empty": {
+      "title": "Choisissez votre accueil",
+      "choose": "Choisissez ci-dessus un de vos tableaux de bord pour le voir ici à la connexion, ou créez-en un avec vos tickets.",
+      "message": "L’accueil affiche le tableau de bord de votre choix. Commencez par un tableau qui liste vos tickets, puis ajoutez-y des gadgets."
     },
+    "create": {
+      "action": "Créer mon accueil",
+      "name": "Mon accueil"
+    }
+  },
+  "page": {
     "portalHome": {
       "title": "Bienvenue sur le portail",
       "message": "Ouvrez l’adresse du portail qui vous a été transmise."
@@ -2542,6 +2554,12 @@
     "unestimated": "{{ count }} non estimés"
   },
   "dashboards": {
+    "home": {
+      "use": "En faire mon accueil",
+      "remove": "Ne plus en faire mon accueil",
+      "done": "« {{name}} » est maintenant votre accueil.",
+      "removed": "« {{name}} » n’est plus votre accueil."
+    },
     "selector": "Tableau de bord",
     "mine": "Mes tableaux de bord",
     "sharedWithMe": "Partagés avec moi",

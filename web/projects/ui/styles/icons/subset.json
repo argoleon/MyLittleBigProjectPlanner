@@ -50,7 +50,6 @@
     "compress",
     "computer",
     "confirmation_number",
-    "construction",
     "content_copy",
     "corporate_fare",
     "dark_mode",
@@ -200,5 +199,5 @@
     "width_full",
     "width_normal"
   ],
-  "sha256": "79c6a3bee42c4e609c336b12ab667e95551ccac8f1fd63dd6b9613ec74787e07"
+  "sha256": "c9151dbeda5e143c76d24f4e623f288960321809dfe20783b5bd3a2c78bff359"
 }

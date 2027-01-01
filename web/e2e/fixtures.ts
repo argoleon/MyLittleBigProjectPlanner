@@ -106,7 +106,7 @@ export async function mockApi(
   // The help menu: the installation's user guide in each language.
   await page.route('**/api/v1/about', (route) => route.fulfill({ json: ABOUT }));
   // Dashboards: none unless a test says so.
-  await page.route('**/api/v1/dashboards', (route) => route.fulfill({ json: { items: [], openingId: null } }));
+  await page.route('**/api/v1/dashboards', (route) => route.fulfill({ json: { items: [], openingId: null, homeId: null } }));
   // My account links to the member's resource: none unless a test says so.
   await page.route('**/api/v1/resources/mine', (route) => route.fulfill({ status: 404, json: problem(404, 'not_found') }));
   await page.route('**/api/v1/auth/session', (route) =>
