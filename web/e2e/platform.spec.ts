@@ -1,6 +1,6 @@
 /**
  * The administration of the platform (L18-US04): a super admin creates an
- * organization, then deletes it by typing its name and sees it go; finds an
+ * organization, invites its first admin, then deletes it by typing its name and sees it go; finds an
  * account and erases it; the others are not let in; axe on every page, in
  * both themes and languages. The API is mocked: the production stack of the
  * end-to-end tests runs in single-organization mode, where no other
@@ -76,6 +76,14 @@ async function mockPlatform(page: Page) {
     }
     return route.fulfill({ json: found });
   });
+  // Acme has its admin; a new organization has none until one is invited.
+  let invited: string | null = null;
+  await page.route('**/api/v1/platform/tenants/*/first-admin', (route) => {
+    if (route.request().method() === 'POST') invited = (route.request().postDataJSON() as { email: string }).email;
+    const invitation = invited ? { email: invited, status: 'pending', expiresAt: '2027-01-08T09:30:00Z' } : null;
+    const hasAdmin = route.request().url().includes('/o1/');
+    return route.fulfill({ json: { hasAdmin, invitation: hasAdmin ? null : invitation } });
+  });
   await page.route('**/api/v1/platform/tenants/*/exports', (route) => route.fulfill({ json: { items: [] } }));
   await page.route('**/api/v1/platform/accounts/lookup', (route) => route.fulfill({ json: ACCOUNT }));
   await page.route('**/api/v1/platform/accounts/*/erasure', (route) => route.fulfill({ status: 204 }));
@@ -86,7 +94,7 @@ async function animationsDone(page: Page) {
   await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
 }
 
-test('a super admin creates an organization, then deletes it by typing its name', async ({ page }) => {
+test('a super admin creates an organization, invites its first admin, then deletes it by typing its name', async ({ page }) => {
   await mockPlatform(page);
   await page.goto('/');
   await page.getByRole('link', { name: 'Platform', exact: true }).click();
@@ -100,6 +108,12 @@ test('a super admin creates an organization, then deletes it by typing its name'
   await page.getByRole('button', { name: 'Create the organization' }).click();
   await expect(page).toHaveURL(/\/platform\/organizations\/o2$/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Globex Énergie');
+
+  // Nobody manages it yet.
+  await page.getByLabel('Email of the admin').fill('lucas.bernard@globex.example');
+  await page.getByRole('button', { name: 'Send the invitation' }).click();
+  await expect(page.getByText('The invitation was sent to lucas.bernard@globex.example.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Send a new invitation' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Delete the organization' }).click();
   const dialog = page.getByRole('dialog');
@@ -162,7 +176,14 @@ for (const theme of ['light', 'dark'] as const) {
 
         await page.goto('/platform/organizations/o1');
         await expect(page.locator('app-export-tab ui-empty-state')).toBeVisible();
+        await expect(page.locator('app-first-admin-card form')).toHaveCount(0);
         await check('organization');
+        await page.route('**/api/v1/platform/tenants/o1/first-admin', (route) =>
+          route.fulfill({ json: { hasAdmin: false, invitation: { email: ACCOUNT.email, status: 'expired', expiresAt: '2026-12-30T09:30:00Z' } } }),
+        );
+        await page.reload();
+        await expect(page.locator('.invited.expired')).toBeVisible();
+        await check('first admin');
         await page.locator('button.delete').click();
         await expect(page.getByRole('dialog')).toBeVisible();
         await check('deletion');

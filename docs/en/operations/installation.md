@@ -79,7 +79,7 @@ On the first start, the `migrate` service creates the database schema, then the 
 
 Nothing is created again once a super admin exists: later starts change nothing.
 
-- **Members.** The administrator invites the members in Administration › Members (see [Members and sign-in](members-and-sign-in.md)). `api add-member` adds an internal member from the command line, for scripts or the first administrator of a new organization. It reads the password (12 characters or more) from standard input, so it never appears in the shell history:
+- **Members.** The administrator invites the members in Administration › Members (see [Members and sign-in](members-and-sign-in.md)). `api add-member` adds an internal member from the command line, for scripts, or when no email can be sent. It reads the password (12 characters or more) from standard input, so it never appears in the shell history:
 
   ```sh
   docker compose -f deploy/compose.yaml exec -T api /usr/local/bin/api \
@@ -87,7 +87,7 @@ Nothing is created again once a super admin exists: later starts change nothing.
   ```
 
   Type the password, then Enter.
-- **Organizations** (multi-tenant mode). The super admin manages them in **Platform** › **Organizations**, or through the API (`/api/v1/platform/tenants`): create one with its language, time zone, default capacity, overload tolerance and quotas, change them, or delete one. A new organization has no member: add its first admin with `api add-member <slug> … --role tenant_admin`, as above. A deletion is confirmed by typing the organization's name (its slug through the API). The organization stops answering at once, then the worker removes all its data in the background, with the accounts that belonged to it only.
+- **Organizations** (multi-tenant mode). The super admin manages them in **Platform** › **Organizations**, or through the API (`/api/v1/platform/tenants`): create one with its language, time zone, default capacity, overload tolerance and quotas, change them, or delete one. A new organization has no member: on its page, **First admin** invites one by email, with a link valid for 7 days where they choose their password. It can be sent again, or to another address, until the organization has an active admin, who then manages its members. A deletion is confirmed by typing the organization's name (its slug through the API). The organization stops answering at once, then the worker removes all its data in the background, with the accounts that belonged to it only.
 
 ## 6. Check the installation
 

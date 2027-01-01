@@ -1,0 +1,40 @@
+@if (read.error() && !first()) {
+  <ui-error-state [error]="read.error()" [headingLevel]="2" (retry)="read.reload()" />
+} @else if (first(); as first) {
+  @if (!first.hasAdmin) {
+    <section class="block" aria-labelledby="organization-first-admin">
+      <h2 class="block-title" id="organization-first-admin">{{ 'platform.firstAdmin.title' | transloco }}</h2>
+      <p class="hint">{{ 'platform.firstAdmin.hint' | transloco }}</p>
+      @if (first.invitation; as invitation) {
+        <p class="invited" [class.expired]="invitation.status === 'expired'">
+          <mat-icon aria-hidden="true">{{ invitation.status === 'expired' ? 'schedule' : 'mail' }}</mat-icon>
+          <span>{{
+            (invitation.status === 'expired' ? 'platform.firstAdmin.expired' : 'platform.firstAdmin.pending')
+              | transloco: { email: invitation.email, date: (invitation.expiresAt | instant: { dateStyle: 'medium', timeStyle: 'short' }) }
+          }}</span>
+        </p>
+      }
+      <form class="invite" [formGroup]="form" (ngSubmit)="invite()" novalidate>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic" class="email">
+          <mat-label>{{ 'platform.firstAdmin.email' | transloco }}</mat-label>
+          <input matInput type="email" formControlName="email" maxlength="254" autocomplete="off" required />
+          <mat-error>{{ 'errors.field.email' | transloco }}</mat-error>
+        </mat-form-field>
+        <button matButton="filled" type="submit" class="send" [disabled]="sending()">
+          {{ (first.invitation ? 'platform.firstAdmin.sendAgain' : 'platform.firstAdmin.send') | transloco }}
+        </button>
+      </form>
+      @if (first.invitation) {
+        <p class="hint">{{ 'platform.firstAdmin.replaces' | transloco }}</p>
+      }
+    </section>
+  }
+}
+<div role="status">
+  @if (sentTo(); as email) {
+    <p class="message info">{{ 'platform.firstAdmin.sent' | transloco: { email } }}</p>
+  }
+</div>
+@if (errorKey(); as key) {
+  <p class="message error" role="alert">{{ key | transloco }}</p>
+}

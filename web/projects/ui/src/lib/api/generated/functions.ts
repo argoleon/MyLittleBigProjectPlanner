@@ -571,6 +571,10 @@ export type { GetPlatformTenantExport$Params as GetPlatformTenantExport$Params }
 export { getPlatformTenantExport as getPlatformTenantExport } from './fn/platform/get-platform-tenant-export';
 export type { DownloadPlatformTenantExport$Params as DownloadPlatformTenantExport$Params } from './fn/platform/download-platform-tenant-export';
 export { downloadPlatformTenantExport as downloadPlatformTenantExport } from './fn/platform/download-platform-tenant-export';
+export type { GetFirstAdmin$Params as GetFirstAdmin$Params } from './fn/platform/get-first-admin';
+export { getFirstAdmin as getFirstAdmin } from './fn/platform/get-first-admin';
+export type { InviteFirstAdmin$Params as InviteFirstAdmin$Params } from './fn/platform/invite-first-admin';
+export { inviteFirstAdmin as inviteFirstAdmin } from './fn/platform/invite-first-admin';
 export type { GetPortalSite$Params as GetPortalSite$Params } from './fn/portals/get-portal-site';
 export { getPortalSite as getPortalSite } from './fn/portals/get-portal-site';
 export type { SubmitAnonymousPortalRequest$Params as SubmitAnonymousPortalRequest$Params } from './fn/portals/submit-anonymous-portal-request';

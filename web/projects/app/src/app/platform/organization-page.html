@@ -24,6 +24,12 @@
     </p>
   }
 
+  @if (organization(); as organization) {
+    @if (organization.status === 'active') {
+      <app-first-admin-card [organizationId]="organization.id" />
+    }
+  }
+
   <form class="settings" [formGroup]="form" (ngSubmit)="save()" novalidate>
     <section class="block" aria-labelledby="organization-identity">
       <h2 class="block-title" id="organization-identity">{{ 'platform.organization.identity' | transloco }}</h2>
@@ -72,7 +78,7 @@
           <mat-error>{{ (form.controls.timeZone.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
         </mat-form-field>
       </div>
-      @if (organization()?.status !== 'deleting') {
+      @if (!organization()) {
         <p class="hint">{{ 'platform.organization.firstAdmin' | transloco }}</p>
       }
     </section>

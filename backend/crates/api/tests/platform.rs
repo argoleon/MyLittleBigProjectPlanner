@@ -1,14 +1,16 @@
 //! Integration tests of the platform endpoints (L02-US01) on real
 //! PostgreSQL and Valkey: tenant creation, search, settings and quotas,
-//! deletion with its background purge, lookup of an account by its email
-//! (L18-US04), and access for platform super admins only.
+//! deletion with its background purge, invitation of a first admin, lookup
+//! of an account by its email (L18-US04), and access for platform super admins only.
 
 #![allow(clippy::unwrap_used)]
 
 mod common;
+mod emails;
 
-use common::{TestApi, json, multi, start};
+use common::{TestApi, json, multi, set_cookie, start};
 use domain::tenancy::Tenancy;
+use emails::{emailed_token, run_jobs};
 use reqwest::Method;
 use serde_json::{Value, json};
 use testkit::{SeedTenant, TestDb};
@@ -450,6 +452,172 @@ async fn an_account_is_looked_up_by_its_email_with_its_tenants() {
     assert_eq!(look_up(&beta.email).await.0, 404);
 }
 
+/// The tenant `body` describes, just created, as the helpers want it.
+async fn created(api: &TestApi, db: &TestDb, body: Value) -> SeedTenant {
+    let (status, tenant) = create(api, db, body).await;
+    assert_eq!(status, 201, "{tenant}");
+    SeedTenant {
+        id: tenant["id"].as_str().unwrap().parse().unwrap(),
+        slug: tenant["slug"].as_str().unwrap().to_owned(),
+        name: tenant["name"].as_str().unwrap().to_owned(),
+    }
+}
+
+async fn first_admin(api: &TestApi, db: &TestDb, tenant: &SeedTenant, email: Option<&str>) -> (u16, Value) {
+    let path = format!("{PATH}/{}/first-admin", tenant.id);
+    let method = if email.is_some() {
+        Method::POST
+    } else {
+        Method::GET
+    };
+    send(
+        api,
+        &db.tenant_a,
+        method,
+        &path,
+        email.map(|e| json!({"email": e})),
+    )
+    .await
+}
+
+async fn accept(api: &TestApi, tenant: &SeedTenant, body: Value) -> reqwest::Response {
+    api.anonymous(Method::POST, tenant, "/api/v1/auth/invitation/accept")
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+}
+
+/// A unique email.
+fn unique(name: &str) -> String {
+    format!("{name}-{}@acme.example", infra::uuid::Uuid::now_v7().simple())
+}
+
+#[tokio::test]
+async fn a_super_admin_invites_the_first_admin_of_a_new_tenant_until_it_has_one() {
+    let db = TestDb::new().await;
+    let api = start_as_super_admin(&db, multi()).await;
+    let acme = created(&api, &db, acme()).await;
+    let (status, first) = first_admin(&api, &db, &acme, None).await;
+    assert_eq!(
+        (status, first),
+        (200, json!({"hasAdmin": false, "invitation": null}))
+    );
+
+    let (status, problem) = first_admin(&api, &db, &acme, Some("lucas")).await;
+    assert_problem(status, &problem, 400, "validation_failed");
+    assert_eq!(problem["errors"][0]["field"], "email");
+
+    // A typo, then the right address: the first link stops working.
+    let (wrong, right) = (unique("lucsa"), unique("lucas"));
+    let (status, first) = first_admin(&api, &db, &acme, Some(&wrong)).await;
+    assert_eq!(status, 200, "{first}");
+    run_jobs(&db).await;
+    let (dead, _) = emailed_token(&acme, &wrong).await;
+    let (status, first) = first_admin(&api, &db, &acme, Some(&format!(" {} ", right.to_uppercase()))).await;
+    assert_eq!(status, 200, "{first}");
+    assert_eq!(first["invitation"]["email"], json!(right));
+    assert_eq!(first["invitation"]["status"], "pending");
+    assert_eq!(first_admin(&api, &db, &acme, None).await.1, first);
+    run_jobs(&db).await;
+    let (token, email) = emailed_token(&acme, &right).await;
+    assert!(email.text.contains("Acme Industrie"), "{}", email.text);
+
+    let person = |token: &str| json!({"token": token, "displayName": "Lucas Bernard", "password": "a long enough password"});
+    let (status, problem) = json(accept(&api, &acme, person(&dead)).await).await;
+    assert_problem(status, &problem, 400, "invitation.invalid");
+
+    // Accepted on the new tenant's address: its admin, signed in.
+    let accepted = accept(&api, &acme, person(&token)).await;
+    assert_eq!(accepted.status(), 200);
+    let cookie = set_cookie(&accepted, "mlbpp_session").unwrap();
+    let members = api
+        .anonymous(Method::GET, &acme, "/api/v1/tenant/members")
+        .header("cookie", format!("mlbpp_session={cookie}"))
+        .send()
+        .await
+        .unwrap();
+    let (status, members) = json(members).await;
+    assert_eq!(status, 200, "{members}");
+    assert_eq!(members["items"].as_array().unwrap().len(), 1);
+    assert_eq!(members["items"][0]["email"], json!(right));
+    assert_eq!(members["items"][0]["tenantRole"], "tenant_admin");
+
+    // From now on its admins manage its members.
+    let (_, first) = first_admin(&api, &db, &acme, None).await;
+    assert_eq!(first, json!({"hasAdmin": true, "invitation": null}));
+    let (status, problem) = first_admin(&api, &db, &acme, Some(&unique("other"))).await;
+    assert_problem(status, &problem, 409, "tenant.has_admin");
+}
+
+#[tokio::test]
+async fn an_expired_invitation_of_a_first_admin_is_sent_again_and_an_existing_account_joins() {
+    let db = TestDb::new().await;
+    let api = start_as_super_admin(&db, multi()).await;
+    let acme = created(&api, &db, acme()).await;
+    let beta = api.session(&db.tenant_b).member.clone();
+    let (status, _) = first_admin(&api, &db, &acme, Some(&beta.email)).await;
+    assert_eq!(status, 200);
+    infra::sqlx::query("UPDATE invitation SET expires_at = now() - interval '1 minute' WHERE tenant_id = $1")
+        .bind(acme.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    let (_, first) = first_admin(&api, &db, &acme, None).await;
+    assert_eq!(first["invitation"]["status"], "expired", "{first}");
+
+    let (status, first) = first_admin(&api, &db, &acme, Some(&beta.email)).await;
+    assert_eq!((status, &first["invitation"]["status"]), (200, &json!("pending")));
+    run_jobs(&db).await;
+    let (token, _) = emailed_token(&acme, &beta.email).await;
+    assert_eq!(accept(&api, &acme, json!({"token": token})).await.status(), 200);
+    assert_eq!(first_admin(&api, &db, &acme, None).await.1["hasAdmin"], true);
+}
+
+#[tokio::test]
+async fn a_first_admin_is_invited_to_a_live_tenant_without_admin_only() {
+    let db = TestDb::new().await;
+    let api = start_as_super_admin(&db, multi()).await;
+
+    // Beta has an admin: the platform opens no door to its data.
+    let (status, problem) = first_admin(&api, &db, &db.tenant_b, Some(&unique("x"))).await;
+    assert_problem(status, &problem, 409, "tenant.has_admin");
+
+    // Left without admin, with a member: they are not invited, someone else is.
+    let member = db
+        .add_member(&db.tenant_b, infra::accounts::TenantRole::Member)
+        .await;
+    infra::sqlx::query("DELETE FROM membership WHERE tenant_id = $1 AND tenant_role = 'tenant_admin'")
+        .bind(db.tenant_b.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    let (status, problem) = first_admin(&api, &db, &db.tenant_b, Some(&member.email)).await;
+    assert_problem(status, &problem, 409, "invitation.already_member");
+    assert_eq!(
+        first_admin(&api, &db, &db.tenant_b, Some(&unique("x"))).await.0,
+        200
+    );
+
+    // Unknown, or being deleted.
+    let unknown = SeedTenant {
+        id: infra::uuid::Uuid::now_v7(),
+        slug: "unknown".to_owned(),
+        name: "Unknown".to_owned(),
+    };
+    infra::sqlx::query("UPDATE tenant SET status = 'deleting' WHERE id = $1")
+        .bind(db.tenant_b.id)
+        .execute(&db.owner_pool)
+        .await
+        .unwrap();
+    for tenant in [&unknown, &db.tenant_b] {
+        for email in [None, Some("x@acme.example")] {
+            let (status, problem) = first_admin(&api, &db, tenant, email).await;
+            assert_problem(status, &problem, 404, "not_found");
+        }
+    }
+}
+
 #[tokio::test]
 async fn the_session_tells_who_administers_the_platform() {
     let db = TestDb::new().await;
@@ -476,6 +644,12 @@ async fn only_platform_super_admins_reach_tenant_management() {
             Some(json!({"name": "x", "defaultLocale": "fr", "timeZone": "UTC"})),
         ),
         (Method::DELETE, format!("{alpha}?confirm=alpha"), None),
+        (Method::GET, format!("{alpha}/first-admin"), None),
+        (
+            Method::POST,
+            format!("{alpha}/first-admin"),
+            Some(json!({"email": "intruder@example.test"})),
+        ),
         (
             Method::POST,
             LOOKUP.to_owned(),

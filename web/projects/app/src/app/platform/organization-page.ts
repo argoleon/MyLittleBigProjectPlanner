@@ -32,6 +32,7 @@ import { ExportTab } from '../admin/export-tab';
 import { WeekHours, hoursText, weekHoursForm, weekHoursValue } from '../capacity/week-hours';
 import { slugFromName } from '../portals/portals';
 import { DeleteOrganizationDialog } from './delete-organization-dialog';
+import { FirstAdminCard } from './first-admin-card';
 import { OrganizationStatusChip } from './organization-status-chip';
 import { ORGANIZATION_NAME_MAX, ORGANIZATION_SLUG_MAX, ORGANIZATION_SLUG_PATTERN, quotaInBytes, quotaInGigabytes } from './platform';
 
@@ -41,7 +42,7 @@ const DEFAULT_WEEK = [420, 420, 420, 420, 420, 0, 0];
 /**
  * An organization, for the platform super admins (specification §3,
  * L18-US04): `/platform/organizations/new` creates one, `/:id` changes its
- * settings and quotas, exports it or deletes it. Its identifier, in its
+ * settings and quotas, invites its first admin, exports it or deletes it. Its identifier, in its
  * address, never changes.
  */
 @Component({
@@ -49,6 +50,7 @@ const DEFAULT_WEEK = [420, 420, 420, 420, 420, 0, 0];
   imports: [
     ErrorState,
     ExportTab,
+    FirstAdminCard,
     MatButtonModule,
     MatButtonToggleModule,
     MatFormFieldModule,

@@ -13,6 +13,7 @@ import { AuthService, PlatformAccount, PlatformTenant, provideApi, provideMateri
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { AccountsTab } from './accounts-tab';
+import { FirstAdminCard } from './first-admin-card';
 import { OrganizationPage } from './organization-page';
 import { ORGANIZATIONS_POLL_MS, OrganizationsTab } from './organizations-tab';
 import { platformAdminGuard, quotaInBytes, quotaInGigabytes } from './platform';
@@ -178,7 +179,10 @@ describe('OrganizationPage', () => {
     const page = await tools.show(OrganizationPage, { id: organization.id });
     await tools.answer('GET', '/api/v1/tenant', { id: current, slug: 'x', name: 'X', defaultLocale: 'en', timeZone: 'UTC' });
     await tools.answer('GET', `${LIST}/${organization.id}`, organization);
-    if (organization.status === 'active') await tools.answer('GET', `${LIST}/${organization.id}/exports`, { items: [] });
+    if (organization.status === 'active') {
+      await tools.answer('GET', `${LIST}/${organization.id}/first-admin`, { hasAdmin: true, invitation: null });
+      await tools.answer('GET', `${LIST}/${organization.id}/exports`, { items: [] });
+    }
     const input = (name: string) => page.querySelector<HTMLInputElement>(`[formControlName=${name}]`)!;
     const submit = () => tools.click(page.querySelector('button[type=submit]'));
     return { ...tools, page, input, submit };
@@ -298,6 +302,82 @@ describe('OrganizationPage', () => {
     await answer('POST', `${LIST}/t1/exports`, queued, 202);
     await answer('GET', `${LIST}/t1/exports`, { items: [queued] });
     expect(text(page.querySelector('app-export-tab [role=status]'))).toContain('being prepared');
+  });
+});
+
+describe('FirstAdminCard', () => {
+  const PATH = `${LIST}/t1/first-admin`;
+  const invited = (email: string, status: 'pending' | 'expired' = 'pending') => ({
+    hasAdmin: false,
+    invitation: { email, status, expiresAt: '2027-01-08T09:30:00Z' },
+  });
+
+  async function open(first: object) {
+    const tools = setup();
+    const page = await tools.show(FirstAdminCard, { organizationId: 't1' });
+    await tools.answer('GET', PATH, first);
+    const email = () => page.querySelector<HTMLInputElement>('input[type=email]')!;
+    const send = () => tools.click(page.querySelector('button.send'));
+    return { ...tools, page, email, send };
+  }
+
+  it('invites the first admin by email, then again at another address', async () => {
+    const { http, answer, page, email, send, text, type } = await open({ hasAdmin: false, invitation: null });
+    expect(text(page.querySelector('button.send'))).toBe('Send the invitation');
+    for (const wrong of ['', 'lucas']) {
+      await type(email(), wrong);
+      await send();
+      expect(text(page.querySelector('mat-error'))).toBe('Enter a valid email address.');
+      http.expectNone(PATH);
+    }
+    expect(await axeViolations(page)).toEqual([]);
+
+    await type(email(), ' lucsa@acme.example ');
+    await send();
+    const sent = await answer('POST', PATH, invited('lucsa@acme.example'));
+    expect(sent.body).toEqual({ email: 'lucsa@acme.example' });
+    expect(text(page.querySelector('[role=status]'))).toBe('The invitation was sent to lucsa@acme.example.');
+    expect(text(page.querySelector('.invited'))).toContain('lucsa@acme.example was invited. The link works until Jan 8, 2027');
+    expect(email().value).toBe('lucsa@acme.example');
+    expect(text(page.querySelector('button.send'))).toBe('Send a new invitation');
+    expect(await axeViolations(page)).toEqual([]);
+
+    await type(email(), 'lucas@acme.example');
+    await send();
+    await answer('POST', PATH, invited('lucas@acme.example'));
+    expect(text(page.querySelector('.invited'))).toContain('lucas@acme.example was invited');
+  });
+
+  it('tells an expired invitation, and why an address is refused', async () => {
+    const { answer, page, send, text } = await open(invited('lucas@acme.example', 'expired'));
+    expect(text(page.querySelector('.invited.expired'))).toContain('The invitation of lucas@acme.example expired on');
+    await send();
+    await answer('POST', PATH, refused(409, 'invitation.already_member'), 409);
+    expect(text(page.querySelector('[role=alert]'))).toBe('This email already belongs to a member of the organization.');
+    expect(page.querySelector('form')).not.toBeNull();
+  });
+
+  it('leaves an organization with an admin to its admins', async () => {
+    const { page } = await open({ hasAdmin: true, invitation: null });
+    expect(page.querySelector('form, h2')).toBeNull();
+  });
+
+  it('goes once someone became the admin meanwhile', async () => {
+    const { answer, page, send, text } = await open(invited('lucas@acme.example'));
+    await send();
+    await answer('POST', PATH, refused(409, 'tenant.has_admin'), 409);
+    await answer('GET', PATH, { hasAdmin: true, invitation: null });
+    expect(page.querySelector('form')).toBeNull();
+    expect(text(page.querySelector('[role=alert]'))).toBe('This organization has an admin, who manages its members.');
+  });
+
+  it('retries when it cannot be read', async () => {
+    const tools = setup();
+    const page = await tools.show(FirstAdminCard, { organizationId: 't1' });
+    await tools.answer('GET', PATH, refused(500, 'internal'), 500);
+    await tools.click(page.querySelector('ui-error-state button'));
+    await tools.answer('GET', PATH, { hasAdmin: false, invitation: null });
+    expect(page.querySelector('form')).not.toBeNull();
   });
 });
 

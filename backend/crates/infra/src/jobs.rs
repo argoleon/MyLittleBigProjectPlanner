@@ -37,6 +37,11 @@ pub async fn enqueue(
     enqueue_in(conn, kind, payload, Duration::ZERO).await
 }
 
+/// Runs of a job before it fails for good, as stored.
+pub(crate) fn default_max_attempts() -> i32 {
+    i32::try_from(DEFAULT_MAX_ATTEMPTS).unwrap_or(5)
+}
+
 /// Adds a job of `kind` to the current tenant's queue, due in `delay`.
 pub async fn enqueue_in(
     conn: &mut PgConnection,
@@ -45,7 +50,7 @@ pub async fn enqueue_in(
     delay: Duration,
 ) -> Result<Uuid, sqlx::Error> {
     let id = new_id();
-    let max_attempts = i32::try_from(DEFAULT_MAX_ATTEMPTS).unwrap_or(5);
+    let max_attempts = default_max_attempts();
     sqlx::query!(
         r#"
         INSERT INTO job (id, tenant_id, kind, payload, max_attempts, run_at)

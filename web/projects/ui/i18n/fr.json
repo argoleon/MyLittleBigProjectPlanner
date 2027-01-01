@@ -615,7 +615,8 @@
       "not_found": "Cette organisation est introuvable.",
       "slug_taken": "Une autre organisation utilise déjà cet identifiant.",
       "confirmation_mismatch": "Saisissez l’identifiant de l’organisation pour confirmer sa suppression.",
-      "delete_current": "Vous ne pouvez pas supprimer l’organisation sur laquelle vous êtes connecté."
+      "delete_current": "Vous ne pouvez pas supprimer l’organisation sur laquelle vous êtes connecté.",
+      "has_admin": "Cette organisation a un admin, qui gère ses membres."
     },
     "reference_item": {
       "code_taken": "Ce code est déjà utilisé."
@@ -4819,7 +4820,7 @@
       "language": "Langue par défaut",
       "languageHint": "Langue des nouveaux membres tant qu’ils n’ont pas choisi la leur.",
       "timeZone": "Fuseau horaire",
-      "firstAdmin": "Les admins de l’organisation gèrent ses membres. Le premier s’ajoute sur le serveur, avec la commande add-member (voir le guide d’installation).",
+      "firstAdmin": "Une fois l’organisation créée, vous invitez son premier admin par e-mail.",
       "quotas": "Quotas",
       "storage": "Stockage des pièces jointes",
       "gigabytes": "Go",
@@ -4870,6 +4871,17 @@
       "mismatch": "Ce n’est pas l’e-mail du compte.",
       "purgeComments": "Supprimer aussi ses commentaires",
       "submit": "Effacer définitivement"
+    },
+    "firstAdmin": {
+      "title": "Premier admin",
+      "hint": "Cette organisation n’a pas encore d’admin. Invitez-en un par e-mail : cette personne choisit son mot de passe, puis gère les membres.",
+      "email": "E-mail de l’admin",
+      "send": "Envoyer l’invitation",
+      "sendAgain": "Envoyer une nouvelle invitation",
+      "pending": "{{email}} a reçu une invitation. Le lien est valable jusqu’au {{date}}.",
+      "expired": "L’invitation de {{email}} a expiré le {{date}}.",
+      "replaces": "Une nouvelle invitation remplace celle-ci : le lien précédent ne fonctionne plus. Vous pouvez aussi changer l’adresse.",
+      "sent": "L’invitation a été envoyée à {{email}}."
     }
   }
 }

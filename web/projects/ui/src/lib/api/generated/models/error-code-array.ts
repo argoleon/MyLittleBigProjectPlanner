@@ -49,6 +49,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'tenant.slug_taken',
   'tenant.confirmation_mismatch',
   'tenant.delete_current',
+  'tenant.has_admin',
   'reference_item.code_taken',
   'invitation.invalid',
   'invitation.pending',

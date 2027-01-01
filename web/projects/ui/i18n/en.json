@@ -615,7 +615,8 @@
       "not_found": "This organization cannot be found.",
       "slug_taken": "Another organization already uses this identifier.",
       "confirmation_mismatch": "Type the identifier of the organization to confirm its deletion.",
-      "delete_current": "You cannot delete the organization you are signed in to."
+      "delete_current": "You cannot delete the organization you are signed in to.",
+      "has_admin": "This organization has an admin, who manages its members."
     },
     "reference_item": {
       "code_taken": "This code is already used."
@@ -4819,7 +4820,7 @@
       "language": "Default language",
       "languageHint": "Language of new members until they choose theirs.",
       "timeZone": "Time zone",
-      "firstAdmin": "The organization’s admins manage its members. The first one is added on the server, with the add-member command (see the installation guide).",
+      "firstAdmin": "Once the organization is created, you invite its first admin by email.",
       "quotas": "Quotas",
       "storage": "Storage for attachments",
       "gigabytes": "GB",
@@ -4870,6 +4871,17 @@
       "mismatch": "This is not the email of the account.",
       "purgeComments": "Also delete their comments",
       "submit": "Erase for good"
+    },
+    "firstAdmin": {
+      "title": "First admin",
+      "hint": "This organization has no admin yet. Invite one by email: they choose their own password, then manage the members.",
+      "email": "Email of the admin",
+      "send": "Send the invitation",
+      "sendAgain": "Send a new invitation",
+      "pending": "{{email}} was invited. The link works until {{date}}.",
+      "expired": "The invitation of {{email}} expired on {{date}}.",
+      "replaces": "A new invitation replaces this one: the previous link stops working. You can also change the address.",
+      "sent": "The invitation was sent to {{email}}."
     }
   }
 }

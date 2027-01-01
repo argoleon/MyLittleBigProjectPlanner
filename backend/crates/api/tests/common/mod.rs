@@ -240,3 +240,13 @@ pub async fn json(res: reqwest::Response) -> (u16, serde_json::Value) {
     };
     (status, body)
 }
+
+/// The cookie `name` the response sets.
+pub fn set_cookie(res: &reqwest::Response, name: &str) -> Option<String> {
+    res.headers()
+        .get_all("set-cookie")
+        .iter()
+        .map(|v| v.to_str().unwrap().to_owned())
+        .find(|v| v.starts_with(&format!("{name}=")))
+        .map(|v| v.split(';').next().unwrap().split_once('=').unwrap().1.to_owned())
+}

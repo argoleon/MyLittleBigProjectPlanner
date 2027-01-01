@@ -79,7 +79,7 @@ Au premier démarrage, le service `migrate` crée le schéma de la base, puis la
 
 Plus rien n’est créé dès qu’un super administrateur existe : les démarrages suivants ne changent rien.
 
-- **Membres.** L’administrateur invite les membres dans Administration › Membres (voir [Membres et connexion](members-and-sign-in.md)). `api add-member` ajoute un membre interne en ligne de commande, pour des scripts ou le premier administrateur d’une nouvelle organisation. Il lit le mot de passe (12 caractères ou plus) sur l’entrée standard, pour qu’il n’apparaisse jamais dans l’historique du shell :
+- **Membres.** L’administrateur invite les membres dans Administration › Membres (voir [Membres et connexion](members-and-sign-in.md)). `api add-member` ajoute un membre interne en ligne de commande, pour des scripts, ou quand aucun e-mail ne peut être envoyé. Il lit le mot de passe (12 caractères ou plus) sur l’entrée standard, pour qu’il n’apparaisse jamais dans l’historique du shell :
 
   ```sh
   docker compose -f deploy/compose.yaml exec -T api /usr/local/bin/api \
@@ -87,7 +87,7 @@ Plus rien n’est créé dès qu’un super administrateur existe : les démarra
   ```
 
   Tapez le mot de passe, puis Entrée.
-- **Organisations** (mode multi-organisation). Le super administrateur les gère dans **Plateforme** › **Organisations**, ou par l’API (`/api/v1/platform/tenants`) : en créer une avec sa langue, son fuseau horaire, sa capacité par défaut, sa tolérance de surcharge et ses quotas, les modifier, ou en supprimer une. Une nouvelle organisation n’a aucun membre : ajoutez son premier administrateur avec `api add-member <slug> … --role tenant_admin`, comme ci-dessus. Une suppression se confirme en tapant le nom de l’organisation (son identifiant, ou slug, par l’API). L’organisation cesse aussitôt de répondre, puis le worker supprime toutes ses données en arrière-plan, avec les comptes qui n’appartenaient qu’à elle.
+- **Organisations** (mode multi-organisation). Le super administrateur les gère dans **Plateforme** › **Organisations**, ou par l’API (`/api/v1/platform/tenants`) : en créer une avec sa langue, son fuseau horaire, sa capacité par défaut, sa tolérance de surcharge et ses quotas, les modifier, ou en supprimer une. Une nouvelle organisation n’a aucun membre : sur sa page, **Premier admin** en invite un par e-mail, avec un lien valable 7 jours où cette personne choisit son mot de passe. L’invitation peut être renvoyée, ou envoyée à une autre adresse, tant que l’organisation n’a pas d’administrateur actif, qui gère ensuite ses membres. Une suppression se confirme en tapant le nom de l’organisation (son identifiant, ou slug, par l’API). L’organisation cesse aussitôt de répondre, puis le worker supprime toutes ses données en arrière-plan, avec les comptes qui n’appartenaient qu’à elle.
 
 ## 6. Vérifier l’installation
 

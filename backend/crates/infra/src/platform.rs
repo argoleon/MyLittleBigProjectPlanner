@@ -435,6 +435,100 @@ pub async fn account_by_email(conn: &mut PgConnection, actor: Uuid, email: &str)
     }))
 }
 
+/// Where the first admin of a tenant stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstAdmin {
+    /// An active admin manages its members: the platform invites nobody.
+    pub has_admin: bool,
+    /// The open invitation, its link expired or not.
+    pub invitation: Option<FirstAdminInvitation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstAdminInvitation {
+    pub email: String,
+    pub expires_at: OffsetDateTime,
+}
+
+/// Where the first admin of the active tenant `tenant` stands.
+pub async fn first_admin(conn: &mut PgConnection, actor: Uuid, tenant: Uuid) -> PlatformResult<FirstAdmin> {
+    let row = sqlx::query!(
+        r#"
+        SELECT has_admin AS "has_admin!", email AS "email?", expires_at AS "expires_at?"
+        FROM app_platform_first_admin($1, $2)
+        "#,
+        actor,
+        tenant
+    )
+    .fetch_optional(conn)
+    .await;
+    Ok(match classify(row)? {
+        Ok(Some(row)) => Ok(FirstAdmin {
+            has_admin: row.has_admin,
+            invitation: row
+                .email
+                .zip(row.expires_at)
+                .map(|(email, expires_at)| FirstAdminInvitation { email, expires_at }),
+        }),
+        Ok(None) => Err(PlatformConflict::NotFound),
+        Err(conflict) => Err(conflict),
+    })
+}
+
+/// An invitation to become the first admin of a tenant, and its email.
+#[derive(Debug, Clone, Copy)]
+pub struct NewFirstAdmin<'a> {
+    /// Normalized.
+    pub email: &'a str,
+    pub token_hash: &'a [u8],
+    pub expires_at: OffsetDateTime,
+    /// Payload of the [`crate::email::EMAIL_JOB`] that carries the link.
+    pub email_job: &'a serde_json::Value,
+}
+
+/// Why nobody was invited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstAdminRefusal {
+    /// The tenant has an active admin: they manage its members.
+    HasAdmin,
+    /// The email belongs to a member of the tenant.
+    AlreadyMember,
+}
+
+/// Invites the first admin of the active tenant `tenant`, in place of the
+/// one invited before.
+pub async fn invite_first_admin(
+    conn: &mut PgConnection,
+    actor: Uuid,
+    tenant: Uuid,
+    new: &NewFirstAdmin<'_>,
+) -> PlatformResult<Result<(), FirstAdminRefusal>> {
+    let outcome = sqlx::query_scalar!(
+        "SELECT app_platform_invite_first_admin($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        actor,
+        tenant,
+        crate::id::new_id(),
+        new.email,
+        new.token_hash,
+        new.expires_at,
+        crate::id::new_id(),
+        crate::email::EMAIL_JOB,
+        new.email_job,
+        crate::jobs::default_max_attempts()
+    )
+    .fetch_one(conn)
+    .await;
+    Ok(match classify(outcome)? {
+        Ok(outcome) => match outcome.as_deref() {
+            None => Err(PlatformConflict::NotFound),
+            Some("has_admin") => Ok(Err(FirstAdminRefusal::HasAdmin)),
+            Some("already_member") => Ok(Err(FirstAdminRefusal::AlreadyMember)),
+            Some(_) => Ok(Ok(())),
+        },
+        Err(conflict) => Err(conflict),
+    })
+}
+
 /// Removes every row of a tenant being deleted, the tenant itself and the
 /// accounts that belonged to it only. Returns the number of rows removed.
 /// Fails unless the tenant is being deleted.
