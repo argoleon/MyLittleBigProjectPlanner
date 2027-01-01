@@ -58,6 +58,7 @@ const SESSION = {
     tenantRole: 'member',
   },
   stage: 'complete',
+  platformAdmin: false,
   csrfToken: 'csrf-token',
   expiresAt: '2026-11-17T09:00:00Z',
 };
@@ -169,8 +170,22 @@ async function boot(
     // The sign-in page also lists the tenant's identity providers.
     await answer('/api/v1/auth/providers', []);
   }
-  await fixture.whenStable();
+  await stable(fixture);
   return { fixture, request };
+}
+
+/** Once `fixture` is stable, the home page (L18-US03) told there is no dashboard whenever it asks. */
+async function stable(fixture: ComponentFixture<App>): Promise<void> {
+  let waiting = true;
+  const settled = fixture.whenStable().then(() => (waiting = false));
+  while (waiting) {
+    if (TestBed.inject(Router).url === '/') {
+      http()
+        .match('/api/v1/dashboards')
+        .forEach((request) => request.flush({ items: [], openingId: null, homeId: null }));
+    }
+    await Promise.race([settled, new Promise((resolve) => setTimeout(resolve, 10))]);
+  }
 }
 
 /** Answers the list of the dashboards page (L14-US01): none yet, once its page is loaded. */
@@ -178,7 +193,7 @@ async function answerNoDashboard(): Promise<void> {
   for (let i = 0; i < 100; i++) {
     const [request] = http().match('/api/v1/dashboards');
     if (request) {
-      request.flush({ items: [], openingId: null });
+      request.flush({ items: [], openingId: null, homeId: null });
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, 10));
@@ -188,7 +203,7 @@ async function answerNoDashboard(): Promise<void> {
 
 async function navigate(fixture: ComponentFixture<App>, url: string): Promise<void> {
   await TestBed.inject(Router).navigateByUrl(url);
-  await fixture.whenStable();
+  await stable(fixture);
 }
 
 const query = (fixture: ComponentFixture<App>, selector: string) =>
@@ -199,11 +214,15 @@ describe('App', () => {
     const http = TestBed.inject(HttpTestingController);
     // The bell of the top app bar reads the unread count on each navigation (L05-US07).
     http.match('/api/v1/me/notifications/unread').forEach((request) => request.flush({ total: 0, byTenant: [] }));
+    // The home page reads the dashboards (L18-US03).
+    http.match('/api/v1/dashboards').forEach((request) => request.flush({ items: [], openingId: null, homeId: null }));
     http.verify();
   });
 
-  it('renders the shell with every entry of the navigation for a tenant admin', async () => {
-    const { fixture } = await boot(null, { session: { ...SESSION, account: { ...SESSION.account, tenantRole: 'tenant_admin' } } });
+  it('renders the shell with every entry of the navigation for a tenant admin who administers the platform', async () => {
+    const { fixture } = await boot(null, {
+      session: { ...SESSION, platformAdmin: true, account: { ...SESSION.account, tenantRole: 'tenant_admin' } },
+    });
     const labels = Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('nav a [matListItemTitle]')).map(
       (e) => e.textContent,
     );
@@ -220,7 +239,18 @@ describe('App', () => {
       'Portals',
       'Dashboards',
       'Administration',
+      'Platform',
     ]);
+  });
+
+  it('offers the platform administration to its super admins only (L18-US04)', async () => {
+    const { fixture } = await boot(null, { session: { ...SESSION, account: { ...SESSION.account, tenantRole: 'tenant_admin' } } });
+    expect(query(fixture, 'nav a[href="/platform"]')).toBeNull();
+    const router = TestBed.inject(Router);
+    for (const url of ['/platform', '/platform/organizations/new', '/platform/accounts']) {
+      await router.navigateByUrl(url);
+      expect(router.url).toBe('/');
+    }
   });
 
   // They were projected into the main content instead (L17-US04): the
@@ -240,7 +270,8 @@ describe('App', () => {
     const { fixture } = await boot();
     expect(query(fixture, 'nav a[href="/portals"]')).toBeNull();
     expect(Array.from((fixture.nativeElement as HTMLElement).querySelectorAll('nav a [matListItemTitle]'))).toHaveLength(
-      NAVIGATION.length - 1,
+      // Nor the platform, which is its super admins'.
+      NAVIGATION.length - 2,
     );
     // Typed in, the address leads home.
     await navigate(fixture, '/portals');
@@ -282,7 +313,7 @@ describe('App', () => {
     const request = await answer('/api/v1/me/switch', { url: 'https://globex.planner.example/api/v1/auth/switch?token=t' });
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ tenantId: GLOBEX.tenantId });
-    await fixture.whenStable();
+    await stable(fixture);
     expect(leave).toHaveBeenCalledExactlyOnceWith('https://globex.planner.example/api/v1/auth/switch?token=t');
     expect(TestBed.inject(AuthService).session()).toBeNull();
   });
@@ -297,22 +328,22 @@ describe('App', () => {
     await select.clickOptions({ text: /^Globex/ });
     await answer('/api/v1/me/switch', { code: 'forbidden', title: 'You are not allowed to do this', status: 403 }, 403);
     await new Promise((resolve) => setTimeout(resolve));
-    await fixture.whenStable();
+    await stable(fixture);
     expect(leave).not.toHaveBeenCalled();
     expect(document.querySelector('.mat-mdc-snack-bar-label')?.textContent?.trim()).toBe('You are not allowed to do this.');
     expect(await select.getValueText()).toBe('Acme Industrie');
     expect(TestBed.inject(AuthService).signedIn()).toBe(true);
   });
 
-  it('navigates from the placeholder home screen to other screens', async () => {
+  it('navigates from the home page to other screens', async () => {
     const { fixture } = await boot();
     expect(query(fixture, 'main h1')?.textContent).toBe('Home');
-    expect(query(fixture, 'main [role="heading"]')?.textContent).toBe('Coming soon');
+    expect(query(fixture, 'main [role="heading"]')?.textContent).toBe('Choose your home page');
     expect(document.title).toBe('Home · My Little Big Project Planner');
 
     query(fixture, 'nav a[href="/dashboards"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
     await answerNoDashboard();
-    await fixture.whenStable();
+    await stable(fixture);
     expect(TestBed.inject(Router).url).toBe('/dashboards');
     expect(query(fixture, 'main h1')?.textContent).toBe('Dashboards');
     expect(query(fixture, 'main [role="heading"]')?.textContent).toBe('No dashboard yet');
@@ -332,7 +363,7 @@ describe('App', () => {
 
   it('has no accessibility violation', async () => {
     const { fixture } = await boot();
-    await fixture.whenStable();
+    await stable(fixture);
     expect(await axeViolations(fixture.nativeElement)).toEqual([]);
   });
 
@@ -355,7 +386,7 @@ describe('App', () => {
     expect(signIn.request.body).toEqual({ email: 'lucas.bernard@acme.example', password: 'correct horse battery' });
     await answerFrame([ACME]);
     await answerNoDashboard();
-    await fixture.whenStable();
+    await stable(fixture);
 
     expect(router.url).toBe('/dashboards');
     expect(query(fixture, 'main h1')?.textContent).toBe('Dashboards');
@@ -371,7 +402,7 @@ describe('App', () => {
     input('password').dispatchEvent(new Event('input'));
     (query(fixture, 'button[type="submit"]') as HTMLButtonElement).click();
     await answer('/api/v1/auth/sign-in', { ...SESSION, stage: 'mfa_challenge' });
-    await fixture.whenStable();
+    await stable(fixture);
     expect(router.url).toBe('/sign-in/verify?returnUrl=%2Fdashboards');
     expect(query(fixture, 'main h1')?.textContent).toBe('Two-step verification');
 
@@ -384,14 +415,14 @@ describe('App', () => {
     (query(fixture, 'button[type="submit"]') as HTMLButtonElement).click();
     await answer('/api/v1/auth/sign-in/verify', SESSION);
     await answerFrame([ACME]);
-    await fixture.whenStable();
+    await stable(fixture);
     expect(router.url).toBe('/gantt');
   });
 
   it('opens My account from the account menu, and keeps the language picked for the account', async () => {
     const { fixture } = await boot(TENANT);
     (query(fixture, 'ui-account-menu button') as HTMLButtonElement).click();
-    await fixture.whenStable();
+    await stable(fixture);
     const myAccount = Array.from(document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-panel button')).find((b) =>
       b.textContent?.includes('My account'),
     );
@@ -406,19 +437,19 @@ describe('App', () => {
     await answer('/api/v1/me/api-tokens', []);
     await answer('/api/v1/me/oauth-grants', []);
     await answer('/api/v1/resources/mine', { code: 'not_found', title: 'Not found', status: 404 }, 404);
-    await fixture.whenStable();
+    await stable(fixture);
     expect(TestBed.inject(Router).url).toBe('/account');
     expect(query(fixture, 'main h1')?.textContent).toBe('My account');
 
     (query(fixture, 'ui-language-menu button') as HTMLButtonElement).click();
-    await fixture.whenStable();
+    await stable(fixture);
     Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitemradio"]'))
       .find((b) => b.textContent?.includes('Français'))!
       .click();
     const saved = await answer('/api/v1/me/preferences', { locale: 'fr', timeZone: null });
     expect(saved.request.method).toBe('PUT');
     expect(saved.request.body).toEqual({ locale: 'fr', timeZone: null });
-    await fixture.whenStable();
+    await stable(fixture);
     expect(query(fixture, 'main h1')?.textContent).toBe('Mon compte');
   });
 
@@ -427,7 +458,7 @@ describe('App', () => {
     const account = query(fixture, 'ui-account-menu button') as HTMLButtonElement;
     expect(account.getAttribute('aria-label')).toBe('Account: Lucas Bernard');
     account.click();
-    await fixture.whenStable();
+    await stable(fixture);
     const signOut = Array.from(document.querySelectorAll<HTMLButtonElement>('.mat-mdc-menu-panel button')).find((b) =>
       b.textContent?.includes('Sign out'),
     );
@@ -436,7 +467,7 @@ describe('App', () => {
     expect(request.request.method).toBe('POST');
     await answer('/api/v1/tenant', TENANT);
     await answer('/api/v1/auth/providers', []);
-    await fixture.whenStable();
+    await stable(fixture);
     expect(TestBed.inject(Router).url).toBe('/sign-in');
   });
 });

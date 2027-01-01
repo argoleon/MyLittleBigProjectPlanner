@@ -222,10 +222,11 @@ pub async fn confirm(
     tracing::info!(account = %account, "two-step verification enabled");
     // The code proved the second factor: a new token, whatever the stage.
     let (token, session) = complete_session(auth, &tx).await?;
+    let session_view = SessionView::load(&mut tx, &member, &session).await?;
     tx.0.commit().await?;
     let body = EnabledView {
         backup_codes,
-        session: SessionView::new(&member, &session),
+        session: session_view,
     };
     Ok((
         AppendHeaders(auth.session_cookies(&token, &session)?),

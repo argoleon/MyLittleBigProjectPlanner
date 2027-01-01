@@ -12,6 +12,15 @@ Select **Dashboards** in the navigation. The page opens the dashboard you viewed
 
 Under the title, a line says whose dashboard it is when it is not yours, whether you can only read it, and whom it is shared with.
 
+## Choose your home page
+
+**Home**, the first page after signing in, shows one of your dashboards or one shared with you. The choice is yours alone, in each organization.
+
+- With nothing chosen yet, select **Create my home page**: you get a dashboard that lists your tickets, to which you can add gadgets.
+- To show another dashboard, pick it in **Dashboard shown here** on **Home**, or open it and select **Use as my home page** in its actions menu. **None** empties the page.
+
+Home is read only: **Open the dashboard** takes you to where you change it. If the dashboard is deleted or no longer shared with you, Home offers to choose another one.
+
 ## Create a dashboard
 
 1. Open the dashboard actions menu (the button with three dots, **Dashboard actions**) and select **New dashboard**. When you have no dashboard yet, the page offers the same button.
@@ -69,7 +78,7 @@ Drawn one column wide or one row high, both gadgets show only their key figure: 
 
 ### When tickets change
 
-Gadgets update on their own: when tickets change, they read them again once the burst of changes is over, without reloading the page.
+Gadgets update on their own: when tickets change, they read them again once the burst of changes is over, without reloading the page. The **Team workload** gadget also follows absences, capacities and calendars.
 
 ## Arrange the gadgets
 

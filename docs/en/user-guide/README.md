@@ -63,8 +63,9 @@ Each backup code works once, in place of a code from the app, for example if you
 | **Portals** | The request portals, for organization admins ([Request portals](portals.md)) |
 | **Dashboards** | Your dashboards and those shared with you ([Dashboards](dashboards.md)) |
 | **Administration** | The organization's settings, for administrators ([Administration](administration.md)) |
+| **Platform** | The organizations and accounts of the installation, for its super admin only ([Platform super admin](../operations/members-and-sign-in.md#platform-super-admin)) |
 
-**Home** is not a screen of its own yet: start from **My tickets** or a dashboard.
+**Home** is the first page after signing in: it shows the dashboard of your choice ([Choose your home page](dashboards.md#choose-your-home-page)).
 
 If you belong to several organizations, the drawer starts with the **Organization** you are in: pick another one to switch. Each organization's data stays separate; switching signs you in to the other one.
 

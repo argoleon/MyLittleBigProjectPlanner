@@ -155,6 +155,7 @@ pub fn path_kind(template: &str, param: &str) -> Option<&'static str> {
         ("nodes", _, "parentId") => "program",
         ("platform", "accounts", "accountId") => "account",
         ("platform", "tenants", "id") => "tenant",
+        ("platform", "exports", "exportId") | ("tenant", "exports", "id") => "tenantExport",
         ("portal", _, "slug") => "portalSlug",
         ("portal", "requests", "key") => "requestKey",
         ("portal", _, "attachmentId") => "requestAttachment",

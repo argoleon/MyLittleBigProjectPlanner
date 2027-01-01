@@ -1,0 +1,101 @@
+{
+ "lot": "P11",
+ "title": "Organization",
+ "level": "post-mvp",
+ "depends_on": [
+  "L03",
+  "L04"
+ ],
+ "summary": "Project templates and project wiki.",
+ "stories": [
+  {
+   "id": "P11-US01",
+   "title": "Create projects from templates",
+   "level": "post-mvp",
+   "as_a": "node admin",
+   "i_want": "to create a project from a template",
+   "so_that": "new projects start with our usual structure",
+   "acceptance": [
+    "Given a project, When I save it as a template, Then I choose what it holds: configuration, tickets, boards, roles, recurring series",
+    "Given a template and a start date, When I create a project, Then the dates are shifted and the working days respected"
+   ],
+   "spec": [
+    "§4",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P11-US01-T01",
+     "title": "Define the content of a template and the shift of dates",
+     "layer": "domain",
+     "description": "What is copied, what never is (comments, time, history), relative dates, roles instead of people.",
+     "done_when": [
+      "Unit tests cover shifts over holidays and links between tickets"
+     ]
+    },
+    {
+     "id": "P11-US01-T02",
+     "title": "Create a project from a template",
+     "layer": "worker",
+     "description": "Resumable background creation with a report; rights of the author checked.",
+     "done_when": [
+      "Integration tests cover large templates, failure midway and isolation"
+     ]
+    },
+    {
+     "id": "P11-US01-T03",
+     "title": "Manage and use the templates",
+     "layer": "frontend",
+     "description": "Catalog, choice at project creation.",
+     "done_when": [
+      "Component tests cover the assistant"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P11-US02",
+   "title": "Write a project wiki",
+   "level": "post-mvp",
+   "as_a": "project member",
+   "i_want": "pages of documentation in my project",
+   "so_that": "knowledge stays next to the work",
+   "acceptance": [
+    "Given a project, When I open its wiki, Then I see a tree of pages with the rights of the project",
+    "Given a page, When I mention a ticket, Then each shows the link to the other"
+   ],
+   "spec": [
+    "§12",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US01",
+    "P14-US02"
+   ],
+   "tech": [
+    {
+     "id": "P11-US02-T01",
+     "title": "Attach a knowledge space to a project",
+     "layer": "backend",
+     "description": "Reuse the spaces and articles of P14 with the permissions of the node, archiving included.",
+     "done_when": [
+      "Integration tests cover confidentiality and archived projects"
+     ]
+    },
+    {
+     "id": "P11-US02-T02",
+     "title": "Add the wiki to the project",
+     "layer": "frontend",
+     "description": "Tab with the page tree, editor and search.",
+     "done_when": [
+      "Component tests cover navigation",
+      "axe checks pass"
+     ]
+    }
+   ]
+  }
+ ]
+}

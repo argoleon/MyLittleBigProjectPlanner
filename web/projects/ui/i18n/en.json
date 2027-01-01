@@ -48,13 +48,26 @@
     "portfolios": "Portfolios",
     "portals": "Portals",
     "dashboards": "Dashboards",
-    "administration": "Administration"
+    "administration": "Administration",
+    "platform": "Platform"
+  },
+  "home": {
+    "selector": "Dashboard shown here",
+    "none": "None",
+    "open": "Open the dashboard",
+    "loading": "Loading the home page",
+    "noGadget": "Open the dashboard to add gadgets to it.",
+    "empty": {
+      "title": "Choose your home page",
+      "choose": "Choose one of your dashboards above to see it here when you sign in, or create one with your tickets.",
+      "message": "Your home page shows a dashboard of your choice. Start with one that lists your tickets, then add gadgets to it."
+    },
+    "create": {
+      "action": "Create my home page",
+      "name": "My home page"
+    }
   },
   "page": {
-    "comingSoon": {
-      "title": "Coming soon",
-      "message": "This screen comes with a later work package."
-    },
     "portalHome": {
       "title": "Welcome to the portal",
       "message": "Open the address of the portal you were given."
@@ -191,7 +204,8 @@
       "configurations": "Project configurations",
       "forcedOverloads": "Forced overloads",
       "themes": "Themes",
-      "quotas": "Quotas"
+      "quotas": "Quotas",
+      "export": "Export"
     },
     "auth": {
       "policyTitle": "Authentication policy",
@@ -518,6 +532,33 @@
       "usedLabel": "Storage used: {{ percent }}%",
       "usedUnlimited": "{{ used }} used · no limit",
       "changeHint": "Quotas are set by the platform administrator: contact them to change one."
+    },
+    "export": {
+      "intro": "Get all the data of the organization in one archive: projects, tickets, comments, attachments, workload, time entries, members and settings, in an open format (JSON). Passwords, tokens and other secrets are left out.",
+      "warning": "The archive holds personal data and the confidential projects: keep it in a safe place. It is prepared in the background; you receive an email when it is ready. The last archive can be downloaded for 7 days, then it is deleted.",
+      "loading": "Loading the exports…",
+      "request": "Export the organization",
+      "underWay": "The export is being prepared. You can leave this page.",
+      "empty": "No export",
+      "emptyHint": "The exports of the last 7 days appear here.",
+      "caption": "Exports of the organization, newest first",
+      "columns": {
+        "when": "Requested",
+        "status": "Status",
+        "contents": "Contents",
+        "expires": "Available until",
+        "download": "Archive"
+      },
+      "status": {
+        "queued": "Waiting",
+        "running": "In progress",
+        "ready": "Ready",
+        "failed": "Failed"
+      },
+      "contents": "{{ rows }} rows, {{ files }} files",
+      "byPlatform": "Platform administrator",
+      "formerMember": "A former member",
+      "download": "Download"
     }
   },
   "errors": {
@@ -567,11 +608,15 @@
       "reused": "This request was already sent with different data.",
       "in_flight": "This request is already being processed."
     },
+    "tenant_export": {
+      "in_progress": "An export of the organization is already under way."
+    },
     "tenant": {
       "not_found": "This organization cannot be found.",
       "slug_taken": "Another organization already uses this identifier.",
       "confirmation_mismatch": "Type the identifier of the organization to confirm its deletion.",
-      "delete_current": "You cannot delete the organization you are signed in to."
+      "delete_current": "You cannot delete the organization you are signed in to.",
+      "has_admin": "This organization has an admin, who manages its members."
     },
     "reference_item": {
       "code_taken": "This code is already used."
@@ -2510,6 +2555,12 @@
     "unestimated": "{{ count }} not estimated"
   },
   "dashboards": {
+    "home": {
+      "use": "Use as my home page",
+      "remove": "No longer use as my home page",
+      "done": "“{{name}}” is now your home page.",
+      "removed": "“{{name}}” is no longer your home page."
+    },
     "selector": "Dashboard",
     "mine": "My dashboards",
     "sharedWithMe": "Shared with me",
@@ -4431,6 +4482,7 @@
     },
     "attachments": {
       "title": "Attachments",
+      "hint": "Each file is scanned by the antivirus before it can be downloaded. The team that handles your request sees the files you add.",
       "unpick": "Remove {{ name }}",
       "failed": "Not attached: {{ names }}."
     },
@@ -4724,6 +4776,112 @@
       "isDefault": "Default",
       "empty": "No theme yet",
       "emptyHint": "Create a theme in your organization’s colors."
+    }
+  },
+  "platform": {
+    "tabs": {
+      "label": "Sections of the platform administration",
+      "organizations": "Organizations",
+      "accounts": "Accounts"
+    },
+    "status": {
+      "active": "Active",
+      "deleting": "Deletion in progress"
+    },
+    "organizations": {
+      "search": "Search by name or identifier",
+      "new": "New organization",
+      "loading": "Loading the organizations…",
+      "empty": "No organization found",
+      "emptyHint": "Try another name or identifier.",
+      "caption": "Organizations of the platform",
+      "columns": {
+        "name": "Organization",
+        "status": "Status",
+        "storage": "Storage quota",
+        "rate": "API requests per minute",
+        "created": "Created"
+      },
+      "unlimited": "Unlimited",
+      "default": "Default",
+      "more": "Show more"
+    },
+    "organization": {
+      "breadcrumb": "Path",
+      "new": "New organization",
+      "loading": "Loading the organization…",
+      "deleting": "This organization is being deleted. It can no longer be opened, and disappears from the list once all its data is removed.",
+      "identity": "Organization",
+      "name": "Name",
+      "address": "Address",
+      "slug": "Identifier",
+      "slugHint": "Used in the address of the organization. It cannot be changed later.",
+      "slugFormat": "Lower case letters, digits and hyphens only, without a hyphen at either end.",
+      "language": "Default language",
+      "languageHint": "Language of new members until they choose theirs.",
+      "timeZone": "Time zone",
+      "firstAdmin": "Once the organization is created, you invite its first admin by email.",
+      "quotas": "Quotas",
+      "storage": "Storage for attachments",
+      "gigabytes": "GB",
+      "storageHint": "Leave empty for no limit.",
+      "rate": "API requests per minute",
+      "rateHint": "For all the tokens of the organization together. Leave empty for the platform’s default.",
+      "workload": "Workload",
+      "create": "Create the organization",
+      "save": "Save",
+      "saved": "The organization was saved.",
+      "export": "Export",
+      "delete": "Deletion",
+      "deleteHint": "Deletes the organization with all its data. Export it first if you must keep its data.",
+      "deleteAction": "Delete the organization"
+    },
+    "delete": {
+      "title": "Delete {{ name }}?",
+      "data": "All its data is deleted: projects, tickets, attachments, workload, time entries, portals and settings.",
+      "accounts": "The accounts that belong to no other organization are deleted too.",
+      "address": "Its address {{ url }} stops working at once.",
+      "exports": "Its exports are deleted: download the last one first if you need it.",
+      "irreversible": "This cannot be undone.",
+      "confirmation": "Type {{ name }} to confirm",
+      "mismatch": "This is not the name of the organization.",
+      "submit": "Delete for good"
+    },
+    "accounts": {
+      "intro": "Find an account by its email to erase it, when the person asks for it (GDPR). To remove someone from one organization only, its admins do so in Administration › Members.",
+      "email": "Email of the account",
+      "find": "Find",
+      "notFound": "No account has this email.",
+      "since": "account created on {{ date }}",
+      "organizations": "Organizations",
+      "noOrganization": "This account belongs to no organization.",
+      "lastAdmin": "Only active admin",
+      "isPlatformAdmin": "This account administers the platform: it cannot be erased while it has this role.",
+      "isLastAdmin": "This account is the only active admin of an organization: another one must be named there before it can be erased.",
+      "erase": "Erase the account",
+      "erased": "The account was erased."
+    },
+    "erase": {
+      "title": "Erase the account of {{ name }}?",
+      "intro": "The account is erased in all its organizations:",
+      "removed": "its name, email, password and preferences are deleted;",
+      "pseudonym": "the person appears everywhere as “Deleted user #N”, history included;",
+      "kept": "the content they created is kept, except their comments if you ask so;",
+      "signedOut": "all their sessions end.",
+      "mismatch": "This is not the email of the account.",
+      "purgeComments": "Also delete their comments",
+      "submit": "Erase for good"
+    },
+    "firstAdmin": {
+      "title": "First admin",
+      "hint": "This organization has no admin yet. Invite one by email: they choose their own password, then manage the members.",
+      "email": "Email of the admin",
+      "send": "Send the invitation",
+      "sendAgain": "Send a new invitation",
+      "pending": "{{email}} was invited. The link works until {{date}}.",
+      "expired": "The invitation of {{email}} expired on {{date}}.",
+      "replaces": "A new invitation replaces this one: the previous link stops working. You can also change the address.",
+      "sent": "The invitation was sent to {{email}}."
     }
   }
 }

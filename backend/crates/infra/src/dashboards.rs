@@ -381,6 +381,8 @@ pub async fn signal(conn: &mut PgConnection, id: Uuid, kind: &str) -> Result<(),
             recipients: Vec::new(),
             dashboard_id: Some(id),
             bulk_id: None,
+            from: None,
+            until: None,
         }],
     };
     let payload = serde_json::to_value(job).map_err(|e| sqlx::Error::Encode(Box::new(e)))?;
@@ -599,7 +601,45 @@ pub async fn set_last_viewed(
     Ok(())
 }
 
-/// Deletes what `account` last viewed, the shares naming them and the
+/// The dashboard `account` chose as their home page, whether or not they
+/// still see it.
+pub async fn home(conn: &mut PgConnection, account: Uuid) -> Result<Option<Uuid>, sqlx::Error> {
+    sqlx::query_scalar!(
+        "SELECT dashboard_id FROM dashboard_home WHERE account_id = $1",
+        account
+    )
+    .fetch_optional(conn)
+    .await
+}
+
+/// Makes `dashboard` the home page of `account`; `None`: they have none.
+pub async fn set_home(
+    conn: &mut PgConnection,
+    account: Uuid,
+    dashboard: Option<Uuid>,
+) -> Result<(), sqlx::Error> {
+    let Some(dashboard) = dashboard else {
+        sqlx::query!("DELETE FROM dashboard_home WHERE account_id = $1", account)
+            .execute(conn)
+            .await?;
+        return Ok(());
+    };
+    sqlx::query!(
+        r#"
+        INSERT INTO dashboard_home (id, tenant_id, account_id, dashboard_id)
+        VALUES ($1, app_current_tenant(), $2, $3)
+        ON CONFLICT (tenant_id, account_id) DO UPDATE SET dashboard_id = EXCLUDED.dashboard_id
+        "#,
+        crate::id::new_id(),
+        account,
+        dashboard
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Deletes what `account` last viewed, their home page, the shares naming them and the
 /// dashboards they own that are shared with no one: they leave the tenant,
 /// or are erased. Their shared dashboards stay, shown under their former
 /// name. Returns how many dashboards.
@@ -607,6 +647,7 @@ pub async fn delete_private_of(conn: &mut PgConnection, account: Uuid) -> Result
     sqlx::query!("DELETE FROM dashboard_last_viewed WHERE account_id = $1", account)
         .execute(&mut *conn)
         .await?;
+    set_home(conn, account, None).await?;
     sqlx::query!("DELETE FROM dashboard_share WHERE account_id = $1", account)
         .execute(&mut *conn)
         .await?;

@@ -3,13 +3,12 @@ import { authGuard, signedOutGuard, stageGuard } from 'ui';
 
 import { adminHomeGuard } from './admin/admin-tabs';
 import { MainLayout } from './layout/main-layout';
-import { NAVIGATION } from './navigation';
+import { platformAdminGuard } from './platform/platform';
 import { tenantAdminGuard } from './portals/portals';
 
 /**
  * The pages before signing in, then every screen of signed-in members
- * inside the main layout. Screens are placeholders until their work
- * package; `title` is a translation key (see `TranslatedTitleStrategy`).
+ * inside the main layout; `title` is a translation key (see `TranslatedTitleStrategy`).
  */
 export const routes: Routes = [
   {
@@ -64,14 +63,13 @@ export const routes: Routes = [
     component: MainLayout,
     canActivate: [authGuard],
     children: [
-      // Screens not built yet show "coming soon".
-      ...NAVIGATION.filter((item) => !['/admin', '/boards', '/dashboards', '/gantt', '/portals', '/portfolios', '/search', '/tickets', '/time', '/workload'].includes(item.route)).map((item) => ({
-        path: item.route.slice(1),
-        pathMatch: 'full' as const,
-        title: item.labelKey,
-        data: { titleKey: item.labelKey, icon: item.icon },
-        loadComponent: () => import('./coming-soon/coming-soon-page').then((m) => m.ComingSoonPage),
-      })),
+      {
+        // The dashboard the member chose (L18-US03).
+        path: '',
+        pathMatch: 'full',
+        title: 'nav.home',
+        loadComponent: () => import('./home/home-page').then((m) => m.HomePage),
+      },
       {
         // The dashboard viewed last, else the first (L14-US01).
         path: 'dashboards',
@@ -279,6 +277,36 @@ export const routes: Routes = [
         ],
       },
       {
+        path: 'platform/organizations/new',
+        title: 'platform.organization.new',
+        canActivate: [platformAdminGuard],
+        loadComponent: () => import('./platform/organization-page').then((m) => m.OrganizationPage),
+      },
+      {
+        path: 'platform/organizations/:id',
+        title: 'platform.tabs.organizations',
+        canActivate: [platformAdminGuard],
+        loadComponent: () => import('./platform/organization-page').then((m) => m.OrganizationPage),
+      },
+      {
+        path: 'platform',
+        canActivate: [platformAdminGuard],
+        loadComponent: () => import('./platform/platform-page').then((m) => m.PlatformPage),
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'organizations' },
+          {
+            path: 'organizations',
+            title: 'platform.tabs.organizations',
+            loadComponent: () => import('./platform/organizations-tab').then((m) => m.OrganizationsTab),
+          },
+          {
+            path: 'accounts',
+            title: 'platform.tabs.accounts',
+            loadComponent: () => import('./platform/accounts-tab').then((m) => m.AccountsTab),
+          },
+        ],
+      },
+      {
         path: 'account',
         title: 'account.title',
         loadComponent: () => import('./account/account-page').then((m) => m.AccountPage),
@@ -371,6 +399,11 @@ export const routes: Routes = [
             path: 'quotas',
             title: 'admin.tabs.quotas',
             loadComponent: () => import('./admin/quotas-tab').then((m) => m.QuotasTab),
+          },
+          {
+            path: 'export',
+            title: 'admin.tabs.export',
+            loadComponent: () => import('./admin/export-tab').then((m) => m.ExportTab),
           },
           {
             path: 'configurations',

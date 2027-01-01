@@ -1,8 +1,8 @@
 /**
  * Tests of the real-time service (L05-US08) with a fake EventSource: the
  * stream opened once, its signals handed per ticket, for notifications and
- * per bulk action, a resync; the browser's own reconnection left alone, a closed stream
- * opened again after a growing delay with a resync; stopped on sign-out.
+ * per bulk action, the days whose workload changed, a resync; the
+ * browser's own reconnection left alone, a closed stream opened again after a growing delay with a resync; stopped on sign-out.
  */
 import { TestBed } from '@angular/core/testing';
 
@@ -106,6 +106,14 @@ describe('Realtime', () => {
     sources[0].emit('resync', {});
     expect(seen.map((e) => e.type)).toEqual(['bulk', 'bulk', 'resync']);
     expect(followed).toEqual([{ type: 'bulk', bulkId: 'b1', kind: 'bulk.progressed' }, { type: 'resync' }]);
+  });
+
+  it('hands the days whose workload changed', () => {
+    const { realtime, sources, seen } = setUp();
+    realtime.start();
+    sources[0].emit('workload', { topic: 'workload', from: '2027-01-04', until: '2027-01-10' });
+    sources[0].emit('workload', { topic: 'workload', from: null, until: null });
+    expect(seen).toEqual([{ type: 'workload', from: '2027-01-04', until: '2027-01-10' }]);
   });
 
   it('lets the browser reconnect by itself, and opens a closed stream again later', () => {

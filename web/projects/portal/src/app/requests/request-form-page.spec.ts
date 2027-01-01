@@ -148,6 +148,7 @@ describe('RequestFormPage', () => {
       priority: 'high',
       fields: { 'f-app': 'v-mail', 'f-blocked': true },
     });
+    expect(main().querySelector('.attachments .help')?.textContent).toContain('The team that handles your request sees the files you add.');
     const attachment = { id: 'a1', name: 'screen.png', size: 3, mediaType: 'image/png', status: 'pending', mine: true, createdAt: CREATED.createdAt };
     const announced = await respond('POST', '/api/v1/portal/it-support/requests/SUP-7/attachments', { attachment, uploadUrl: '/upload/a1' }, 201);
     expect(announced.request.body).toEqual({ name: 'screen.png', size: 3, mediaType: 'image/png' });

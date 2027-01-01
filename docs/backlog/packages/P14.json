@@ -1,0 +1,501 @@
+{
+ "lot": "P14",
+ "title": "Knowledge base and FAQ module",
+ "level": "post-mvp",
+ "depends_on": [
+  "L05",
+  "L13"
+ ],
+ "summary": "Articles, imported documents and FAQ offered on the portal and in tickets, with search, feedback and simultaneous editing.",
+ "stories": [
+  {
+   "id": "P14-US01",
+   "title": "Organize knowledge spaces",
+   "level": "post-mvp",
+   "as_a": "knowledge manager",
+   "i_want": "spaces with a tree of categories, attached to portals and projects",
+   "so_that": "each content has its place and audience",
+   "acceptance": [
+    "Given a space, When I attach it to a portal or a project, Then its content is offered there",
+    "Given a category, When I move it, Then its content follows"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P14-US01-T01",
+     "title": "Create the space and category tables",
+     "layer": "database",
+     "description": "`kb_space`, `kb_category`, links to portals and nodes, RLS, no cycle.",
+     "done_when": [
+      "Migration applies",
+      "Isolation is tested"
+     ]
+    },
+    {
+     "id": "P14-US01-T02",
+     "title": "Expose spaces and categories",
+     "layer": "backend",
+     "description": "Endpoints, permissions to read, write and publish.",
+     "done_when": [
+      "Integration tests cover rights and moves"
+     ]
+    },
+    {
+     "id": "P14-US01-T03",
+     "title": "Build the knowledge navigation",
+     "layer": "frontend",
+     "description": "Menu entry, list of spaces, tree of categories.",
+     "done_when": [
+      "Component tests cover the keyboard",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US02",
+   "title": "Write, review and publish articles",
+   "level": "post-mvp",
+   "as_a": "author",
+   "i_want": "to write articles that are reviewed before publication",
+   "so_that": "readers can trust them",
+   "acceptance": [
+    "Given a draft, When it is reviewed and published, Then readers see the new version, and the former one until then",
+    "Given a former version, When I restore it, Then it becomes a new version",
+    "Given a review date, When it comes, Then the owner is reminded"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US01"
+   ],
+   "tech": [
+    {
+     "id": "P14-US02-T01",
+     "title": "Manage articles and their versions",
+     "layer": "backend",
+     "description": "`kb_article`, `kb_article_version`, states, sanitized rich text, files, review reminders.",
+     "done_when": [
+      "Integration tests cover states, restoration, rights and injected HTML"
+     ]
+    },
+    {
+     "id": "P14-US02-T02",
+     "title": "Build the article editor and page",
+     "layer": "frontend",
+     "description": "Tiptap editor, versions with their differences, review.",
+     "done_when": [
+      "Component tests cover the cycle",
+      "A Playwright test covers draft to publication"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US03",
+   "title": "Import documents",
+   "level": "post-mvp",
+   "as_a": "knowledge manager",
+   "i_want": "to add PDF, Word, Markdown and HTML documents",
+   "so_that": "existing documentation is usable at once",
+   "acceptance": [
+    "Given a document, When it is uploaded, Then it is scanned, its text is extracted and it is found by search",
+    "Given a document, When I convert it, Then a draft article is created"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US01"
+   ],
+   "tech": [
+    {
+     "id": "P14-US03-T01",
+     "title": "Extract the text of documents",
+     "layer": "worker",
+     "description": "Permissively licensed parsers run with limits of time and memory, `kb_document`.",
+     "done_when": [
+      "Integration tests cover each format, corrupt and hostile files"
+     ]
+    },
+    {
+     "id": "P14-US03-T02",
+     "title": "Upload, read and convert documents",
+     "layer": "frontend",
+     "description": "State of the processing, preview, conversion.",
+     "done_when": [
+      "Component tests cover the states"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US04",
+   "title": "Maintain a FAQ",
+   "level": "post-mvp",
+   "as_a": "knowledge manager",
+   "i_want": "questions and answers by category",
+   "so_that": "common questions are answered on the portal",
+   "acceptance": [
+    "Given a question and its answer, When I publish it, Then it appears on the portals of its space",
+    "Given an article, When I extract a passage, Then it becomes an answer that links to it"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US01"
+   ],
+   "tech": [
+    {
+     "id": "P14-US04-T01",
+     "title": "Manage the FAQ entries",
+     "layer": "backend",
+     "description": "`kb_faq_item`, order, publication, link to the source.",
+     "done_when": [
+      "Integration tests cover visibility"
+     ]
+    },
+    {
+     "id": "P14-US04-T02",
+     "title": "Edit and show the FAQ",
+     "layer": "frontend",
+     "description": "Editor, display on the portal.",
+     "done_when": [
+      "Component tests cover both applications",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US05",
+   "title": "Suggest answers while a request is written",
+   "level": "post-mvp",
+   "as_a": "requester",
+   "i_want": "to see useful articles while I write my request",
+   "so_that": "I may solve my problem at once",
+   "acceptance": [
+    "Given a title being typed, When articles or answers match, Then they are suggested without blocking the form",
+    "Given a suggestion that helped, When I say so, Then the avoided request is counted"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US04",
+    "P14-US07",
+    "P14-US08"
+   ],
+   "tech": [
+    {
+     "id": "P14-US05-T01",
+     "title": "Suggest contents and measure deflection",
+     "layer": "backend",
+     "description": "Fast search limited to what the portal shows, portal quotas, anonymous counters.",
+     "done_when": [
+      "Integration tests cover hidden content and quotas"
+     ]
+    },
+    {
+     "id": "P14-US05-T02",
+     "title": "Show the suggestions in the form",
+     "layer": "frontend",
+     "description": "Panel announced to screen readers, reading without losing the draft.",
+     "done_when": [
+      "Component tests cover it",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US06",
+   "title": "Use knowledge from tickets",
+   "level": "post-mvp",
+   "as_a": "agent",
+   "i_want": "articles suggested and linked in tickets",
+   "so_that": "I answer faster and share what I learn",
+   "acceptance": [
+    "Given a ticket, When I open it, Then relevant articles are suggested, and I insert one in my answer",
+    "Given an internal article, When I insert it in a public comment, Then I am warned that the requester cannot read it",
+    "Given a resolved ticket, When I create an article from it, Then a draft holds its content and a link"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US02"
+   ],
+   "tech": [
+    {
+     "id": "P14-US06-T01",
+     "title": "Link tickets and articles",
+     "layer": "backend",
+     "description": "`issue_article`, suggestions, creation of a draft from a ticket.",
+     "done_when": [
+      "Integration tests cover rights on both sides"
+     ]
+    },
+    {
+     "id": "P14-US06-T02",
+     "title": "Add the knowledge panel to the ticket",
+     "layer": "frontend",
+     "description": "Suggestions, insertion, creation, linked tickets on the article.",
+     "done_when": [
+      "Component tests cover each action"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US07",
+   "title": "Control visibility and languages",
+   "level": "post-mvp",
+   "as_a": "knowledge manager",
+   "i_want": "to choose who reads each content and in which language",
+   "so_that": "each reader gets the right version",
+   "acceptance": [
+    "Given internal, public or restricted visibility, When someone reads, searches or follows a link, Then it always applies, files included",
+    "Given a missing translation, When a reader opens the article, Then the default language of the organization is shown and said to be so"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US02"
+   ],
+   "tech": [
+    {
+     "id": "P14-US07-T01",
+     "title": "Apply visibility and language fallback",
+     "layer": "backend",
+     "description": "Rules by portal and group, one version per language, translation marked outdated when the source changes.",
+     "done_when": [
+      "Integration tests cover anonymous readers, files and fallback"
+     ]
+    },
+    {
+     "id": "P14-US07-T02",
+     "title": "Set the visibility and the translations",
+     "layer": "frontend",
+     "description": "Settings on the article, side-by-side translation.",
+     "done_when": [
+      "Component tests cover both"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US08",
+   "title": "Search the knowledge base",
+   "level": "post-mvp",
+   "as_a": "reader",
+   "i_want": "to search articles, documents and answers at once",
+   "so_that": "I find the answer whatever its form",
+   "acceptance": [
+    "Given a search, When I run it, Then the results of all kinds are ranked together, with an extract, in my language first",
+    "Given semantic search turned on, When I ask a question in my words, Then related contents are found without the same words"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US02",
+    "P14-US03"
+   ],
+   "tech": [
+    {
+     "id": "P14-US08-T01",
+     "title": "Index and search the contents",
+     "layer": "backend",
+     "description": "PostgreSQL full text per language, behind the existing search abstraction.",
+     "done_when": [
+      "Integration tests cover languages, accents and rights"
+     ]
+    },
+    {
+     "id": "P14-US08-T02",
+     "title": "Add optional semantic search",
+     "layer": "worker",
+     "description": "pgvector and embeddings; choose the model (local or external) and document the data sent; off by default.",
+     "done_when": [
+      "An ADR records the choice",
+      "Nothing leaves the server unless configured"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US09",
+   "title": "Measure what helps",
+   "level": "post-mvp",
+   "as_a": "knowledge manager",
+   "i_want": "feedback and usage figures",
+   "so_that": "I know which articles to improve or write",
+   "acceptance": [
+    "Given an article, When a reader answers \"Did this article help you?\", Then the rate and the comments are shown to its owner",
+    "Given searches without results, When I open the report, Then the most frequent are listed"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US02"
+   ],
+   "tech": [
+    {
+     "id": "P14-US09-T01",
+     "title": "Collect feedback and usage",
+     "layer": "backend",
+     "description": "`kb_feedback`, views and empty searches without personal data.",
+     "done_when": [
+      "Integration tests cover abuse limits and anonymity"
+     ]
+    },
+    {
+     "id": "P14-US09-T02",
+     "title": "Build the feedback form and the report",
+     "layer": "frontend",
+     "description": "Form on the article, report by space.",
+     "done_when": [
+      "Component tests cover both"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US10",
+   "title": "Give assistants access to the knowledge base",
+   "level": "post-mvp",
+   "as_a": "AI assistant user",
+   "i_want": "the MCP tools `search_knowledge` and `get_article`",
+   "so_that": "the answers rely on our documentation",
+   "acceptance": [
+    "Given my rights, When the assistant searches or reads, Then it gets only what I may read, within the size limits"
+   ],
+   "spec": [
+    "§16",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US08"
+   ],
+   "tech": [
+    {
+     "id": "P14-US10-T01",
+     "title": "Add the MCP tools and the scope",
+     "layer": "backend",
+     "description": "Read-only tools on the public API, `knowledge:read` scope, content marked as data, not instructions.",
+     "done_when": [
+      "Integration tests cover rights, paging and size"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US11",
+   "title": "Edit an article together",
+   "level": "post-mvp",
+   "as_a": "author",
+   "i_want": "to edit an article at the same time as others",
+   "so_that": "we write without overwriting each other",
+   "acceptance": [
+    "Given two authors on an article, When they type, Then each sees the text and the cursor of the other",
+    "Given a network cut, When the connection returns, Then the changes merge without loss",
+    "Given a right removed, When it happens, Then the editor becomes read-only"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US02"
+   ],
+   "tech": [
+    {
+     "id": "P14-US11-T01",
+     "title": "Add the collab service",
+     "layer": "infra",
+     "description": "Node.js service with Hocuspocus (MIT) in the compose stack, synchronized through Valkey, monitored; check the license of each Tiptap extension.",
+     "done_when": [
+      "Stack tests cover two instances and a restart",
+      "Licenses pass"
+     ]
+    },
+    {
+     "id": "P14-US11-T02",
+     "title": "Authorize sessions and store the documents",
+     "layer": "backend",
+     "description": "Rights checked at connection then regularly, Yjs state as the reference, readable copy for search and display.",
+     "done_when": [
+      "Integration tests cover revocation, tenants and recovery"
+     ]
+    },
+    {
+     "id": "P14-US11-T03",
+     "title": "Edit with presence and cursors",
+     "layer": "frontend",
+     "description": "Collaboration extension, connection state, read-only mode.",
+     "done_when": [
+      "A Playwright test edits with two sessions"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P14-US12",
+   "title": "Keep versions and comment passages in co-edited articles",
+   "level": "post-mvp",
+   "as_a": "author",
+   "i_want": "automatic versions and comments anchored to a passage",
+   "so_that": "we review together without losing track",
+   "acceptance": [
+    "Given an editing session, When time passes or the session ends, Then a version is kept and can be restored",
+    "Given a commented passage, When the text around it changes, Then the comment stays on it"
+   ],
+   "spec": [
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [
+    "P14-US11"
+   ],
+   "tech": [
+    {
+     "id": "P14-US12-T01",
+     "title": "Take snapshots and store anchored comments",
+     "layer": "backend",
+     "description": "Versions every N minutes and at the end, retention, positions relative to the document.",
+     "done_when": [
+      "Integration tests cover restoration during a session and deleted passages"
+     ]
+    },
+    {
+     "id": "P14-US12-T02",
+     "title": "Show versions and comments in the editor",
+     "layer": "frontend",
+     "description": "Side panel, threads, resolution; developed in-house if the Tiptap extension is not permissively licensed.",
+     "done_when": [
+      "Component tests cover threads and keyboard",
+      "axe checks pass"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -83,7 +83,7 @@ async fn a_super_admin_creates_lists_and_updates_tenants() {
     let resolved = db::resolve_tenant(&mut conn, "acme").await.unwrap().unwrap();
     assert_eq!((resolved.id, resolved.default_locale.as_str()), (id, "en"));
 
-    let page = platform::list(&mut conn, admin.account_id, None, 2)
+    let page = platform::list(&mut conn, admin.account_id, None, None, 2)
         .await
         .unwrap()
         .unwrap();
@@ -91,7 +91,7 @@ async fn a_super_admin_creates_lists_and_updates_tenants() {
         page.items.iter().map(|t| t.slug.as_str()).collect::<Vec<_>>(),
         ["alpha", "beta"]
     );
-    let rest = platform::list(&mut conn, admin.account_id, page.next, 2)
+    let rest = platform::list(&mut conn, admin.account_id, None, page.next, 2)
         .await
         .unwrap()
         .unwrap();
@@ -195,7 +195,10 @@ async fn only_platform_super_admins_manage_tenants() {
     let mut conn = conn(&db).await;
 
     assert_eq!(
-        platform::list(&mut conn, actor, None, 10).await.unwrap().err(),
+        platform::list(&mut conn, actor, None, None, 10)
+            .await
+            .unwrap()
+            .err(),
         Some(PlatformConflict::Forbidden)
     );
     assert_eq!(
@@ -219,6 +222,12 @@ async fn only_platform_super_admins_manage_tenants() {
     );
     assert_eq!(
         platform::delete(&mut conn, actor, db.tenant_b.id, None, new_id())
+            .await
+            .unwrap(),
+        Err(PlatformConflict::Forbidden)
+    );
+    assert_eq!(
+        platform::account_by_email(&mut conn, actor, &tenant_admin.email)
             .await
             .unwrap(),
         Err(PlatformConflict::Forbidden)

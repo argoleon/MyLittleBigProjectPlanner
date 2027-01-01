@@ -57,6 +57,7 @@
     { "path": "admin/forced-overloads", "url": "/admin/forced-overloads", "as": "admin" },
     { "path": "admin/themes", "url": "/admin/themes", "as": "admin" },
     { "path": "admin/quotas", "url": "/admin/quotas", "as": "admin" },
+    { "path": "admin/export", "url": "/admin/export", "as": "admin" },
     { "path": "admin/configurations", "url": "/admin/configurations", "as": "admin" }
   ],
   "portal": [
@@ -78,7 +79,11 @@
   "elsewhere": {
     "app": {
       "sign-in/verify": "mfa.spec.ts (a session at the two-step verification stage, mocked)",
-      "sign-in/enroll": "mfa.spec.ts (a session at the enrollment stage, mocked)"
+      "sign-in/enroll": "mfa.spec.ts (a session at the enrollment stage, mocked)",
+      "platform/organizations": "platform.spec.ts (a platform super admin, mocked)",
+      "platform/organizations/new": "platform.spec.ts (a platform super admin, mocked)",
+      "platform/organizations/:id": "platform.spec.ts (a platform super admin, mocked)",
+      "platform/accounts": "platform.spec.ts (a platform super admin, mocked)"
     },
     "portal": {}
   }

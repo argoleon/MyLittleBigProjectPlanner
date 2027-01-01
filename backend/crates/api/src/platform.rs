@@ -16,19 +16,27 @@ use axum::extract::{FromRequestParts, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use domain::account::{AccountType, normalize_email};
 use domain::tenancy::Tenancy;
 use domain::tenant::{TenantSettingsInput, validate_new_tenant, validate_settings};
 use domain::validation::FieldError;
 use infra::idempotency::{Claim, StoredResponse};
-use infra::platform::{self as repo, PlatformConflict, Tenant, TenantSettings, TenantStatus};
+use infra::platform::{
+    self as repo, FirstAdminRefusal, NewFirstAdmin, PlatformConflict, Tenant, TenantSettings, TenantStatus,
+};
+use infra::sessions::{Session, SessionStage};
+use infra::sqlx::PgConnection;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
 use utoipa::{IntoParams, ToSchema};
 
+use crate::auth::TenantRoleView;
 use crate::etag::{etag, if_none_match, require_if_match};
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
 use crate::idempotency;
+use crate::invitations::{InvitationStatusView, InvitingTenant, expiry, invitation_email};
+use crate::me::AccountTypeView;
 use crate::pagination::{PageBody, PageParams, encode_cursor};
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::tenant::{AppState, TenantTx};
@@ -36,7 +44,9 @@ use crate::tenant::{AppState, TenantTx};
 /// OpenAPI tag of the platform endpoints.
 pub const TAG: &str = "platform";
 
-const PATH: &str = "/api/v1/platform/tenants";
+pub(crate) const PATH: &str = "/api/v1/platform/tenants";
+/// Longest `?q=` of the list: the longest name.
+const MAX_QUERY_CHARS: usize = 200;
 
 /// A transaction on behalf of a signed-in platform super admin.
 #[derive(Debug)]
@@ -327,10 +337,13 @@ pub struct TenantPage {
     next_cursor: Option<String>,
 }
 
-/// `?limit=&cursor=` of the list.
+/// `?q=&limit=&cursor=` of the list.
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct ListParams {
+    /// Only the tenants whose name or slug contains this text, case ignored.
+    #[param(max_length = 200, example = "acme")]
+    pub q: Option<String>,
     /// Page size, from 1 to 200 (default 50).
     #[param(minimum = 1, maximum = 200)]
     pub limit: Option<usize>,
@@ -347,9 +360,131 @@ pub struct DeleteParams {
     pub confirm: Option<String>,
 }
 
+/// Where the first admin of a tenant stands.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PlatformFirstAdmin)]
+pub struct FirstAdminView {
+    /// An active admin manages the tenant's members: nobody can be invited
+    /// from the platform any more.
+    has_admin: bool,
+    /// The open invitation; `null`: none, or the tenant has an admin.
+    #[schema(required = true)]
+    invitation: Option<FirstAdminInvitationView>,
+}
+
+/// The open invitation of a tenant's first admin.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PlatformFirstAdminInvitation)]
+pub struct FirstAdminInvitationView {
+    #[schema(example = "lucas.bernard@acme.example")]
+    email: String,
+    /// `pending` or `expired`.
+    status: InvitationStatusView,
+    /// The link works until then.
+    #[serde(with = "time::serde::rfc3339")]
+    expires_at: OffsetDateTime,
+}
+
+impl From<repo::FirstAdmin> for FirstAdminView {
+    fn from(first: repo::FirstAdmin) -> Self {
+        Self {
+            has_admin: first.has_admin,
+            invitation: first.invitation.map(|i| FirstAdminInvitationView {
+                status: if i.expires_at > OffsetDateTime::now_utc() {
+                    InvitationStatusView::Pending
+                } else {
+                    InvitationStatusView::Expired
+                },
+                email: i.email,
+                expires_at: i.expires_at,
+            }),
+        }
+    }
+}
+
+/// Who to invite as the first admin.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = NewPlatformFirstAdmin)]
+pub struct FirstAdminBody {
+    #[schema(example = "lucas.bernard@acme.example")]
+    email: String,
+}
+
+/// Body of the account lookup.
+#[derive(Debug, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = PlatformAccountLookup)]
+pub struct LookupBody {
+    /// The account's email, whole; case is ignored.
+    #[schema(example = "lucas.bernard@acme.example")]
+    email: String,
+}
+
+/// A global account, as the platform super admin sees it before erasing it.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PlatformAccount)]
+pub struct PlatformAccountView {
+    id: Uuid,
+    #[schema(example = "lucas.bernard@acme.example")]
+    email: String,
+    #[schema(example = "Lucas Bernard")]
+    display_name: String,
+    /// A platform super admin: it cannot be erased before it loses that role.
+    platform_admin: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    created_at: OffsetDateTime,
+    /// The tenants it belongs to, by name.
+    tenants: Vec<AccountTenantView>,
+}
+
+/// A tenant a global account belongs to.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PlatformAccountTenant)]
+pub struct AccountTenantView {
+    id: Uuid,
+    #[schema(example = "acme")]
+    slug: String,
+    #[schema(example = "Acme Industrie")]
+    name: String,
+    account_type: AccountTypeView,
+    tenant_role: TenantRoleView,
+    /// The only active admin of this tenant: the account cannot be erased
+    /// before another one is named.
+    last_admin: bool,
+}
+
+impl From<repo::Account> for PlatformAccountView {
+    fn from(account: repo::Account) -> Self {
+        Self {
+            id: account.id,
+            email: account.email,
+            display_name: account.display_name,
+            platform_admin: account.platform_admin,
+            created_at: account.created_at,
+            tenants: account
+                .tenants
+                .into_iter()
+                .map(|t| AccountTenantView {
+                    id: t.id,
+                    slug: t.slug,
+                    name: t.name,
+                    account_type: t.account_type.into(),
+                    tenant_role: t.tenant_role.into(),
+                    last_admin: t.last_admin,
+                })
+                .collect(),
+        }
+    }
+}
+
 // --- Helpers --------------------------------------------------------------------
 
-fn conflict_problem(conflict: PlatformConflict) -> Problem {
+pub(crate) fn conflict_problem(conflict: PlatformConflict) -> Problem {
     match conflict {
         PlatformConflict::Forbidden => Problem::new(ErrorCode::Forbidden),
         PlatformConflict::NotFound => Problem::new(ErrorCode::NotFound),
@@ -358,6 +493,18 @@ fn conflict_problem(conflict: PlatformConflict) -> Problem {
             Problem::new(ErrorCode::TenantSlugTaken).with_errors(vec![FieldError::new("slug", "taken")])
         }
     }
+}
+
+/// Whether the holder of `session` may administer the platform, as
+/// [`PlatformAdmin`] decides: the front end offers its screens to them only.
+pub(crate) async fn administers(
+    conn: &mut PgConnection,
+    session: &Session,
+) -> Result<bool, infra::sqlx::Error> {
+    if session.sso || session.stage != SessionStage::Complete {
+        return Ok(false);
+    }
+    repo::is_platform_admin(conn, session.account_id).await
 }
 
 /// Checks `input` and its time zone against the database, then converts it.
@@ -406,12 +553,12 @@ fn to_json(view: &TenantView) -> Result<serde_json::Value, Problem> {
     tag = TAG,
     security(("session" = [])),
     operation_id = "listTenants",
-    summary = "List every tenant",
-    description = "Platform super admin only. In creation order; follow `nextCursor` until it is `null`.",
+    summary = "List the tenants",
+    description = "Platform super admin only. All of them, or those `q` finds, in creation order; follow `nextCursor` until it is `null`.",
     params(ListParams),
     responses(
         (status = 200, description = "A page of tenants", body = TenantPage),
-        (status = 400, description = "Invalid `limit` or `cursor`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "Invalid `q`, `limit` or `cursor`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`: not a platform super admin", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -427,7 +574,11 @@ pub async fn list(
     }
     .resolve()?;
     let actor = tx.actor();
-    let page = repo::list(&mut tx, actor, after, limit)
+    let query = params.q.as_deref().map(str::trim).filter(|q| !q.is_empty());
+    if query.is_some_and(|q| q.chars().count() > MAX_QUERY_CHARS) {
+        return Err(Problem::validation(vec![FieldError::new("q", "too_long")]));
+    }
+    let page = repo::list(&mut tx, actor, query, after, limit)
         .await?
         .map_err(conflict_problem)?;
     tx.commit().await?;
@@ -659,4 +810,142 @@ pub async fn delete(
     tx.commit().await?;
     tracing::info!(tenant = %deleting.id, slug = %deleting.slug, "tenant deletion started");
     Ok((StatusCode::ACCEPTED, ApiJson(TenantView::new(deleting, &state))).into_response())
+}
+
+/// `GET /api/v1/platform/tenants/{id}/first-admin`.
+#[utoipa::path(
+    get,
+    path = "/platform/tenants/{id}/first-admin",
+    tag = TAG,
+    security(("session" = [])),
+    operation_id = "getFirstAdmin",
+    summary = "Tell whether a tenant has an admin, or one invited",
+    description = "Platform super admin only. A new tenant has no member: `inviteFirstAdmin` invites its first admin.",
+    params(("id" = Uuid, Path, description = "Id of the tenant")),
+    responses(
+        (status = 200, description = "Where its first admin stands", body = FirstAdminView),
+        (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: not a platform super admin", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such tenant, or it is being deleted", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn read_first_admin(
+    mut tx: PlatformAdmin,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<ApiJson<FirstAdminView>, Problem> {
+    let actor = tx.actor();
+    let first = repo::first_admin(&mut tx, actor, id)
+        .await?
+        .map_err(conflict_problem)?;
+    tx.commit().await?;
+    Ok(ApiJson(first.into()))
+}
+
+/// `POST /api/v1/platform/tenants/{id}/first-admin`: sent again, it
+/// replaces the invitation.
+#[utoipa::path(
+    post,
+    path = "/platform/tenants/{id}/first-admin",
+    tag = TAG,
+    security(("session" = [])),
+    operation_id = "inviteFirstAdmin",
+    summary = "Invite the first admin of a tenant",
+    description = "Platform super admin only, while the tenant has no active admin. Emails a link valid \
+                   for 7 days, where the invitee chooses their name and password, or joins with the \
+                   account they have. Sent again, to the same email or another one, it replaces the \
+                   previous invitation, whose link stops working.",
+    params(("id" = Uuid, Path, description = "Id of the tenant")),
+    request_body = FirstAdminBody,
+    responses(
+        (status = 200, description = "Invited", body = FirstAdminView),
+        (status = 400, description = "Invalid `email`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: not a platform super admin, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such tenant, or it is being deleted", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`tenant.has_admin`: its admins manage its members, or `invitation.already_member`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn invite_first_admin(
+    State(state): State<AppState>,
+    mut tx: PlatformAdmin,
+    ApiPath(id): ApiPath<Uuid>,
+    ApiJson(body): ApiJson<FirstAdminBody>,
+) -> Result<ApiJson<FirstAdminView>, Problem> {
+    let email = normalize_email(&body.email)
+        .ok_or_else(|| Problem::validation(vec![FieldError::new("email", "email")]))?;
+    let actor = tx.actor();
+    let tenant = repo::get(&mut tx, actor, id).await?.map_err(conflict_problem)?;
+    let token = infra::credentials::random_token();
+    let email_job = invitation_email(
+        &state,
+        email.clone(),
+        AccountType::Internal,
+        tx.member().display_name.clone(),
+        InvitingTenant {
+            slug: &tenant.slug,
+            name: tenant.name,
+            locale: tenant.default_locale,
+        },
+        &token,
+    );
+    let invited = repo::invite_first_admin(
+        &mut tx,
+        actor,
+        id,
+        &NewFirstAdmin {
+            email: &email,
+            token_hash: &infra::credentials::token_hash(&token),
+            expires_at: expiry(),
+            email_job: &serde_json::to_value(&email_job).map_err(|e| Problem::internal(&e))?,
+        },
+    )
+    .await?
+    .map_err(conflict_problem)?;
+    invited.map_err(|refusal| {
+        Problem::new(match refusal {
+            FirstAdminRefusal::HasAdmin => ErrorCode::TenantHasAdmin,
+            FirstAdminRefusal::AlreadyMember => ErrorCode::InvitationAlreadyMember,
+        })
+    })?;
+    let first = repo::first_admin(&mut tx, actor, id)
+        .await?
+        .map_err(conflict_problem)?;
+    tx.commit().await?;
+    tracing::info!(target: "audit", actor = %actor, tenant = %id, "first admin invited by a platform super admin");
+    Ok(ApiJson(first.into()))
+}
+
+/// `POST /api/v1/platform/accounts/lookup`: a `POST`, so that the email
+/// stays out of the addresses, which proxies log.
+#[utoipa::path(
+    post,
+    path = "/platform/accounts/lookup",
+    tag = TAG,
+    security(("session" = [])),
+    operation_id = "lookUpAccount",
+    summary = "Find a global account by its email",
+    description = "Platform super admin only. The account with this very email, and the tenants it \
+                   belongs to: to check it before erasing it. Changes nothing.",
+    request_body = LookupBody,
+    responses(
+        (status = 200, description = "The account", body = PlatformAccountView),
+        (status = 400, description = "Invalid `email`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`: no valid session", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`: not a platform super admin, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No account has this email", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn look_up_account(
+    mut tx: PlatformAdmin,
+    ApiJson(body): ApiJson<LookupBody>,
+) -> Result<ApiJson<PlatformAccountView>, Problem> {
+    let email = normalize_email(&body.email)
+        .ok_or_else(|| Problem::validation(vec![FieldError::new("email", "email")]))?;
+    let actor = tx.actor();
+    let account = repo::account_by_email(&mut tx, actor, &email)
+        .await?
+        .map_err(conflict_problem)?;
+    tx.commit().await?;
+    tracing::info!(target: "audit", actor = %actor, account = %account.id, "account looked up by a platform super admin");
+    Ok(ApiJson(account.into()))
 }

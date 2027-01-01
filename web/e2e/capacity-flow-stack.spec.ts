@@ -55,6 +55,7 @@ test('the capacity of a part-time person after a leave and a half day', async ({
   // The first Thursday of next month, a day of leave, and the afternoon of the Friday after it.
   const now = new Date();
   const today = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
+  const monday = today - weekday(today) * DAY;
   const nextMonth = Date.UTC(now.getFullYear(), now.getMonth() + 1, 1);
   const thursday = nextMonth + ((3 - weekday(nextMonth) + 7) % 7) * DAY;
   const friday = thursday + DAY;
@@ -94,12 +95,13 @@ test('the capacity of a part-time person after a leave and a half day', async ({
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(name);
   await expect(page.getByText(`Site ${site}`)).toBeVisible();
 
-  // Part time since January.
+  // Part time since the January before this week's Monday: around New Year,
+  // the whole week must be in the period.
   const capacity = page.locator('app-capacity-card');
   await capacity.getByRole('button', { name: 'New period' }).click();
   dialog = page.getByRole('dialog');
   await opened(dialog);
-  await dialog.getByLabel('From').fill(`1/1/${now.getFullYear()}`);
+  await dialog.getByLabel('From').fill(`1/1/${new Date(monday).getUTCFullYear()}`);
   await dialog.getByLabel('Wednesday').fill('0');
   await dialog.getByLabel('Friday').fill('3,5');
   await dialog.getByRole('button', { name: 'Add' }).click();
@@ -124,7 +126,6 @@ test('the capacity of a part-time person after a leave and a half day', async ({
   }
 
   // The next 4 weeks, from this week's Monday.
-  const monday = today - weekday(today) * DAY;
   const weekly = [0, 1, 2, 3].map((week) =>
     hours(Array.from({ length: 7 }, (_, i) => minutesOn(monday + (week * 7 + i) * DAY)).reduce((sum, m) => sum + m, 0)),
   );

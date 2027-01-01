@@ -86,6 +86,7 @@ use crate::sprints;
 use crate::sso;
 use crate::teams;
 use crate::tenant::{AppState, PublicTenantTx};
+use crate::tenant_exports;
 use crate::themes;
 use crate::time_entries;
 use crate::transition_rules;
@@ -488,6 +489,7 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
 fn dashboard_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     v1.routes(routes!(dashboards::list, dashboards::create))
         .routes(routes!(dashboards::set_last_viewed))
+        .routes(routes!(dashboards::set_home))
         .routes(routes!(dashboards::read, dashboards::update, dashboards::delete))
         .routes(routes!(dashboards::add_gadget))
         .routes(routes!(dashboards::update_gadget, dashboards::remove_gadget))
@@ -526,6 +528,17 @@ fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     .routes(routes!(sso::callback))
     .routes(routes!(platform::list, platform::create))
     .routes(routes!(platform::read, platform::update, platform::delete))
+    .routes(routes!(platform::read_first_admin, platform::invite_first_admin))
+    .routes(routes!(platform::look_up_account))
+    .routes(routes!(
+        tenant_exports::platform_list,
+        tenant_exports::platform_create
+    ))
+    .routes(routes!(tenant_exports::platform_read))
+    .routes(routes!(tenant_exports::platform_download))
+    .routes(routes!(tenant_exports::list, tenant_exports::create))
+    .routes(routes!(tenant_exports::read))
+    .routes(routes!(tenant_exports::download))
     .routes(routes!(reference_items::list, reference_items::create))
     .routes(routes!(
         reference_items::read,

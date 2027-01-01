@@ -619,6 +619,8 @@ async fn seed_more(s: &mut Seeder<'_>, db: &TestDb, marker: &str, key: &str, nam
     s.keep("listExport", &export["id"]);
     let personal = s.send(Method::POST, "/api/v1/me/exports", None, 202).await;
     s.keep("personalExport", &personal["id"]);
+    let whole = s.send(Method::POST, "/api/v1/tenant/exports", None, 202).await;
+    s.keep("tenantExport", &whole["id"]);
     let issue = s.fixture["issue"].clone();
     let bulk = s
         .send(

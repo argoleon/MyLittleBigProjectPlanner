@@ -36,6 +36,7 @@ use utoipa::{IntoParams, ToSchema};
 use crate::etag::{etag, require_if_match};
 use crate::extract::{ApiJson, ApiPath, ApiQuery};
 use crate::idempotency::{self, Start};
+use crate::issue_changes::locked as locked_issue;
 use crate::issue_history::OriginView;
 use crate::issues::{PersonView, TAG, person, visible_issue};
 use crate::nodes::{Sight, ensure_changeable, is_tenant_admin, visible_node};
@@ -444,6 +445,10 @@ pub async fn create(
     ensure_changeable(&project)?;
     let remaining = remaining_work::asked(body.remaining.as_deref(), body.remaining_minutes)?;
     let (minutes, comment) = checked(&mut tx, &body, account, None).await?;
+    // Before the insertion, whose foreign key shares the ticket's lock: the
+    // remaining work, below, needs it alone, and two members logging time at
+    // once would wait for each other. After the day's, as in `update`.
+    locked_issue(&mut tx, issue.id, None).await?;
     let author = tx.author();
     let resource = infra::resources::find_by_account(&mut tx, account)
         .await?

@@ -105,6 +105,7 @@ describe('ReplaceDialog', () => {
       csrfToken: 'csrf',
       expiresAt: '2026-12-01T00:00:00Z',
       stage: 'complete',
+      platformAdmin: false,
     };
     await reply((url) => url === '/api/v1/auth/session', session);
     await loaded;

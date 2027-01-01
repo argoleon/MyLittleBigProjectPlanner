@@ -21,6 +21,12 @@ export interface Session {
   expiresAt: string;
 
   /**
+   * May administer the platform (`/api/v1/platform`): a platform super
+   * admin signed in with their password.
+   */
+  platformAdmin: boolean;
+
+  /**
    * Only a `complete` session reaches the application.
    */
   stage: SessionStage;

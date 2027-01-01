@@ -95,7 +95,7 @@
           }
         </ul>
       }
-      <p class="help">{{ 'issue.attachments.hint' | transloco }}</p>
+      <p class="help">{{ 'portalRequest.attachments.hint' | transloco }}</p>
       <input #picker type="file" multiple class="picker" tabindex="-1" aria-hidden="true" (change)="attach(picker)" />
       <button matButton="outlined" type="button" class="pick" [disabled]="uploading()" (click)="picker.click()">
         <mat-icon aria-hidden="true">attach_file</mat-icon>

@@ -175,11 +175,12 @@ export function buildModel(data: HeatmapData, locale: string, translate: Transla
     return { level: 'summary', text, description: translate('workload.heatmap.describeAverage', { percent: text }) };
   });
   const rows: HeatmapRowHeader[] = data.rows.map((row) => ({
+    id: row.resource.id,
     label: row.resource.displayName,
     sublabel: row.resource.jobTitle ?? translate(`resource.holding.${row.resource.kind === 'generic' ? 'generic' : 'person'}`),
   }));
   return {
-    rows: data.rows.length > 0 ? [...rows, { label: translate('workload.heatmap.average') }] : [],
+    rows: data.rows.length > 0 ? [...rows, { id: 'average', label: translate('workload.heatmap.average') }] : [],
     columns,
     cells: data.rows.length > 0 ? [...cells, averages] : [],
     overloads,

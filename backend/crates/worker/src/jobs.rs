@@ -115,6 +115,11 @@ impl JobHandler for Jobs {
                 PURGE_TENANT_JOB => {
                     // The files first: the tenant's rows go with the purge.
                     if let Some(storage) = &self.storage {
+                        // Parts of an export under way are not files yet.
+                        for (export, upload) in infra::tenant_exports::uploads(conn).await.map_err(retry)? {
+                            let object = infra::storage::tenant_export_key(job.tenant_id, export);
+                            storage.abort_upload(&object, &upload).await.map_err(retry)?;
+                        }
                         let files = storage
                             .delete_prefix(&format!("{}/", job.tenant_id))
                             .await

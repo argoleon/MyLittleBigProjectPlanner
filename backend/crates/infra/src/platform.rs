@@ -6,6 +6,7 @@
 //! (`migrations/20261111000001_tenant_settings_and_platform.sql`): the
 //! runtime role cannot write the tenant table otherwise.
 
+use domain::account::{AccountType, TenantRole};
 use domain::tenant::{OverloadMode, TenantSettingsInput};
 use sqlx::postgres::PgConnection;
 use time::OffsetDateTime;
@@ -183,10 +184,12 @@ pub async fn time_zone_exists(conn: &mut PgConnection, name: &str) -> Result<boo
     .await
 }
 
-/// A page of every tenant, in creation order.
+/// A page of the tenants whose name or slug contains `query` (`None`: all),
+/// in creation order.
 pub async fn list(
     conn: &mut PgConnection,
     actor: Uuid,
+    query: Option<&str>,
     after: Option<Keyset>,
     limit: usize,
 ) -> PlatformResult<Page<Tenant>> {
@@ -199,9 +202,10 @@ pub async fn list(
                overload_tolerance_percent AS "overload_tolerance_percent!", overload_mode AS "overload_mode!",
                storage_quota_bytes AS "storage_quota_bytes?", api_rate_limit_per_minute AS "api_rate_limit_per_minute?",
                status AS "status!", version AS "version!", created_at AS "created_at!", updated_at AS "updated_at!"
-        FROM app_platform_tenants($1, $2, $3, $4)
+        FROM app_platform_search_tenants($1, $2, $3, $4, $5)
         "#,
         actor,
+        query,
         after.map(|k| k.created_at),
         after.map(|k| k.id),
         fetch
@@ -353,6 +357,175 @@ async fn missing_or_stale(
         Ok(tenant) if tenant.status == TenantStatus::Active => PlatformConflict::VersionMismatch,
         Ok(_) => PlatformConflict::NotFound,
         Err(conflict) => conflict,
+    })
+}
+
+/// A global account, as its erasure needs it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub id: Uuid,
+    pub email: String,
+    pub display_name: String,
+    /// It cannot be erased before it loses that role.
+    pub platform_admin: bool,
+    pub created_at: OffsetDateTime,
+    /// By name.
+    pub tenants: Vec<AccountTenant>,
+}
+
+/// A tenant an account belongs to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountTenant {
+    pub id: Uuid,
+    pub slug: String,
+    pub name: String,
+    pub account_type: AccountType,
+    pub tenant_role: TenantRole,
+    /// The only active admin there: it cannot be erased before another is named.
+    pub last_admin: bool,
+}
+
+/// The account whose normalized email is `email`, erased ones left out.
+pub async fn account_by_email(conn: &mut PgConnection, actor: Uuid, email: &str) -> PlatformResult<Account> {
+    let row = sqlx::query!(
+        r#"
+        SELECT id AS "id!", email AS "email!", display_name AS "display_name!",
+               platform_admin AS "platform_admin!", created_at AS "created_at!"
+        FROM app_platform_account($1, $2)
+        "#,
+        actor,
+        email
+    )
+    .fetch_optional(&mut *conn)
+    .await;
+    let account = match classify(row)? {
+        Ok(Some(account)) => account,
+        Ok(None) => return Ok(Err(PlatformConflict::NotFound)),
+        Err(conflict) => return Ok(Err(conflict)),
+    };
+    let tenants = sqlx::query!(
+        r#"
+        SELECT id AS "id!", slug AS "slug!", name AS "name!", account_type AS "account_type!",
+               tenant_role AS "tenant_role!", last_admin AS "last_admin!"
+        FROM app_platform_account_tenants($1, $2)
+        "#,
+        actor,
+        account.id
+    )
+    .fetch_all(conn)
+    .await;
+    Ok(classify(tenants)?.map(|tenants| Account {
+        id: account.id,
+        email: account.email,
+        display_name: account.display_name,
+        platform_admin: account.platform_admin,
+        created_at: account.created_at,
+        tenants: tenants
+            .into_iter()
+            .map(|t| AccountTenant {
+                id: t.id,
+                slug: t.slug,
+                name: t.name,
+                // The database checks these values.
+                account_type: AccountType::parse(&t.account_type).unwrap_or(AccountType::External),
+                tenant_role: TenantRole::parse(&t.tenant_role).unwrap_or(TenantRole::Member),
+                last_admin: t.last_admin,
+            })
+            .collect(),
+    }))
+}
+
+/// Where the first admin of a tenant stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstAdmin {
+    /// An active admin manages its members: the platform invites nobody.
+    pub has_admin: bool,
+    /// The open invitation, its link expired or not.
+    pub invitation: Option<FirstAdminInvitation>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FirstAdminInvitation {
+    pub email: String,
+    pub expires_at: OffsetDateTime,
+}
+
+/// Where the first admin of the active tenant `tenant` stands.
+pub async fn first_admin(conn: &mut PgConnection, actor: Uuid, tenant: Uuid) -> PlatformResult<FirstAdmin> {
+    let row = sqlx::query!(
+        r#"
+        SELECT has_admin AS "has_admin!", email AS "email?", expires_at AS "expires_at?"
+        FROM app_platform_first_admin($1, $2)
+        "#,
+        actor,
+        tenant
+    )
+    .fetch_optional(conn)
+    .await;
+    Ok(match classify(row)? {
+        Ok(Some(row)) => Ok(FirstAdmin {
+            has_admin: row.has_admin,
+            invitation: row
+                .email
+                .zip(row.expires_at)
+                .map(|(email, expires_at)| FirstAdminInvitation { email, expires_at }),
+        }),
+        Ok(None) => Err(PlatformConflict::NotFound),
+        Err(conflict) => Err(conflict),
+    })
+}
+
+/// An invitation to become the first admin of a tenant, and its email.
+#[derive(Debug, Clone, Copy)]
+pub struct NewFirstAdmin<'a> {
+    /// Normalized.
+    pub email: &'a str,
+    pub token_hash: &'a [u8],
+    pub expires_at: OffsetDateTime,
+    /// Payload of the [`crate::email::EMAIL_JOB`] that carries the link.
+    pub email_job: &'a serde_json::Value,
+}
+
+/// Why nobody was invited.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FirstAdminRefusal {
+    /// The tenant has an active admin: they manage its members.
+    HasAdmin,
+    /// The email belongs to a member of the tenant.
+    AlreadyMember,
+}
+
+/// Invites the first admin of the active tenant `tenant`, in place of the
+/// one invited before.
+pub async fn invite_first_admin(
+    conn: &mut PgConnection,
+    actor: Uuid,
+    tenant: Uuid,
+    new: &NewFirstAdmin<'_>,
+) -> PlatformResult<Result<(), FirstAdminRefusal>> {
+    let outcome = sqlx::query_scalar!(
+        "SELECT app_platform_invite_first_admin($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)",
+        actor,
+        tenant,
+        crate::id::new_id(),
+        new.email,
+        new.token_hash,
+        new.expires_at,
+        crate::id::new_id(),
+        crate::email::EMAIL_JOB,
+        new.email_job,
+        crate::jobs::default_max_attempts()
+    )
+    .fetch_one(conn)
+    .await;
+    Ok(match classify(outcome)? {
+        Ok(outcome) => match outcome.as_deref() {
+            None => Err(PlatformConflict::NotFound),
+            Some("has_admin") => Ok(Err(FirstAdminRefusal::HasAdmin)),
+            Some("already_member") => Ok(Err(FirstAdminRefusal::AlreadyMember)),
+            Some(_) => Ok(Ok(())),
+        },
+        Err(conflict) => Err(conflict),
     })
 }
 

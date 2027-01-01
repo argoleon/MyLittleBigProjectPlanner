@@ -1,0 +1,12 @@
+# CodeQL: what the analysis leaves out (.github/workflows/codeql.yml).
+#
+# Test code never ships, and its fixed passwords, keys and assertion messages
+# look like leaks: over a hundred false alerts, which hid the others. The
+# `#[cfg(test)]` modules, in the same files as the code, are left out by the
+# Rust extractor's option in the workflow.
+name: CodeQL
+
+paths-ignore:
+  - "backend/crates/*/tests/**"
+  - "backend/crates/testkit/**"
+  - "backend/crates/loadtest/**"

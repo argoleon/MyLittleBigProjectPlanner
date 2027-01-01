@@ -1,0 +1,331 @@
+{
+ "lot": "P07",
+ "title": "Advanced portal",
+ "level": "post-mvp",
+ "depends_on": [
+  "L13"
+ ],
+ "summary": "Several projects per portal, tickets by inbound email, customer organizations, SLA, approvals, satisfaction, conditional forms and custom domain. The portal knowledge base is in P14.",
+ "stories": [
+  {
+   "id": "P07-US01",
+   "title": "Feed several projects from one portal",
+   "level": "post-mvp",
+   "as_a": "portal admin",
+   "i_want": "each request type to go to the project of my choice",
+   "so_that": "customers have a single entry point",
+   "acceptance": [
+    "Given a request type, When I choose its project, Then its form and statuses come from that project",
+    "Given a requester, When they list their requests, Then all are shown whatever the project"
+   ],
+   "spec": [
+    "§11",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P07-US01-T01",
+     "title": "Attach request types to projects",
+     "layer": "backend",
+     "description": "Move the project from the portal to the request type, with a migration of the existing portals; check the rights on each project.",
+     "done_when": [
+      "Integration tests cover rights, moved tickets and existing portals"
+     ]
+    },
+    {
+     "id": "P07-US01-T02",
+     "title": "Choose the project of a request type",
+     "layer": "frontend",
+     "description": "Settings and display in the portal administration.",
+     "done_when": [
+      "Component tests cover the choice and its limits"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P07-US02",
+   "title": "Create tickets from inbound email",
+   "level": "post-mvp",
+   "as_a": "requester",
+   "i_want": "to send a request and answer by email",
+   "so_that": "I do not need to open the portal",
+   "acceptance": [
+    "Given a mailbox linked to a portal, When an email arrives, Then a ticket is created or, for an answer, a public comment is added",
+    "Given an automatic reply or a loop, When it arrives, Then it is ignored",
+    "Given a forged sender, When an answer arrives, Then it is not attributed to the requester"
+   ],
+   "spec": [
+    "§11",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P07-US02-T01",
+     "title": "Receive and parse the emails",
+     "layer": "worker",
+     "description": "IMAP with OAuth, threading by signed address, attachments through the antivirus, limits per sender, SPF/DKIM/DMARC results taken into account.",
+     "done_when": [
+      "Integration tests run against a real mail server and cover loops, forgery and sizes"
+     ]
+    },
+    {
+     "id": "P07-US02-T02",
+     "title": "Configure the mailbox of a portal",
+     "layer": "frontend",
+     "description": "Connection, test, default request type, log of rejected emails.",
+     "done_when": [
+      "Component tests cover the form and the log"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P07-US03",
+   "title": "Group requesters in customer organizations",
+   "level": "post-mvp",
+   "as_a": "portal admin",
+   "i_want": "to group external accounts by customer",
+   "so_that": "colleagues can follow the requests of their company",
+   "acceptance": [
+    "Given an organization, When a member shares a request with it, Then its other members see it",
+    "Given an email domain linked to an organization, When a verified account signs up, Then it joins it",
+    "Given two customers, When they use the same portal, Then neither sees anything of the other"
+   ],
+   "spec": [
+    "§11",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P07-US03-T01",
+     "title": "Add customer organizations",
+     "layer": "backend",
+     "description": "Tables with RLS, members, verified domains, sharing of requests, query field for the agents.",
+     "done_when": [
+      "Integration tests cover isolation between customers and removal of a member"
+     ]
+    },
+    {
+     "id": "P07-US03-T02",
+     "title": "Manage and use the organizations",
+     "layer": "frontend",
+     "description": "Administration, sharing and filter in the portal, organization shown on the ticket.",
+     "done_when": [
+      "Component tests cover both applications"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P07-US04",
+   "title": "Commit to service levels",
+   "level": "post-mvp",
+   "as_a": "portal admin",
+   "i_want": "targets for first response and resolution",
+   "so_that": "we keep our commitments",
+   "acceptance": [
+    "Given a target by priority or type, When a ticket runs, Then its remaining time counts only the opening hours",
+    "Given a status that waits for the requester, When the ticket is in it, Then the clock is paused",
+    "Given a target about to be missed, When the threshold is reached, Then the people chosen are notified"
+   ],
+   "spec": [
+    "§11",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P07-US04-T01",
+     "title": "Define the SLA clocks",
+     "layer": "domain",
+     "description": "Start, pause and stop conditions, opening hours from a calendar, several targets.",
+     "done_when": [
+      "Unit tests cover pauses, holidays and DST changes"
+     ]
+    },
+    {
+     "id": "P07-US04-T02",
+     "title": "Follow the deadlines",
+     "layer": "worker",
+     "description": "Computation on ticket events, warnings and breaches scheduled without polling every ticket.",
+     "done_when": [
+      "Integration tests cover a changed target, reopening and bulk changes"
+     ]
+    },
+    {
+     "id": "P07-US04-T03",
+     "title": "Configure and show the SLA",
+     "layer": "frontend",
+     "description": "Settings, timer on the ticket, query field and columns in the lists.",
+     "done_when": [
+      "Component tests cover the states, not by color alone"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P07-US05",
+   "title": "Ask for approvals on requests",
+   "level": "post-mvp",
+   "as_a": "portal admin",
+   "i_want": "some requests to be approved before they are handled",
+   "so_that": "we keep control of what is committed",
+   "acceptance": [
+    "Given a status that requires an approval, When a ticket enters it, Then the approvers are notified and the ticket waits",
+    "Given one or several approvers required, When enough have answered, Then the matching transition runs",
+    "Given an approver without internal access, When they receive the request, Then they can answer from the portal"
+   ],
+   "spec": [
+    "§11",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P07-US05-T01",
+     "title": "Add approvals to the workflow",
+     "layer": "backend",
+     "description": "Approvers from a field, group or list, quorum, trace of each answer.",
+     "done_when": [
+      "Integration tests cover quorum, refusal, a removed approver and rights"
+     ]
+    },
+    {
+     "id": "P07-US05-T02",
+     "title": "Answer and follow the approvals",
+     "layer": "frontend",
+     "description": "Block on the ticket, list to approve in the portal and the application.",
+     "done_when": [
+      "Component tests cover each state"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P07-US06",
+   "title": "Measure satisfaction",
+   "level": "post-mvp",
+   "as_a": "portal admin",
+   "i_want": "requesters to rate the handling of their request",
+   "so_that": "we know where to improve",
+   "acceptance": [
+    "Given a resolved request, When the email arrives, Then the requester rates it from 1 to 5 and may comment, without signing in",
+    "Given an answer, When it is given again, Then it replaces the first within the allowed time"
+   ],
+   "spec": [
+    "§11",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P07-US06-T01",
+     "title": "Collect the ratings",
+     "layer": "backend",
+     "description": "Signed single-ticket link, one answer per request, average by portal and period.",
+     "done_when": [
+      "Integration tests cover forged and expired links"
+     ]
+    },
+    {
+     "id": "P07-US06-T02",
+     "title": "Show the survey and the results",
+     "layer": "frontend",
+     "description": "Survey page, rating on the ticket, dashboard gadget.",
+     "done_when": [
+      "Component tests cover the pages",
+      "axe checks pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P07-US07",
+   "title": "Show form fields under conditions",
+   "level": "post-mvp",
+   "as_a": "portal admin",
+   "i_want": "fields that appear according to the answers",
+   "so_that": "requesters fill in only what matters",
+   "acceptance": [
+    "Given a condition on a former answer, When it does not hold, Then the field is hidden and not required",
+    "Given hidden fields sent anyway, When the request is received, Then the server ignores them"
+   ],
+   "spec": [
+    "§11",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P07-US07-T01",
+     "title": "Define the conditions of a form",
+     "layer": "domain",
+     "description": "Conditions on the fields before, all/any, no cycle; same evaluation on the server and in the portal.",
+     "done_when": [
+      "Unit tests cover chains of conditions and required fields"
+     ]
+    },
+    {
+     "id": "P07-US07-T02",
+     "title": "Edit and apply the conditions",
+     "layer": "frontend",
+     "description": "Editor with preview in the portal settings, dynamic form in the portal.",
+     "done_when": [
+      "Component tests cover the dynamic form with a screen reader announcement",
+      "API integration tests pass"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "P07-US08",
+   "title": "Serve a portal on a custom domain",
+   "level": "post-mvp",
+   "as_a": "tenant admin",
+   "i_want": "my portal on my own domain",
+   "so_that": "customers recognize our brand",
+   "acceptance": [
+    "Given a domain, When I prove it is mine by a DNS record, Then the portal answers on it over TLS",
+    "Given a domain that is no longer mine, When the check fails, Then it is disabled"
+   ],
+   "spec": [
+    "§11",
+    "§21"
+   ],
+   "mockups": [],
+   "depends_on": [],
+   "tech": [
+    {
+     "id": "P07-US08-T01",
+     "title": "Verify and resolve the custom domains",
+     "layer": "backend",
+     "description": "Resolution of tenant and portal by host, cookies, links in emails and sign-in on that domain.",
+     "done_when": [
+      "Integration tests cover takeover attempts and isolation"
+     ]
+    },
+    {
+     "id": "P07-US08-T02",
+     "title": "Issue the certificates on demand",
+     "layer": "infra",
+     "description": "Traefik configuration for verified domains only, with limits and renewal.",
+     "done_when": [
+      "A stack test serves a portal on a second domain",
+      "The operations guide describes it"
+     ]
+    }
+   ]
+  }
+ ]
+}

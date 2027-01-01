@@ -1,0 +1,150 @@
+<nav class="eyebrow" [attr.aria-label]="'platform.organization.breadcrumb' | transloco">
+  <a routerLink="/platform/organizations">{{ 'nav.platform' | transloco }}</a> ›
+  {{ organization()?.name ?? (id() ? '…' : ('platform.organization.new' | transloco)) }}
+</nav>
+@if (id() && loaded.error()) {
+  <ui-error-state [error]="loaded.error()" [headingLevel]="1" (retry)="reload()" />
+} @else if (id() && !organization()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'platform.organization.loading' | transloco" />
+} @else {
+  <div class="header">
+    <h1 class="title">{{ organization()?.name ?? ('platform.organization.new' | transloco) }}</h1>
+    @if (organization(); as organization) {
+      <app-organization-status-chip [status]="organization.status" />
+    }
+  </div>
+  <div role="status">
+    @if (organization()?.status === 'deleting') {
+      <p class="message warning">{{ 'platform.organization.deleting' | transloco }}</p>
+    }
+  </div>
+  @if (notice(); as notice) {
+    <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+      {{ notice.messageKey | transloco }}
+    </p>
+  }
+
+  @if (organization(); as organization) {
+    @if (organization.status === 'active') {
+      <app-first-admin-card [organizationId]="organization.id" />
+    }
+  }
+
+  <form class="settings" [formGroup]="form" (ngSubmit)="save()" novalidate>
+    <section class="block" aria-labelledby="organization-identity">
+      <h2 class="block-title" id="organization-identity">{{ 'platform.organization.identity' | transloco }}</h2>
+      <div class="fields">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'platform.organization.name' | transloco }}</mat-label>
+          <input matInput formControlName="name" [maxlength]="nameMax" required />
+          <mat-error>{{ (form.controls.name.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+        </mat-form-field>
+        @if (organization(); as organization) {
+          <p class="address">
+            <span class="address-label">{{ 'platform.organization.address' | transloco }}</span>
+            {{ organization.url }}
+          </p>
+        } @else {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'platform.organization.slug' | transloco }}</mat-label>
+            <input matInput formControlName="slug" [maxlength]="slugMax" autocapitalize="none" spellcheck="false" required (input)="slugEdited = true" />
+            <mat-hint>{{ 'platform.organization.slugHint' | transloco }}</mat-hint>
+            @if (form.controls.slug.getError('api'); as key) {
+              <mat-error>{{ key | transloco }}</mat-error>
+            } @else if (form.controls.slug.hasError('pattern')) {
+              <mat-error>{{ 'platform.organization.slugFormat' | transloco }}</mat-error>
+            } @else {
+              <mat-error>{{ 'errors.field.required' | transloco }}</mat-error>
+            }
+          </mat-form-field>
+        }
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'platform.organization.language' | transloco }}</mat-label>
+          <mat-select formControlName="defaultLocale">
+            @for (language of languages; track language) {
+              <mat-option [value]="language"><span [attr.lang]="language">{{ languageNames[language] }}</span></mat-option>
+            }
+          </mat-select>
+          <mat-hint>{{ 'platform.organization.languageHint' | transloco }}</mat-hint>
+          <mat-error>{{ (form.controls.defaultLocale.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'platform.organization.timeZone' | transloco }}</mat-label>
+          <mat-select formControlName="timeZone" required>
+            @for (zone of timeZones(); track zone) {
+              <mat-option [value]="zone">{{ zone }}</mat-option>
+            }
+          </mat-select>
+          <mat-error>{{ (form.controls.timeZone.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+        </mat-form-field>
+      </div>
+      @if (!organization()) {
+        <p class="hint">{{ 'platform.organization.firstAdmin' | transloco }}</p>
+      }
+    </section>
+
+    <section class="block" aria-labelledby="organization-quotas">
+      <h2 class="block-title" id="organization-quotas">{{ 'platform.organization.quotas' | transloco }}</h2>
+      <div class="fields">
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'platform.organization.storage' | transloco }}</mat-label>
+          <input matInput type="number" min="0" step="any" formControlName="storage" />
+          <span matTextSuffix>{{ 'platform.organization.gigabytes' | transloco }}</span>
+          <mat-hint>{{ 'platform.organization.storageHint' | transloco }}</mat-hint>
+          <mat-error>{{ (form.controls.storage.getError('api') ?? 'errors.field.out_of_range') | transloco }}</mat-error>
+        </mat-form-field>
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'platform.organization.rate' | transloco }}</mat-label>
+          <input matInput type="number" min="1" max="1000000" step="1" formControlName="rate" />
+          <mat-hint>{{ 'platform.organization.rateHint' | transloco }}</mat-hint>
+          <mat-error>{{ (form.controls.rate.getError('api') ?? 'errors.field.out_of_range') | transloco }}</mat-error>
+        </mat-form-field>
+      </div>
+    </section>
+
+    <section class="block" aria-labelledby="organization-workload">
+      <h2 class="block-title" id="organization-workload">{{ 'platform.organization.workload' | transloco }}</h2>
+      <app-week-hours [form]="form.controls.week" [legend]="'admin.workload.capacityLegend' | transloco" />
+      <mat-form-field appearance="outline" class="tolerance">
+        <mat-label>{{ 'admin.workload.tolerance' | transloco }}</mat-label>
+        <input matInput type="number" min="0" max="100" step="1" formControlName="tolerance" />
+        <span matTextSuffix>%</span>
+        <mat-error>{{ (form.controls.tolerance.getError('api') ?? 'errors.field.out_of_range') | transloco }}</mat-error>
+      </mat-form-field>
+      <div class="choice">
+        <span class="choice-label" id="organization-mode-label">{{ 'admin.workload.mode' | transloco }}</span>
+        <mat-button-toggle-group formControlName="mode" aria-labelledby="organization-mode-label" hideSingleSelectionIndicator>
+          <mat-button-toggle value="blocking">{{ 'admin.workload.modes.blocking' | transloco }}</mat-button-toggle>
+          <mat-button-toggle value="warning">{{ 'admin.workload.modes.warning' | transloco }}</mat-button-toggle>
+        </mat-button-toggle-group>
+      </div>
+    </section>
+
+    @if (organization()?.status !== 'deleting') {
+      <div class="actions">
+        <button matButton="filled" type="submit" [disabled]="saving() || (organization() !== null && form.pristine)">
+          {{ (organization() ? 'platform.organization.save' : 'platform.organization.create') | transloco }}
+        </button>
+      </div>
+    }
+  </form>
+
+  @if (organization(); as organization) {
+    @if (organization.status === 'active') {
+      <section class="block" aria-labelledby="organization-export">
+        <h2 class="block-title" id="organization-export">{{ 'platform.organization.export' | transloco }}</h2>
+        <app-export-tab [organizationId]="organization.id" />
+      </section>
+      <section class="block" aria-labelledby="organization-delete">
+        <h2 class="block-title" id="organization-delete">{{ 'platform.organization.delete' | transloco }}</h2>
+        <p class="hint">{{ (isCurrent() ? 'errors.tenant.delete_current' : 'platform.organization.deleteHint') | transloco }}</p>
+        @if (!isCurrent()) {
+          <button matButton="outlined" type="button" class="delete" (click)="remove(organization)">
+            <mat-icon aria-hidden="true">delete</mat-icon>
+            {{ 'platform.organization.deleteAction' | transloco }}
+          </button>
+        }
+      </section>
+    }
+  }
+}

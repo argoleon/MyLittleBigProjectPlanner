@@ -7,8 +7,10 @@
 //! connection, which keeps those its member may see: tickets of projects
 //! they see (tenant admins: all), their own new notifications, and the
 //! dashboards that changed (L14-US04: only their id, so that a page showing
-//! one reads it again, and finds out if it is no longer shared), and how
-//! their own background bulk actions move on (L15-US05). A browser
+//! one reads it again, and finds out if it is no longer shared), how their
+//! own background bulk actions move on (L15-US05), and between which days
+//! the workload changed (L18-US02: neither whose nor on which project, so
+//! that nothing tells of one they do not see). A browser
 //! that reconnects sends `Last-Event-ID` and gets exactly what it missed;
 //! if the log no longer holds it, a `resync` event tells it to read
 //! everything again. Signals carry no data: the browser reads it through
@@ -184,13 +186,13 @@ async fn read(realtime: Arc<Realtime>, tenant: Uuid, sender: broadcast::Sender<E
 }
 
 /// What a browser receives: which ticket changed, that the member has new
-/// notifications, which dashboard changed, or that one of their bulk
-/// actions moved on.
+/// notifications, which dashboard changed, that one of their bulk actions
+/// moved on, or that the workload changed.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = RealtimeSignal)]
 pub struct SignalView {
-    /// `issue`, `notifications`, `dashboard` or `bulk`.
+    /// `issue`, `notifications`, `dashboard`, `bulk` or `workload`.
     topic: String,
     /// `issue.updated`, `comment.created`…
     #[schema(required = true)]
@@ -215,6 +217,12 @@ pub struct SignalView {
     /// `bulk.progressed`, or `bulk.completed` once every ticket is done.
     #[schema(required = true)]
     bulk_id: Option<Uuid>,
+    /// The first day whose load or capacity may have changed (`workload`).
+    #[schema(required = true, example = "2027-01-04")]
+    from: Option<String>,
+    /// The last one, included.
+    #[schema(required = true, example = "2027-01-10")]
+    until: Option<String>,
 }
 
 /// Who a connection is for.
@@ -281,6 +289,8 @@ impl Viewer {
                 }
                 "bulk"
             }
+            // Its days only: the page reads them again with the member's rights.
+            Topic::Workload => "workload",
         };
         let view = SignalView {
             topic: topic.to_owned(),
@@ -291,6 +301,8 @@ impl Viewer {
             actor_id: signal.actor_id,
             dashboard_id: signal.dashboard_id,
             bulk_id: signal.bulk_id,
+            from: signal.from.clone(),
+            until: signal.until.clone(),
         };
         Event::default()
             .id(entry.id.clone())
@@ -312,7 +324,8 @@ impl Viewer {
                    `issue` (a ticket of a project they see changed: `issueId`, `issueKey`, \
                    `kind`, `actorId`), `notifications` (they have new ones), `dashboard` (a \
                    dashboard changed: `dashboardId`, `kind`), `bulk` (a background bulk action \
-                   of theirs moved on: `bulkId`, `kind`), `ready` (the stream \
+                   of theirs moved on: `bulkId`, `kind`), `workload` (someone's load or capacity \
+                   changed between the days `from` and `until`), `ready` (the stream \
                    is open; its id is where it starts), `resync` (signals were missed: read \
                    everything again). Signals carry no data: read it through the API. Send \
                    `Last-Event-ID` to resume. A comment line every 15 seconds keeps it open; it \

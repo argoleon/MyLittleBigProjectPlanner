@@ -63,6 +63,14 @@ pub enum EmailMessage {
         /// How long the file is kept.
         valid_hours: i64,
     },
+    /// The archive of a whole organization is ready (L18-US01).
+    TenantExportReady {
+        tenant_name: String,
+        /// The page that downloads it.
+        link: Option<String>,
+        /// How long the archive is kept.
+        valid_days: i64,
+    },
     /// A member's bulk action, run in the background, is done (L06-US08).
     BulkDone {
         tenant_name: String,
@@ -247,6 +255,11 @@ pub fn render(message: &EmailMessage, locale: &str) -> RenderedEmail {
             link.as_deref(),
             *valid_hours,
         ),
+        EmailMessage::TenantExportReady {
+            tenant_name,
+            link,
+            valid_days,
+        } => tenant_export_ready(locale, tenant_name, link.as_deref(), *valid_days),
         EmailMessage::BulkDone {
             tenant_name,
             kind,
@@ -405,6 +418,52 @@ fn export_ready(
     }
     text.push_str(&format!("\n\n{settings}\n"));
     html.push_str(&format!("<p>{}</p></body></html>", escape_html(settings)));
+    RenderedEmail { subject, text, html }
+}
+
+fn tenant_export_ready(locale: &str, tenant: &str, link: Option<&str>, valid_days: i64) -> RenderedEmail {
+    let en = locale == "en";
+    let (subject, body, button) = if en {
+        (
+            format!("The export of {tenant} is ready"),
+            [
+                format!("The archive of all the data and files of {tenant} is ready."),
+                format!(
+                    "It can be downloaded for {valid_days} days, then it is deleted. It holds personal data and confidential projects: keep it in a safe place."
+                ),
+            ],
+            "Download the archive",
+        )
+    } else {
+        (
+            format!("L’export de {tenant} est prêt"),
+            [
+                format!("L’archive de toutes les données et de tous les fichiers de {tenant} est prête."),
+                format!(
+                    "Elle peut être téléchargée pendant {valid_days} jours, puis elle est supprimée. Elle contient des données personnelles et les projets confidentiels : gardez-la en lieu sûr."
+                ),
+            ],
+            "Télécharger l’archive",
+        )
+    };
+    let mut text = body.join("\n");
+    let mut html = format!(
+        "<!doctype html><html lang=\"{lang}\"><body>",
+        lang = if en { "en" } else { "fr" }
+    );
+    for part in &body {
+        html.push_str(&format!("<p>{}</p>", escape_html(part)));
+    }
+    if let Some(link) = link {
+        text.push_str(&format!("\n\n{link}"));
+        html.push_str(&format!(
+            "<p><a href=\"{}\">{}</a></p>",
+            escape_html(link),
+            escape_html(button)
+        ));
+    }
+    text.push('\n');
+    html.push_str("</body></html>");
     RenderedEmail { subject, text, html }
 }
 
@@ -1134,6 +1193,26 @@ mod tests {
             serde_json::from_value::<EmailMessage>(serialized).unwrap(),
             message
         );
+    }
+
+    #[test]
+    fn a_tenant_export_email_links_to_its_page_when_there_is_one() {
+        let message = |link: Option<&str>| EmailMessage::TenantExportReady {
+            tenant_name: "Acme <Industrie>".to_owned(),
+            link: link.map(str::to_owned),
+            valid_days: 7,
+        };
+        let en = render(&message(Some("https://acme.example.org/admin/export")), "en");
+        assert_eq!(en.subject, "The export of Acme <Industrie> is ready");
+        assert!(
+            en.text.contains("for 7 days")
+                && en.text.ends_with("\n\nhttps://acme.example.org/admin/export\n")
+        );
+        assert!(en.html.contains("Acme &lt;Industrie&gt;"));
+        assert!(en.html.contains(">Download the archive</a>"));
+        let fr = render(&message(None), "fr");
+        assert_eq!(fr.subject, "L’export de Acme <Industrie> est prêt");
+        assert!(fr.text.contains("pendant 7 jours") && !fr.html.contains("<a "));
     }
 
     #[test]
