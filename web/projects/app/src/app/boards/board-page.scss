@@ -1,4 +1,5 @@
 :host {
+  position: relative;
   display: block;
 }
 
@@ -95,8 +96,11 @@
   }
 }
 
+// Laid over the gap above: reading again must not push the tickets away from
+// under the pointer.
 .progress {
-  margin-bottom: var(--app-space-2);
+  position: absolute;
+  width: 100%;
 }
 
 // The columns side by side; scrolled sideways when they do not fit.

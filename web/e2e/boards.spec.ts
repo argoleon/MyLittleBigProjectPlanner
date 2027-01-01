@@ -203,3 +203,77 @@ for (const theme of ['light', 'dark'] as const) {
     });
   }
 }
+
+test('the backlog and the board keep their place while they are read again', async ({ page }) => {
+  await mockBoard(page);
+  let changed = false;
+  let release!: () => void;
+  let released = Promise.resolve();
+  const hold = () => (released = new Promise<void>((resolve) => (release = resolve)));
+  const bar = page.locator('mat-progress-bar.progress');
+
+  const item = (n: number) => ({ card: card({ n, status: 'todo', version: 1 }), subtasks: 0 });
+  await page.route('**/api/v1/boards/b2', (route) => route.fulfill({ json: { ...BOARD, id: 'b2', kind: 'scrum', canPlan: true } }));
+  await page.route('**/api/v1/boards/b2/backlog', async (route) => {
+    await released;
+    return route.fulfill({
+      json: {
+        backlog: { items: [item(1), item(2)], totals: { count: 2, estimate: 3, unestimated: 0, done: 0 } },
+        canPlan: true,
+        epics: [],
+        estimation: 'points',
+        sprints: [],
+        truncated: false,
+      },
+    });
+  });
+  // The stream: nothing until the change, then its signal.
+  await page.route('**/api/v1/events', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'text/event-stream',
+      body: changed
+        ? `retry: 60000\nid: 2-0\nevent: issue\ndata: ${JSON.stringify({ topic: 'issue', kind: 'issue.updated', issueId: 'i1', issueKey: 'PLAT-1', actorId: 'a2' })}\n\n`
+        : 'retry: 300\nid: 1-0\nevent: ready\ndata: {}\n\n',
+    }),
+  );
+
+  // Someone else changes a ticket: no handle moves from under the pointer.
+  await page.goto('/boards/b2');
+  await page.getByRole('radio', { name: 'Backlog' }).click();
+  const handle = page.locator('app-backlog-row .handle').first();
+  await expect(handle).toBeVisible();
+  await expect(bar).toBeHidden();
+  await animationsDone(page);
+  const place = await handle.boundingBox();
+  hold();
+  changed = true;
+  await expect(bar).toBeVisible();
+  expect(await handle.boundingBox()).toEqual(place);
+  release();
+  await expect(bar).toBeHidden();
+  expect(await handle.boundingBox()).toEqual(place);
+
+  // The Kanban board likewise.
+  await page.route(
+    (url) => url.pathname === '/api/v1/boards/b1/cards',
+    async (route) => {
+      await released;
+      return route.fallback();
+    },
+  );
+  changed = false;
+  await page.goto('/boards/b1');
+  const first = cardOf(page, 'PLAT-1');
+  await expect(first).toBeVisible();
+  await expect(bar).toBeHidden();
+  await animationsDone(page);
+  const cardPlace = await first.boundingBox();
+  hold();
+  changed = true;
+  await expect(bar).toBeVisible();
+  expect(await first.boundingBox()).toEqual(cardPlace);
+  release();
+  await expect(bar).toBeHidden();
+  expect(await first.boundingBox()).toEqual(cardPlace);
+});
