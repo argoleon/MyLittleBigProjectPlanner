@@ -5,6 +5,9 @@
     {{ 'imports.list.new' | transloco }}
   </a>
 </div>
+@if (errorKey(); as key) {
+  <p class="error" role="alert">{{ key | transloco }}</p>
+}
 @if (imports.error()) {
   <ui-error-state [error]="imports.error()" [headingLevel]="2" (retry)="imports.reload()" />
 } @else if (!imports.hasValue()) {
@@ -20,6 +23,9 @@
         <td mat-cell *matCellDef="let item">
           <a [routerLink]="['/admin/import', item.id]">{{ projectsOf(item) }}</a>
           <span class="secondary">{{ item.site }}</span>
+          @if (item.previousId) {
+            <span class="secondary">{{ 'imports.list.again' | transloco }}</span>
+          }
         </td>
       </ng-container>
       <ng-container matColumnDef="state">
@@ -28,6 +34,7 @@
           {{ 'imports.state.' + item.state | transloco }}
           @if (item.failure) {
             <span class="stopped">{{ 'imports.list.stopped' | transloco }}</span>
+            <span class="secondary">{{ reasonKey(item.failure) | transloco }}</span>
           }
         </td>
       </ng-container>
@@ -40,6 +47,43 @@
         <td mat-cell *matCellDef="let item">
           {{ item.createdAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}
           <span class="secondary">{{ item.requestedBy ?? ('imports.list.formerMember' | transloco) }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="result">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'imports.list.columns.result' | transloco }}</th>
+        <td mat-cell *matCellDef="let item">
+          @if (item.counts; as counts) {
+            <ul class="result">
+              <li>{{ 'imports.list.created' | transloco: { n: (counts.created | localNumber) } }}</li>
+              @if (item.previousId) {
+                <li>{{ 'imports.list.updated' | transloco: { n: (counts.updated | localNumber) } }}</li>
+              }
+              @if (counts.conflicts > 0) {
+                <li class="attention">{{ 'imports.list.conflicts' | transloco: { n: (counts.conflicts | localNumber) } }}</li>
+              }
+              @if (counts.skipped > 0) {
+                <li>{{ 'imports.list.skipped' | transloco: { n: (counts.skipped | localNumber) } }}</li>
+              }
+            </ul>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef scope="col">
+          <span class="cdk-visually-hidden">{{ 'imports.list.columns.actions' | transloco }}</span>
+        </th>
+        <td mat-cell *matCellDef="let item">
+          @if (item.state === 'completed') {
+            <button
+              matIconButton
+              type="button"
+              [disabled]="busy()"
+              [attr.aria-label]="'imports.again.actionOf' | transloco: { names: projectsOf(item) }"
+              (click)="again(item)"
+            >
+              <mat-icon aria-hidden="true">sync_alt</mat-icon>
+            </button>
+          }
         </td>
       </ng-container>
       <tr mat-header-row *matHeaderRowDef="columns"></tr>

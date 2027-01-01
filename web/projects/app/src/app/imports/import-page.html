@@ -7,6 +7,14 @@
   <h1 class="title">{{ 'imports.page' | transloco }}</h1>
   @if (detail(); as detail) {
     <p class="hint">{{ 'imports.from' | transloco: { names: names(), site: detail.import.site } }}</p>
+    @if (detail.import.previousId; as previous) {
+      <p class="hint">
+        @if (since(); as since) {
+          {{ 'imports.again.since' | transloco: { date: (since | instant: { dateStyle: 'medium', timeStyle: 'short' }) } }}
+        }
+        <a [routerLink]="['/admin/import', previous]">{{ 'imports.again.previous' | transloco }}</a>
+      </p>
+    }
     <app-import-steps [current]="step()" [done]="view() === 'completed'" />
     <section class="block" aria-labelledby="import-step">
       <h2 class="block-title" id="import-step" tabindex="-1" #heading>{{ titleKey() | transloco }}</h2>
@@ -43,7 +51,7 @@
         @case ('checked') {
           <p class="hint">{{ 'imports.checked.hint' | transloco }}</p>
           @if (detail.report; as report) {
-            <app-import-report [report]="report" />
+            <app-import-report [report]="report" [rule]="detail.import.previousId ? detail.import.conflictRule : null" />
           }
         }
         @case ('completed') {
@@ -59,13 +67,21 @@
             }
           </ul>
           @if (detail.report; as report) {
-            <app-import-report [report]="report" [done]="true" />
+            <app-import-report
+              [report]="report"
+              [done]="true"
+              [rule]="detail.import.previousId ? detail.import.conflictRule : null"
+            />
           }
+          <p class="hint">{{ 'imports.again.hint' | transloco }}</p>
         }
       }
       <div class="actions">
         @if (view() === 'stopped') {
           <button matButton="filled" type="button" [disabled]="busy()" (click)="resume()">{{ 'imports.resume' | transloco }}</button>
+        }
+        @if (view() === 'completed') {
+          <button matButton="tonal" type="button" [disabled]="busy()" (click)="again()">{{ 'imports.again.action' | transloco }}</button>
         }
         @if (view() === 'checked') {
           <button matButton="filled" type="button" [disabled]="busy()" (click)="start()">{{ 'imports.start' | transloco }}</button>

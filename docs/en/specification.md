@@ -920,6 +920,13 @@ An assistant, in the administration, brings the projects of another tool in. It 
   - The hierarchy follows the parent types the configuration allows. Under another type, the ticket is created without its parent, and the report lists it.
   - "Follows" and "precedes" become a dependency, with its lag; "requires" a dependency. "Includes" and "part of" have no equivalent: they become a simple link, listed in the report.
 - **Resuming**: an import that stops (source unavailable, token refused, configuration changed) says why and resumes where it stopped. A ticket already imported from the same site is never created twice.
+- **Importing again**: a completed import can be run again, so that both tools live side by side during the transition. It is a new import, linked to the previous one: same projects, same destination, the last mapping proposed again, and the same steps, dry run included. One at a time per site.
+  - Only the tickets created or changed at the source since the previous import are read, with those it left pending. A new ticket keeps its number when the import created the project and the number is free; else it is numbered after the last one, and the report says so.
+  - A ticket changed only at the source is updated, with the `import` origin in its history and without notification; one changed only here stays as it is.
+  - A ticket changed on both sides is a **conflict**, always listed in the report. The admin chooses the rule: **report** (nothing changes here, and the next import reports it again; by default), **keep** the values here, or **overwrite** them with those of the source. The same change made on both sides is no conflict.
+  - Comments, time and files added at the source come whatever the rule. A comment or a time entry changed at the source is refreshed, unless it was changed here. What was deleted here does not come back, and what is deleted at the source stays here.
+  - A ticket moved here to another project, or whose new type could not keep its sub-tickets, is not updated; the report lists it.
+  - A ticket a previous import left out comes once it changes at the source; to bring it earlier, start a new import of the project.
 
 **Assets module (after the MVP)**
 

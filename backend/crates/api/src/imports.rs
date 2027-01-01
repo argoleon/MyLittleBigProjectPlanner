@@ -5,7 +5,8 @@
 //! An import is read by the worker first; an admin then maps what it found
 //! to a configuration, has the worker check what it would create (the dry
 //! run), and starts it. It can be resumed wherever it stopped, and creates
-//! no ticket twice.
+//! no ticket twice. Once completed, it can be run again for what changed at
+//! the source since (P01-US04): a new import, linked to it.
 //!
 //! Sessions only: no API token brings a whole project in.
 
@@ -14,7 +15,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use domain::import::{ConnectionInput, State as Stage, TargetField};
+use domain::import::{ConflictRule, ConnectionInput, State as Stage, TargetField};
 use domain::validation::FieldError;
 use infra::imports::docs::{CatalogDoc, MappingDoc, ReportDoc};
 use infra::imports::source::{Source, SourceError, SourceProject, System};
@@ -544,6 +545,50 @@ impl From<Stage> for StateView {
     }
 }
 
+/// What an import run again does of a ticket changed on both sides.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+#[schema(as = ImportConflictRule)]
+pub enum RuleView {
+    /// Keeps the values here, until the source changes again.
+    Keep,
+    /// Replaces them by those of the source.
+    Overwrite,
+    /// Keeps the values here, and reports the ticket again the next time.
+    Report,
+}
+
+impl From<ConflictRule> for RuleView {
+    fn from(rule: ConflictRule) -> Self {
+        match rule {
+            ConflictRule::Keep => Self::Keep,
+            ConflictRule::Overwrite => Self::Overwrite,
+            ConflictRule::Report => Self::Report,
+        }
+    }
+}
+
+impl From<RuleView> for ConflictRule {
+    fn from(rule: RuleView) -> Self {
+        match rule {
+            RuleView::Keep => Self::Keep,
+            RuleView::Overwrite => Self::Overwrite,
+            RuleView::Report => Self::Report,
+        }
+    }
+}
+
+/// What an import did, in figures.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = ImportCounts)]
+pub struct CountsView {
+    created: i64,
+    updated: i64,
+    conflicts: i64,
+    skipped: i64,
+}
+
 /// Where the tickets of a project of the source go: the project to create
 /// (`key` and `name`) or the existing one (`projectId`).
 #[derive(Debug, Clone, Default, Serialize, Deserialize, ToSchema)]
@@ -573,6 +618,11 @@ pub struct ProjectView {
     /// The project here its tickets go to, once it exists.
     #[schema(required = true)]
     project_id: Option<Uuid>,
+    /// Only what changed at the source since is read, into the same project;
+    /// `null` for the whole project.
+    #[serde(with = "time::serde::rfc3339::option")]
+    #[schema(required = true)]
+    since: Option<OffsetDateTime>,
 }
 
 /// An import.
@@ -606,6 +656,13 @@ pub struct ImportView {
     #[serde(with = "time::serde::rfc3339::option")]
     #[schema(required = true)]
     completed_at: Option<OffsetDateTime>,
+    /// The import this one runs again.
+    #[schema(required = true)]
+    previous_id: Option<Uuid>,
+    conflict_rule: RuleView,
+    /// Once completed.
+    #[schema(required = true)]
+    counts: Option<CountsView>,
     version: i64,
 }
 
@@ -656,6 +713,7 @@ async fn views(tx: &mut TenantTx, imports: Vec<Import>) -> Result<Vec<ImportView
     let ids: Vec<Uuid> = imports.iter().map(|i| i.id).collect();
     let people: Vec<Uuid> = imports.iter().filter_map(|i| i.requested_by).collect();
     let names = infra::audit::names(tx, &people).await?;
+    let mut counts = repo::counts_of(tx, &ids).await?;
     let mut projects: BTreeMap<Uuid, Vec<ProjectView>> = BTreeMap::new();
     for (import, project) in repo::projects_of(tx, &ids).await? {
         projects.entry(import).or_default().push(ProjectView {
@@ -664,6 +722,7 @@ async fn views(tx: &mut TenantTx, imports: Vec<Import>) -> Result<Vec<ImportView
             key: project.external_key,
             name: project.name,
             project_id: project.project_id,
+            since: project.since,
         });
     }
     Ok(imports
@@ -682,6 +741,14 @@ async fn views(tx: &mut TenantTx, imports: Vec<Import>) -> Result<Vec<ImportView
             site: import.site,
             created_at: import.created_at,
             completed_at: import.completed_at,
+            previous_id: import.previous_id,
+            conflict_rule: import.conflict_rule.into(),
+            counts: counts.remove(&import.id).map(|c| CountsView {
+                created: c.created,
+                updated: c.updated,
+                conflicts: c.conflicts,
+                skipped: c.skipped,
+            }),
             version: import.version,
         })
         .collect())
@@ -969,7 +1036,8 @@ async fn content_of(tx: &mut TenantTx, config: Uuid) -> Result<Content, Problem>
     operation_id = "proposeImportMapping",
     summary = "Propose the mapping of an import to a configuration",
     description = "Tenant admins only. By names and categories for the types, statuses and fields, by email \
-                   then name for people. Saves nothing.",
+                   then name for people; for an import run again, what was chosen the last time first. Saves \
+                   nothing.",
     params(("id" = Uuid, Path, description = "Id of the import")),
     request_body = ProposalBody,
     responses(
@@ -987,13 +1055,17 @@ pub async fn propose(
     ApiJson(body): ApiJson<ProposalBody>,
 ) -> Result<ApiJson<ProposalView>, Problem> {
     require_tenant_admin(&tx)?;
-    if !import_of(&mut tx, id).await?.can_map() {
+    let import = import_of(&mut tx, id).await?;
+    if !import.can_map() {
         return Err(Problem::new(ErrorCode::ImportWrongState));
     }
     let content = content_of(&mut tx, body.config_id).await?;
     let contents = repo::contents(&mut tx, id).await?.ok_or_else(no_such_import)?;
     let catalog = domain::import::Catalog::from(contents.catalog);
-    let mapping = repo::plan::propose(&mut tx, &catalog, &content).await?;
+    let mut mapping = repo::plan::propose(&mut tx, &catalog, &content).await?;
+    if let (Some(saved), Some(_)) = (&contents.mapping, import.previous_id) {
+        mapping = repo::plan::carry_over(&mut tx, mapping, &saved.into(), &content).await?;
+    }
     tx.commit().await?;
     let accepts = |field: &TargetField<'_>| {
         catalog
@@ -1056,6 +1128,8 @@ pub struct MappingBody {
     /// Where each project goes, by its id at the source.
     projects: BTreeMap<String, TargetBody>,
     mapping: MappingDoc,
+    /// For an import run again; absent keeps the current one.
+    conflict_rule: Option<RuleView>,
 }
 
 fn checked_target(id: &str, target: TargetBody, errors: &mut Vec<FieldError>) -> Option<repo::ProjectTarget> {
@@ -1095,7 +1169,8 @@ fn checked_target(id: &str, target: TargetBody, errors: &mut Vec<FieldError>) ->
         (status = 400, description = "`validation_failed`: `configId`, `projects.{id}`, `projects.{id}.key` \
                                       (`format`, `taken`, `duplicate`), `projects.{id}.name`, \
                                       `projects.{id}.projectId` (`not_found`, `archived`, \
-                                      `other_configuration`, `duplicate`), `types.{id}`, \
+                                      `other_configuration`, `duplicate`, `immutable`: \
+                                      read again into the same project), `types.{id}`, \
                                       `types.{id}.statuses.{id}`, `fields.{id}`, `people.{id}`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -1113,7 +1188,8 @@ pub async fn save_mapping(
 ) -> Result<Response, Problem> {
     require_tenant_admin(&tx)?;
     let if_match = require_if_match(&headers)?;
-    if !import_of(&mut tx, id).await?.can_map() {
+    let import = import_of(&mut tx, id).await?;
+    if !import.can_map() {
         return Err(Problem::new(ErrorCode::ImportWrongState));
     }
     let content = content_of(&mut tx, body.config_id).await?;
@@ -1146,6 +1222,7 @@ pub async fn save_mapping(
         if_match.versions(),
         body.config_id,
         &mapping,
+        body.conflict_rule.map_or(import.conflict_rule, Into::into),
         &targets,
     )
     .await?
@@ -1282,4 +1359,68 @@ pub async fn resume(
         .await?
         .map_err(conflict_problem)?;
     answer(tx, id).await
+}
+
+/// `POST /api/v1/imports/{id}/again`: idempotent with `Idempotency-Key`.
+#[utoipa::path(
+    post,
+    path = "/imports/{id}/again",
+    tag = TAG,
+    security(("session" = [])),
+    operation_id = "runImportAgain",
+    summary = "Run a completed import again",
+    description = "Tenant admins only. A new import of the same projects, with the same mapping: the worker \
+                   reads the tickets created or changed at the source since the first one started. Those \
+                   already here are updated; one changed here as well follows `conflictRule`. What was added \
+                   to them comes whatever the rule, and nothing is deleted. It is then mapped, checked and \
+                   started as any other.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the completed import"),
+        ("Idempotency-Key" = Option<String>, Header, description = "Unique key of this creation, 1 to 255 visible ASCII characters"),
+    ),
+    responses(
+        (status = 201, description = "The new import, reading", body = DetailView, headers(
+            ("ETag" = String, description = "Version of the import"),
+            ("Location" = String, description = "URL of the import"),
+        )),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such import in this tenant", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`import.wrong_state`: not completed; `import.already_running`: another one \
+                                      of this site is not over; `import.source_unreachable`, with an error on \
+                                      `connection`: `connection_missing`, no connection leads to this site \
+                                      any more; `idempotency.key_reused`", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn again(
+    mut tx: TenantTx,
+    headers: HeaderMap,
+    ApiPath(id): ApiPath<Uuid>,
+) -> Result<Response, Problem> {
+    require_tenant_admin(&tx)?;
+    let account = tx.person()?;
+    let asked = format!("POST {IMPORTS}/{id}/again");
+    let replay = match idempotency::start(&mut tx, &headers, &asked, &id).await? {
+        Start::Proceed(replay) => replay,
+        Start::Replay(response) => return Ok(response),
+    };
+    let previous = import_of(&mut tx, id).await?;
+    if previous.state != Stage::Completed {
+        return Err(Problem::new(ErrorCode::ImportWrongState));
+    }
+    let connection = repo::connection_to(&mut tx, &previous).await?.ok_or_else(|| {
+        Problem::new(ErrorCode::ImportSourceUnreachable)
+            .with_errors(vec![FieldError::new("connection", "connection_missing")])
+    })?;
+    let new = infra::id::new_id();
+    if !repo::create_again(&mut tx, new, &previous, &connection, account).await? {
+        return Err(Problem::new(ErrorCode::ImportAlreadyRunning));
+    }
+    tracing::info!(target: "audit", actor = %account, import = %new, previous = %id, "import run again");
+    let view = detail(&mut tx, new).await?;
+    let version = view.import.version;
+    let location = format!("{IMPORTS}/{new}");
+    let response = idempotency::created(&mut tx, replay.as_deref(), &view, location, version).await?;
+    tx.commit().await?;
+    Ok(response)
 }

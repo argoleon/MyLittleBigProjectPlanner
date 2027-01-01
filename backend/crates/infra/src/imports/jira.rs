@@ -143,6 +143,17 @@ struct IssueBean {
     fields: BTreeMap<String, Value>,
 }
 
+/// The search of the tickets of `project`, changed `since` if given. Jira
+/// reads a date in the time zone of the account, which may be any: a day
+/// earlier is early enough everywhere.
+fn search(project: &str, since: Option<OffsetDateTime>) -> Result<String, SourceError> {
+    let all = format!("project = {}", checked(project)?);
+    let Some(since) = since else { return Ok(all) };
+    let from = (since - time::Duration::days(1)).to_offset(time::UtcOffset::UTC);
+    let (day, hour, minute) = (from.date(), from.hour(), from.minute());
+    Ok(format!("{all} AND updated >= \"{day} {hour:02}:{minute:02}\""))
+}
+
 impl Jira {
     pub fn new(http: HttpClient, site: &str, email: &str, secret: &str) -> Self {
         Self {
@@ -190,9 +201,10 @@ impl Jira {
         self.get("field").await
     }
 
-    /// About how many tickets the project `project` has.
-    pub async fn count(&self, project: &str) -> Result<i64, SourceError> {
-        let body = serde_json::json!({"jql": format!("project = {}", checked(project)?)});
+    /// About how many tickets the project `project` has, changed `since` if
+    /// given.
+    pub async fn count(&self, project: &str, since: Option<OffsetDateTime>) -> Result<i64, SourceError> {
+        let body = serde_json::json!({"jql": search(project, since)?});
         let url = format!("{}/rest/api/3/search/approximate-count", self.site);
         self.http
             .post_page::<CountBean>(&url, &self.authorization, &body, MAX_PAGE_BYTES)
@@ -206,9 +218,10 @@ impl Jira {
         &self,
         project: &str,
         cursor: Option<&str>,
+        since: Option<OffsetDateTime>,
         fields: &[FieldBean],
     ) -> Result<Page, SourceError> {
-        let jql = format!("project = {} ORDER BY key ASC", checked(project)?);
+        let jql = format!("{} ORDER BY key ASC", search(project, since)?);
         let size = PAGE.to_string();
         let mut pairs = vec![
             ("jql", jql.as_str()),
@@ -620,6 +633,7 @@ fn ticket(issue: &IssueBean, metas: &[FieldBean]) -> Result<(ReadTicket, Catalog
     let time = |name: &str| field(name).and_then(Value::as_str).and_then(time_of);
     let created_at = time("created").ok_or_else(|| missing("creation time"))?;
     let doc = TicketDoc {
+        time_changed: false,
         summary: field("summary")
             .and_then(Value::as_str)
             .unwrap_or_default()
@@ -861,5 +875,16 @@ mod tests {
         let issue: IssueBean =
             serde_json::from_value(json!({"id": "1", "key": "OPS-1", "fields": {}})).unwrap();
         assert!(matches!(ticket(&issue, &[]), Err(SourceError::Answer(_))));
+    }
+
+    #[test]
+    fn a_search_since_a_date_covers_every_time_zone() {
+        assert_eq!(search("10000", None).unwrap(), "project = 10000");
+        let since = OffsetDateTime::parse("2026-03-01T01:05:59+02:00", &Rfc3339).unwrap();
+        assert_eq!(
+            search("10000", Some(since)).unwrap(),
+            "project = 10000 AND updated >= \"2026-02-27 23:05\""
+        );
+        assert!(search("1 OR 1=1", Some(since)).is_err());
     }
 }

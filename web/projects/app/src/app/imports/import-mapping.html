@@ -1,4 +1,4 @@
-<p class="hint">{{ 'imports.mapping.intro' | transloco }}</p>
+<p class="hint">{{ (detail().import.previousId ? 'imports.mapping.introAgain' : 'imports.mapping.intro') | transloco }}</p>
 @if (configs.error() ?? members.error(); as error) {
   <ui-error-state [error]="error" [headingLevel]="3" (retry)="configs.reload(); members.reload()" />
 } @else if (!configs.hasValue() || !members.hasValue()) {
@@ -20,23 +20,48 @@
     @if (choices.value(); as choices) {
       @if (form(); as form) {
         <form [formGroup]="form" (ngSubmit)="save(form)" novalidate>
+          @if (detail().import.previousId) {
+            <section class="part" aria-labelledby="import-conflicts">
+              <h3 class="part-title" id="import-conflicts">{{ 'imports.conflicts.title' | transloco }}</h3>
+              <p class="hint" id="import-conflicts-hint">{{ 'imports.conflicts.hint' | transloco }}</p>
+              <mat-radio-group
+                class="rules"
+                aria-labelledby="import-conflicts"
+                aria-describedby="import-conflicts-hint"
+                [value]="rule()"
+                (change)="rule.set($event.value)"
+              >
+                @for (choice of rules; track choice) {
+                  <mat-radio-button [value]="choice">
+                    {{ 'imports.conflicts.rule.' + choice | transloco }}
+                    <span class="secondary">{{ 'imports.conflicts.ruleHint.' + choice | transloco }}</span>
+                  </mat-radio-button>
+                }
+              </mat-radio-group>
+            </section>
+          }
+
           <section class="part" aria-labelledby="import-projects">
             <h3 class="part-title" id="import-projects">{{ 'imports.mapping.projects' | transloco }}</h3>
-            <p class="hint">{{ 'imports.mapping.projectsHint' | transloco }}</p>
+            <p class="hint">{{
+              (detail().import.previousId ? 'imports.mapping.projectsHintAgain' : 'imports.mapping.projectsHint') | transloco
+            }}</p>
             @for (project of detail().import.projects; track project.id) {
               @let target = form.controls.projects.controls[project.id];
               <div class="group row" role="group" [attr.aria-label]="project.name" [formGroup]="target">
                 <span class="from">{{ project.name }} ({{ project.key }})</span>
                 <div class="target">
-                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                    <mat-label>{{ 'imports.mapping.target' | transloco }}</mat-label>
-                    <mat-select formControlName="mode" (selectionChange)="switchMode(target)">
-                      <mat-option value="new">{{ 'imports.mapping.newProject' | transloco }}</mat-option>
-                      <mat-option value="existing" [disabled]="choices.projects.length === 0">{{
-                        'imports.mapping.existingProject' | transloco
-                      }}</mat-option>
-                    </mat-select>
-                  </mat-form-field>
+                  @if (!project.since) {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'imports.mapping.target' | transloco }}</mat-label>
+                      <mat-select formControlName="mode" (selectionChange)="switchMode(target)">
+                        <mat-option value="new">{{ 'imports.mapping.newProject' | transloco }}</mat-option>
+                        <mat-option value="existing" [disabled]="choices.projects.length === 0">{{
+                          'imports.mapping.existingProject' | transloco
+                        }}</mat-option>
+                      </mat-select>
+                    </mat-form-field>
+                  }
                   @if (target.controls.mode.value === 'new') {
                     <mat-form-field appearance="outline" subscriptSizing="dynamic">
                       <mat-label>{{ 'imports.mapping.projectKey' | transloco }}</mat-label>
@@ -52,7 +77,7 @@
                     <mat-form-field appearance="outline" subscriptSizing="dynamic">
                       <mat-label>{{ 'imports.mapping.project' | transloco }}</mat-label>
                       <mat-select formControlName="projectId" required>
-                        @for (existing of choices.projects; track existing.id) {
+                        @for (existing of projectsFor(project, choices.projects); track existing.id) {
                           <mat-option [value]="existing.id">{{ existing.name }} ({{ existing.key }})</mat-option>
                         }
                       </mat-select>

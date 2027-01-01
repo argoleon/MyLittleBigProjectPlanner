@@ -573,6 +573,128 @@ pub fn new_field(
     })
 }
 
+// --- Running an import again -----------------------------------------------
+
+/// What an import run again does of a ticket changed on both sides since the
+/// last one. All three are reported.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ConflictRule {
+    /// The values here stay, and those of the source are forgotten until it
+    /// changes again.
+    Keep,
+    /// The values of the source replace those here.
+    Overwrite,
+    /// The values here stay, and the next run reports the ticket again.
+    #[default]
+    Report,
+}
+
+impl ConflictRule {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::Overwrite => "overwrite",
+            Self::Report => "report",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Option<Self> {
+        [Self::Keep, Self::Overwrite, Self::Report]
+            .into_iter()
+            .find(|rule| rule.as_str() == raw)
+    }
+}
+
+/// How a ticket imported earlier stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Compared {
+    /// Its values changed at the source since the last import.
+    pub source_changed: bool,
+    /// It changed here since the last import.
+    pub changed_here: bool,
+    /// What the source holds now is not what it holds here.
+    pub differs: bool,
+}
+
+/// What an import does of the values of a ticket imported earlier.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Settled {
+    /// Nothing: there is nothing new at the source, or both sides agree.
+    Same,
+    /// Takes those of the source.
+    Update,
+    /// Both sides changed: as the rule says.
+    Conflict(ConflictRule),
+}
+
+pub const fn settle(ticket: Compared, rule: ConflictRule) -> Settled {
+    if !ticket.source_changed || !ticket.differs {
+        Settled::Same
+    } else if ticket.changed_here {
+        Settled::Conflict(rule)
+    } else {
+        Settled::Update
+    }
+}
+
+/// `proposed` with what the admin chose for an earlier import, `saved`, as
+/// far as the configuration still has it.
+pub fn carry_over(
+    proposed: Mapping,
+    saved: &Mapping,
+    types: &[TargetType<'_>],
+    fields: &[TargetField<'_>],
+) -> Mapping {
+    let mut mapping = proposed;
+    for (source, chosen) in &saved.types {
+        let Some(target) = types.iter().find(|t| Some(t.id) == chosen.type_id) else {
+            continue;
+        };
+        let Some(current) = mapping.types.get_mut(source) else {
+            continue;
+        };
+        let known = |id: &u128| target.statuses.iter().any(|s| s.id == *id);
+        if current.type_id != chosen.type_id {
+            // Statuses proposed for another type may not exist in this one.
+            current.type_id = chosen.type_id;
+            current.statuses.retain(|_, status| known(status));
+        }
+        for (status, chosen) in chosen.statuses.iter().filter(|(_, id)| known(id)) {
+            current.statuses.insert(status.clone(), *chosen);
+        }
+    }
+    let mut taken = BTreeSet::new();
+    for (source, chosen) in &saved.fields {
+        let exists = match chosen {
+            FieldTarget::Field(id) => fields.iter().any(|f| f.id == *id),
+            FieldTarget::Ignore | FieldTarget::StartDate => true,
+            FieldTarget::Create => false,
+        };
+        if exists && mapping.fields.contains_key(source) {
+            mapping.fields.insert(source.clone(), *chosen);
+            taken.insert(source.clone());
+        }
+    }
+    // One new since gives way to what was chosen.
+    let used: Vec<FieldTarget> = taken
+        .iter()
+        .filter_map(|source| mapping.fields.get(source).copied())
+        .filter(|target| matches!(target, FieldTarget::Field(_) | FieldTarget::StartDate))
+        .collect();
+    for (source, target) in &mut mapping.fields {
+        if !taken.contains(source) && used.contains(target) {
+            *target = FieldTarget::Ignore;
+        }
+    }
+    for (name, priority) in &saved.priorities {
+        mapping.priorities.insert(name.clone(), *priority);
+    }
+    for (person, account) in &saved.people {
+        mapping.people.insert(person.clone(), *account);
+    }
+    mapping
+}
+
 // --- What a ticket becomes -------------------------------------------------
 
 /// Something a ticket loses, or why it is not created.
@@ -628,10 +750,17 @@ pub enum Loss {
     FileOverQuota,
     /// An empty file, or one the source no longer gives.
     FileUnavailable,
+    /// A new ticket whose number at the source is taken here: it comes after
+    /// the last one.
+    NumberTaken,
+    /// Not updated: it went to another project here.
+    MovedHere,
+    /// Not updated: its sub-tasks could not stay under its new type.
+    TypeKept,
 }
 
 impl Loss {
-    pub const ALL: [Self; 24] = [
+    pub const ALL: [Self; 27] = [
         Self::SubtaskWithoutParent,
         Self::AlreadyImported,
         Self::Unmapped,
@@ -656,6 +785,9 @@ impl Loss {
         Self::FileTooLarge,
         Self::FileOverQuota,
         Self::FileUnavailable,
+        Self::NumberTaken,
+        Self::MovedHere,
+        Self::TypeKept,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -684,6 +816,9 @@ impl Loss {
             Self::FileTooLarge => "file_too_large",
             Self::FileOverQuota => "file_over_quota",
             Self::FileUnavailable => "file_unavailable",
+            Self::NumberTaken => "number_taken",
+            Self::MovedHere => "moved_here",
+            Self::TypeKept => "type_kept",
         }
     }
 
@@ -691,11 +826,15 @@ impl Loss {
         Self::ALL.into_iter().find(|loss| loss.as_str() == raw)
     }
 
-    /// The ticket is not created.
+    /// The ticket is left as it is: not created, or not updated.
     pub const fn is_refusal(self) -> bool {
         matches!(
             self,
-            Self::SubtaskWithoutParent | Self::AlreadyImported | Self::Unmapped
+            Self::SubtaskWithoutParent
+                | Self::AlreadyImported
+                | Self::Unmapped
+                | Self::MovedHere
+                | Self::TypeKept
         )
     }
 }
@@ -1854,5 +1993,114 @@ mod tests {
         assert_eq!(file_loss(11, 10, 0, None), Some(Loss::FileTooLarge));
         assert_eq!(file_loss(5, 10, 6, Some(10)), Some(Loss::FileOverQuota));
         assert_eq!(file_loss(5, 10, 5, Some(10)), None);
+    }
+
+    #[test]
+    fn a_change_is_settled_by_who_changed_what() {
+        let ticket = |source_changed, changed_here, differs| Compared {
+            source_changed,
+            changed_here,
+            differs,
+        };
+        for rule in [ConflictRule::Keep, ConflictRule::Overwrite, ConflictRule::Report] {
+            assert_eq!(ConflictRule::parse(rule.as_str()), Some(rule));
+            // No change, at the source, here, on both sides.
+            assert_eq!(settle(ticket(false, false, false), rule), Settled::Same);
+            assert_eq!(settle(ticket(true, false, true), rule), Settled::Update);
+            assert_eq!(settle(ticket(false, true, true), rule), Settled::Same);
+            assert_eq!(settle(ticket(true, true, true), rule), Settled::Conflict(rule));
+            // The same change on both sides.
+            assert_eq!(settle(ticket(true, true, false), rule), Settled::Same);
+        }
+        assert_eq!(ConflictRule::parse("?"), None);
+        assert_eq!(ConflictRule::default(), ConflictRule::Report);
+    }
+
+    #[test]
+    fn what_was_chosen_carries_over_as_far_as_it_exists() {
+        let labels = Labels::new();
+        let status = |id| TargetStatus {
+            id,
+            key: "s",
+            labels: &labels,
+            category: Category::Todo,
+        };
+        let kind = |id, statuses| TargetType {
+            id,
+            key: "t",
+            labels: &labels,
+            is_subtask: false,
+            statuses,
+        };
+        let types = [
+            kind(1, vec![status(11), status(12)]),
+            kind(2, vec![status(12), status(21)]),
+        ];
+        let options = Options::default();
+        let field = |id| TargetField {
+            id,
+            key: "f",
+            labels: &labels,
+            kind: Kind::Date,
+            options: &options,
+        };
+        let fields = [field(51), field(52)];
+        let type_to = |id, statuses: &[(&str, u128)]| TypeTarget {
+            type_id: Some(id),
+            statuses: statuses.iter().map(|(s, id)| ((*s).to_owned(), *id)).collect(),
+        };
+        let of = |fields: &[(&str, FieldTarget)]| -> BTreeMap<String, FieldTarget> {
+            fields.iter().map(|(id, t)| ((*id).to_owned(), *t)).collect()
+        };
+        let proposed = Mapping {
+            types: BTreeMap::from([
+                (
+                    "bug".to_owned(),
+                    type_to(1, &[("open", 11), ("new", 12), ("old", 11)]),
+                ),
+                ("task".to_owned(), type_to(1, &[("open", 11)])),
+            ]),
+            fields: of(&[
+                ("start", FieldTarget::Create),
+                ("end", FieldTarget::Field(51)),
+                ("new", FieldTarget::Field(52)),
+                ("gone", FieldTarget::Create),
+            ]),
+            priorities: BTreeMap::from([("High".to_owned(), Priority::High)]),
+            people: BTreeMap::from([("bob".to_owned(), 91), ("new".to_owned(), 92)]),
+        };
+        let saved = Mapping {
+            types: BTreeMap::from([
+                // A status of it no longer exists.
+                ("bug".to_owned(), type_to(2, &[("open", 21), ("old", 99)])),
+                // Nor does this type.
+                ("task".to_owned(), type_to(3, &[("open", 31)])),
+            ]),
+            fields: of(&[
+                ("start", FieldTarget::StartDate),
+                ("end", FieldTarget::Field(52)),
+                ("gone", FieldTarget::Field(59)),
+            ]),
+            priorities: BTreeMap::from([("High".to_owned(), Priority::Low)]),
+            people: BTreeMap::from([("bob".to_owned(), 93)]),
+        };
+        let mapping = carry_over(proposed, &saved, &types, &fields);
+        assert_eq!(mapping.types["bug"], type_to(2, &[("open", 21), ("new", 12)]));
+        assert_eq!(mapping.types["task"], type_to(1, &[("open", 11)]));
+        assert_eq!(
+            mapping.fields,
+            of(&[
+                ("start", FieldTarget::StartDate),
+                ("end", FieldTarget::Field(52)),
+                // Its place was taken by what was chosen.
+                ("new", FieldTarget::Ignore),
+                ("gone", FieldTarget::Create),
+            ])
+        );
+        assert_eq!(mapping.priorities["High"], Priority::Low);
+        assert_eq!(
+            mapping.people,
+            BTreeMap::from([("bob".to_owned(), 93), ("new".to_owned(), 92)])
+        );
     }
 }

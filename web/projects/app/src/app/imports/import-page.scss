@@ -91,3 +91,8 @@
   gap: var(--app-space-2);
   margin-top: var(--app-space-4);
 }
+
+.hint a,
+.projects a {
+  color: var(--mat-sys-primary);
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE external_ref SET behind_since = least(behind_since, $3)\n        WHERE issue_id = $1 AND external_id = $2 AND (source_updated_at IS NULL OR source_updated_at < $3)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "eb760339e5ef073c401a2833abf787aae373d1811a01b3921a05fe07842198c1"
+}

@@ -1,0 +1,89 @@
+@let tense = done() ? 'done' : 'foreseen';
+<dl class="counts">
+  <div class="count">
+    <dt>{{ 'imports.report.' + tense + '.created' | transloco }}</dt>
+    <dd>{{ report().created | localNumber }}</dd>
+  </div>
+  @if (rule()) {
+    <div class="count">
+      <dt>{{ 'imports.report.' + tense + '.updated' | transloco }}</dt>
+      <dd>{{ report().updated | localNumber }}</dd>
+    </div>
+    <div class="count">
+      <dt>{{ 'imports.report.' + tense + '.unchanged' | transloco }}</dt>
+      <dd>{{ report().unchanged | localNumber }}</dd>
+    </div>
+    <div class="count">
+      <dt>{{ 'imports.report.' + tense + '.conflicts' | transloco }}</dt>
+      <dd>{{ report().conflicts | localNumber }}</dd>
+    </div>
+  }
+  <div class="count">
+    <dt>{{ 'imports.report.' + tense + '.skipped' | transloco }}</dt>
+    <dd>{{ report().skipped | localNumber }}</dd>
+  </div>
+  <div class="count">
+    <dt>{{ 'imports.report.' + tense + '.linked' | transloco }}</dt>
+    <dd>{{ report().linked | localNumber }}</dd>
+  </div>
+  <div class="count">
+    <dt>{{ 'imports.report.' + tense + '.comments' | transloco }}</dt>
+    <dd>{{ report().comments | localNumber }}</dd>
+  </div>
+  <div class="count">
+    <dt>{{ 'imports.report.' + tense + '.timeEntries' | transloco }}</dt>
+    <dd>{{ report().timeEntries | localNumber }}</dd>
+  </div>
+  <div class="count">
+    <dt>{{ 'imports.report.' + tense + '.files' | transloco }}</dt>
+    <dd>{{ report().files | localNumber }}</dd>
+  </div>
+</dl>
+@if (report().newFields.length > 0) {
+  <p class="fields">{{ 'imports.report.' + tense + '.newFields' | transloco: { names: report().newFields.join(', ') } }}</p>
+}
+@if (rule() && report().conflictTickets.length > 0) {
+  <section class="part" aria-labelledby="import-both-sides">
+    <h3 class="part-title" id="import-both-sides">{{ 'imports.report.conflicts' | transloco }}</h3>
+    <p class="fields">{{ 'imports.report.rule.' + tense + '.' + rule() | transloco }}</p>
+    <ul class="tickets">
+      @for (ticket of report().conflictTickets; track ticket.key) {
+        <li>
+          <a [routerLink]="['/issues', ticket.key]">{{
+            ticket.key === ticket.externalKey
+              ? ticket.key
+              : ('imports.report.here' | transloco: { ticket: ticket.externalKey, here: ticket.key })
+          }}</a>
+        </li>
+      }
+    </ul>
+    @if (report().conflicts > report().conflictTickets.length) {
+      <p class="fields">{{
+        'imports.report.moreConflicts'
+          | transloco: { n: (report().conflicts - report().conflictTickets.length | localNumber) }
+      }}</p>
+    }
+  </section>
+}
+@for (part of parts(); track part.id) {
+  <section class="part" [attr.aria-labelledby]="'import-' + part.id">
+    <h3 class="part-title" [id]="'import-' + part.id">{{ 'imports.report.' + part.id | transloco }}</h3>
+    <ul class="findings">
+      @for (finding of part.findings; track finding.loss + finding.about) {
+        <li class="finding">
+          <span>
+            {{ keyOf(finding) | transloco }}
+            @if (finding.about) {
+              <strong>{{ finding.about }}</strong>
+            }
+          </span>
+          <span class="secondary">{{
+            'imports.report.tickets' | transloco: { n: finding.count, examples: finding.examples.join(', ') }
+          }}</span>
+        </li>
+      }
+    </ul>
+  </section>
+} @empty {
+  <p class="fields">{{ 'imports.report.nothingLost' | transloco }}</p>
+}

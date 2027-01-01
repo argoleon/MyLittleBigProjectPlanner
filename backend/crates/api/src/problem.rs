@@ -127,6 +127,8 @@ pub enum ErrorCode {
     TenantExportInProgress,
     ImportSourceUnreachable,
     ImportWrongState,
+    /// Another import run again from this site is not over.
+    ImportAlreadyRunning,
     BulkTooMany,
     PermissionDenied,
     RoleLabelTaken,
@@ -218,7 +220,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 160] = [
+    pub const ALL: [Self; 161] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -302,6 +304,7 @@ impl ErrorCode {
         Self::TenantExportInProgress,
         Self::ImportSourceUnreachable,
         Self::ImportWrongState,
+        Self::ImportAlreadyRunning,
         Self::BulkTooMany,
         Self::PermissionDenied,
         Self::RoleLabelTaken,
@@ -466,6 +469,7 @@ impl ErrorCode {
             Self::TenantExportInProgress => "tenant_export.in_progress",
             Self::ImportSourceUnreachable => "import.source_unreachable",
             Self::ImportWrongState => "import.wrong_state",
+            Self::ImportAlreadyRunning => "import.already_running",
             Self::BulkTooMany => "bulk.too_many",
             Self::PermissionDenied => "permission.denied",
             Self::RoleLabelTaken => "role.label_taken",
@@ -640,6 +644,7 @@ impl ErrorCode {
             | Self::ExportNotReady
             | Self::TenantExportInProgress
             | Self::ImportWrongState
+            | Self::ImportAlreadyRunning
             | Self::RoleLabelTaken
             | Self::RoleInUse
             | Self::AccountNoPassword
@@ -799,6 +804,7 @@ impl ErrorCode {
             Self::TenantExportInProgress => "An export of the organization is already under way",
             Self::ImportSourceUnreachable => "The source of the import cannot be reached or answered badly",
             Self::ImportWrongState => "The import is at another step",
+            Self::ImportAlreadyRunning => "An import of this site is already being run again",
             Self::BulkTooMany => "More tickets than a bulk action takes",
             Self::PermissionDenied => "You do not have the permission this needs",
             Self::RoleLabelTaken => "Another role already has this label",
@@ -1334,7 +1340,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 153] = [
+        let expected: [(ErrorCode, u16); 154] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1406,6 +1412,7 @@ mod tests {
             (ErrorCode::TenantExportInProgress, 409),
             (ErrorCode::ImportSourceUnreachable, 502),
             (ErrorCode::ImportWrongState, 409),
+            (ErrorCode::ImportAlreadyRunning, 409),
             (ErrorCode::BulkTooMany, 422),
             (ErrorCode::PermissionDenied, 403),
             (ErrorCode::RoleLabelTaken, 409),

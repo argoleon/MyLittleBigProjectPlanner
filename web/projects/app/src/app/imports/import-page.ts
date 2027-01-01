@@ -14,15 +14,17 @@ import {
   deleteImport,
   errorTranslationKey,
   getImport,
+  InstantPipe,
   isApiProblem,
   resumeImport,
+  runImportAgain,
   startImport,
 } from 'ui';
 
 import { ImportMappingStep } from './import-mapping';
 import { ImportReportView } from './import-report';
 import { ImportSteps } from './import-steps';
-import { IMPORT_POLL_MS, canGiveUp, isRunning, reasonKey, stepOf } from './imports';
+import { IMPORT_POLL_MS, againErrorKey, canGiveUp, isRunning, reasonKey, stepOf } from './imports';
 
 /** What the page shows of an import. */
 type View = 'progress' | 'stopped' | 'mapping' | 'checked' | 'completed';
@@ -30,7 +32,8 @@ type View = 'progress' | 'stopped' | 'mapping' | 'checked' | 'completed';
 /**
  * An import (specification §21, P01-US01), from its reading to its report:
  * what the worker is doing, the mapping, the dry run, the start, and where
- * it stopped. It lives on the server: the page can be left and found again.
+ * it stopped. Completed, it can be run again for what changed since
+ * (P01-US04). It lives on the server: the page can be left and found again.
  */
 @Component({
   selector: 'app-import-page',
@@ -39,6 +42,7 @@ type View = 'progress' | 'stopped' | 'mapping' | 'checked' | 'completed';
     ImportMappingStep,
     ImportReportView,
     ImportSteps,
+    InstantPipe,
     LocalNumberPipe,
     MatButtonModule,
     MatProgressBarModule,
@@ -94,6 +98,11 @@ export class ImportPage {
     const item = this.detail()?.import;
     return item?.totalCount ? Math.min(100, (item.doneCount / item.totalCount) * 100) : null;
   });
+  /** Since when the source is read, for an import run again. */
+  protected readonly since = computed(() => {
+    const dates = this.detail()?.import.projects.flatMap((p) => p.since ?? []) ?? [];
+    return dates.sort()[0] ?? null;
+  });
   protected readonly names = computed(() => this.detail()?.import.projects.map((p) => p.name).join(', ') ?? '');
 
   constructor() {
@@ -135,6 +144,23 @@ export class ImportPage {
       this.errorKey.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));
       // Another admin may have moved it on.
       this.loaded.reload();
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  /** Opens the import that brings what changed at the source since this one. */
+  protected async again(): Promise<void> {
+    const item = this.detail()?.import;
+    if (!item || this.busy()) return;
+    this.busy.set(true);
+    this.errorKey.set(null);
+    try {
+      const created = await this.api.invoke(runImportAgain, { id: item.id });
+      await this.router.navigate(['/admin/import', created.import.id]);
+      this.focusHeading();
+    } catch (error) {
+      this.errorKey.set(againErrorKey(error));
     } finally {
       this.busy.set(false);
     }

@@ -40,6 +40,8 @@ struct Recorded {
     /// What the next searches answer instead of a page: a status, and how
     /// long to wait. `None`: a page.
     searches: VecDeque<Option<(u16, Option<u64>)>>,
+    /// Since when tickets were searched: none for a whole project.
+    since: Vec<Option<String>>,
     /// Page tokens asked, in order.
     asked: Vec<Option<String>>,
     /// The token no longer works.
@@ -100,8 +102,26 @@ async fn fields(State(state): Shared, headers: HeaderMap) -> Response {
     })
 }
 
-async fn count(State(state): Shared, headers: HeaderMap) -> Response {
-    let total = state.lock().unwrap().issues.len();
+/// The tickets `jql` finds, and the date it gives.
+fn found(issues: &[Value], jql: &str) -> (Vec<Value>, Option<String>) {
+    let asked = jql.strip_prefix("project = 10000").unwrap();
+    if asked.is_empty() {
+        return (issues.to_vec(), None);
+    }
+    let since = asked.strip_prefix(" AND updated >= \"").unwrap();
+    let since = since.strip_suffix('"').unwrap().to_owned();
+    assert_eq!(since.len(), "2025-01-01 00:00".len());
+    let changed = |issue: &&Value| {
+        let updated = issue["fields"]["updated"].as_str().unwrap();
+        updated[..16].replace('T', " ") >= since
+    };
+    (issues.iter().filter(changed).cloned().collect(), Some(since))
+}
+
+async fn count(State(state): Shared, headers: HeaderMap, axum::Json(asked): axum::Json<Value>) -> Response {
+    let total = found(&state.lock().unwrap().issues, asked["jql"].as_str().unwrap())
+        .0
+        .len();
     refused(&state, &headers).unwrap_or_else(|| axum::Json(json!({"count": total})).into_response())
 }
 
@@ -113,8 +133,10 @@ async fn search(
     if let Some(refusal) = refused(&state, &headers) {
         return refusal;
     }
-    assert_eq!(query["jql"], "project = 10000 ORDER BY key ASC");
+    let jql = query["jql"].strip_suffix(" ORDER BY key ASC").unwrap();
     let mut state = state.lock().unwrap();
+    let (issues, since) = found(&state.issues, jql);
+    state.since.push(since);
     let token = query.get("nextPageToken").cloned();
     state.asked.push(token.clone());
     if let Some(Some((status, wait))) = state.searches.pop_front() {
@@ -125,10 +147,10 @@ async fn search(
         return response;
     }
     let from: usize = token.map_or(0, |t| t.parse().unwrap());
-    let page: Vec<Value> = state.issues.iter().skip(from).take(PAGE).cloned().collect();
+    let page: Vec<Value> = issues.iter().skip(from).take(PAGE).cloned().collect();
     let next = from + page.len();
-    let mut body = json!({"isLast": next >= state.issues.len(), "issues": page});
-    if next < state.issues.len() {
+    let mut body = json!({"isLast": next >= issues.len(), "issues": page});
+    if next < issues.len() {
         body["nextPageToken"] = json!(next.to_string());
     }
     axum::Json(body).into_response()
@@ -514,6 +536,101 @@ impl Scene {
             .await;
     }
 
+    /// Runs the import at `path` again with the rule `rule`, up to its dry
+    /// run; its path, and what it foresees.
+    async fn again(&self, path: &str, rule: &str) -> (String, Value) {
+        let new = self.ok(Method::POST, &format!("{path}/again"), None).await;
+        assert_eq!(new["import"]["state"], "reading", "{new}");
+        assert_eq!(
+            json!(path.rsplit('/').next().unwrap()),
+            new["import"]["previousId"]
+        );
+        let new = format!("{IMPORTS}/{}", new["import"]["id"].as_str().unwrap());
+        self.work().await;
+        let read = self.ok(Method::GET, &new, None).await;
+        assert_eq!(read["import"]["state"], "mapping", "{read}");
+        let config = read["configId"].clone();
+        let proposal = self
+            .ok(
+                Method::POST,
+                &format!("{new}/proposal"),
+                Some(json!({"configId": config})),
+            )
+            .await;
+        let projects = json!({"10000": read["import"]["projects"][0]["target"]});
+        let body = json!({"configId": config, "projects": projects, "mapping": proposal["mapping"],
+                          "conflictRule": rule});
+        self.ok(Method::PUT, &format!("{new}/mapping"), Some(body)).await;
+        self.ok(Method::POST, &format!("{new}/check"), None).await;
+        self.work().await;
+        let checked = self.ok(Method::GET, &new, None).await;
+        assert_eq!(checked["import"]["state"], "checked", "{checked}");
+        (new, checked)
+    }
+
+    /// [`Self::again`] to its end, which the dry run foresaw; its path, and
+    /// the import.
+    async fn run_again(&self, path: &str, rule: &str) -> (String, Value) {
+        let (new, checked) = self.again(path, rule).await;
+        self.ok(Method::POST, &format!("{new}/start"), None).await;
+        self.work().await;
+        let done = self.ok(Method::GET, &new, None).await;
+        assert_eq!(done["import"]["state"], "completed", "{done}");
+        for count in [
+            "created",
+            "updated",
+            "unchanged",
+            "conflicts",
+            "skipped",
+            "conflictTickets",
+            "comments",
+            "timeEntries",
+        ] {
+            assert_eq!(done["report"][count], checked["report"][count], "{count}: {done}");
+        }
+        (new, done)
+    }
+
+    /// Changes fields of a ticket at the source, now.
+    fn change(&self, id: &str, more: &Value) {
+        let mut source = self.jira.state.lock().unwrap();
+        let ticket = source.issues.iter_mut().find(|i| i["id"] == id).unwrap();
+        ticket["fields"]["updated"] = json!(now());
+        for (name, value) in more.as_object().unwrap() {
+            ticket["fields"][name] = value.clone();
+        }
+    }
+
+    /// The summary and the version of a ticket here.
+    async fn here(&self, ticket: &str) -> (String, i64) {
+        let ticket = self
+            .ok(Method::GET, &format!("/api/v1/issues/{ticket}"), None)
+            .await;
+        (
+            ticket["summary"].as_str().unwrap().to_owned(),
+            ticket["version"].as_i64().unwrap(),
+        )
+    }
+
+    /// Changes the one row `sql` is about, as someone of the organization.
+    async fn exec(&self, sql: &'static str) {
+        let mut tx = infra::db::begin_tenant_tx(&self.db.app_pool, self.tenant().id)
+            .await
+            .unwrap();
+        let changed = sqlx::query(sql).execute(&mut *tx).await.unwrap();
+        assert_eq!(changed.rows_affected(), 1, "{sql}");
+        tx.commit().await.unwrap();
+    }
+
+    async fn rename(&self, ticket: &str, summary: &str) {
+        self.ok(
+            Method::PATCH,
+            &format!("/api/v1/issues/{ticket}"),
+            Some(json!({"summary": summary})),
+        )
+        .await;
+    }
+
     /// Reads, maps, checks and starts an import to a new project `SUP`.
     async fn started(&self) -> String {
         let path = self.import().await;
@@ -524,6 +641,28 @@ impl Scene {
         self.ok(Method::POST, &format!("{path}/start"), None).await;
         path
     }
+}
+
+/// A date of the source, later each time.
+fn now() -> String {
+    use std::sync::atomic::{AtomicI64, Ordering};
+    static LATER: AtomicI64 = AtomicI64::new(0);
+    let later = time::Duration::milliseconds(LATER.fetch_add(1, Ordering::Relaxed));
+    let at = time::OffsetDateTime::now_utc() + later;
+    format!(
+        "{}T{:02}:{:02}:{:02}.{:03}+0000",
+        at.date(),
+        at.hour(),
+        at.minute(),
+        at.second(),
+        at.millisecond()
+    )
+}
+
+/// What an import counts: created, updated, unchanged, conflicts, skipped.
+fn counts(import: &Value) -> [i64; 5] {
+    ["created", "updated", "unchanged", "conflicts", "skipped"]
+        .map(|name| import["report"][name].as_i64().unwrap())
 }
 
 fn findings(import: &Value) -> Vec<(String, String, i64)> {
@@ -1213,4 +1352,385 @@ async fn files_resume_where_they_stopped() {
     assert_eq!(scene.scalar("SELECT count(*) FROM comment").await, 3);
     assert_eq!(scene.scalar("SELECT count(*) FROM time_entry").await, 3);
     assert_eq!(scene.scalar("SELECT count(*) FROM attachment").await, 2);
+}
+
+// --- Run again (P01-US04) ----------------------------------------------------
+
+#[tokio::test]
+async fn an_import_run_again_without_a_change_handles_nothing() {
+    let scene = Scene::new().await;
+    let path = scene.started().await;
+    let early = scene.call(Method::POST, &format!("{path}/again"), None).await;
+    assert_problem(&early, 409, "import.wrong_state");
+    scene.work().await;
+    let before = scene.here("SUP-2").await;
+
+    // Its date changed, not its values.
+    scene.change("10002", &json!({}));
+    let (second, done) = scene.run_again(&path, "overwrite").await;
+    assert_eq!(counts(&done), [0, 0, 1, 0, 0], "{done}");
+    // Read again, for it changed today, and known.
+    let (third, done) = scene.run_again(&second, "overwrite").await;
+    assert_eq!(counts(&done), [0, 0, 0, 0, 0], "{done}");
+    assert_eq!(done["import"]["totalCount"], 0);
+    assert_eq!(scene.here("SUP-2").await, before);
+    assert_eq!(scene.scalar("SELECT count(*) FROM issue").await, 4);
+    assert_eq!(scene.scalar("SELECT count(*) FROM issue_link").await, 1);
+    // Only the first one read the whole project, in two pages.
+    let since = scene.jira.state.lock().unwrap().since.clone();
+    assert_eq!(since.iter().filter(|s| s.is_none()).count(), 2, "{since:?}");
+    assert_eq!(since.len(), 4);
+
+    // One at a time.
+    let next = scene.ok(Method::POST, &format!("{third}/again"), None).await;
+    let other = scene.call(Method::POST, &format!("{path}/again"), None).await;
+    assert_problem(&other, 409, "import.already_running");
+    let next = format!("{IMPORTS}/{}", next["import"]["id"].as_str().unwrap());
+    scene.ok(Method::DELETE, &next, None).await;
+    let missing = format!("{IMPORTS}/{}/again", Uuid::nil());
+    assert_problem(&scene.call(Method::POST, &missing, None).await, 404, "not_found");
+
+    // The history of the runs, with their figures.
+    let list = scene.ok(Method::GET, IMPORTS, None).await;
+    let items = list["items"].as_array().unwrap();
+    assert_eq!(items.len(), 3);
+    assert_eq!(items[0]["previousId"], items[1]["id"]);
+    assert_eq!(
+        items[2]["counts"],
+        json!({"created": 4, "updated": 0, "conflicts": 0, "skipped": 0})
+    );
+
+    // Without a connection to the site, nothing can be read.
+    let connections = scene.ok(Method::GET, CONNECTIONS, None).await;
+    for connection in connections["items"].as_array().unwrap() {
+        let connection = format!("{CONNECTIONS}/{}", connection["id"].as_str().unwrap());
+        scene.call(Method::DELETE, &connection, None).await;
+    }
+    let orphan = scene.call(Method::POST, &format!("{third}/again"), None).await;
+    assert_eq!(orphan.1["code"], "import.source_unreachable", "{orphan:?}");
+    assert_eq!(orphan.1["errors"][0]["code"], "connection_missing");
+}
+
+#[tokio::test]
+async fn only_what_changed_at_the_source_comes_again() {
+    let scene = Scene::new().await;
+    let path = scene.started().await;
+    scene.work().await;
+    // Changed here alone.
+    scene.rename("SUP-7", "Payments, here").await;
+    // At the source: new values, some of them gone, a new ticket, and one
+    // whose number was taken here meanwhile.
+    scene.change(
+        "10002",
+        &json!({"summary": "Pay by any card", "customfield_1": null, "duedate": null, "parent": null,
+                "status": {"id": "s-Done", "name": "Done", "statusCategory": {"key": "done"}}}),
+    );
+    let form = scene
+        .ok(Method::GET, "/api/v1/projects/SUP/issue-form", None)
+        .await;
+    let mine = json!({"summary": "Mine", "typeId": form["types"][1]["id"], "priority": "medium"});
+    let mine = scene
+        .ok(Method::POST, "/api/v1/projects/SUP/issues", Some(mine))
+        .await;
+    assert_eq!(mine["key"], "SUP-8");
+    {
+        let mut source = scene.jira.state.lock().unwrap();
+        for (number, summary) in [(8, "Taken"), (12, "Kept")] {
+            let more = json!({"updated": now(), "parent": {"id": "10007", "key": "SUP-7"}});
+            let new = issue(number, summary, ("Task", false), ("To Do", "new"), more);
+            source.issues.push(new);
+        }
+    }
+
+    let (_, done) = scene.run_again(&path, "report").await;
+    assert_eq!(counts(&done), [2, 1, 0, 0, 0], "{done}");
+    assert_eq!(
+        findings(&done).iter().filter(|f| f.0 == "number_taken").count(),
+        1,
+        "{done}"
+    );
+    assert_eq!(
+        done["import"]["counts"],
+        json!({"created": 2, "updated": 1, "conflicts": 0, "skipped": 0})
+    );
+    let task = scene
+        .ok(Method::GET, "/api/v1/issues/SUP-2?expand=parent,links", None)
+        .await;
+    assert_eq!(task["summary"], "Pay by any card");
+    assert_eq!(task["status"]["category"], "done");
+    assert_eq!(
+        (&task["dueDate"], &task["startDate"]),
+        (&Value::Null, &json!("2025-05-01"))
+    );
+    assert!(
+        !task["fields"].to_string().contains("Severe"),
+        "{}",
+        task["fields"]
+    );
+    assert!(task["parent"].is_null(), "{}", task["parent"]);
+    assert_eq!(task["links"].as_array().unwrap().len(), 1);
+    assert_eq!(scene.here("SUP-7").await.0, "Payments, here");
+    assert_eq!(scene.here("SUP-12").await.0, "Kept");
+    assert_eq!(scene.here("SUP-13").await.0, "Taken");
+
+    // In the history, and nobody was told.
+    let history = scene.ok(Method::GET, "/api/v1/issues/SUP-2/activity", None).await;
+    let entries = history["items"].as_array().unwrap();
+    assert!(
+        entries
+            .iter()
+            .any(|e| e["origin"] == "import" && e.to_string().contains("Pay by any card")),
+        "{history}"
+    );
+    let told = "SELECT count(*) FROM outbox_event WHERE payload ->> 'key' = 'SUP-2'";
+    assert_eq!(scene.scalar(told).await, 0);
+}
+
+#[tokio::test]
+async fn a_ticket_changed_on_both_sides_follows_the_rule() {
+    let scene = Scene::new().await;
+    let path = scene.started().await;
+    scene.work().await;
+    scene.rename("SUP-4", "Ours").await;
+    scene.change("10004", &json!({"summary": "Theirs"}));
+
+    // Reported, each time, until someone decides.
+    let conflict = json!([{"externalKey": "SUP-4", "key": "SUP-4"}]);
+    let (second, done) = scene.run_again(&path, "report").await;
+    assert_eq!(counts(&done), [0, 0, 0, 1, 0], "{done}");
+    assert_eq!(done["report"]["conflictTickets"], conflict);
+    assert_eq!(scene.here("SUP-4").await.0, "Ours");
+    let (third, done) = scene.run_again(&second, "report").await;
+    assert_eq!(done["report"]["conflictTickets"], conflict);
+
+    // Kept: no longer asked about, until the source changes again.
+    let (fourth, done) = scene.run_again(&third, "keep").await;
+    assert_eq!(counts(&done), [0, 0, 0, 1, 0], "{done}");
+    assert_eq!(scene.here("SUP-4").await.0, "Ours");
+    let (fifth, done) = scene.run_again(&fourth, "keep").await;
+    assert_eq!(counts(&done), [0, 0, 0, 0, 0], "{done}");
+
+    // Someone commented on it there: its values did not change.
+    scene.change("10004", &json!({}));
+    let (sixth, done) = scene.run_again(&fifth, "overwrite").await;
+    assert_eq!(counts(&done), [0, 0, 1, 0, 0], "{done}");
+    assert_eq!(scene.here("SUP-4").await.0, "Ours");
+
+    // Overwritten, and both sides hold the same again.
+    scene.change("10004", &json!({"summary": "Theirs again"}));
+    let (seventh, done) = scene.run_again(&sixth, "overwrite").await;
+    assert_eq!(counts(&done), [0, 0, 0, 1, 0], "{done}");
+    assert_eq!(scene.here("SUP-4").await.0, "Theirs again");
+    scene.change("10004", &json!({"summary": "Theirs, last"}));
+    let (_, done) = scene.run_again(&seventh, "report").await;
+    assert_eq!(counts(&done), [0, 1, 0, 0, 0], "{done}");
+    assert_eq!(scene.here("SUP-4").await.0, "Theirs, last");
+}
+
+#[tokio::test]
+async fn the_same_change_on_both_sides_is_no_conflict() {
+    let scene = Scene::new().await;
+    let path = scene.started().await;
+    scene.work().await;
+    scene.rename("SUP-4", "Agreed").await;
+    scene.change("10004", &json!({"summary": "Agreed"}));
+    let (second, done) = scene.run_again(&path, "report").await;
+    assert_eq!(counts(&done), [0, 0, 1, 0, 0], "{done}");
+    scene.change("10004", &json!({"summary": "Theirs"}));
+    let (_, done) = scene.run_again(&second, "report").await;
+    assert_eq!(counts(&done), [0, 1, 0, 0, 0], "{done}");
+}
+
+#[tokio::test]
+async fn a_ticket_that_cannot_follow_its_source_stays_and_is_reported() {
+    let scene = Scene::new().await;
+    let path = scene.started().await;
+    scene.work().await;
+    // A bug cannot hold the task under this epic.
+    let done_status = json!({"id": "s-Done", "name": "Done", "statusCategory": {"key": "done"}});
+    scene.change(
+        "10007",
+        &json!({"summary": "Changed", "issuetype": {"id": "t-Bug", "name": "Bug", "subtask": false},
+                "status": done_status}),
+    );
+    // Gone to another project here.
+    let node = json!({"type": "project", "name": "Operations", "key": "OPS"});
+    scene.ok(Method::POST, "/api/v1/nodes", Some(node)).await;
+    scene.exec(
+            "UPDATE issue SET project_id = (SELECT id FROM node WHERE key = 'OPS'), key = 'OPS-1', key_number = 1 \
+             WHERE key = 'SUP-4'",
+        )
+        .await;
+    scene.change("10004", &json!({"summary": "Changed"}));
+
+    let (second, done) = scene.run_again(&path, "overwrite").await;
+    assert_eq!(counts(&done), [0, 0, 0, 0, 2], "{done}");
+    let mut left = findings(&done);
+    left.sort();
+    assert_eq!(
+        left,
+        [
+            ("moved_here".to_owned(), String::new(), 1),
+            ("type_kept".to_owned(), String::new(), 1)
+        ]
+    );
+    assert_eq!(scene.here("SUP-7").await.0, "Payments");
+    assert_eq!(scene.here("OPS-1").await.0, "Card refused");
+
+    // Read again the next time: it may follow then.
+    scene.change(
+        "10007",
+        &json!({"issuetype": {"id": "t-Epic", "name": "Epic", "subtask": false},
+                "status": {"id": "s-To Do", "name": "To Do", "statusCategory": {"key": "new"}}}),
+    );
+    let (_, done) = scene.run_again(&second, "overwrite").await;
+    assert_eq!(counts(&done), [0, 1, 0, 0, 1], "{done}");
+    assert_eq!(scene.here("SUP-7").await.0, "Changed");
+}
+
+#[tokio::test]
+async fn what_a_plain_import_skips_comes_when_it_is_run_again() {
+    let scene = Scene::new().await;
+    let path = scene.started().await;
+    scene.work().await;
+    let first = scene.ok(Method::GET, &path, None).await;
+    // Long before the next import.
+    scene.change(
+        "10004",
+        &json!({"summary": "Theirs", "updated": "2025-06-01T08:00:00.000+0000"}),
+    );
+    // Not run again: another import of the same project.
+    let other = scene.import().await;
+    scene.work().await;
+    let project = first["import"]["projects"][0]["projectId"].clone();
+    scene.map(&other, json!({"projectId": project})).await;
+    scene.ok(Method::POST, &format!("{other}/check"), None).await;
+    scene.work().await;
+    scene.ok(Method::POST, &format!("{other}/start"), None).await;
+    scene.work().await;
+    assert_eq!(scene.here("SUP-4").await.0, "Card refused");
+
+    let (_, done) = scene.run_again(&other, "report").await;
+    assert_eq!(counts(&done), [0, 1, 0, 0, 0], "{done}");
+    assert_eq!(scene.here("SUP-4").await.0, "Theirs");
+}
+
+#[tokio::test]
+async fn an_import_run_again_stays_in_its_project() {
+    let scene = Scene::new().await;
+    let path = scene.started().await;
+    scene.work().await;
+    let node = json!({"type": "project", "name": "Operations", "key": "OPS"});
+    let node = scene.ok(Method::POST, "/api/v1/nodes", Some(node)).await;
+    let new = scene.ok(Method::POST, &format!("{path}/again"), None).await;
+    let new = format!("{IMPORTS}/{}", new["import"]["id"].as_str().unwrap());
+    scene.work().await;
+    let config = scene.default_config().await;
+    let mapping = scene.ok(Method::GET, &new, None).await["mapping"].clone();
+    for target in [
+        json!({"projectId": node["id"]}),
+        json!({"key": "NEW", "name": "New"}),
+    ] {
+        let body = json!({"configId": config, "projects": {"10000": target}, "mapping": mapping});
+        let refused = scene
+            .call(Method::PUT, &format!("{new}/mapping"), Some(body))
+            .await;
+        assert_problem(&refused, 400, "validation_failed");
+        let error = &refused.1["errors"][0];
+        assert_eq!(
+            (&error["field"], &error["code"]),
+            (&json!("projects.10000.projectId"), &json!("immutable"))
+        );
+    }
+}
+
+#[tokio::test]
+async fn what_is_added_to_tickets_comes_again_once() {
+    let scene = Scene::commented().await;
+    let bob = json!({"accountId": "bob", "displayName": "Bob Elsewhere"});
+    let comment = |id: &str, text: &str| {
+        json!({"id": id, "author": bob, "body": paragraph(text), "jsdPublic": false,
+               "created": "2025-03-05T08:00:00.000+0000", "updated": "2025-03-06T08:00:00.000+0000"})
+    };
+    let all = |comments: &[Value]| json!({"startAt": 0, "maxResults": 100, "total": comments.len(), "comments": comments});
+    let work = |id: &str, seconds: i64| {
+        json!({"id": id, "author": bob, "started": "2025-03-10T10:00:00.000+0000", "timeSpentSeconds": seconds,
+               "created": "2025-03-11T08:00:00.000+0000"})
+    };
+    let logged =
+        |work: &[Value]| json!({"startAt": 0, "maxResults": 100, "total": work.len(), "worklogs": work});
+    scene.change(
+        "10002",
+        &json!({"comment": all(&["501", "502", "503"].map(|id| comment(id, "First"))),
+                "worklog": logged(&["601", "602", "603"].map(|id| work(id, 3600)))}),
+    );
+    let path = scene.import().await;
+    scene.checked_with_bob(&path).await;
+    scene.ok(Method::POST, &format!("{path}/start"), None).await;
+    scene.work().await;
+    scene.jira.state.lock().unwrap().downloaded.clear();
+
+    // Here, one comment edited and one deleted, one entry edited and one
+    // deleted.
+    for change in [
+        "UPDATE comment SET content_html = '<p>Ours</p>', version = version + 1 WHERE external_id = '502'",
+        "UPDATE comment SET content = NULL, content_html = NULL, deleted_at = now(), version = version + 1 \
+         WHERE external_id = '503'",
+        "UPDATE time_entry SET minutes = 5, version = version + 1 WHERE external_id = '602'",
+        "DELETE FROM time_entry WHERE external_id = '603'",
+    ] {
+        scene.exec(change).await;
+    }
+
+    // At the source, all of them changed, and there is one more of each; the
+    // values of the ticket did not change.
+    let notes = {
+        let mut source = scene.jira.state.lock().unwrap();
+        source.files.insert("705".to_owned(), b"more".to_vec());
+        source.issues[0]["fields"]["attachment"][0].clone()
+    };
+    let file = json!({"id": "705", "author": null, "filename": "more.txt", "size": 4, "mimeType": "text/plain",
+                      "created": "2025-03-09T08:00:00.000+0000"});
+    scene.change(
+        "10002",
+        &json!({"comment": all(&["501", "502", "503", "504"].map(|id| comment(id, "Second"))),
+                "worklog": logged(&["601", "602", "603", "604"].map(|id| work(id, 7200))),
+                "attachment": [notes, file]}),
+    );
+    let (second, done) = scene.run_again(&path, "report").await;
+    assert_eq!(counts(&done), [0, 0, 1, 0, 0], "{done}");
+    let added = ["comments", "timeEntries", "files"].map(|n| done["report"][n].as_i64().unwrap());
+    assert_eq!(added, [1, 1, 1], "{done}");
+    assert_eq!(scene.jira.state.lock().unwrap().downloaded, ["705"]);
+
+    let comments = scene.ok(Method::GET, "/api/v1/issues/SUP-2/comments", None).await;
+    let mut texts: Vec<&str> = comments
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c["contentHtml"].as_str())
+        .collect();
+    texts.sort_unstable();
+    assert_eq!(
+        texts,
+        ["<p>Ours</p>", "<p>Second</p>", "<p>Second</p>"],
+        "{comments}"
+    );
+    let time = scene
+        .ok(Method::GET, "/api/v1/issues/SUP-2/time-entries", None)
+        .await;
+    let mut minutes: Vec<i64> = time["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| e["minutes"].as_i64().unwrap())
+        .collect();
+    minutes.sort_unstable();
+    assert_eq!(minutes, [5, 120, 120]);
+
+    // A comment brought up to date still is one nobody here touched.
+    scene.change("10002", &json!({"comment": all(&[comment("501", "Third")])}));
+    scene.run_again(&second, "report").await;
+    let comments = scene.ok(Method::GET, "/api/v1/issues/SUP-2/comments", None).await;
+    assert!(comments.to_string().contains("<p>Third</p>"), "{comments}");
 }

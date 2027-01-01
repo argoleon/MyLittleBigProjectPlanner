@@ -921,7 +921,8 @@
     },
     "import": {
       "source_unreachable": "La source est injoignable ou a mal répondu.",
-      "wrong_state": "L’import a avancé entre-temps : rechargez la page."
+      "wrong_state": "L’import a avancé entre-temps : rechargez la page.",
+      "already_running": "Ce site est déjà en cours de réimport : terminez cet import ou abandonnez-le d’abord."
     }
   },
   "dialog": {
@@ -4916,10 +4917,17 @@
         "projects": "Projets",
         "state": "État",
         "tickets": "Tickets",
-        "when": "Demandé"
+        "when": "Demandé",
+        "result": "Résultat",
+        "actions": "Actions"
       },
       "stopped": "Arrêté : votre attention est requise",
-      "formerMember": "Un ancien membre"
+      "formerMember": "Un ancien membre",
+      "again": "Réimport",
+      "created": "Créés : {{ n }}",
+      "updated": "Mis à jour : {{ n }}",
+      "conflicts": "Conflits : {{ n }}",
+      "skipped": "Non repris : {{ n }}"
     },
     "state": {
       "reading": "Lecture de la source",
@@ -5039,7 +5047,9 @@
       "priorities": "Priorités",
       "priorityOf": "Priorité pour « {{ name }} »",
       "check": "Enregistrer et vérifier",
-      "incomplete": "Des choix manquent ou sont invalides : voyez les champs en erreur."
+      "incomplete": "Des choix manquent ou sont invalides : voyez les champs en erreur.",
+      "introAgain": "Les choix de l’import précédent sont repris. Relisez ce qui est nouveau, puis lancez la vérification : rien n’est encore modifié.",
+      "projectsHintAgain": "Un projet déjà importé reste où il est."
     },
     "people": {
       "title": "Personnes",
@@ -5061,7 +5071,10 @@
         "comments": "Commentaires à créer",
         "timeEntries": "Temps saisis à créer",
         "files": "Fichiers à copier",
-        "newFields": "Champs ajoutés à la configuration : {{ names }}"
+        "newFields": "Champs ajoutés à la configuration : {{ names }}",
+        "updated": "Tickets à mettre à jour",
+        "unchanged": "Tickets sans nouvelle valeur",
+        "conflicts": "Conflits"
       },
       "done": {
         "created": "Tickets créés",
@@ -5070,12 +5083,30 @@
         "comments": "Commentaires créés",
         "timeEntries": "Temps saisis créés",
         "files": "Fichiers copiés",
-        "newFields": "Champs ajoutés à la configuration : {{ names }}"
+        "newFields": "Champs ajoutés à la configuration : {{ names }}",
+        "updated": "Tickets mis à jour",
+        "unchanged": "Tickets sans nouvelle valeur",
+        "conflicts": "Conflits"
       },
       "refused": "Tickets non repris",
       "lost": "Ce que perdent les tickets",
       "nothingLost": "Tout peut être représenté ici.",
-      "tickets": "Tickets : {{ n }} (par exemple {{ examples }})"
+      "tickets": "Tickets : {{ n }} (par exemple {{ examples }})",
+      "conflicts": "Tickets modifiés des deux côtés",
+      "rule": {
+        "foreseen": {
+          "report": "Ils resteront tels quels ici.",
+          "keep": "Ils garderont leurs valeurs d’ici.",
+          "overwrite": "Ils prendront les valeurs de la source."
+        },
+        "done": {
+          "report": "Ils sont restés tels quels ici ; le prochain import les signalera à nouveau.",
+          "keep": "Ils ont gardé leurs valeurs d’ici.",
+          "overwrite": "Ils ont pris les valeurs de la source."
+        }
+      },
+      "here": "{{ ticket }} (ici {{ here }})",
+      "moreConflicts": "Et {{ n }} autres."
     },
     "loss": {
       "unmapped": "Type ou statut sans équivalent :",
@@ -5102,7 +5133,10 @@
       "file_too_large": "Fichier trop volumineux, non repris :",
       "file_over_quota": "Fichier non repris, le quota de stockage est atteint :",
       "file_unavailable": "Fichier vide, ou que la source ne donne plus :",
-      "unknown": "Autre perte :"
+      "unknown": "Autre perte :",
+      "number_taken": "Son numéro est déjà pris ici : le ticket est numéroté à la suite",
+      "moved_here": "Déplacé ici dans un autre projet : non mis à jour",
+      "type_kept": "Ses sous-tickets ne peuvent pas rester sous son nouveau type : non mis à jour"
     },
     "reason": {
       "unauthorized": "La source refuse le compte ou son jeton : modifiez la connexion.",
@@ -5122,6 +5156,28 @@
       "requester_missing": "La personne qui l’a demandé n’est plus membre : commencez un autre import.",
       "interrupted": "Il a été interrompu plusieurs fois : reprenez-le, et consultez les journaux du worker s’il s’arrête encore.",
       "unknown": "La cause est inconnue : consultez les journaux du worker."
+    },
+    "again": {
+      "action": "Importer à nouveau",
+      "actionOf": "Importer à nouveau {{ names }}",
+      "hint": "Si l’outil d’origine sert encore, importez à nouveau : seuls les tickets créés ou modifiés depuis sont repris.",
+      "since": "Seuls les tickets créés ou modifiés à la source depuis le {{ date }} sont repris.",
+      "previous": "Voir l’import précédent",
+      "noConnection": "Aucune connexion ne mène plus à ce site : ajoutez-en une, puis réessayez."
+    },
+    "conflicts": {
+      "title": "Tickets modifiés des deux côtés",
+      "hint": "Que faire d’un ticket modifié à la source et ici depuis le dernier import ? Le rapport les liste dans tous les cas. Commentaires, temps et fichiers ajoutés à la source sont toujours repris.",
+      "rule": {
+        "report": "Me les signaler",
+        "keep": "Garder les valeurs d’ici",
+        "overwrite": "Prendre les valeurs de la source"
+      },
+      "ruleHint": {
+        "report": "Rien ne change ici ; le prochain import les signalera à nouveau.",
+        "keep": "Ils ne seront plus signalés, sauf s’ils changent encore à la source.",
+        "overwrite": "Les modifications faites ici sont remplacées ; l’historique des tickets les garde."
+      }
     }
   }
 }

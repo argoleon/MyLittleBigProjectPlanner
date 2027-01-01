@@ -22,7 +22,7 @@ use time::format_description::well_known::Iso8601;
 use uuid::Uuid;
 
 use super::docs::{MappingDoc, ReportDoc};
-use super::{Import, ImportProject, Item, ProjectTarget, ToLink};
+use super::{Import, ImportProject, Item, Part, ProjectTarget, ToLink};
 use crate::audit::{Author, Entry};
 use crate::fields::{Field, FieldFields};
 use crate::tickets::content::{Content, ContentError, type_ids_of};
@@ -127,6 +127,24 @@ pub async fn propose(
     ))
 }
 
+/// `proposed` with what was `saved` for an earlier import, as far as it
+/// still holds.
+pub async fn carry_over(
+    conn: &mut PgConnection,
+    proposed: Mapping,
+    saved: &Mapping,
+    content: &Content,
+) -> Result<Mapping, sqlx::Error> {
+    let mut mapping =
+        domain::import::carry_over(proposed, saved, &target_types(content), &target_fields(content));
+    let ids: Vec<Uuid> = mapping.people.values().map(|id| Uuid::from_u128(*id)).collect();
+    let members = crate::rule_references::members(conn, &ids).await?;
+    mapping
+        .people
+        .retain(|_, account| members.iter().any(|(id, _)| id.as_u128() == *account));
+    Ok(mapping)
+}
+
 /// The errors of a mapping: what `domain` checks, and the members that do
 /// not exist.
 pub async fn validate(
@@ -187,6 +205,9 @@ pub async fn validate_targets(
             continue;
         };
         match target {
+            ProjectTarget::New { .. } if project.since.is_some() && project.project_id.is_some() => {
+                errors.push(FieldError::new(format!("{path}.projectId"), "immutable"));
+            }
             ProjectTarget::New { key, name } => {
                 if name.trim().is_empty() || name.trim().chars().count() > domain::hierarchy::NAME_MAX_CHARS {
                     errors.push(FieldError::new(format!("{path}.name"), "length"));
@@ -201,6 +222,11 @@ pub async fn validate_targets(
             }
             ProjectTarget::Existing(id) => {
                 let path = format!("{path}.projectId");
+                // Its tickets already are in the other one.
+                if project.since.is_some() && project.project_id.is_some_and(|known| known != *id) {
+                    errors.push(FieldError::new(path, "immutable"));
+                    continue;
+                }
                 match crate::nodes::find(conn, *id).await? {
                     Some(node) if node.node_type == NodeType::Project => {
                         if node.archived {
@@ -234,6 +260,8 @@ pub struct Planner {
     /// How many of the last fields of `content` are still to add.
     added: usize,
     projects: Vec<ImportProject>,
+    /// Run again: the tickets already here are updated, not left alone.
+    again: bool,
 }
 
 impl Planner {
@@ -266,6 +294,7 @@ impl Planner {
             mapping,
             added,
             projects,
+            again: import.previous_id.is_some(),
         })
     }
 
@@ -323,7 +352,23 @@ impl Planner {
         domain::import::author(person, &self.mapping, &self.catalog)
     }
 
-    fn project(&self, external_id: &str) -> Option<&ImportProject> {
+    pub(super) const fn content(&self) -> &Content {
+        &self.content
+    }
+
+    /// The fields here the import fills, whatever a ticket has of them.
+    pub(super) fn filled(&self) -> impl Iterator<Item = Uuid> {
+        self.mapping.fields.values().filter_map(|target| match target {
+            FieldTarget::Field(id) => Some(Uuid::from_u128(*id)),
+            _ => None,
+        })
+    }
+
+    pub(super) fn fills_start_date(&self) -> bool {
+        self.mapping.fields.values().any(|t| *t == FieldTarget::StartDate)
+    }
+
+    pub(super) fn project(&self, external_id: &str) -> Option<&ImportProject> {
         self.projects.iter().find(|p| p.external_id == external_id)
     }
 
@@ -367,7 +412,7 @@ impl Planner {
         items
             .iter()
             .map(|item| {
-                let (prepared, mut findings) = if item.existing.is_some() {
+                let (prepared, mut findings) = if item.existing.is_some() && !self.again {
                     (None, vec![Finding::new(Loss::AlreadyImported, "")])
                 } else {
                     let doc = &item.doc;
@@ -452,6 +497,11 @@ impl Planner {
         }
         for (external_id, target) in &targets {
             let ProjectTarget::New { key, name } = target else {
+                let keeping = self.project(external_id).filter(|p| p.keeps_numbers);
+                if let Some(project) = keeping.and_then(|p| p.project_id) {
+                    let last = super::last_number(conn, import.id, external_id).await?;
+                    crate::issues::reserve_numbers(conn, project, last).await?;
+                }
                 continue;
             };
             let node = crate::nodes::insert(
@@ -542,14 +592,52 @@ impl Planner {
         Ok(())
     }
 
-    /// Creates the ticket `item` as `prepared`.
+    /// The number of the new ticket `item`.
+    async fn number(
+        &self,
+        conn: &mut PgConnection,
+        project: &ImportProject,
+        item: &Item,
+    ) -> Result<Number, sqlx::Error> {
+        if item.number <= 0 || !(project.creates_project || project.keeps_numbers) {
+            return Ok(Number::Next);
+        }
+        let (Some(id), true) = (project.project_id, project.keeps_numbers) else {
+            return Ok(Number::Kept(item.number));
+        };
+        let prefix = sqlx::query_scalar!(r#"SELECT key AS "key!" FROM node WHERE id = $1"#, id)
+            .fetch_one(&mut *conn)
+            .await?;
+        // Someone may have created a ticket of this number here since.
+        let wanted = domain::issues::key(&prefix, item.number.unsigned_abs());
+        Ok(match crate::issues::id_of_key(conn, &wanted).await? {
+            Some(_) => Number::Taken,
+            None => Number::Kept(item.number),
+        })
+    }
+
+    /// What the numbering of the new ticket `item` would lose.
+    pub async fn foresee_number(
+        &self,
+        conn: &mut PgConnection,
+        item: &Item,
+    ) -> Result<Option<Finding>, sqlx::Error> {
+        let Some(project) = self.project(&item.project_external_id) else {
+            return Ok(None);
+        };
+        let number = self.number(conn, project, item).await?;
+        Ok((number == Number::Taken).then(|| Finding::new(Loss::NumberTaken, "")))
+    }
+
+    /// Creates the ticket `item` as `prepared`; it, and what its numbering
+    /// lost.
     pub async fn write(
         &self,
         conn: &mut PgConnection,
         import: &Import,
         item: &Item,
         prepared: &Prepared,
-    ) -> Result<Uuid, PlanError> {
+    ) -> Result<(Uuid, Option<Finding>), PlanError> {
         let project = self
             .project(&item.project_external_id)
             .ok_or(PlanError::Stopped("projects_outdated"))?;
@@ -568,6 +656,7 @@ impl Planner {
             .iter()
             .map(|(id, value)| (Uuid::from_u128(*id).to_string(), crate::fields::json_of(value)))
             .collect();
+        let number = self.number(conn, project, item).await?;
         let id = crate::id::new_id();
         let issue = crate::issues::import(
             conn,
@@ -588,8 +677,10 @@ impl Planner {
                 fields: &serde_json::Value::Object(fields),
             },
             &crate::issues::Imported {
-                // A new project keeps the numbers of its tickets.
-                number: project.creates_project.then_some(item.number).filter(|n| *n > 0),
+                number: match number {
+                    Number::Kept(number) => Some(number),
+                    Number::Taken | Number::Next => None,
+                },
                 created_by: import.requested_by,
                 created_at: item.doc.created_at,
                 updated_at: item.doc.updated_at.max(item.doc.created_at),
@@ -612,20 +703,38 @@ impl Planner {
         for person in [prepared.reporter, prepared.assignee].into_iter().flatten() {
             crate::watchers::watch(conn, issue, Uuid::from_u128(person)).await?;
         }
-        Ok(issue)
+        let lost = (number == Number::Taken).then(|| Finding::new(Loss::NumberTaken, ""));
+        Ok((issue, lost))
     }
 }
 
+/// The number of a new ticket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Number {
+    /// The one it has at the source: a project an import created keeps them.
+    Kept(i32),
+    /// The next one: a ticket here has its own.
+    Taken,
+    /// The next one: the project numbers its tickets itself.
+    Next,
+}
+
 /// A date of a ticket; out of what can be planned, none.
-fn day(text: Option<&str>) -> Option<Date> {
+pub(super) fn day(text: Option<&str>) -> Option<Date> {
     let date = Date::parse(text?, &Iso8601::DATE).ok()?;
     crate::capacity::unplannable(Some(date), None)
         .is_empty()
         .then_some(date)
 }
 
+/// How a ticket remembers that `link` was brought.
+fn link_part(link: &super::docs::LinkDoc) -> String {
+    let side = if link.outward { "out" } else { "in" };
+    super::part(Part::Link, &format!("{side}:{}:{}", link.external_id, link.kind))
+}
+
 /// Creates the links of `ticket` with the tickets here: how many, and what
-/// was lost.
+/// was lost. One removed here since it was brought does not come back.
 pub async fn link(
     conn: &mut PgConnection,
     import: &Import,
@@ -636,11 +745,17 @@ pub async fn link(
         .ok_or(PlanError::Stopped("requester_missing"))?;
     let mut linked = 0;
     let mut findings = Vec::new();
+    let mut brought = Vec::new();
     for link in &ticket.doc.links {
+        let part = link_part(link);
+        if ticket.parts.contains(&part) {
+            continue;
+        }
         let Some(other) = super::issue_of(conn, import, &link.external_id).await? else {
             findings.push(Finding::new(Loss::LinkOutside, link.external_key.clone()));
             continue;
         };
+        brought.push(part);
         let (relation, known) = domain::import::relation(&link.kind, link.outward);
         let new = Link::new(ticket.issue_id.as_u128(), relation, other.as_u128());
         // The other ticket of the pair may have created it.
@@ -676,6 +791,7 @@ pub async fn link(
             }
         }
     }
+    super::remember_parts(conn, import.id, ticket.issue_id, &brought).await?;
     Ok((linked, findings))
 }
 
@@ -703,7 +819,11 @@ pub async fn foresee_links(
     refused: &BTreeSet<String>,
 ) -> Result<Vec<Finding>, sqlx::Error> {
     let mut findings = Vec::new();
+    let here = item.existing.as_ref();
     for link in &item.doc.links {
+        if here.is_some_and(|known| known.parts.contains(&link_part(link))) {
+            continue;
+        }
         let read = sqlx::query_scalar!(
             r#"SELECT EXISTS (SELECT 1 FROM data_import_item WHERE import_id = $1 AND external_id = $2) AS "read!""#,
             import.id,
@@ -721,12 +841,26 @@ pub async fn foresee_links(
     Ok(findings)
 }
 
-/// Counts in `report` the ticket `ticket`, created or not, and what it lost.
-pub fn count(report: &mut ReportDoc, created: bool, findings: &[Finding], ticket: &str) {
-    if created {
-        report.created += 1;
-    } else {
-        report.skipped += 1;
+/// What an import did of a ticket, or would.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Done {
+    Created,
+    Updated,
+    /// Its values stay, what was added to it comes.
+    Unchanged,
+    /// Changed on both sides; its key here.
+    Conflict(String),
+    Skipped,
+}
+
+/// Counts in `report` the ticket `ticket` and what it lost.
+pub fn count(report: &mut ReportDoc, done: Done, findings: &[Finding], ticket: &str) {
+    match done {
+        Done::Created => report.created += 1,
+        Done::Updated => report.updated += 1,
+        Done::Unchanged => report.unchanged += 1,
+        Done::Conflict(here) => report.add_conflict(ticket, here),
+        Done::Skipped => report.skipped += 1,
     }
     for finding in findings {
         report.add(finding, ticket);

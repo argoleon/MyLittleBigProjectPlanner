@@ -143,6 +143,21 @@ struct Added {
     files: Vec<Value>,
 }
 
+/// Starts a cursor among the time entries.
+const TIME: &str = "time:";
+
+/// The filter of a date: `since`, without an end.
+fn changed(since: OffsetDateTime) -> Value {
+    let since = since.to_offset(time::UtcOffset::UTC);
+    let (day, hour, minute) = (since.date(), since.hour(), since.minute());
+    json!({"operator": "<>d", "values": [format!("{day}T{hour:02}:{minute:02}:00Z"), ""]})
+}
+
+/// The work package the time `entry` was logged on.
+fn work_package_of(entry: &Value) -> Option<String> {
+    link_id(entry, "entity").or_else(|| link_id(entry, "workPackage"))
+}
+
 impl OpenProject {
     /// `login` goes before the token: always `apikey` with OpenProject.
     pub fn new(http: HttpClient, site: &str, login: &str, secret: &str) -> Self {
@@ -217,17 +232,22 @@ impl OpenProject {
             .collect()
     }
 
-    /// A page of the work packages of `project`, open or closed, without
-    /// those of its subprojects.
+    /// A page of the work packages of `project`, open or closed, changed
+    /// `since` if given, without those of its subprojects.
     async fn work_packages(
         &self,
         project: &str,
+        since: Option<OffsetDateTime>,
         number: usize,
         size: usize,
     ) -> Result<Collection, SourceError> {
         let (number, size) = (number.to_string(), size.to_string());
+        let filters = since.map_or_else(
+            || "[]".to_owned(),
+            |since| json!([{"updatedAt": changed(since)}]).to_string(),
+        );
         let query = query(&[
-            ("filters", "[]"),
+            ("filters", &filters),
             ("includeSubprojects", "false"),
             ("sortBy", r#"[["id","asc"]]"#),
             ("offset", &number),
@@ -237,9 +257,62 @@ impl OpenProject {
             .await
     }
 
-    /// How many work packages the project `project` has.
-    pub async fn count(&self, project: &str) -> Result<i64, SourceError> {
-        let total = self.work_packages(project, 1, 1).await?.total;
+    /// Some work packages of `project` whose time changed `since`, those of
+    /// the page `number` of that time, and the cursor of the next ones:
+    /// logging time on a work package does not change its date.
+    async fn with_time(
+        &self,
+        project: &str,
+        since: OffsetDateTime,
+        number: usize,
+    ) -> Result<(Vec<Value>, Option<String>), SourceError> {
+        let filters = json!([
+            {"project_id": {"operator": "=", "values": [project]}},
+            {"updated_at": changed(since)},
+        ])
+        .to_string();
+        let (at, size) = (number.to_string(), PAGE.to_string());
+        let asked = query(&[
+            ("offset", at.as_str()),
+            ("pageSize", &size),
+            ("filters", &filters),
+            ("sortBy", r#"[["id","asc"]]"#),
+        ]);
+        let page: Collection = match self.get(&format!("time_entries?{asked}")).await {
+            // Nobody logs time there, or this account may not see it.
+            Err(SourceError::Unauthorized) => return Ok((Vec::new(), None)),
+            page => page?,
+        };
+        let size = page.page_size.unwrap_or(PAGE).max(1);
+        let entries = page.embedded.elements;
+        let goes_on = !entries.is_empty() && number.saturating_mul(size) < page.total;
+        let ids: BTreeSet<String> = entries
+            .iter()
+            .filter_map(work_package_of)
+            .filter(|id| checked(id).is_ok())
+            .collect();
+        let ids: Vec<String> = ids.into_iter().collect();
+        let mut read = Vec::new();
+        for ids in ids.chunks(PARALLEL) {
+            let found = try_join_all(ids.iter().map(|id| self.work_package(id))).await?;
+            read.extend(found.into_iter().flatten());
+        }
+        Ok((read, goes_on.then(|| format!("{TIME}{}", number + 1))))
+    }
+
+    /// The work package `id`, if it is still there to see.
+    async fn work_package(&self, id: &str) -> Result<Option<Value>, SourceError> {
+        match self.get(&format!("work_packages/{id}")).await {
+            Ok(ticket) => Ok(Some(ticket)),
+            Err(SourceError::NotFound | SourceError::Unauthorized) => Ok(None),
+            Err(err) => Err(err),
+        }
+    }
+
+    /// How many work packages the project `project` has, changed `since` if
+    /// given.
+    pub async fn count(&self, project: &str, since: Option<OffsetDateTime>) -> Result<i64, SourceError> {
+        let total = self.work_packages(project, since, 1, 1).await?.total;
         Ok(i64::try_from(total).unwrap_or(i64::MAX))
     }
 
@@ -250,8 +323,23 @@ impl OpenProject {
         &self,
         project: &str,
         cursor: Option<&str>,
+        since: Option<OffsetDateTime>,
         statuses: &[StatusBean],
     ) -> Result<Page, SourceError> {
+        // Once the changed ones are read, those whose time changed.
+        if let (Some(number), Some(since)) = (cursor.and_then(|c| c.strip_prefix(TIME)), since) {
+            let number = number.parse().map_err(|_| SourceError::CursorExpired)?;
+            let (read, next) = self.with_time(project, since, number).await?;
+            let mut answer = Page {
+                next,
+                ..Page::default()
+            };
+            self.complete(project, read, statuses, &mut answer).await?;
+            for ticket in &mut answer.tickets {
+                ticket.doc.time_changed = true;
+            }
+            return Ok(answer);
+        }
         let (number, before) = match cursor {
             None => (1, 0),
             Some(cursor) => cursor
@@ -259,7 +347,7 @@ impl OpenProject {
                 .and_then(|(number, total)| Some((number.parse().ok()?, total.parse().ok()?)))
                 .ok_or(SourceError::CursorExpired)?,
         };
-        let page = self.work_packages(project, number, PAGE).await?;
+        let page = self.work_packages(project, since, number, PAGE).await?;
         if page.total < before {
             return Err(SourceError::CursorExpired);
         }
@@ -267,22 +355,39 @@ impl OpenProject {
         let read = page.embedded.elements;
         let goes_on = !read.is_empty() && number.saturating_mul(size) < page.total;
         let mut answer = Page {
-            next: goes_on.then(|| format!("{}:{}", number + 1, page.total)),
+            next: if goes_on {
+                Some(format!("{}:{}", number + 1, page.total))
+            } else {
+                since.map(|_| format!("{TIME}1"))
+            },
             ..Page::default()
         };
+        self.complete(project, read, statuses, &mut answer).await?;
+        Ok(answer)
+    }
+
+    /// Adds to `answer` those of `project` among the work packages `read`,
+    /// with all that comes with them.
+    async fn complete(
+        &self,
+        project: &str,
+        read: Vec<Value>,
+        statuses: &[StatusBean],
+        answer: &mut Page,
+    ) -> Result<(), SourceError> {
         // Those of subprojects, should the instance still give them.
         let read: Vec<Value> = read
             .into_iter()
             .filter(|ticket| link_id(ticket, "project").is_none_or(|id| id == project))
             .collect();
         if read.is_empty() {
-            return Ok(answer);
+            return Ok(());
         }
         let ids: Vec<String> = read.iter().filter_map(id_of).collect();
         let relations = self.relations(&ids).await?;
         let mut work: BTreeMap<String, Vec<Value>> = BTreeMap::new();
         for entry in self.time_entries(&ids).await? {
-            if let Some(id) = link_id(&entry, "entity").or_else(|| link_id(&entry, "workPackage")) {
+            if let Some(id) = work_package_of(&entry) {
                 work.entry(id).or_default().push(entry);
             }
         }
@@ -303,8 +408,7 @@ impl OpenProject {
                 answer.tickets.push(ticket);
             }
         }
-        self.fill_emails(&mut answer.catalog.people).await?;
-        Ok(answer)
+        self.fill_emails(&mut answer.catalog.people).await
     }
 
     async fn relations(&self, ids: &[String]) -> Result<Vec<Value>, SourceError> {
@@ -814,6 +918,7 @@ impl Reading<'_> {
         let description = raw_of(ticket, "description").map(|raw| markdown::convert(raw, self.site));
         let created_at = time_of(ticket, "createdAt").ok_or_else(|| missing("creation time"))?;
         let doc = TicketDoc {
+            time_changed: false,
             summary: str_of(ticket, "subject").unwrap_or_default().to_owned(),
             status_id,
             simplified: description.as_ref().is_some_and(|d| d.simplified),
@@ -1025,5 +1130,14 @@ mod tests {
             .map(|l| (l.kind.as_str(), l.outward, l.external_id.as_str(), l.lag))
             .collect();
         assert_eq!(read, [("follows", true, "41", 2), ("blocks", false, "40", 0)]);
+    }
+
+    #[test]
+    fn a_date_is_filtered_in_utc_without_an_end() {
+        let since = OffsetDateTime::parse("2026-03-01T01:05:59+02:00", &Rfc3339).unwrap();
+        assert_eq!(
+            changed(since),
+            json!({"operator": "<>d", "values": ["2026-02-28T23:05:00Z", ""]})
+        );
     }
 }

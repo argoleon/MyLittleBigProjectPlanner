@@ -554,6 +554,7 @@ fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     .routes(routes!(imports::check))
     .routes(routes!(imports::start))
     .routes(routes!(imports::resume))
+    .routes(routes!(imports::again))
     .routes(routes!(reference_items::list, reference_items::create))
     .routes(routes!(
         reference_items::read,

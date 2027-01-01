@@ -920,6 +920,13 @@ Un assistant, dans l'administration, reprend les projets d'un autre outil. Il es
   - La hiérarchie suit les types parents que la configuration autorise. Sous un autre type, le ticket est créé sans son parent, et le rapport le signale.
   - « Suit » et « précède » deviennent une dépendance, avec son délai ; « requiert » une dépendance. « Inclut » et « fait partie de » n'ont pas d'équivalent : ils deviennent un simple lien, signalé au rapport.
 - **Reprise** : un import qui s'arrête (source indisponible, jeton refusé, configuration modifiée) dit pourquoi et reprend où il s'est arrêté. Un ticket déjà importé du même site n'est jamais créé deux fois.
+- **Importer à nouveau** : un import terminé peut être relancé, pour que les deux outils cohabitent pendant la transition. C'est un nouvel import, lié au précédent : mêmes projets, même destination, dernière correspondance proposée à nouveau, et mêmes étapes, essai à blanc compris. Un seul à la fois par site.
+  - Seuls les tickets créés ou modifiés à la source depuis l'import précédent sont lus, avec ceux qu'il a laissés en suspens. Un nouveau ticket garde son numéro quand l'import a créé le projet et que le numéro est libre ; sinon il est numéroté à la suite, et le rapport le signale.
+  - Un ticket modifié seulement à la source est mis à jour, avec l'origine `import` dans son historique et sans notification ; un ticket modifié seulement ici reste tel quel.
+  - Un ticket modifié des deux côtés est un **conflit**, toujours listé dans le rapport. L'administrateur choisit la règle : **signaler** (rien ne change ici, et le prochain import le signale à nouveau ; par défaut), **garder** les valeurs d'ici, ou les **remplacer** par celles de la source. La même modification faite des deux côtés n'est pas un conflit.
+  - Les commentaires, temps et fichiers ajoutés à la source sont repris quelle que soit la règle. Un commentaire ou un temps modifié à la source est mis à jour, sauf s'il a été modifié ici. Ce qui a été supprimé ici ne revient pas, et ce qui est supprimé à la source reste ici.
+  - Un ticket déplacé ici dans un autre projet, ou dont le nouveau type ne pourrait pas garder ses sous-tickets, n'est pas mis à jour ; le rapport le signale.
+  - Un ticket laissé de côté par un import précédent est repris quand il change à la source ; pour le reprendre plus tôt, lancer un nouvel import du projet.
 
 **Module Assets (après le MVP)**
 

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        DELETE FROM data_import_item i\n        USING data_import d, external_ref r\n        WHERE i.import_id = $1 AND d.id = $1 AND d.previous_id IS NOT NULL\n          AND r.system = d.system AND r.site = d.site AND r.external_id = i.external_id\n          AND r.behind_since IS NULL AND r.source_updated_at >= (i.payload ->> 'updated_at')::timestamptz\n          AND NOT coalesce((i.payload ->> 'time_changed')::boolean, false)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "26507e654f19c444c387897ab667687c7e3e223be02199e6b7b9216313306e92"
+}

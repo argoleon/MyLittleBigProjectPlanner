@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE external_ref\n        SET source_updated_at = $3, source_hash = $4, behind_since = NULL, external_key = $5,\n            issue_version = (SELECT version FROM issue WHERE id = $1)\n        WHERE issue_id = $1 AND external_id = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66247db06a56bfc2477a1052fda41e59c8149dbba12a45f1d504301a0b28ef5b"
+}

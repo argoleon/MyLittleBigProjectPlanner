@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH here AS (\n                SELECT sum(minutes) AS minutes, max(version) AS version,\n                       bool_and(work_date = $3 AND comment IS NOT DISTINCT FROM $4) AS same\n                FROM time_entry WHERE issue_id = $1 AND external_id = $2\n            )\n            DELETE FROM time_entry t USING here\n            WHERE t.issue_id = $1 AND t.external_id = $2 AND here.version = 1\n              AND NOT (here.same AND here.minutes = $5)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Date",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c33ae7575964124ddfa4509659c5e383159c59dd0252044646e1765838082f1f"
+}

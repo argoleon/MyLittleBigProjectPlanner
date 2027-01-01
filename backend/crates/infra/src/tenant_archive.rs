@@ -93,7 +93,7 @@ pub const EXPORTED: &[Table] = &[
     all("data_import"),
     all("data_import_project"),
     all("erased_member"),
-    all("external_ref"),
+    without("external_ref", &["source_hash"]),
     all("field_def"),
     all("field_rule"),
     all("forced_overload"),

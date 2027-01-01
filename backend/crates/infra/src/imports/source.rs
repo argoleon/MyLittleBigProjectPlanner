@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use time::OffsetDateTime;
+
 use domain::import::Catalog;
 use hyper::body::Incoming;
 
@@ -201,25 +203,28 @@ impl Source {
         }
     }
 
-    /// About how many tickets the project `project` has.
-    pub async fn count(&self, project: &str) -> Result<i64, SourceError> {
+    /// About how many tickets the project `project` has, changed `since` if
+    /// given.
+    pub async fn count(&self, project: &str, since: Option<OffsetDateTime>) -> Result<i64, SourceError> {
         match self {
-            Self::Jira(jira) => jira.count(project).await,
-            Self::OpenProject(openproject) => openproject.count(project).await,
+            Self::Jira(jira) => jira.count(project, since).await,
+            Self::OpenProject(openproject) => openproject.count(project, since).await,
         }
     }
 
-    /// The tickets of the project `project` after `cursor`.
+    /// The tickets of the project `project` after `cursor`; those changed
+    /// `since` if given, and maybe some that were not.
     pub async fn page(
         &self,
         project: &str,
         cursor: Option<&str>,
+        since: Option<OffsetDateTime>,
         metadata: &Metadata,
     ) -> Result<Page, SourceError> {
         match (self, metadata) {
-            (Self::Jira(jira), Metadata::Jira(fields)) => jira.page(project, cursor, fields).await,
+            (Self::Jira(jira), Metadata::Jira(fields)) => jira.page(project, cursor, since, fields).await,
             (Self::OpenProject(openproject), Metadata::OpenProject(statuses)) => {
-                openproject.page(project, cursor, statuses).await
+                openproject.page(project, cursor, since, statuses).await
             }
             _ => Err(SourceError::Answer("metadata of another source".to_owned())),
         }

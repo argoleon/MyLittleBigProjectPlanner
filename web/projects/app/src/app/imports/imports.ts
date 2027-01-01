@@ -1,4 +1,4 @@
-import { Import, ImportFinding, ImportState, ImportSystem } from 'ui';
+import { Import, ImportFinding, ImportState, ImportSystem, errorTranslationKey, isApiProblem } from 'ui';
 
 /** The tools projects are imported from: proper names, never translated. */
 const SYSTEM_NAMES: Readonly<Record<ImportSystem, string>> = { jira: 'Jira', openproject: 'OpenProject' };
@@ -67,8 +67,14 @@ export function reasonKey(code: string): string {
   return `imports.reason.${REASONS.has(code) ? code : 'unknown'}`;
 }
 
-/** What keeps a ticket from being created; anything else only loses a part of it. */
-const REFUSALS: ReadonlySet<string> = new Set(['unmapped', 'subtask_without_parent', 'already_imported']);
+/** Translation key of why an import could not be run again. */
+export function againErrorKey(error: unknown): string {
+  if (!isApiProblem(error)) return errorTranslationKey('unknown');
+  return error.code === 'import.source_unreachable' ? 'imports.again.noConnection' : error.translationKey;
+}
+
+/** What keeps a ticket from being created or updated; anything else only loses a part of it. */
+const REFUSALS: ReadonlySet<string> = new Set(['unmapped', 'subtask_without_parent', 'already_imported', 'moved_here', 'type_kept']);
 
 const LOSSES: ReadonlySet<string> = new Set([
   ...REFUSALS,
@@ -93,6 +99,7 @@ const LOSSES: ReadonlySet<string> = new Set([
   'file_too_large',
   'file_over_quota',
   'file_unavailable',
+  'number_taken',
 ]);
 
 export function isRefusal(finding: Pick<ImportFinding, 'loss'>): boolean {

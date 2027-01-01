@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, external_key, issue_id AS \"issue_id!\", payload AS \"payload: Json<TicketDoc>\"\n        FROM data_import_item\n        WHERE import_id = $1 AND NOT linked AND issue_id IS NOT NULL\n        ORDER BY id\n        LIMIT $2\n        ",
+  "query": "\n        SELECT i.id, i.external_key, i.issue_id AS \"issue_id!\", i.payload AS \"payload: Json<TicketDoc>\", r.parts\n        FROM data_import_item i\n        JOIN external_ref r ON r.system = $2 AND r.site = $3 AND r.external_id = i.external_id\n        WHERE i.import_id = $1 AND NOT i.linked AND i.issue_id IS NOT NULL\n        ORDER BY i.id\n        LIMIT $4\n        ",
   "describe": {
     "columns": [
       {
@@ -46,11 +46,24 @@
             "name": "payload"
           }
         }
+      },
+      {
+        "ordinal": 4,
+        "name": "parts",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "external_ref",
+            "name": "parts"
+          }
+        }
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
+        "Text",
+        "Text",
         "Int8"
       ]
     },
@@ -58,8 +71,9 @@
       false,
       false,
       true,
+      false,
       false
     ]
   },
-  "hash": "7d3647b634c3341c8af39512adeb8849401f94fbcda7f5ed1520c3f0c6871c19"
+  "hash": "14e1b0bbe63016fdaf478b174e6c505c3d982fb63d06d3f93e032b618c5f143a"
 }

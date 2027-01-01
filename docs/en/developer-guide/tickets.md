@@ -40,7 +40,7 @@ A ticket's key is its project key and a number (`PLAT-142`), unique in the tenan
 
 When a ticket changes key (a move to another project, L05-US02), its former key goes to `issue_key_alias`: `id_of_key` finds a ticket by its key or a former one, and `GET /issues/{idOrKey}` answers for both.
 
-`external_ref` holds identifiers of the ticket in another tool, for the imports after the MVP.
+`external_ref` holds the identifiers of the ticket in another tool, and what the last import brought of it: the version and a hash of its values at the source, the version of the ticket here at that time, and the comments, time entries, files and links already brought. An import run again compares them to tell what changed on which side (`domain::import::settle`).
 
 ## Validation at creation
 

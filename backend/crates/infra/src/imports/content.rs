@@ -18,7 +18,7 @@ use uuid::Uuid;
 use super::docs::{CommentDoc, FileDoc, WorkDoc};
 use super::plan::Planner;
 use super::source::SourceError;
-use super::{Import, Item};
+use super::{Import, Item, Part, part};
 use crate::attachments::{self, AttachmentJob, ImportedFile};
 use crate::storage::{Storage, StorageError};
 
@@ -27,13 +27,19 @@ const READ_TIMEOUT: Duration = Duration::from_secs(60);
 /// Size of the parts a large file is sent in. A smaller one is sent at once.
 const PART_BYTES: usize = 8 * 1024 * 1024;
 
+/// Some time, with the minutes of its entries, and its comment as kept.
+type Work<'a> = (&'a WorkDoc, Author, Vec<i32>, Option<String>);
+
 /// What the content of a ticket becomes.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Ready<'a> {
     comments: Vec<(&'a CommentDoc, Author)>,
-    /// Each with the minutes of its entries, and its comment as kept.
-    work: Vec<(&'a WorkDoc, Author, Vec<i32>, Option<String>)>,
+    work: Vec<Work<'a>>,
     files: Vec<(&'a FileDoc, Author)>,
+    /// Brought earlier: to bring up to date, unless someone here changed
+    /// them.
+    known_comments: Vec<&'a CommentDoc>,
+    known_work: Vec<Work<'a>>,
 }
 
 impl Ready<'_> {
@@ -55,6 +61,14 @@ impl Ready<'_> {
 /// ticket. Whether the files fit is [`Room`]'s.
 pub fn prepare<'a>(planner: &Planner, item: &'a Item) -> (Ready<'a>, Vec<Finding>) {
     let doc = &item.doc;
+    let brought = |kind, id: &str| {
+        let known = item.existing.as_ref();
+        known.is_some_and(|known| known.parts.contains(&part(kind, id)))
+    };
+    let (known_comments, new_comments): (Vec<_>, Vec<_>) = doc
+        .comments
+        .iter()
+        .partition(|c| brought(Part::Comment, &c.external_id));
     let mut losses = BTreeSet::new();
     let mut author = |person: Option<&String>| {
         let author = planner.author(person.map(String::as_str));
@@ -63,12 +77,11 @@ pub fn prepare<'a>(planner: &Planner, item: &'a Item) -> (Ready<'a>, Vec<Finding
         }
         author
     };
-    let comments = doc
-        .comments
-        .iter()
+    let comments: Vec<_> = new_comments
+        .into_iter()
         .map(|c| (c, author(c.author.as_ref())))
         .collect();
-    let work: Vec<_> = doc
+    let (known_work, work): (Vec<_>, Vec<_>) = doc
         .work
         .iter()
         .map(|w| (w, entries_of(w.seconds)))
@@ -78,18 +91,32 @@ pub fn prepare<'a>(planner: &Planner, item: &'a Item) -> (Ready<'a>, Vec<Finding
                 .comment
                 .as_ref()
                 .map(|c| c.chars().take(COMMENT_MAX_CHARS).collect::<String>());
-            (w, author(w.author.as_ref()), minutes, comment)
+            // What one brought earlier lost was said then.
+            let by = if brought(Part::Work, &w.external_id) {
+                planner.author(w.author.as_deref())
+            } else {
+                author(w.author.as_ref())
+            };
+            (w, by, minutes, comment)
         })
+        .partition(|(w, ..)| brought(Part::Work, &w.external_id));
+    let files = doc
+        .files
+        .iter()
+        .filter(|f| !brought(Part::File, &f.external_id))
+        .map(|f| (f, author(f.author.as_ref())))
         .collect();
-    let files = doc.files.iter().map(|f| (f, author(f.author.as_ref()))).collect();
     let mut lose = |lost: bool, loss: Loss| {
         if lost {
             losses.insert(Finding::new(loss, ""));
         }
     };
-    lose(doc.comments.iter().any(|c| c.simplified), Loss::CommentSimplified);
     lose(
-        doc.comments.iter().any(|c| c.restricted) || work.iter().any(|(w, ..)| w.restricted),
+        comments.iter().any(|(c, _)| c.simplified),
+        Loss::CommentSimplified,
+    );
+    lose(
+        comments.iter().any(|(c, _)| c.restricted) || work.iter().any(|(w, ..)| w.restricted),
         Loss::RestrictionLost,
     );
     lose(
@@ -104,6 +131,8 @@ pub fn prepare<'a>(planner: &Planner, item: &'a Item) -> (Ready<'a>, Vec<Finding
         comments,
         work,
         files,
+        known_comments,
+        known_work,
     };
     (ready, losses.into_iter().collect())
 }
@@ -117,7 +146,88 @@ fn stored(author: &Author) -> (Option<Uuid>, Option<&str>) {
     }
 }
 
-/// Writes `ready` on the ticket `issue`, created for `item`: its comments
+/// Brings what came earlier up to date with the source, apart from what was
+/// changed or deleted here since.
+async fn refresh(conn: &mut PgConnection, issue: Uuid, ready: &Ready<'_>) -> Result<(), sqlx::Error> {
+    for comment in &ready.known_comments {
+        sqlx::query!(
+            r#"
+            UPDATE comment
+            SET content = $3, content_html = $4, edited_at = $5, version = version + 1, imported_version = version + 1
+            WHERE issue_id = $1 AND external_id = $2 AND deleted_at IS NULL AND version = imported_version
+              AND content_html IS DISTINCT FROM $4
+            "#,
+            issue,
+            comment.external_id,
+            comment.content,
+            comment.content_html,
+            comment.edited_at
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    for entry in &ready.known_work {
+        let (work, _, entries, comment) = entry;
+        // Of their first version: nobody here touched them.
+        let replaced = sqlx::query!(
+            r#"
+            WITH here AS (
+                SELECT sum(minutes) AS minutes, max(version) AS version,
+                       bool_and(work_date = $3 AND comment IS NOT DISTINCT FROM $4) AS same
+                FROM time_entry WHERE issue_id = $1 AND external_id = $2
+            )
+            DELETE FROM time_entry t USING here
+            WHERE t.issue_id = $1 AND t.external_id = $2 AND here.version = 1
+              AND NOT (here.same AND here.minutes = $5)
+            "#,
+            issue,
+            work.external_id,
+            work.date,
+            comment.as_deref(),
+            entries.iter().map(|m| i64::from(*m)).sum::<i64>()
+        )
+        .execute(&mut *conn)
+        .await?;
+        if replaced.rows_affected() > 0 {
+            log(conn, issue, entry).await?;
+        }
+    }
+    Ok(())
+}
+
+/// Logs the time `work` on the ticket `issue`.
+async fn log(
+    conn: &mut PgConnection,
+    issue: Uuid,
+    (work, author, entries, comment): &Work<'_>,
+) -> Result<(), sqlx::Error> {
+    let (account, name) = stored(author);
+    for minutes in entries {
+        sqlx::query!(
+            r#"
+            INSERT INTO time_entry (id, tenant_id, issue_id, account_id, external_author, external_id, resource_id,
+                                    work_date, minutes, comment, origin, created_at)
+            VALUES ($1, app_current_tenant(), $2, $3, $4, $5,
+                    (SELECT r.id FROM resource r WHERE r.account_id = $3 LIMIT 1), $6, $7, $8, $9, $10)
+            "#,
+            crate::id::new_id(),
+            issue,
+            account,
+            name,
+            work.external_id,
+            work.date,
+            minutes,
+            comment.as_deref(),
+            Origin::Import.as_str(),
+            work.created_at
+        )
+        .execute(&mut *conn)
+        .await?;
+    }
+    Ok(())
+}
+
+/// Writes `ready` on the ticket `issue`, that of `item`: its comments
 /// and its time. Its files are to copy next ([`next_file`]).
 pub async fn write(
     conn: &mut PgConnection,
@@ -126,6 +236,7 @@ pub async fn write(
     issue: Uuid,
     ready: &Ready<'_>,
 ) -> Result<(), sqlx::Error> {
+    refresh(conn, issue, ready).await?;
     for (comment, author) in &ready.comments {
         let (account, name) = stored(author);
         let visibility = if comment.public {
@@ -136,8 +247,9 @@ pub async fn write(
         sqlx::query!(
             r#"
             INSERT INTO comment (id, tenant_id, issue_id, author_id, external_author, external_id, visibility, source,
-                                 content, content_html, mentions, edited_at, created_at)
-            VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, 'member', $7, $8, '{}', $9, $10)
+                                 content, content_html, mentions, edited_at, created_at,
+                                 imported_version)
+            VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, 'member', $7, $8, '{}', $9, $10, 1)
             ON CONFLICT (tenant_id, issue_id, external_id) WHERE external_id IS NOT NULL DO NOTHING
             "#,
             crate::id::new_id(),
@@ -154,31 +266,16 @@ pub async fn write(
         .execute(&mut *conn)
         .await?;
     }
-    for (work, author, entries, comment) in &ready.work {
-        let (account, name) = stored(author);
-        for minutes in entries {
-            sqlx::query!(
-                r#"
-                INSERT INTO time_entry (id, tenant_id, issue_id, account_id, external_author, external_id, resource_id,
-                                        work_date, minutes, comment, origin, created_at)
-                VALUES ($1, app_current_tenant(), $2, $3, $4, $5,
-                        (SELECT r.id FROM resource r WHERE r.account_id = $3 LIMIT 1), $6, $7, $8, $9, $10)
-                "#,
-                crate::id::new_id(),
-                issue,
-                account,
-                name,
-                work.external_id,
-                work.date,
-                minutes,
-                comment.as_deref(),
-                Origin::Import.as_str(),
-                work.created_at
-            )
-            .execute(&mut *conn)
-            .await?;
-        }
+    for work in &ready.work {
+        log(conn, issue, work).await?;
     }
+    let brought: Vec<String> = ready
+        .comments
+        .iter()
+        .map(|(c, _)| part(Part::Comment, &c.external_id))
+        .chain(ready.work.iter().map(|(w, ..)| part(Part::Work, &w.external_id)))
+        .collect();
+    super::remember_parts(conn, import.id, issue, &brought).await?;
     for (file, author) in &ready.files {
         let (account, name) = stored(author);
         let media_type = file
@@ -299,6 +396,7 @@ pub async fn handled(conn: &mut PgConnection, file: &ToCopy) -> Result<bool, sql
 /// and queues its scan: nobody downloads it before.
 pub async fn attach(
     conn: &mut PgConnection,
+    import: Uuid,
     file: &ToCopy,
     size: u64,
     object_key: &str,
@@ -319,6 +417,8 @@ pub async fn attach(
         },
     )
     .await?;
+    let brought = [part(Part::File, &file.external_id)];
+    super::remember_parts(conn, import, file.issue_id, &brought).await?;
     let payload = serde_json::to_value(AttachmentJob {
         attachment_id: file.id,
     })

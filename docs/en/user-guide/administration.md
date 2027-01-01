@@ -1,6 +1,6 @@
 # Administration
 
-This page is for organization admins, and for configuration admins where it says so. It covers the members of the organization, their invitations and groups, the roles, the authentication settings, the project configurations (issue types, fields, workflows, screens, notifications), the workload settings, the forced overloads, the quotas, the import of projects from Jira, the export of the organization and the service accounts. Installing the application, its environment variables and Keycloak are in the operations guide: see [Members and sign-in](../operations/members-and-sign-in.md).
+This page is for organization admins, and for configuration admins where it says so. It covers the members of the organization, their invitations and groups, the roles, the authentication settings, the project configurations (issue types, fields, workflows, screens, notifications), the workload settings, the forced overloads, the quotas, the import of projects from Jira and OpenProject, the export of the organization and the service accounts. Installing the application, its environment variables and Keycloak are in the operations guide: see [Members and sign-in](../operations/members-and-sign-in.md).
 
 En français : [Administration](../../fr/user-guide/administration.md)
 
@@ -225,6 +225,24 @@ With OpenProject:
 - An account that does not see the time of a project imports none.
 
 An import that stops says why: a token refused, a source that does not answer, a configuration that changed. Once the cause is fixed, select **Resume**: it goes on where it stopped and creates nothing twice. An unfinished import left untouched for 30 days is deleted.
+
+### Import again
+
+While the original tool is still in use, bring what changed there since the last import: select **Import again** on a completed import, in the tab or on its page. The steps are the same, and start from your last choices; each project stays where it is. Only the tickets created or changed at the source since are read.
+
+The **Mapping** step asks what to do with the **tickets changed on both sides**, at the source and here:
+
+- **Report them to me**: nothing changes here, and the next import reports them again;
+- **Keep the values here**: they are no longer reported, unless they change again at the source;
+- **Take the values of the source**: the changes made here are replaced; the history of the tickets keeps them.
+
+The report lists these tickets in every case, with a link to each. A ticket changed only here stays as it is.
+
+Comments, time entries and files added at the source always come. A comment or a time entry changed here is not replaced, and one deleted here does not come back. Nothing is deleted here when it is deleted at the source.
+
+A ticket left out by an earlier import, for lack of an equivalent for its type for instance, comes once it changes at the source. To bring it earlier, start a **New import** of its project into the existing project: the tickets already imported are left as they are.
+
+The **Import** tab lists the past imports with the tickets each created, updated, found in conflict or left out, and why one stopped.
 
 ## Export
 
