@@ -155,6 +155,10 @@ pub struct DashboardList {
     /// it, else the first; `null` when they have none.
     #[schema(required = true)]
     opening_id: Option<Uuid>,
+    /// The one they chose as their home page; `null` when they chose none,
+    /// or do not see it any more.
+    #[schema(required = true)]
+    home_id: Option<Uuid>,
 }
 
 /// The saved filter a gadget follows.
@@ -544,6 +548,16 @@ pub struct GadgetBody {
 #[schema(example = json!({"dashboardId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"}))]
 pub struct LastViewedBody {
     dashboard_id: Uuid,
+}
+
+/// The dashboard the member wants as their home page.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(example = json!({"dashboardId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"}))]
+pub struct HomeDashboardBody {
+    /// `null`: none.
+    #[schema(required = true)]
+    dashboard_id: Option<Uuid>,
 }
 
 /// A share to add to a dashboard.
@@ -959,7 +973,8 @@ async fn answer(
     security(("session" = []), ("bearer" = ["dashboards:read"])),
     operation_id = "listDashboards",
     summary = "List the member's dashboards",
-    description = "Theirs and those shared with them, by name, with the one to open first.",
+    description = "Theirs and those shared with them, by name, with the one to open first and the one \
+                   chosen as their home page.",
     responses(
         (status = 200, description = "The dashboards", body = DashboardList),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -969,15 +984,18 @@ pub async fn list(mut tx: TenantTx) -> Result<ApiJson<DashboardList>, Problem> {
     let reader = tx.account_id();
     let dashboards = repo::list(&mut tx, reader).await?;
     let last = repo::last_viewed(&mut tx, reader).await?;
+    let home = repo::home(&mut tx, reader).await?;
     tx.commit().await?;
     let ids: Vec<u128> = dashboards.iter().map(|d| d.id.as_u128()).collect();
     let opening_id = opening(last.map(|id| id.as_u128()), &ids).map(Uuid::from_u128);
+    let home_id = home.filter(|id| dashboards.iter().any(|d| d.id == *id));
     Ok(ApiJson(DashboardList {
         items: dashboards
             .into_iter()
             .map(|d| DashboardSummaryView::of(d, reader))
             .collect(),
         opening_id,
+        home_id,
     }))
 }
 
@@ -1388,6 +1406,37 @@ pub async fn set_last_viewed(
     let reader = tx.person()?;
     visible(&mut tx, body.dashboard_id).await?;
     repo::set_last_viewed(&mut tx, reader, body.dashboard_id).await?;
+    tx.commit().await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// `PUT /api/v1/dashboards/home`.
+#[utoipa::path(
+    put,
+    path = "/dashboards/home",
+    tag = TAG,
+    security(("session" = []), ("bearer" = ["dashboards:write"])),
+    operation_id = "setHomeDashboard",
+    summary = "Choose the member's home page",
+    description = "The home page shows that dashboard (`homeId` of the list), one of theirs or shared with \
+                   them; `null`: none.",
+    request_body = HomeDashboardBody,
+    responses(
+        (status = 204, description = "Recorded"),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`csrf.invalid`; `service_account.not_allowed`: a service account's token", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such dashboard in this tenant, or not shared with the member", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn set_home(
+    mut tx: TenantTx,
+    ApiJson(body): ApiJson<HomeDashboardBody>,
+) -> Result<StatusCode, Problem> {
+    let reader = tx.person()?;
+    if let Some(id) = body.dashboard_id {
+        visible(&mut tx, id).await?;
+    }
+    repo::set_home(&mut tx, reader, body.dashboard_id).await?;
     tx.commit().await?;
     Ok(StatusCode::NO_CONTENT)
 }

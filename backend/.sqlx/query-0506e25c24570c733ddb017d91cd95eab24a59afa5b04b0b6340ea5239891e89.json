@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO dashboard_home (id, tenant_id, account_id, dashboard_id)\n        VALUES ($1, app_current_tenant(), $2, $3)\n        ON CONFLICT (tenant_id, account_id) DO UPDATE SET dashboard_id = EXCLUDED.dashboard_id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0506e25c24570c733ddb017d91cd95eab24a59afa5b04b0b6340ea5239891e89"
+}

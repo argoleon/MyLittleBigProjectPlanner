@@ -87,6 +87,7 @@ pub const EXPORTED: &[Table] = &[
     without("comment", &["search_vector"]),
     all("config_migration"),
     all("dashboard"),
+    all("dashboard_home"),
     all("dashboard_last_viewed"),
     all("dashboard_share"),
     all("erased_member"),

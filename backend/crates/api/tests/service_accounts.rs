@@ -444,6 +444,11 @@ async fn what_only_a_person_has_is_refused_to_a_service_account() {
             "/api/v1/dashboards/last-viewed",
             json!({"dashboardId": Uuid::nil()}),
         ),
+        (
+            Method::PUT,
+            "/api/v1/dashboards/home",
+            json!({"dashboardId": null}),
+        ),
     ];
     for (method, path, body) in refused {
         let mut request = with_token(&api, t, &value, method.clone(), path);

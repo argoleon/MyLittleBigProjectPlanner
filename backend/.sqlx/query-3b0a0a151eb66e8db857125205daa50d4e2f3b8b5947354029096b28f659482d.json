@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT dashboard_id FROM dashboard_home WHERE account_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "dashboard_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dashboard_home",
+            "name": "dashboard_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3b0a0a151eb66e8db857125205daa50d4e2f3b8b5947354029096b28f659482d"
+}

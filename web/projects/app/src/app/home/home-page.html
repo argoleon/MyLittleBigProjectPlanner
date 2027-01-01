@@ -1,0 +1,72 @@
+<div class="header">
+  <div class="heading">
+    <h1 class="title">{{ 'nav.home' | transloco }}</h1>
+    @if (sharing(); as line) {
+      <p class="sharing">{{ line }}</p>
+    }
+  </div>
+  @if (list.hasValue() && list.value().items.length > 0) {
+    <div class="actions">
+      <mat-form-field appearance="outline" class="selector" subscriptSizing="dynamic">
+        <mat-label>{{ 'home.selector' | transloco }}</mat-label>
+        <mat-select [value]="homeId()" [disabled]="saving()" (selectionChange)="choose($event)">
+          <mat-option [value]="null">{{ 'home.none' | transloco }}</mat-option>
+          @for (group of groups(); track group.labelKey) {
+            @if (group.labelKey; as labelKey) {
+              <mat-optgroup [label]="labelKey | transloco">
+                @for (item of group.items; track item.id) {
+                  <mat-option [value]="item.id">{{ item.name }}</mat-option>
+                }
+              </mat-optgroup>
+            } @else {
+              @for (item of group.items; track item.id) {
+                <mat-option [value]="item.id">{{ item.name }}</mat-option>
+              }
+            }
+          }
+        </mat-select>
+      </mat-form-field>
+      @if (homeId(); as id) {
+        <a matButton="outlined" class="open" [routerLink]="['/dashboards', id]">
+          <mat-icon aria-hidden="true">dashboard</mat-icon>
+          {{ 'home.open' | transloco }}
+        </a>
+      }
+    </div>
+  }
+</div>
+
+@if (notice(); as notice) {
+  <p class="notice" role="alert">{{ notice | transloco }}</p>
+}
+
+@if (list.error()) {
+  <ui-error-state [error]="list.error()" (retry)="list.reload()" />
+} @else if (!list.hasValue()) {
+  <ui-loading-state [label]="'home.loading' | transloco" />
+} @else if (!homeId()) {
+  <ui-empty-state
+    icon="home"
+    [title]="'home.empty.title' | transloco"
+    [message]="(list.value().items.length > 0 ? 'home.empty.choose' : 'home.empty.message') | transloco"
+  >
+    <button matButton="filled" type="button" class="create" [disabled]="saving()" (click)="create()">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      {{ 'home.create.action' | transloco }}
+    </button>
+  </ui-empty-state>
+} @else if (dashboard.error()) {
+  <ui-error-state [error]="dashboard.error()" (retry)="readAgain()" />
+} @else if (dashboard.hasValue()) {
+  @if (dashboard.value().gadgets.length === 0) {
+    <ui-empty-state icon="widgets" [title]="'dashboards.empty.title' | transloco" [message]="'home.noGadget' | transloco" />
+  } @else {
+    @defer (on immediate) {
+      <app-dashboard-grid [gadgets]="dashboard.value().gadgets" [refresh]="refresh()" />
+    } @placeholder {
+      <ui-loading-state [label]="'home.loading' | transloco" />
+    }
+  }
+} @else {
+  <ui-loading-state [label]="'home.loading' | transloco" />
+}

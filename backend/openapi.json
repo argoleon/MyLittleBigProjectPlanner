@@ -4817,7 +4817,7 @@
           "dashboards"
         ],
         "summary": "List the member's dashboards",
-        "description": "Theirs and those shared with them, by name, with the one to open first.\n\n**API token:** scope `dashboards:read`.",
+        "description": "Theirs and those shared with them, by name, with the one to open first and the one chosen as their home page.\n\n**API token:** scope `dashboards:read`.",
         "operationId": "listDashboards",
         "parameters": [
           {
@@ -4971,6 +4971,71 @@
           },
           "422": {
             "description": "`Idempotency-Key` already used for another request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "dashboards:write"
+            ]
+          }
+        ]
+      }
+    },
+    "/api/v1/dashboards/home": {
+      "put": {
+        "tags": [
+          "dashboards"
+        ],
+        "summary": "Choose the member's home page",
+        "description": "The home page shows that dashboard (`homeId` of the list), one of theirs or shared with them; `null`: none.\n\n**API token:** scope `dashboards:write`.",
+        "operationId": "setHomeDashboard",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/HomeDashboardBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Recorded"
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`csrf.invalid`; `service_account.not_allowed`: a service account's token",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such dashboard in this tenant, or not shared with the member",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -46358,9 +46423,18 @@
         "description": "The dashboards a member sees.",
         "required": [
           "items",
-          "openingId"
+          "openingId",
+          "homeId"
         ],
         "properties": {
+          "homeId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "The one they chose as their home page; `null` when they chose none,\nor do not see it any more."
+          },
           "items": {
             "type": "array",
             "items": {
@@ -48540,6 +48614,27 @@
             "description": "A stable key (`christmas`, `whit_monday`…), translated by the\ninterface.",
             "example": "christmas"
           }
+        }
+      },
+      "HomeDashboardBody": {
+        "type": "object",
+        "description": "The dashboard the member wants as their home page.",
+        "required": [
+          "dashboardId"
+        ],
+        "properties": {
+          "dashboardId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid",
+            "description": "`null`: none."
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "dashboardId": "0193a4f2-7c1e-7d5a-9b3e-2f6c8a1d4e71"
         }
       },
       "Invitation": {
