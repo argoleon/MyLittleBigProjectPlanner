@@ -1,6 +1,6 @@
 /**
  * Tests of the Workflows tab of a configuration (L04-US04): the layout of
- * the read-only graph, the API errors placed on their fields, then the tab
+ * the diagram, the API errors placed on their fields, then the tab
  * in the configuration page with the API mocked at the HTTP level and the
  * real translations: the workflows by issue type, the problems, the graph
  * and the tables, the status and transition dialogs, removals.
@@ -49,6 +49,7 @@ const status = (id: string, key: string, fr: string, en: string, category: Workf
   portalLabelTranslations: {},
   category,
   isInitial,
+  layout: null,
   version: 1,
 });
 
@@ -250,10 +251,10 @@ describe('WorkflowsTab', () => {
     expect(tab().querySelector('.item.current')?.getAttribute('aria-current')).toBe('true');
     expect(text(tab().querySelector('#workflow-title'))).toBe('Standard workflow standard');
     expect(tab().querySelector('.problems')).toBeNull();
-    const graph = tab().querySelector('app-workflow-graph svg')!;
-    expect(graph.getAttribute('role')).toBe('img');
-    expect(graph.getAttribute('aria-label')).toBe('Graph of Standard workflow; the statuses and transitions tables below describe it.');
-    expect(graph.querySelectorAll('g[data-category]').length).toBe(5);
+    const graph = tab().querySelector('app-workflow-graph .canvas')!;
+    expect(graph.getAttribute('aria-label')).toBe('Diagram of Standard workflow');
+    expect(graph.querySelectorAll('[data-category]').length).toBe(5);
+    expect(graph.querySelectorAll('button.transition').length).toBe(5);
     const statuses = Array.from(tab().querySelectorAll('table.statuses tr[mat-row]'));
     expect(statuses.map((row) => text(row.querySelector('td strong')))).toEqual(['À faire', 'En cours', 'En revue', 'Terminé', 'Annulé']);
     expect(statuses.map((row) => text(row.querySelector('td [lang="en"]')))).toEqual(['To do', 'In progress', 'In review', 'Done', 'Cancelled']);
@@ -343,6 +344,83 @@ describe('WorkflowsTab', () => {
       rules: { screenId: null, conditions: { roleIds: [], groupIds: [] }, validators: [], postFunctions: [] },
     });
     expect(created.request.headers.get('Idempotency-Key')).toBeTruthy();
+  });
+
+  /** Presses an arrow key on a status of the diagram, then leaves it. */
+  function nudge(tab: Element, title: string, arrow: string) {
+    const button = tab.querySelector(`app-workflow-graph .status[title="${title}"]`)!;
+    button.dispatchEvent(new KeyboardEvent('keydown', { key: arrow, bubbles: true }));
+    button.dispatchEvent(new FocusEvent('blur'));
+  }
+  const places = (url: string) => url.endsWith('/workflows/w1/layout');
+  const moved = (x: number, version: number): Workflow => ({
+    ...STANDARD,
+    version,
+    statuses: STANDARD.statuses.map((s, i) => ({ ...s, layout: { x: i === 0 ? x : 300 * i, y: 60 } })),
+  });
+  const config = (url: string) => url === `/api/v1/project-configs/${CONFIG.id}`;
+
+  it('saves the moves on the diagram one after the other, and undoes the last', async () => {
+    const { tab, reply, click, text } = await openWorkflows();
+    nudge(tab(), 'To do', 'ArrowRight');
+    nudge(tab(), 'To do', 'ArrowRight');
+    const first = await reply((url, method) => places(url) && method === 'PUT', moved(30, 2));
+    expect(first.request.headers.get('If-Match')).toBe('"1"');
+    expect(first.request.body.statuses).toHaveLength(5);
+    expect(first.request.body.statuses[0]).toEqual({ statusId: 's1', x: 30, y: 50 });
+    await reply(config, CONFIG);
+    // The second waited for the version the first one left.
+    const second = await reply((url, method) => places(url) && method === 'PUT', moved(40, 3));
+    expect(second.request.headers.get('If-Match')).toBe('"2"');
+    await reply(config, CONFIG);
+
+    await click(tab().querySelector('.undo'));
+    const undone = await reply((url, method) => places(url) && method === 'PUT', moved(30, 4));
+    expect(undone.request.headers.get('If-Match')).toBe('"3"');
+    expect(undone.request.body.statuses[0]).toEqual({ statusId: 's1', x: 30, y: 60 });
+    await reply((url) => url.endsWith('/workflows'), { stage: 'draft', items: [moved(30, 4), BUG] });
+    await reply(config, CONFIG);
+    expect(text(tab().querySelector('[role="status"]'))).toBe('Last change undone.');
+    // The first move is still there to undo; another workflow has its own.
+    expect(tab().querySelector('.undo')?.getAttribute('aria-disabled')).not.toBe('true');
+    await click(tab().querySelectorAll('.item')[1]);
+    expect(tab().querySelector('.undo')?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('shows the workflow as it is when someone changed it meanwhile', async () => {
+    const { tab, reply, text } = await openWorkflows();
+    nudge(tab(), 'To do', 'ArrowRight');
+    await reply((url, method) => places(url) && method === 'PUT', problem(412, 'precondition_failed'), 412);
+    await reply((url) => url.endsWith('/workflows'), { stage: 'draft', items: [moved(500, 7), BUG] });
+    expect(text(tab().querySelector('p[role="alert"]'))).toBeTruthy();
+    expect((tab().querySelector('.status[title="To do"]')!.parentElement as HTMLElement).style.left).toBe('500px');
+    expect(tab().querySelector('.undo')?.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('links from the menu of a status in the dialog of the transitions, and undoes it', async () => {
+    const { tab, root, dialog, reply, click, fill, choose, text } = await openWorkflows();
+    await click(tab().querySelector('.status[title="Done"]'));
+    await click(root().querySelector('.menu-link'));
+    expect(text(dialog().querySelector('h2'))).toBe('New transition');
+    expect(text(dialog().querySelectorAll('mat-select')[0])).toBe('Done');
+    await fill('input[lang="en"]', 'Reopen');
+    await fill('input[lang="fr"]', 'Rouvrir');
+    await choose(1, 'To do');
+    await click(dialog().querySelector('button.confirm'));
+    const linked = { ...STANDARD, transitions: [...STANDARD.transitions, transition('x9', 'Reopen', 's4', 's1')] };
+    const created = await reply((url, method) => url.endsWith('/workflows/w1/transitions') && method === 'POST', linked, 201);
+    expect(created.request.body).toMatchObject({ fromId: 's4', toId: 's1' });
+    await reply((url, method) => url.endsWith('/workflows') && method === 'GET', { stage: 'draft', items: [linked, BUG] });
+    await reply(config, CONFIG);
+    // The table and the diagram show the same change.
+    expect(tab().querySelectorAll('table.transitions tr[mat-row]').length).toBe(6);
+    expect(tab().querySelectorAll('button.transition').length).toBe(6);
+
+    await click(tab().querySelector('.undo'));
+    await reply((url, method) => url.endsWith('/workflow-transitions/x9') && method === 'DELETE', null, 204);
+    await reply((url, method) => url.endsWith('/workflows') && method === 'GET', { stage: 'draft', items: [STANDARD, BUG] });
+    await reply(config, CONFIG);
+    expect(tab().querySelectorAll('button.transition').length).toBe(5);
   });
 
   it('removes a status after a confirmation, and says why a workflow stays', async () => {

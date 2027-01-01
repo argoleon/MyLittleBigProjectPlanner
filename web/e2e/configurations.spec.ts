@@ -88,6 +88,7 @@ const STATUS = (id: string, key: string, fr: string, en: string, category: strin
   portalLabelTranslations: {},
   category,
   isInitial,
+  layout: null as { x: number; y: number } | null,
   version: 1,
 });
 
@@ -278,6 +279,7 @@ async function mockConfigurations(page: Page) {
     ordered: unknown[];
     fields: unknown[];
     transitions: unknown[];
+    layouts: { statusId: string; x: number; y: number }[][];
     screens: unknown[];
   } = {
     created: [],
@@ -285,6 +287,7 @@ async function mockConfigurations(page: Page) {
     ordered: [],
     fields: [],
     transitions: [],
+    layouts: [],
     screens: [],
   };
   await page.route('**/api/v1/auth/session', (route) =>
@@ -316,6 +319,18 @@ async function mockConfigurations(page: Page) {
   await page.route(`**/api/v1/project-configs/transition-candidates*`, (route) =>
     route.fulfill({ json: [{ kind: 'group', id: 'g1', name: 'Quality', email: null }] }),
   );
+  await page.route(`**/api/v1/project-configs/*/workflows/*/layout`, (route) => {
+    const { statuses } = route.request().postDataJSON() as { statuses: { statusId: string; x: number; y: number }[] };
+    sent.layouts.push(statuses);
+    const at = (id: string) => statuses.find((s) => s.statusId === id);
+    return route.fulfill({
+      json: {
+        ...STANDARD,
+        statuses: STANDARD.statuses.map((s) => ({ ...s, layout: at(s.id) ? { x: at(s.id)!.x, y: at(s.id)!.y } : null })),
+        version: sent.layouts.length + 1,
+      },
+    });
+  });
   await page.route(`**/api/v1/project-configs/*/workflow-transitions/*`, (route) => {
     sent.transitions.push(route.request().postDataJSON());
     return route.fulfill({ json: STANDARD });
@@ -423,6 +438,63 @@ test('the rules of a field are set with the keyboard alone', async ({ page }) =>
       ],
     }),
   ]);
+});
+
+test('the diagram of a workflow is edited with the pointer, then with the keyboard alone', async ({ page }) => {
+  const sent = await mockConfigurations(page);
+  await page.goto(`/admin/configurations/${SOFTWARE.id}/workflows`);
+  const diagram = page.getByRole('group', { name: 'Diagram of Standard workflow' });
+  const review = diagram.getByRole('button', { name: /^Status In review/ });
+  const place = (x: number, y: number) => expect.objectContaining({ statusId: 's3', x, y });
+
+  // Dragged 60 px down: saved once dropped, on the grid, and no menu opens.
+  await review.scrollIntoViewIfNeeded();
+  await animationsDone(page);
+  const box = (await review.boundingBox())!;
+  const center = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(center.x, center.y);
+  await page.mouse.down();
+  await page.mouse.move(center.x + 30, center.y + 40, { steps: 4 });
+  await page.mouse.move(center.x, center.y + 60, { steps: 4 });
+  await page.mouse.up();
+  await expect.poll(() => sent.layouts.length).toBe(1);
+  expect(sent.layouts[0]).toContainEqual(place(560, 110));
+  await expect(page.getByRole('menu')).toHaveCount(0);
+
+  // From the handle of To do onto Done, out of sight: the diagram scrolls. The dialog knows both ends.
+  const todo = diagram.getByRole('button', { name: /^Status To do/ });
+  const done = diagram.getByRole('button', { name: /^Status Done/ });
+  await todo.hover();
+  const from = (await todo.boundingBox())!;
+  const visible = (await page.locator('app-workflow-graph .scroller').boundingBox())!;
+  await page.mouse.move(from.x + from.width, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(visible.x + visible.width - 20, from.y + from.height / 2, { steps: 8 });
+  await expect(done).toBeInViewport({ ratio: 1 });
+  const to = (await done.boundingBox())!;
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 4 });
+  await page.mouse.up();
+  const dialog = page.getByRole('dialog', { name: 'New transition' });
+  await expect(dialog.getByRole('combobox', { name: 'From' })).toHaveText('To do');
+  await expect(dialog.getByRole('combobox', { name: 'To', exact: true })).toHaveText('Done');
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe('');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+
+  // The same with the keyboard alone.
+  await review.focus();
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => sent.layouts.length).toBe(2);
+  expect(sent.layouts[1]).toContainEqual(place(540, 110));
+  await page.keyboard.press('Control+z');
+  await expect.poll(() => sent.layouts.length).toBe(3);
+  expect(sent.layouts[2]).toContainEqual(place(560, 110));
+  await expect(page.getByRole('status')).toHaveText('Last change undone.');
+  await review.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem', { name: 'Add a transition from here' }).press('Enter');
+  await expect(dialog.getByRole('combobox', { name: 'From' })).toHaveText('In review');
 });
 
 test('a transition is restricted to a role, requires a field and gets post-functions in order', async ({ page }) => {
@@ -601,7 +673,7 @@ for (const theme of ['light', 'dark'] as const) {
         expect(await accessibilityViolations(page), 'type panel').toEqual([]);
 
         await page.goto(`/admin/configurations/${SOFTWARE.id}/workflows`);
-        await expect(page.locator('app-workflow-graph g[data-category]')).toHaveCount(5);
+        await expect(page.locator('app-workflow-graph [data-category]')).toHaveCount(5);
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'workflows').toEqual([]);
         await page.locator('button.add-status').click();

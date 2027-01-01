@@ -170,6 +170,14 @@ Custom field values are stored in a JSONB column of the ticket, with a GIN index
 
 After the MVP: drag-and-drop graphical editor, advanced conditions, automations.
 
+**Graphical workflow editor (package P02)**
+
+- The diagram and the tables edit the same draft, with the same dialogs and the same checks at publication.
+- Statuses are moved by drag and drop, and linked by drawing a transition from one to another. Every action has a keyboard equivalent.
+- The place of each status belongs to the version of the configuration: it is published and copied with it. Without one, it is computed.
+- A problem that prevents publishing is shown on the status or the transition it concerns.
+- The last changes can be undone, except removals, which are confirmed.
+
 **Tickets**
 
 - Readable key `PROJ-123`, unique per tenant. It is kept as an alias if the ticket moves to another project.

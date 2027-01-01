@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT item_id, workflow_id, key, label AS \"label: Json<Labels>\",\n               portal_label AS \"portal_label: Json<Labels>\", category, is_initial, position, version\n        FROM workflow_status WHERE version_id = $1 ORDER BY position, key\n        ",
+  "query": "\n        SELECT item_id, workflow_id, key, label AS \"label: Json<Labels>\",\n               portal_label AS \"portal_label: Json<Labels>\", category, is_initial, layout_x, layout_y,\n               position, version\n        FROM workflow_status WHERE version_id = $1 ORDER BY position, key\n        ",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,28 @@
       },
       {
         "ordinal": 7,
+        "name": "layout_x",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_status",
+            "name": "layout_x"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "layout_y",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "workflow_status",
+            "name": "layout_y"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
         "name": "position",
         "type_info": "Int4",
         "origin": {
@@ -92,7 +114,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 10,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -116,9 +138,11 @@
       false,
       false,
       false,
+      true,
+      true,
       false,
       false
     ]
   },
-  "hash": "21a69453dbb86106d7147d46d727e2ede42394565c394e4dc1c119df0b2f83c2"
+  "hash": "1c57baac4203408ef78af841c945c0a6a977a83cb9a3bf7b5e759493704e88f9"
 }

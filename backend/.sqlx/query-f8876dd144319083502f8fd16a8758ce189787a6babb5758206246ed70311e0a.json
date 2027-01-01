@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO workflow_status\n            (id, tenant_id, version_id, item_id, workflow_id, key, label, portal_label, category, is_initial,\n             layout_x, layout_y, position)\n        SELECT uuidv7(), tenant_id, $2, item_id, workflow_id, key, label, portal_label, category, is_initial,\n               layout_x, layout_y, position\n        FROM workflow_status WHERE version_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f8876dd144319083502f8fd16a8758ce189787a6babb5758206246ed70311e0a"
+}

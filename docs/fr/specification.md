@@ -170,6 +170,14 @@ Les valeurs des champs personnalisés sont stockées dans une colonne JSONB du t
 
 Après le MVP : éditeur graphique par glisser-déposer, conditions avancées, automatisations.
 
+**Éditeur graphique de workflows (lot P02)**
+
+- Le diagramme et les tableaux modifient le même brouillon, avec les mêmes dialogues et les mêmes contrôles à la publication.
+- Les statuts se déplacent par glisser-déposer, et se relient en traçant une transition de l'un à l'autre. Chaque action a un équivalent au clavier.
+- La position de chaque statut appartient à la version de la configuration : elle est publiée et copiée avec elle. Sans position, elle est calculée.
+- Un problème qui empêche la publication s'affiche sur le statut ou la transition concernés.
+- Les dernières modifications peuvent être annulées, sauf les retraits, qui demandent une confirmation.
+
 **Tickets**
 
 - Clé lisible `PROJ-123`, unique par tenant. Elle est conservée comme alias si le ticket change de projet.

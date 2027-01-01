@@ -140,12 +140,23 @@ L’onglet **Champs** liste les champs système et les champs personnalisés. **
 
 ### Workflows
 
-L’onglet **Workflows** montre, pour chaque workflow, les types de ticket qui le suivent, une vue graphique en lecture seule, et les tableaux de ses statuts et de ses transitions.
+L’onglet **Workflows** montre, pour chaque workflow, les types de ticket qui le suivent, son diagramme, et les tableaux de ses statuts et de ses transitions. Le diagramme et les tableaux montrent le même brouillon : modifiez l’un ou l’autre.
 
 ![L’onglet Workflows d’une configuration de projet : le workflow standard avec son graphe, ses statuts et ses transitions](images/workflows.png)
 
 - **Ajouter un statut** : un libellé, une **Catégorie** (**À faire**, **En cours** ou **Terminé**, sur laquelle s’appuient boards, avancement et burndown), un **Libellé sur le portail** que voient les demandeurs, et s’il est le statut initial des nouveaux tickets.
 - **Ajouter une transition** : son nom, **De** (un statut, ou **Tous les statuts**) et **Vers**.
+
+Sur le diagramme :
+
+| Pour | À la souris ou au doigt | Au clavier |
+| --- | --- | --- |
+| Déplacer un statut | Le faire glisser | Le sélectionner avec Tab, puis les flèches (avec Maj, de plus grands pas) |
+| Relier deux statuts | Faire glisser le point à droite du premier sur l’autre | Entrée sur le statut, puis **Ajouter une transition depuis ce statut** |
+| Modifier ou retirer un statut ou une transition | Le sélectionner | Entrée |
+| Annuler la dernière modification | **Annuler** | Ctrl+Z |
+
+Les positions que vous donnez sont gardées avec le workflow, publiées et copiées avec lui ; **Disposition automatique** les recalcule. Un statut ou une transition qui pose problème est entouré en rouge. **Annuler** revient sur les modifications faites depuis que vous avez ouvert le workflow, tant que personne n’a changé la même chose. Un retrait demande une confirmation et ne peut pas être annulé, ni ce qui le précède.
 
 Chaque transition peut porter des règles :
 

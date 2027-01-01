@@ -1,3 +1,4 @@
+import { LiveAnnouncer } from '@angular/cdk/a11y';
 import { ComponentType } from '@angular/cdk/portal';
 import { Component, computed, inject, resource, signal } from '@angular/core';
 import { MatButtonModule } from '@angular/material/button';
@@ -5,7 +6,7 @@ import { MatDialog } from '@angular/material/dialog';
 import { MatIconModule } from '@angular/material/icon';
 import { MatProgressBarModule } from '@angular/material/progress-bar';
 import { MatTableModule } from '@angular/material/table';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
   Api,
   ConfirmDialog,
@@ -15,6 +16,7 @@ import {
   TranslatedPipe,
   Workflow,
   WorkflowList,
+  WorkflowPlacement,
   WorkflowProblem,
   WorkflowStatus,
   WorkflowTransition,
@@ -30,10 +32,13 @@ import {
   LocaleService,
   listWorkflows,
   resolveLabel,
+  updateWorkflowLayout,
+  updateWorkflowStatus,
+  updateWorkflowTransition,
 } from 'ui';
 
 import { ConfigContext } from './config-page';
-import { WorkflowGraph } from './workflow-graph';
+import { NewLink, WorkflowGraph } from './workflow-graph';
 import {
   StatusDialog,
   StatusDialogData,
@@ -44,12 +49,18 @@ import {
 } from './workflow-dialogs';
 import { chipCategory } from './workflow-layout';
 import { Summary, conditionNames, postFunctionSummaries } from './transition-rules';
+import { UndoStep, WorkflowChange, undoSteps } from './workflow-undo';
+
+/** Most changes kept to be undone. */
+const HISTORY = 50;
 
 /**
  * "Workflows" tab of a configuration (mockup 11, L04-US04): the workflows
  * with the issue types that follow them; for the one chosen, what keeps it
- * from being published, its read-only graph, and its statuses and
- * transitions in tables, edited in dialogs. Changes go to the draft.
+ * from being published, its diagram, edited in place (P02-US01), and its
+ * statuses and transitions in tables, edited in the same dialogs. Changes go
+ * to the draft; those made here can be undone, last first, until something
+ * is removed.
  */
 @Component({
   selector: 'app-workflows-tab',
@@ -61,6 +72,8 @@ export class WorkflowsTab {
   private readonly api = inject(Api);
   private readonly dialog = inject(MatDialog);
   private readonly locale = inject(LocaleService);
+  private readonly announcer = inject(LiveAnnouncer);
+  private readonly transloco = inject(TranslocoService);
   protected readonly context = inject(ConfigContext);
 
   protected readonly statusColumns = ['label', 'key', 'category', 'portal', 'actions'];
@@ -101,8 +114,13 @@ export class WorkflowsTab {
   protected readonly selected = computed(() => this.items().find((w) => w.id === this.chosen()) ?? this.items()[0] ?? null);
   protected readonly notice = signal<{ ok: boolean; key: string; params?: Record<string, string> } | null>(null);
   protected readonly chipCategory = chipCategory;
+  /** What was changed here in the workflow shown, the last one last. */
+  protected readonly history = signal<readonly WorkflowChange[]>([]);
+  /** Saves of the diagram, one after the other: each needs the version the former left. */
+  private saving: Promise<void> = Promise.resolve();
 
   protected choose(workflow: Workflow): void {
+    if (workflow.id !== this.selected()?.id) this.history.set([]);
     this.chosen.set(workflow.id);
   }
 
@@ -166,11 +184,12 @@ export class WorkflowsTab {
     this.open(StatusDialog, data, 'config.workflows.status.saved');
   }
 
-  protected editTransition(workflow: Workflow, transition?: WorkflowTransition): void {
+  protected editTransition(workflow: Workflow, transition?: WorkflowTransition, link?: NewLink): void {
     const data: TransitionDialogData = {
       configId: this.configId()!,
       workflow,
       transition,
+      link,
       fields: this.fields(),
       references: this.references(),
       screens: this.transitionScreens(),
@@ -201,6 +220,103 @@ export class WorkflowsTab {
     );
   }
 
+  /** Keeps the places of the statuses on the diagram; none: computed ones again. */
+  protected savePlaces(workflow: Workflow, statuses: WorkflowPlacement[]): void {
+    this.enqueue(async () => {
+      const before = this.items().find((w) => w.id === workflow.id);
+      if (!before) return;
+      const after = await this.saveLayout(before, statuses);
+      this.replace(after);
+      this.remember(before, after);
+      void this.announcer.announce(this.transloco.translate('config.workflows.diagram.placed'));
+      await this.refreshConfig();
+    });
+  }
+
+  /** Undoes the last change made here, unless someone changed the same thing since. */
+  protected undoLast(workflow: Workflow): void {
+    this.enqueue(async () => {
+      const change = this.history().at(-1);
+      const current = this.items().find((w) => w.id === workflow.id);
+      if (!change || !current || change.after.id !== current.id) return;
+      const steps = undoSteps(change, current);
+      if (!steps) {
+        this.history.set([]);
+        this.notice.set({ ok: false, key: 'config.workflows.diagram.undoStale' });
+        this.workflows.reload();
+        return;
+      }
+      let now = current;
+      for (const step of steps) now = await this.apply(step, now);
+      this.history.update((history) => history.slice(0, -1));
+      this.notice.set({ ok: true, key: 'config.workflows.diagram.undone' });
+      this.replace(now);
+      // What a removal leaves, its problems above all, comes from the API.
+      this.workflows.reload();
+      await this.refreshConfig();
+    });
+  }
+
+  /** Does `step` on `now`; the workflow it leaves. */
+  private async apply(step: UndoStep, now: Workflow): Promise<Workflow> {
+    const id = this.configId()!;
+    const etag = (items: readonly { id: string; version: number }[], item: string) => `"${items.find((i) => i.id === item)?.version}"`;
+    switch (step.kind) {
+      case 'removeTransition':
+        await this.api.invoke(deleteWorkflowTransition, { id, transitionId: step.id, 'If-Match': etag(now.transitions, step.id) });
+        return { ...now, transitions: now.transitions.filter((t) => t.id !== step.id) };
+      case 'removeStatus':
+        await this.api.invoke(deleteWorkflowStatus, { id, statusId: step.id, 'If-Match': etag(now.statuses, step.id) });
+        return { ...now, statuses: now.statuses.filter((s) => s.id !== step.id) };
+      case 'saveStatus': {
+        const { labelTranslations, portalLabelTranslations, category, isInitial } = step.status;
+        return this.api.invoke(updateWorkflowStatus, {
+          id,
+          statusId: step.status.id,
+          'If-Match': etag(now.statuses, step.status.id),
+          body: { labelTranslations, portalLabelTranslations, category, isInitial },
+        });
+      }
+      case 'saveTransition': {
+        const { nameTranslations, fromId, toId, rules } = step.transition;
+        return this.api.invoke(updateWorkflowTransition, {
+          id,
+          transitionId: step.transition.id,
+          'If-Match': etag(now.transitions, step.transition.id),
+          body: { nameTranslations, fromId, toId, rules },
+        });
+      }
+      case 'layout':
+        return this.saveLayout(now, step.placements);
+    }
+  }
+
+  private saveLayout(workflow: Workflow, statuses: WorkflowPlacement[]): Promise<Workflow> {
+    return this.api.invoke(updateWorkflowLayout, {
+      id: this.configId()!,
+      workflowId: workflow.id,
+      'If-Match': `"${workflow.version}"`,
+      body: { statuses },
+    });
+  }
+
+  /** Runs `save` after the saves before it; if it fails, says why and shows the workflow as it is. */
+  private enqueue(save: () => Promise<void>): void {
+    this.saving = this.saving.then(save).catch((error: unknown) => {
+      this.history.set([]);
+      this.fail(error);
+      this.workflows.reload();
+    });
+  }
+
+  private remember(before: Workflow | undefined, after: Workflow): void {
+    if (before && after.id === this.selected()?.id) this.history.update((history) => [...history, { before, after }].slice(-HISTORY));
+  }
+
+  private fail(error: unknown): void {
+    this.notice.set({ ok: false, key: isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown') });
+  }
+
   private open<C, D>(
     component: ComponentType<C>,
     data: D,
@@ -212,9 +328,12 @@ export class WorkflowsTab {
       .afterClosed()
       .subscribe(async (saved) => {
         if (!saved) return;
+        const before = this.items().find((w) => w.id === saved.id);
+        if (saved.id !== this.selected()?.id) this.history.set([]);
         this.chosen.set(saved.id);
         this.notice.set({ ok: true, key: noticeKey, params: { name: resolveLabel(saved.labelTranslations, this.locale.language()) } });
         this.replace(saved);
+        this.remember(before, saved);
         if (options.reload) this.workflows.reload();
         await this.refreshConfig();
       });
@@ -244,12 +363,14 @@ export class WorkflowsTab {
         if (!confirmed) return;
         try {
           await remove();
+          // It does not come back the same: nothing before it can be undone.
+          this.history.set([]);
           this.notice.set({ ok: true, key: `${base}done`, params: { name } });
           this.workflows.reload();
           this.types.reload();
           await this.refreshConfig();
         } catch (error) {
-          this.notice.set({ ok: false, key: isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown') });
+          this.fail(error);
         }
       });
   }

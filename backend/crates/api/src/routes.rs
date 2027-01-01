@@ -477,6 +477,7 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(transition_rules::candidates))
         .routes(routes!(workflows::list, workflows::create))
         .routes(routes!(workflows::update, workflows::delete))
+        .routes(routes!(workflows::update_layout))
         .routes(routes!(workflows::create_status))
         .routes(routes!(workflows::update_status, workflows::delete_status))
         .routes(routes!(workflows::create_transition))

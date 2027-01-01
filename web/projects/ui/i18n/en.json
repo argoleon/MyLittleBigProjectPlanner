@@ -1661,9 +1661,31 @@
       "noType": "No type follows it",
       "toFix": "To fix before publishing",
       "add": "New workflow",
-      "readOnlyGraph": "Read-only graph",
       "renameOf": "Rename {{name}}",
-      "graph": "Graph of {{name}}; the statuses and transitions tables below describe it.",
+      "graph": "Diagram of {{name}}",
+      "diagram": {
+        "newStatus": "New status",
+        "newTransition": "New transition",
+        "undo": "Undo",
+        "automatic": "Automatic layout",
+        "help": "Drag a status to move it, or use the arrow keys (Shift for larger steps). Drag the dot on its right onto another status to link them. Select a status or a transition to change or remove it.",
+        "drag": "Drag onto another status to add a transition",
+        "status": "Status {{name}}, {{category}}{{initial}}{{problem}}",
+        "initial": ", initial",
+        "transition": "Transition {{name}}, from {{from}} to {{to}}{{problem}}",
+        "problems": {
+          "unreachable": ", nothing leads to it",
+          "duplicate_transition": ", repeats another transition"
+        },
+        "editStatus": "Change the status",
+        "linkFrom": "Add a transition from here",
+        "removeStatus": "Remove the status",
+        "editTransition": "Change the transition",
+        "removeTransition": "Remove the transition",
+        "placed": "Layout saved in the draft.",
+        "undone": "Last change undone.",
+        "undoStale": "This change can no longer be undone: the workflow changed since."
+      },
       "problemsTitle": "This workflow cannot be published yet:",
       "problems": {
         "no_status": "it has no status.",
