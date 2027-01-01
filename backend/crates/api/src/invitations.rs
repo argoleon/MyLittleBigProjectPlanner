@@ -12,7 +12,9 @@
 use axum::extract::State;
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{AppendHeaders, IntoResponse, Response};
-use domain::account::{MAX_SIGN_INS_PER_IP, SIGN_IN_WINDOW, validate_display_name, validate_password};
+use domain::account::{
+    AccountType, MAX_SIGN_INS_PER_IP, SIGN_IN_WINDOW, validate_display_name, validate_password,
+};
 use domain::auth_policy::{PasswordSignIn, password_allowed};
 use domain::members::{Access, INVITATION_LIFETIME, InvitationInput, InvitationStatus, validate_invitation};
 use domain::mfa::stage_after_password;
@@ -148,8 +150,41 @@ fn conflict_problem(conflict: WriteConflict) -> Problem {
     }
 }
 
-fn expiry() -> OffsetDateTime {
+pub(crate) fn expiry() -> OffsetDateTime {
     OffsetDateTime::now_utc() + INVITATION_LIFETIME
+}
+
+/// The tenant an invitation leads to.
+pub(crate) struct InvitingTenant<'a> {
+    pub slug: &'a str,
+    pub name: String,
+    /// Language of the email: nobody knows the invitee's yet.
+    pub locale: String,
+}
+
+/// The email of an invitation to `tenant`, with its link.
+pub(crate) fn invitation_email(
+    state: &AppState,
+    to: String,
+    account_type: AccountType,
+    inviter_name: String,
+    tenant: InvitingTenant<'_>,
+    token: &str,
+) -> EmailJob {
+    EmailJob {
+        to,
+        locale: tenant.locale,
+        message: EmailMessage::Invitation {
+            inviter_name,
+            tenant_name: tenant.name,
+            link: format!(
+                "{}/accept-invitation?token={token}",
+                state.auth.public_url().for_tenant(tenant.slug)
+            ),
+            valid_days: INVITATION_LIFETIME.as_secs() / 86_400,
+            external: !account_type.reaches_internal_app(),
+        },
+    }
 }
 
 /// Queues the invitation email of `invitation`, with its new `token`.
@@ -159,24 +194,21 @@ async fn send(
     invitation: &Invitation,
     token: &str,
 ) -> Result<(), Problem> {
-    let tenant_name = sqlx::query_scalar!("SELECT name FROM tenant")
+    let name = sqlx::query_scalar!("SELECT name FROM tenant")
         .fetch_one(&mut **tx)
         .await?;
-    let email_job = EmailJob {
-        to: invitation.email.clone(),
-        // Nobody knows the invitee's language yet.
-        locale: tx.default_locale().to_owned(),
-        message: EmailMessage::Invitation {
-            inviter_name: tx.member().display_name.clone(),
-            tenant_name,
-            link: format!(
-                "{}/accept-invitation?token={token}",
-                state.auth.public_url().for_tenant(tx.slug())
-            ),
-            valid_days: INVITATION_LIFETIME.as_secs() / 86_400,
-            external: !invitation.account_type.reaches_internal_app(),
+    let email_job = invitation_email(
+        state,
+        invitation.email.clone(),
+        invitation.account_type,
+        tx.member().display_name.clone(),
+        InvitingTenant {
+            slug: tx.slug(),
+            name,
+            locale: tx.default_locale().to_owned(),
         },
-    };
+        token,
+    );
     let payload = serde_json::to_value(&email_job).map_err(|e| Problem::internal(&e))?;
     infra::jobs::enqueue(tx, EMAIL_JOB, &payload).await?;
     Ok(())
@@ -640,12 +672,13 @@ pub async fn accept(
         .sessions
         .create_staged(account_id, tx.tenant_id(), stage)
         .await?;
+    let session = SessionView::load(&mut tx, &member, &opened.session).await?;
     tx.commit().await?;
     Ok((
         AppendHeaders(auth.session_cookies(&opened.token, &opened.session)?),
         ApiJson(InvitationAccepted {
             account_type,
-            session: Some(SessionView::new(&member, &opened.session)),
+            session: Some(session),
             sso_required: false,
         }),
     )

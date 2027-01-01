@@ -87,7 +87,7 @@ A tenant is an isolated organization; a user account is global and can belong to
 
 | Level | Role |
 | --- | --- |
-| Platform | Super admin: creates, exports and deletes tenants, erases a global account, supervision |
+| Platform | Super admin: creates, configures (settings, quotas), exports and deletes tenants, invites the first admin of a tenant that has none, erases a global account, from the application's **Platform** screens; supervision |
 | Tenant | Tenant admin: members, roles, configurations, portals, themes, authentication policy, export of the tenant |
 | Tenant | Configuration admin: workflows, types and fields, without member management |
 | Tenant | Resource manager: resources, teams, capacities, calendars and absences, without member management |

@@ -1,0 +1,54 @@
+<p class="intro">{{ 'platform.accounts.intro' | transloco }}</p>
+<form class="search" role="search" (submit)="$event.preventDefault(); find()" novalidate>
+  <mat-form-field appearance="outline" class="email">
+    <mat-label>{{ 'platform.accounts.email' | transloco }}</mat-label>
+    <input matInput type="email" [formControl]="email" autocomplete="off" required />
+    <mat-error>{{ (email.hasError('email') ? 'errors.field.email' : 'errors.field.required') | transloco }}</mat-error>
+  </mat-form-field>
+  <button matButton="filled" type="submit" class="find" [disabled]="searching()">
+    <mat-icon aria-hidden="true">search</mat-icon>
+    {{ 'platform.accounts.find' | transloco }}
+  </button>
+</form>
+
+@if (notice(); as notice) {
+  <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+    {{ notice.messageKey | transloco }}
+  </p>
+}
+
+@if (account(); as account) {
+  <section class="block" aria-labelledby="account-name">
+    <h2 class="block-title" id="account-name">{{ account.displayName }}</h2>
+    <p class="secondary">
+      {{ account.email }} · {{ 'platform.accounts.since' | transloco: { date: (account.createdAt | instant: { dateStyle: 'medium' }) } }}
+    </p>
+    <h3 class="subtitle">{{ 'platform.accounts.organizations' | transloco }}</h3>
+    @if (account.tenants.length === 0) {
+      <p class="secondary">{{ 'platform.accounts.noOrganization' | transloco }}</p>
+    } @else {
+      <ul class="tenants">
+        @for (tenant of account.tenants; track tenant.id) {
+          <li>
+            <span class="tenant">{{ tenant.name }}</span>
+            <ui-account-type-chip [type]="tenant.accountType" />
+            @if (tenant.accountType === 'internal') {
+              <span class="secondary">{{ 'shell.role.' + tenant.tenantRole | transloco }}</span>
+            }
+            @if (tenant.lastAdmin) {
+              <span class="last-admin">{{ 'platform.accounts.lastAdmin' | transloco }}</span>
+            }
+          </li>
+        }
+      </ul>
+    }
+    @if (refusal(); as key) {
+      <p class="refusal">{{ key | transloco }}</p>
+    } @else {
+      <button matButton="outlined" type="button" class="erase" (click)="erase(account)">
+        <mat-icon aria-hidden="true">delete</mat-icon>
+        {{ 'platform.accounts.erase' | transloco }}
+      </button>
+    }
+  </section>
+}

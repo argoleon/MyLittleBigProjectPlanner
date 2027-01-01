@@ -35,7 +35,7 @@ L’effacement anonymise le compte : son nom, son email, son mot de passe, ses p
 
 - **Par le membre**, dans Mon compte : avec son mot de passe, ou, pour un compte qui n’en a pas, après s’être connecté par son organisation moins de 10 minutes avant, et en tapant son email.
 - **Par un administrateur de l’organisation**, dans Administration › Membres : retire le membre de cette organisation seulement.
-- **Par le super administrateur de la plateforme**, pour un compte global : `POST /api/v1/platform/accounts/{id}/erasure`.
+- **Par le super administrateur de la plateforme**, pour un compte global : **Plateforme** › **Comptes**, le retrouver par son e-mail, puis **Effacer le compte** (`POST /api/v1/platform/accounts/{id}/erasure`). La recherche d’un compte est journalisée avec la cible de journal `audit`.
 
 Chaque effacement est journalisé avec la cible de journal `audit`.
 

@@ -387,6 +387,9 @@ pub struct SessionView {
     account: AccountView,
     /// Only a `complete` session reaches the application.
     stage: SessionStageView,
+    /// May administer the platform (`/api/v1/platform`): a platform super
+    /// admin signed in with their password.
+    platform_admin: bool,
     /// To send in `X-CSRF-Token` on every state-changing request.
     csrf_token: String,
     /// The session ends at this time at the latest, or earlier when unused.
@@ -395,8 +398,13 @@ pub struct SessionView {
 }
 
 impl SessionView {
-    pub(crate) fn new(member: &Member, session: &Session) -> Self {
-        Self {
+    pub(crate) async fn load(
+        conn: &mut infra::sqlx::PgConnection,
+        member: &Member,
+        session: &Session,
+    ) -> Result<Self, infra::sqlx::Error> {
+        Ok(Self {
+            platform_admin: crate::platform::administers(conn, session).await?,
             account: AccountView {
                 id: member.account_id,
                 email: member.email.clone(),
@@ -407,7 +415,7 @@ impl SessionView {
             stage: session.stage.into(),
             csrf_token: session.csrf_token.clone(),
             expires_at: session.expires_at,
-        }
+        })
     }
 }
 
@@ -680,11 +688,12 @@ pub async fn sign_in(
         &opened.token,
     )
     .await?;
+    let view = SessionView::load(&mut tx, &member, &opened.session).await?;
     tx.commit().await?;
     tracing::info!(account = %member.account_id, stage = stage.as_str(), "password accepted");
     Ok((
         AppendHeaders(auth.session_cookies(&opened.token, &opened.session)?),
-        ApiJson(SessionView::new(&member, &opened.session)),
+        ApiJson(view),
     )
         .into_response())
 }
@@ -729,8 +738,9 @@ pub async fn sign_out(State(state): State<AppState>, tx: StagedTenantTx) -> Resu
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
     )
 )]
-pub async fn current_session(tx: StagedTenantTx) -> Result<ApiJson<SessionView>, Problem> {
-    Ok(ApiJson(SessionView::new(tx.member(), tx.session()?)))
+pub async fn current_session(mut tx: StagedTenantTx) -> Result<ApiJson<SessionView>, Problem> {
+    let (member, session) = (tx.member().clone(), tx.session()?.clone());
+    Ok(ApiJson(SessionView::load(&mut tx, &member, &session).await?))
 }
 
 /// Sends a password reset link.
@@ -903,11 +913,12 @@ pub async fn verify_sign_in(
     check_code(auth, &mut tx, account, &body.code, Accept::Enabled).await?;
     let (token, session) = complete_session(auth, &tx).await?;
     let member = tx.member().clone();
+    let view = SessionView::load(&mut tx, &member, &session).await?;
     tx.0.commit().await?;
     tracing::info!(account = %account, "signed in with two-step verification");
     Ok((
         AppendHeaders(auth.session_cookies(&token, &session)?),
-        ApiJson(SessionView::new(&member, &session)),
+        ApiJson(view),
     )
         .into_response())
 }

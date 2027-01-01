@@ -48,7 +48,8 @@
     "portfolios": "Portefeuilles",
     "portals": "Portails",
     "dashboards": "Tableaux de bord",
-    "administration": "Administration"
+    "administration": "Administration",
+    "platform": "Plateforme"
   },
   "home": {
     "selector": "Tableau de bord affiché",
@@ -614,7 +615,8 @@
       "not_found": "Cette organisation est introuvable.",
       "slug_taken": "Une autre organisation utilise déjà cet identifiant.",
       "confirmation_mismatch": "Saisissez l’identifiant de l’organisation pour confirmer sa suppression.",
-      "delete_current": "Vous ne pouvez pas supprimer l’organisation sur laquelle vous êtes connecté."
+      "delete_current": "Vous ne pouvez pas supprimer l’organisation sur laquelle vous êtes connecté.",
+      "has_admin": "Cette organisation a un admin, qui gère ses membres."
     },
     "reference_item": {
       "code_taken": "Ce code est déjà utilisé."
@@ -4774,6 +4776,112 @@
       "isDefault": "Par défaut",
       "empty": "Aucun thème pour l’instant",
       "emptyHint": "Créez un thème aux couleurs de votre organisation."
+    }
+  },
+  "platform": {
+    "tabs": {
+      "label": "Sections de l’administration de la plateforme",
+      "organizations": "Organisations",
+      "accounts": "Comptes"
+    },
+    "status": {
+      "active": "Active",
+      "deleting": "Suppression en cours"
+    },
+    "organizations": {
+      "search": "Rechercher par nom ou identifiant",
+      "new": "Nouvelle organisation",
+      "loading": "Chargement des organisations…",
+      "empty": "Aucune organisation trouvée",
+      "emptyHint": "Essayez un autre nom ou identifiant.",
+      "caption": "Organisations de la plateforme",
+      "columns": {
+        "name": "Organisation",
+        "status": "État",
+        "storage": "Quota de stockage",
+        "rate": "Requêtes API par minute",
+        "created": "Créée le"
+      },
+      "unlimited": "Illimité",
+      "default": "Par défaut",
+      "more": "Afficher la suite"
+    },
+    "organization": {
+      "breadcrumb": "Fil d’Ariane",
+      "new": "Nouvelle organisation",
+      "loading": "Chargement de l’organisation…",
+      "deleting": "Cette organisation est en cours de suppression. Elle n’est plus accessible et disparaîtra de la liste une fois toutes ses données supprimées.",
+      "identity": "Organisation",
+      "name": "Nom",
+      "address": "Adresse",
+      "slug": "Identifiant",
+      "slugHint": "Utilisé dans l’adresse de l’organisation. Il ne peut pas être changé ensuite.",
+      "slugFormat": "Lettres minuscules, chiffres et tirets seulement, sans tiret au début ni à la fin.",
+      "language": "Langue par défaut",
+      "languageHint": "Langue des nouveaux membres tant qu’ils n’ont pas choisi la leur.",
+      "timeZone": "Fuseau horaire",
+      "firstAdmin": "Une fois l’organisation créée, vous invitez son premier admin par e-mail.",
+      "quotas": "Quotas",
+      "storage": "Stockage des pièces jointes",
+      "gigabytes": "Go",
+      "storageHint": "Laissez vide pour ne pas limiter.",
+      "rate": "Requêtes API par minute",
+      "rateHint": "Pour tous les jetons de l’organisation ensemble. Laissez vide pour la valeur par défaut de la plateforme.",
+      "workload": "Charge",
+      "create": "Créer l’organisation",
+      "save": "Enregistrer",
+      "saved": "L’organisation a été enregistrée.",
+      "export": "Export",
+      "delete": "Suppression",
+      "deleteHint": "Supprime l’organisation avec toutes ses données. Exportez-la d’abord si vous devez garder ses données.",
+      "deleteAction": "Supprimer l’organisation"
+    },
+    "delete": {
+      "title": "Supprimer {{ name }} ?",
+      "data": "Toutes ses données sont supprimées : projets, tickets, pièces jointes, charge, temps saisis, portails et réglages.",
+      "accounts": "Les comptes qui n’appartiennent à aucune autre organisation sont supprimés aussi.",
+      "address": "Son adresse {{ url }} cesse aussitôt de fonctionner.",
+      "exports": "Ses exports sont supprimés : téléchargez d’abord le dernier si vous en avez besoin.",
+      "irreversible": "C’est définitif.",
+      "confirmation": "Saisissez {{ name }} pour confirmer",
+      "mismatch": "Ce n’est pas le nom de l’organisation.",
+      "submit": "Supprimer définitivement"
+    },
+    "accounts": {
+      "intro": "Retrouvez un compte par son e-mail pour l’effacer, quand la personne le demande (RGPD). Pour retirer quelqu’un d’une seule organisation, ses admins passent par Administration › Membres.",
+      "email": "E-mail du compte",
+      "find": "Rechercher",
+      "notFound": "Aucun compte n’a cet e-mail.",
+      "since": "compte créé le {{ date }}",
+      "organizations": "Organisations",
+      "noOrganization": "Ce compte n’appartient à aucune organisation.",
+      "lastAdmin": "Seul admin actif",
+      "isPlatformAdmin": "Ce compte administre la plateforme : il ne peut pas être effacé tant qu’il a ce rôle.",
+      "isLastAdmin": "Ce compte est le seul admin actif d’une organisation : un autre doit y être nommé avant de pouvoir l’effacer.",
+      "erase": "Effacer le compte",
+      "erased": "Le compte a été effacé."
+    },
+    "erase": {
+      "title": "Effacer le compte de {{ name }} ?",
+      "intro": "Le compte est effacé dans toutes ses organisations :",
+      "removed": "son nom, son e-mail, son mot de passe et ses préférences sont supprimés ;",
+      "pseudonym": "la personne apparaît partout comme « Utilisateur supprimé n° N », historique compris ;",
+      "kept": "le contenu qu’elle a créé est conservé, sauf ses commentaires si vous le demandez ;",
+      "signedOut": "toutes ses sessions sont fermées.",
+      "mismatch": "Ce n’est pas l’e-mail du compte.",
+      "purgeComments": "Supprimer aussi ses commentaires",
+      "submit": "Effacer définitivement"
+    },
+    "firstAdmin": {
+      "title": "Premier admin",
+      "hint": "Cette organisation n’a pas encore d’admin. Invitez-en un par e-mail : cette personne choisit son mot de passe, puis gère les membres.",
+      "email": "E-mail de l’admin",
+      "send": "Envoyer l’invitation",
+      "sendAgain": "Envoyer une nouvelle invitation",
+      "pending": "{{email}} a reçu une invitation. Le lien est valable jusqu’au {{date}}.",
+      "expired": "L’invitation de {{email}} a expiré le {{date}}.",
+      "replaces": "Une nouvelle invitation remplace celle-ci : le lien précédent ne fonctionne plus. Vous pouvez aussi changer l’adresse.",
+      "sent": "L’invitation a été envoyée à {{email}}."
     }
   }
 }

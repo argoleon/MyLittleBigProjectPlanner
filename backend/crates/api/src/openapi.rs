@@ -366,6 +366,7 @@ mod tests {
             ("POST", "/api/v1/auth/sign-out"),
             ("GET", "/api/v1/platform/tenants"),
             ("POST", "/api/v1/platform/tenants/{id}/exports"),
+            ("POST", "/api/v1/platform/tenants/{id}/first-admin"),
             ("POST", "/api/v1/tenant/exports"),
             ("GET", "/api/v1/tenant/exports/{id}/file"),
             ("POST", "/api/v1/tenant/members/{accountId}/erasure"),

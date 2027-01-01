@@ -6,9 +6,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ### Added
 
+- **Administration** › **Export**: organization admins export all the data (JSON) and files of their organization in one archive, without any secret, kept 7 days. The platform super admin does it for any organization.
+- **Platform**: the platform super admin manages the organizations (search, creation, invitation of the first admin, settings and quotas, export, deletion) and erases an account found by its email, without calling the API by hand.
 - **Home** shows the dashboard of your choice, one of yours or shared with you; with none chosen, it creates one with your tickets in one step.
 - The workload heatmap and the team workload gadget update on their own, within seconds, when someone changes an assignment, an absence, a capacity, a calendar or a recurring task.
-- **Administration** › **Export**: organization admins export all the data (JSON) and files of their organization in one archive, without any secret, kept 7 days. The platform super admin does it for any organization through `/api/v1/platform/tenants/{id}/exports`.
 
 ### Fixed
 

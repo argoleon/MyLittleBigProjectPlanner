@@ -528,6 +528,8 @@ fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     .routes(routes!(sso::callback))
     .routes(routes!(platform::list, platform::create))
     .routes(routes!(platform::read, platform::update, platform::delete))
+    .routes(routes!(platform::read_first_admin, platform::invite_first_admin))
+    .routes(routes!(platform::look_up_account))
     .routes(routes!(
         tenant_exports::platform_list,
         tenant_exports::platform_create

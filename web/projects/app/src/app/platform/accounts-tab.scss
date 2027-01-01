@@ -1,0 +1,83 @@
+@use '../admin/admin-shared';
+
+.intro {
+  max-width: 720px;
+  margin: 0 0 var(--app-space-4);
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+}
+
+.email {
+  width: 360px;
+  max-width: 100%;
+}
+
+.find {
+  margin-top: var(--app-space-2);
+}
+
+.block {
+  max-width: 720px;
+  padding: var(--app-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.block-title {
+  margin: 0;
+  font: var(--mat-sys-title-medium);
+}
+
+.secondary {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.subtitle {
+  margin: var(--app-space-4) 0 var(--app-space-2);
+  font: var(--mat-sys-title-small);
+}
+
+.tenants {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--app-space-2);
+    padding: var(--app-space-1) 0;
+  }
+}
+
+.tenant {
+  font: var(--mat-sys-body-large);
+}
+
+.last-admin,
+.refusal {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-error);
+}
+
+.refusal {
+  margin: var(--app-space-4) 0 0;
+}
+
+.erase {
+  --mat-button-outlined-label-text-color: var(--mat-sys-error);
+
+  margin-top: var(--app-space-4);
+}

@@ -181,18 +181,25 @@ impl TenantExporter {
         }
         if let Some(requester) = repo::requester(&mut tx, claimed.id).await? {
             let tenant = repo::current(&mut tx, claimed.id).await?;
+            // Its page: the organization's administration, or the platform's
+            // on a tenant where that super admin signs in.
+            let page = if tenant.by_platform {
+                repo::platform_slug(&mut tx, claimed.id)
+                    .await?
+                    .map(|slug| (slug, format!("/platform/organizations/{}", claimed.tenant_id)))
+            } else {
+                Some((tenant.slug, "/admin/export".to_owned()))
+            };
             let email = EmailJob {
                 to: requester.email,
                 locale: requester.locale,
                 message: EmailMessage::TenantExportReady {
                     tenant_name: tenant.name,
-                    // The page of the organization's admins; a platform
-                    // super admin may not be a member of it.
                     link: self
                         .public_url
                         .as_ref()
-                        .filter(|_| !tenant.by_platform)
-                        .map(|url| format!("{}/admin/export", url.replace("{tenant}", &tenant.slug))),
+                        .zip(page)
+                        .map(|(url, (slug, path))| format!("{}{path}", url.replace("{tenant}", &slug))),
                     valid_days: i64::from(KEPT_DAYS),
                 },
             };

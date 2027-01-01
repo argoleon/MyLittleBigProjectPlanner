@@ -79,7 +79,11 @@
   "elsewhere": {
     "app": {
       "sign-in/verify": "mfa.spec.ts (a session at the two-step verification stage, mocked)",
-      "sign-in/enroll": "mfa.spec.ts (a session at the enrollment stage, mocked)"
+      "sign-in/enroll": "mfa.spec.ts (a session at the enrollment stage, mocked)",
+      "platform/organizations": "platform.spec.ts (a platform super admin, mocked)",
+      "platform/organizations/new": "platform.spec.ts (a platform super admin, mocked)",
+      "platform/organizations/:id": "platform.spec.ts (a platform super admin, mocked)",
+      "platform/accounts": "platform.spec.ts (a platform super admin, mocked)"
     },
     "portal": {}
   }

@@ -1,0 +1,114 @@
+@use '../admin/admin-shared';
+
+.eyebrow {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+
+  a {
+    color: inherit;
+  }
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-3);
+  margin: var(--app-space-1) 0 var(--app-space-4);
+}
+
+.title {
+  margin: 0;
+  font: var(--mat-sys-headline-medium);
+}
+
+.message.warning {
+  max-width: 880px;
+  background: var(--mat-sys-surface-container-high);
+  color: var(--mat-sys-on-surface);
+}
+
+.settings {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-4);
+}
+
+.settings,
+.block {
+  max-width: 880px;
+}
+
+.block {
+  box-sizing: border-box;
+  padding: var(--app-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.settings + .block,
+.block + .block {
+  margin-top: var(--app-space-4);
+}
+
+.settings .block {
+  margin-top: 0;
+}
+
+.block-title {
+  margin: 0 0 var(--app-space-3);
+  font: var(--mat-sys-title-medium);
+}
+
+.fields {
+  display: grid;
+  align-items: start;
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
+  gap: var(--app-space-4) var(--app-space-3);
+}
+
+.address {
+  margin: 0;
+  overflow-wrap: anywhere;
+  font: var(--mat-sys-body-large);
+}
+
+.address-label {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.hint {
+  margin: var(--app-space-3) 0 var(--app-space-3);
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.tolerance {
+  width: 220px;
+  margin-top: var(--app-space-3);
+}
+
+.choice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--app-space-2);
+}
+
+.choice-label {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.actions {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.delete {
+  --mat-button-outlined-label-text-color: var(--mat-sys-error);
+}

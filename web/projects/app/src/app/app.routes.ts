@@ -3,6 +3,7 @@ import { authGuard, signedOutGuard, stageGuard } from 'ui';
 
 import { adminHomeGuard } from './admin/admin-tabs';
 import { MainLayout } from './layout/main-layout';
+import { platformAdminGuard } from './platform/platform';
 import { tenantAdminGuard } from './portals/portals';
 
 /**
@@ -272,6 +273,36 @@ export const routes: Routes = [
             path: 'archiving',
             title: 'hierarchy.settings.archiving',
             loadComponent: () => import('./hierarchy/node-archiving-tab').then((m) => m.NodeArchivingTab),
+          },
+        ],
+      },
+      {
+        path: 'platform/organizations/new',
+        title: 'platform.organization.new',
+        canActivate: [platformAdminGuard],
+        loadComponent: () => import('./platform/organization-page').then((m) => m.OrganizationPage),
+      },
+      {
+        path: 'platform/organizations/:id',
+        title: 'platform.tabs.organizations',
+        canActivate: [platformAdminGuard],
+        loadComponent: () => import('./platform/organization-page').then((m) => m.OrganizationPage),
+      },
+      {
+        path: 'platform',
+        canActivate: [platformAdminGuard],
+        loadComponent: () => import('./platform/platform-page').then((m) => m.PlatformPage),
+        children: [
+          { path: '', pathMatch: 'full', redirectTo: 'organizations' },
+          {
+            path: 'organizations',
+            title: 'platform.tabs.organizations',
+            loadComponent: () => import('./platform/organizations-tab').then((m) => m.OrganizationsTab),
+          },
+          {
+            path: 'accounts',
+            title: 'platform.tabs.accounts',
+            loadComponent: () => import('./platform/accounts-tab').then((m) => m.AccountsTab),
           },
         ],
       },

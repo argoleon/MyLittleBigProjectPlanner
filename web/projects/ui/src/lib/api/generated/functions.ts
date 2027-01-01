@@ -549,6 +549,8 @@ export type { ListSeriesOccurrences$Params as ListSeriesOccurrences$Params } fro
 export { listSeriesOccurrences as listSeriesOccurrences } from './fn/recurring-series/list-series-occurrences';
 export type { ListResourceRecurringSeries$Params as ListResourceRecurringSeries$Params } from './fn/recurring-series/list-resource-recurring-series';
 export { listResourceRecurringSeries as listResourceRecurringSeries } from './fn/recurring-series/list-resource-recurring-series';
+export type { LookUpAccount$Params as LookUpAccount$Params } from './fn/platform/look-up-account';
+export { lookUpAccount as lookUpAccount } from './fn/platform/look-up-account';
 export type { EraseAccount$Params as EraseAccount$Params } from './fn/platform/erase-account';
 export { eraseAccount as eraseAccount } from './fn/platform/erase-account';
 export type { ListTenants$Params as ListTenants$Params } from './fn/platform/list-tenants';
@@ -569,6 +571,10 @@ export type { GetPlatformTenantExport$Params as GetPlatformTenantExport$Params }
 export { getPlatformTenantExport as getPlatformTenantExport } from './fn/platform/get-platform-tenant-export';
 export type { DownloadPlatformTenantExport$Params as DownloadPlatformTenantExport$Params } from './fn/platform/download-platform-tenant-export';
 export { downloadPlatformTenantExport as downloadPlatformTenantExport } from './fn/platform/download-platform-tenant-export';
+export type { GetFirstAdmin$Params as GetFirstAdmin$Params } from './fn/platform/get-first-admin';
+export { getFirstAdmin as getFirstAdmin } from './fn/platform/get-first-admin';
+export type { InviteFirstAdmin$Params as InviteFirstAdmin$Params } from './fn/platform/invite-first-admin';
+export { inviteFirstAdmin as inviteFirstAdmin } from './fn/platform/invite-first-admin';
 export type { GetPortalSite$Params as GetPortalSite$Params } from './fn/portals/get-portal-site';
 export { getPortalSite as getPortalSite } from './fn/portals/get-portal-site';
 export type { SubmitAnonymousPortalRequest$Params as SubmitAnonymousPortalRequest$Params } from './fn/portals/submit-anonymous-portal-request';

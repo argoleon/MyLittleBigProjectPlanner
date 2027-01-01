@@ -33,6 +33,7 @@ export const SESSION = {
     tenantRole: 'member',
   },
   stage: 'complete',
+  platformAdmin: false,
   csrfToken: 'csrf-token',
   expiresAt: '2026-11-17T09:00:00Z',
 };

@@ -63,6 +63,7 @@ Each backup code works once, in place of a code from the app, for example if you
 | **Portals** | The request portals, for organization admins ([Request portals](portals.md)) |
 | **Dashboards** | Your dashboards and those shared with you ([Dashboards](dashboards.md)) |
 | **Administration** | The organization's settings, for administrators ([Administration](administration.md)) |
+| **Platform** | The organizations and accounts of the installation, for its super admin only ([Platform super admin](../operations/members-and-sign-in.md#platform-super-admin)) |
 
 **Home** is the first page after signing in: it shows the dashboard of your choice ([Choose your home page](dashboards.md#choose-your-home-page)).
 

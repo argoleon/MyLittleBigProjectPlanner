@@ -84,6 +84,7 @@ pub enum ErrorCode {
     TenantSlugTaken,
     TenantConfirmationMismatch,
     TenantDeleteCurrent,
+    TenantHasAdmin,
     ReferenceItemCodeTaken,
     InvitationInvalid,
     InvitationPending,
@@ -215,7 +216,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 157] = [
+    pub const ALL: [Self; 158] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -258,6 +259,7 @@ impl ErrorCode {
         Self::TenantSlugTaken,
         Self::TenantConfirmationMismatch,
         Self::TenantDeleteCurrent,
+        Self::TenantHasAdmin,
         Self::ReferenceItemCodeTaken,
         Self::InvitationInvalid,
         Self::InvitationPending,
@@ -419,6 +421,7 @@ impl ErrorCode {
             Self::TenantSlugTaken => "tenant.slug_taken",
             Self::TenantConfirmationMismatch => "tenant.confirmation_mismatch",
             Self::TenantDeleteCurrent => "tenant.delete_current",
+            Self::TenantHasAdmin => "tenant.has_admin",
             Self::ReferenceItemCodeTaken => "reference_item.code_taken",
             Self::InvitationInvalid => "invitation.invalid",
             Self::InvitationPending => "invitation.pending",
@@ -590,6 +593,7 @@ impl ErrorCode {
             | Self::ReferenceItemCodeTaken
             | Self::TenantSlugTaken
             | Self::TenantDeleteCurrent
+            | Self::TenantHasAdmin
             | Self::MfaAlreadyEnabled
             | Self::MfaNotStarted
             | Self::MfaRequiredByPolicy
@@ -747,6 +751,7 @@ impl ErrorCode {
             Self::TenantSlugTaken => "Another tenant already has this slug",
             Self::TenantConfirmationMismatch => "Type the tenant's slug in `confirm` to delete it",
             Self::TenantDeleteCurrent => "The tenant you are signed in to cannot be deleted",
+            Self::TenantHasAdmin => "This tenant has an admin, who manages its members",
             Self::ReferenceItemCodeTaken => "Another reference item already has this code",
             Self::InvitationInvalid => "This invitation link is invalid, expired or already used",
             Self::InvitationPending => "This email already has an open invitation; send it again instead",
@@ -1320,7 +1325,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 150] = [
+        let expected: [(ErrorCode, u16); 151] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1363,6 +1368,7 @@ mod tests {
             (ErrorCode::TenantSlugTaken, 409),
             (ErrorCode::TenantConfirmationMismatch, 400),
             (ErrorCode::TenantDeleteCurrent, 409),
+            (ErrorCode::TenantHasAdmin, 409),
             (ErrorCode::ReferenceItemCodeTaken, 409),
             (ErrorCode::InvitationInvalid, 400),
             (ErrorCode::InvitationPending, 409),
