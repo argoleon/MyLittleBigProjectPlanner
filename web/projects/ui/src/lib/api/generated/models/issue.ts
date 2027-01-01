@@ -3,6 +3,7 @@
 
 import { AnonymousRequesterView } from '../models/anonymous-requester-view';
 import { EpicProgress } from '../models/epic-progress';
+import { IssueExternalRef } from '../models/issue-external-ref';
 import { IssueFieldValue } from '../models/issue-field-value';
 import { IssueLink } from '../models/issue-link';
 import { IssuePerson } from '../models/issue-person';
@@ -38,6 +39,11 @@ export interface Issue {
    */
   descriptionHtml: (string | null);
   dueDate: (string | null);
+
+  /**
+   * Where it was imported from (P01-US01); absent for other tickets.
+   */
+  externalRefs?: Array<IssueExternalRef>;
 
   /**
    * `true` when reported by someone outside the organization, a requester

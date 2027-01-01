@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE data_import\n        SET catalog = $2, attempts = 0,\n            done_count = (SELECT count(*) FROM data_import_item WHERE import_id = $1)\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "acc69c7336f354000af213ab700f6dae27d6425c7fdb3e469bdf506c98a81f4a"
+}

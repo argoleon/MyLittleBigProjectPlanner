@@ -29,6 +29,7 @@ argon2 = "0.6.0"
 rand = "0.10.3"
 fred = { version = "10.1.0", default-features = false, features = ["i-keys", "i-scripts", "i-sets", "i-streams"] }
 base64 = "0.23.1"
+utoipa = { version = "6.0.0", features = ["uuid"] }
 sha2 = "0.11.1"
 aes-gcm = "0.11.1"
 totp-rs = { version = "6.0.0", default-features = false, features = ["std", "otpauth"] }

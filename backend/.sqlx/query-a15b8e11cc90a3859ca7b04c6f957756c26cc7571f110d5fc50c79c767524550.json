@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE data_import SET prepared = true, mapping = $2, report = $3, done_count = 0 WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a15b8e11cc90a3859ca7b04c6f957756c26cc7571f110d5fc50c79c767524550"
+}

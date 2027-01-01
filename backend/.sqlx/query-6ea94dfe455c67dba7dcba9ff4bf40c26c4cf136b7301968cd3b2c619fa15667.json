@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE data_import_item SET written = true, issue_id = $2, linked = ($2::uuid IS NULL) WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6ea94dfe455c67dba7dcba9ff4bf40c26c4cf136b7301968cd3b2c619fa15667"
+}

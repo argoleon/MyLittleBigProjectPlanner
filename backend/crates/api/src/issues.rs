@@ -254,6 +254,25 @@ pub struct IssueView {
     /// other tickets.
     #[serde(skip_serializing_if = "Option::is_none")]
     series: Option<IssueSeriesView>,
+    /// Where it was imported from (P01-US01); absent for other tickets.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    external_refs: Vec<ExternalRefView>,
+}
+
+/// The ticket of another tool a ticket was imported from.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = IssueExternalRef)]
+pub struct ExternalRefView {
+    #[schema(example = "jira")]
+    system: String,
+    /// Its key there.
+    #[schema(example = "SUP-42")]
+    key: String,
+    /// Its page there.
+    #[schema(required = true, example = "https://example.atlassian.net/browse/SUP-42")]
+    url: Option<String>,
 }
 
 /// The recurring series a ticket is an occurrence of.
@@ -746,7 +765,22 @@ pub(crate) async fn issue_view(
         || !infra::memberships::external_among(tx, &reporter)
             .await?
             .is_empty();
+    let external_refs = infra::imports::refs_of(tx, issue.id)
+        .await?
+        .into_iter()
+        .map(|from| {
+            let key = from.external_key.unwrap_or(from.external_id);
+            ExternalRefView {
+                url: infra::imports::source::System::parse(&from.system)
+                    .filter(|_| !from.site.is_empty())
+                    .map(|system| system.ticket_url(&from.site, &key)),
+                system: from.system,
+                key,
+            }
+        })
+        .collect();
     Ok(IssueView {
+        external_refs,
         external_reporter,
         series,
         fix_versions,

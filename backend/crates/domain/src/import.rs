@@ -21,6 +21,49 @@ use crate::workflows::Category;
 /// Most projects read by one import.
 pub const MAX_PROJECTS: usize = 20;
 
+/// A connection to a source, as an admin writes it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConnectionInput {
+    pub name: String,
+    /// Address of the site, without a final slash.
+    pub site: String,
+    pub login: String,
+    pub token: Option<String>,
+}
+
+impl ConnectionInput {
+    /// Checks it. `needs_token`: on creation, or for another site or login.
+    /// `allow_http`: plain-HTTP sites, for development and tests only.
+    pub fn validate(&self, needs_token: bool, allow_http: bool) -> Result<(), Vec<FieldError>> {
+        let mut v = Violations::new();
+        for (field, text, max) in [("name", &self.name, 100), ("login", &self.login, 320)] {
+            if text.trim().is_empty() {
+                v.add(field, "required");
+            } else if text.chars().count() > max {
+                v.add(field, "too_long");
+            }
+        }
+        // A colon would end the login in the credentials sent.
+        if self.login.contains(':') || self.login.contains(char::is_control) {
+            v.add("login", "format");
+        }
+        if self.site.is_empty() {
+            v.add("site", "required");
+        } else if self.site.len() > 500 || !crate::oidc::is_issuer_url(&self.site, allow_http) {
+            v.add("site", "format");
+        }
+        match self.token.as_deref() {
+            None if needs_token => v.add("token", "required"),
+            Some("") => v.add("token", "required"),
+            Some(token) if token.len() > 4000 || token.contains(char::is_control) => {
+                v.add("token", "format");
+            }
+            _ => {}
+        }
+        v.into_result()
+    }
+}
+
 /// Labels by language, as configurations hold them.
 pub type Labels = BTreeMap<String, String>;
 
@@ -416,14 +459,13 @@ fn validate_fields(v: &mut Violations, mapping: &Mapping, catalog: &Catalog, fie
             continue;
         };
         match target {
-            FieldTarget::Ignore => {}
             FieldTarget::StartDate if !matches!(source.kind, Some(Kind::Date | Kind::DateTime)) => {
                 v.add(path, "incompatible");
             }
             FieldTarget::StartDate if start_used => v.add(path, "duplicate"),
             FieldTarget::StartDate => start_used = true,
             FieldTarget::Create if !can_create(source) => v.add(path, "cannot_create"),
-            FieldTarget::Create => {}
+            FieldTarget::Ignore | FieldTarget::Create => {}
             FieldTarget::Field(field) => match fields.iter().find(|f| f.id == *field) {
                 None => v.add(path, "not_a_target"),
                 Some(f) if !source.kind.is_some_and(|kind| is_compatible(kind, f.kind)) => {
@@ -744,7 +786,7 @@ impl Plan<'_> {
 
 /// The identifiers `found` as a field of several values or of one holds them.
 fn one_or_all(found: &[u128], several: bool) -> Value {
-    let id = |id: &u128| Value::Text(uuid_text(*id));
+    let id = |id: &u128| Value::Text(fields::format_uuid(*id));
     match found {
         [] => Value::Null,
         all if several => Value::List(all.iter().map(id).collect()),
@@ -797,19 +839,6 @@ fn cascade(target: &TargetField<'_>, path: &[String], field: &str, findings: &mu
         values = &v.children;
     }
     one_or_all(&found, true)
-}
-
-/// `id` written as an identifier.
-fn uuid_text(id: u128) -> String {
-    let hex = format!("{id:032x}");
-    format!(
-        "{}-{}-{}-{}-{}",
-        &hex[..8],
-        &hex[8..12],
-        &hex[12..16],
-        &hex[16..20],
-        &hex[20..]
-    )
 }
 
 /// What `ticket` becomes, with what it loses; [`Loss::is_refusal`] findings
@@ -1032,6 +1061,62 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_connection_needs_an_https_site_and_its_token() {
+        let input = ConnectionInput {
+            name: "Jira".to_owned(),
+            site: "https://example.atlassian.net".to_owned(),
+            login: "ana@example.test".to_owned(),
+            token: Some("secret".to_owned()),
+        };
+        assert_eq!(input.validate(true, false), Ok(()));
+        let codes = |input: &ConnectionInput, needs_token, allow_http| {
+            input
+                .validate(needs_token, allow_http)
+                .err()
+                .unwrap_or_default()
+                .into_iter()
+                .map(|e| (e.field, e.code))
+                .collect::<Vec<_>>()
+        };
+        let kept = ConnectionInput {
+            token: None,
+            ..input.clone()
+        };
+        assert!(codes(&kept, false, false).is_empty());
+        assert_eq!(codes(&kept, true, false), [("token".to_owned(), "required")]);
+        for site in [
+            "http://example.test",
+            "example.test",
+            "https://a@b.test",
+            "https://x.test?a",
+        ] {
+            let other = ConnectionInput {
+                site: site.to_owned(),
+                ..input.clone()
+            };
+            assert_eq!(
+                codes(&other, true, false),
+                [("site".to_owned(), "format")],
+                "{site}"
+            );
+        }
+        let local = ConnectionInput {
+            site: "http://jira:8080".to_owned(),
+            ..input.clone()
+        };
+        assert!(codes(&local, true, true).is_empty());
+        let wrong = ConnectionInput {
+            name: " ".to_owned(),
+            login: "a:b".to_owned(),
+            ..input
+        };
+        assert_eq!(
+            codes(&wrong, true, false),
+            [("name".to_owned(), "required"), ("login".to_owned(), "format")]
+        );
+    }
 
     const EPIC: u128 = 1;
     const TASK: u128 = 2;
@@ -1278,13 +1363,7 @@ mod tests {
             "a known email that is no member's is someone else"
         );
         assert_eq!(mapping.people.get("p3"), Some(&42));
-        let twins = [
-            MEMBERS[3],
-            Member {
-                id: 44,
-                ..MEMBERS[3]
-            },
-        ];
+        let twins = [MEMBERS[3], Member { id: 44, ..MEMBERS[3] }];
         assert_eq!(propose_person(&person("x", "Twin", None), &twins), None);
     }
 
@@ -1358,9 +1437,7 @@ mod tests {
     fn a_field_goes_to_one_that_can_hold_it_and_alone() {
         let config = Config::new();
         let mut mapping = proposed();
-        mapping
-            .fields
-            .insert("f1".to_owned(), FieldTarget::Field(TEAM));
+        mapping.fields.insert("f1".to_owned(), FieldTarget::Field(TEAM));
         mapping.fields.insert("f2".to_owned(), FieldTarget::StartDate);
         mapping.fields.insert("f4".to_owned(), FieldTarget::Field(99));
         mapping.fields.insert("f5".to_owned(), FieldTarget::Create);
@@ -1383,11 +1460,12 @@ mod tests {
             .fields
             .push(source_field("f6", "Squad", Some(Kind::MultiSelect), &["Red"]));
         let mut mapping = proposed();
-        mapping
-            .fields
-            .insert("f6".to_owned(), FieldTarget::Field(TEAM));
+        mapping.fields.insert("f6".to_owned(), FieldTarget::Field(TEAM));
         let errors = validate(&mapping, &twice, &config.types(), &config.fields()).unwrap_err();
-        assert_eq!((errors[0].field.as_str(), errors[0].code), ("fields.f6", "duplicate"));
+        assert_eq!(
+            (errors[0].field.as_str(), errors[0].code),
+            ("fields.f6", "duplicate")
+        );
     }
 
     #[test]
@@ -1492,7 +1570,9 @@ mod tests {
         );
         assert_eq!(
             created.fields[&TEAM],
-            Value::List(vec![Value::Text("00000000-0000-0000-0000-00000000001e".to_owned())])
+            Value::List(vec![Value::Text(
+                "00000000-0000-0000-0000-00000000001e".to_owned()
+            )])
         );
     }
 

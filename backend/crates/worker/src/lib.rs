@@ -2,6 +2,7 @@
 //! ([`jobs`]) and the exports of whole organizations ([`tenant_exports`]). Cancellation is checked between batches only, so a batch that
 //! has started always finishes.
 
+pub mod imports;
 pub mod jobs;
 pub mod tenant_exports;
 

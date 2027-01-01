@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE data_import\n        SET state = 'checked', report = $2, done_count = total_count, locked_by = NULL, locked_until = NULL,\n            version = version + 1\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "051a34055861405b36b91b32f8e230ea89ee224f9ddc0fb26187d0b95cec6ae8"
+}

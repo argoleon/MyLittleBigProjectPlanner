@@ -33,6 +33,7 @@ pub mod grants;
 pub mod groups;
 pub mod hierarchy;
 pub mod idempotency;
+pub mod imports;
 pub mod invitations;
 pub mod issue_attachments;
 pub mod issue_changes;

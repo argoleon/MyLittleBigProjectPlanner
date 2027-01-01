@@ -44,6 +44,7 @@ pub mod heatmap;
 pub mod http_client;
 pub mod id;
 pub mod idempotency;
+pub mod imports;
 pub mod invitations;
 pub mod issue_types;
 pub mod issues;

@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT coalesce(max(number), 0) AS \"last!\" FROM data_import_item\n        WHERE import_id = $1 AND project_external_id = $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "last!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9b6ae7fb3fe9835ea5eb75ab50dd08f2b70a0ae2802524c1c0318b87390f2a00"
+}

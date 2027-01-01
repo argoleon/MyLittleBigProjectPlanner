@@ -385,6 +385,7 @@ pub struct ApiConfig {
     /// identity providers of the internal network. Several tenants: their
     /// admins, who type the addresses, do not run the network.
     pub oidc_allow_private: bool,
+    pub imports: ImportSources,
     /// The storage of attachments; without it, attachments answer 503.
     pub storage: Option<StorageConfig>,
     /// `PORTAL_ANONYMOUS_HOURLY_LIMIT` (default 5, 1 to 1000): requests
@@ -559,6 +560,7 @@ impl ApiConfig {
             data_key: env.required("DATA_ENCRYPTION_KEY")?,
             oidc_allow_http: env.optional("OIDC_ALLOW_HTTP", false)?,
             oidc_allow_private: env.optional("OIDC_ALLOW_PRIVATE_ADDRESSES", single_tenant)?,
+            imports: ImportSources::from_env(env)?,
             storage: StorageConfig::from_env(env)?,
             portal_anonymous_hourly_limit,
             portal_quota,
@@ -689,6 +691,37 @@ pub struct WorkerConfig {
     /// `PUBLIC_URL`, as the api reads it: links of notification emails.
     /// Without it, emails name the ticket without a link.
     pub public_url: Option<String>,
+    /// `DATA_ENCRYPTION_KEY`, as the api reads it: the tokens of the sources
+    /// of imports. Without it, the imports wait.
+    pub data_key: Option<Secret>,
+    pub imports: ImportSources,
+}
+
+/// What the connections to the sources of imports may reach besides public
+/// HTTPS addresses (`api` and `worker`). Tenant admins type the addresses.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ImportSources {
+    /// `IMPORT_ALLOW_HTTP` (default false): development and tests only.
+    pub allow_http: bool,
+    /// `IMPORT_ALLOW_PRIVATE_ADDRESSES` (default false): sources of the
+    /// internal network.
+    pub allow_private: bool,
+}
+
+impl ImportSources {
+    pub fn from_env(env: &Env) -> Result<Self, ConfigError> {
+        Ok(Self {
+            allow_http: env.optional("IMPORT_ALLOW_HTTP", false)?,
+            allow_private: env.optional("IMPORT_ALLOW_PRIVATE_ADDRESSES", false)?,
+        })
+    }
+
+    pub const fn outbound(self) -> crate::http_client::Outbound {
+        crate::http_client::Outbound {
+            allow_http: self.allow_http,
+            allow_private: self.allow_private,
+        }
+    }
 }
 
 /// Default address of the worker's health endpoint.
@@ -710,6 +743,8 @@ impl WorkerConfig {
             public_url: env
                 .get("PUBLIC_URL")?
                 .map(|url| url.trim_end_matches('/').to_owned()),
+            data_key: env.get("DATA_ENCRYPTION_KEY")?.map(Secret),
+            imports: ImportSources::from_env(env)?,
         })
     }
 }
@@ -986,6 +1021,27 @@ mod tests {
                 "{value}: {err:?}"
             );
         }
+    }
+
+    #[test]
+    fn imports_reach_public_https_addresses_only_unless_told_otherwise() {
+        let closed = ImportSources::from_env(&Env::from_pairs([("API_BIND_ADDR", "x")])).unwrap();
+        assert_eq!(closed, ImportSources::default());
+        assert!(!closed.outbound().allow_http && !closed.outbound().allow_private);
+
+        // The worker has the same settings, and the key of the tokens.
+        let worker = WorkerConfig::from_env(&Env::from_pairs(worker_required([]))).unwrap();
+        assert_eq!(worker.imports, ImportSources::default());
+        assert!(worker.data_key.is_none());
+        let worker = WorkerConfig::from_env(&Env::from_pairs(worker_required([
+            ("IMPORT_ALLOW_HTTP", "true"),
+            ("IMPORT_ALLOW_PRIVATE_ADDRESSES", "true"),
+            ("DATA_ENCRYPTION_KEY", "hunter2"),
+        ])))
+        .unwrap();
+        assert!(worker.imports.allow_http && worker.imports.allow_private);
+        assert!(worker.data_key.is_some());
+        assert!(!format!("{worker:?}").contains("hunter2"));
     }
 
     #[test]

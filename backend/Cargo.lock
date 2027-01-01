@@ -1730,6 +1730,7 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "url",
+ "utoipa",
  "uuid",
  "zip",
 ]
