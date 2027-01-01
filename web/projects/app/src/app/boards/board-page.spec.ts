@@ -366,6 +366,16 @@ describe('the Kanban board', () => {
     await reply((url) => url === '/api/v1/boards/b1/moves', { code: 'permission.denied', status: 403, title: 'Denied', detail: 'the transition is restricted' }, 403);
     expect(text(page().querySelector('[role="alert"] span'))).toBe('PLAT-1 went back: you may not run the transition to Review.');
     await reply(cardsAsked(), cards());
+    // A transition asking for what the ticket does not have: told, one by one.
+    review.dropped.emit({ previousContainer: todo, container: review, item: { data: dragged } } as never);
+    await reply(
+      (url) => url === '/api/v1/boards/b1/moves',
+      { code: 'transition.condition_not_met', status: 409, title: 'Not met', conditions: ['every sub-task is Done', 'Risk is filled in'] },
+      409,
+    );
+    expect(text(page().querySelector('[role="alert"] span'))).toBe('The ticket does not meet the condition of this transition.');
+    expect(Array.from(page().querySelectorAll('[role="alert"] li')).map((li) => text(li))).toEqual(['every sub-task is Done', 'Risk is filled in']);
+    await reply(cardsAsked(), cards());
     // Changed by someone else meanwhile.
     review.dropped.emit({ previousContainer: todo, container: review, item: { data: dragged } } as never);
     await reply((url) => url === '/api/v1/boards/b1/moves', { code: 'precondition_failed', status: 412, title: 'Changed' }, 412);

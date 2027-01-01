@@ -2,7 +2,9 @@
 //!
 //! The transitions offered are those of the workflow of the ticket's type
 //! that leave its status (or any status), whose condition the member meets
-//! (roles or groups on the project; tenant admins always). Running one
+//! and the ticket meets (roles or groups on the project, people, values of
+//! fields, sub-tasks and linked tickets; tenant admins always meet what it
+//! asks of people). A transition refused names what is not met. Running one
 //! takes `edit` on the project and the version read (`If-Match`): the
 //! values of its transition screen are checked against the rules of the
 //! target status, its validators must find their fields filled, its
@@ -18,8 +20,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::extract::State;
 use axum::http::HeaderMap;
 use axum::response::{IntoResponse, Response};
+use domain::conditions::Condition;
 use domain::fields::Step;
-use domain::transitions::{Actor, allowed};
+use domain::transitions::Actor;
 use domain::validation::FieldError;
 use infra::issues::Issue;
 use infra::nodes::Node;
@@ -93,23 +96,17 @@ pub struct RunBody {
 }
 
 /// Who runs transitions: their account, roles on the project, groups;
-/// tenant admins meet every condition.
-pub(crate) async fn actor(
-    state: &AppState,
-    tx: &mut TenantTx,
-    project: Uuid,
-) -> Result<(Actor, bool), Problem> {
+/// tenant admins meet what conditions ask of them.
+pub(crate) async fn actor(state: &AppState, tx: &mut TenantTx, project: Uuid) -> Result<Actor, Problem> {
     let account = tx.account_id();
     let roles = state.grants.roles_of(tx, account, Some(project)).await?;
     let groups = infra::groups::of_members(tx, &[account]).await?;
-    Ok((
-        Actor {
-            account: account.as_u128(),
-            roles: roles.iter().map(Uuid::as_u128).collect(),
-            groups: groups.iter().map(|(_, g)| g.id.as_u128()).collect(),
-        },
-        is_tenant_admin(tx),
-    ))
+    Ok(Actor {
+        account: account.as_u128(),
+        roles: roles.iter().map(Uuid::as_u128).collect(),
+        groups: groups.iter().map(|(_, g)| g.id.as_u128()).collect(),
+        admin: is_tenant_admin(tx),
+    })
 }
 
 /// The fields `transition` takes for `issue`: those of its transition
@@ -152,9 +149,9 @@ pub(crate) fn screen_fields_of(
     operation_id = "listIssueTransitions",
     summary = "The transitions a member may run on a ticket",
     description = "Members with `edit` on its project. Those of the workflow of its type that \
-                   leave its status (or any status) and whose role or group condition the member \
-                   meets (tenant admins meet all), in the order of the workflow, each with the \
-                   fields of its transition screen.",
+                   leave its status (or any status) and whose condition the member and the ticket \
+                   meet (tenant admins always meet what it asks of people), in the order of the \
+                   workflow, each with the fields of its transition screen.",
     params(
         ("idOrKey" = String, Path, description = "Id, key or former key of the ticket"),
         ("Accept-Language" = Option<String>, Header, description = "Language of the labels"),
@@ -175,12 +172,14 @@ pub async fn list(
     let (issue, project) = visible_issue(&state, &mut tx, &id_or_key).await?;
     require_edit(&state, &mut tx, project.id).await?;
     let content = Content::of(&mut tx, project.id).await?;
-    let (actor, admin) = actor(&state, &mut tx, project.id).await?;
+    let actor = actor(&state, &mut tx, project.id).await?;
     let language = Language::of(&tx, &accept);
+    let leaving = leaving(&content, &issue);
+    let ticket = ticket_of(&mut tx, &issue, &leaving).await?;
     tx.commit().await?;
-    let views: Vec<TransitionView> = leaving(&content, &issue)
+    let views: Vec<TransitionView> = leaving
         .into_iter()
-        .filter(|t| admin || allowed(&t.rules.condition, &actor))
+        .filter(|t| t.rules.condition.unmet(&ticket, &actor).is_none())
         .map(|t| transition_view(&language, &content, t, &issue))
         .collect();
     let mut response = ApiJson(views).into_response();
@@ -196,8 +195,9 @@ pub async fn list(
     security(("session" = []), ("bearer" = ["tickets:write"])),
     operation_id = "runIssueTransition",
     summary = "Move a ticket through its workflow",
-    description = "Members with `edit` on its project who meet the transition's condition (tenant \
-                   admins always). The values of its transition screen follow the rules of the \
+    description = "Members with `edit` on its project, when they and the ticket meet the \
+                   transition's condition (tenant admins always meet what it asks of people): \
+                   otherwise `conditions` lists what does not hold. The values of its transition screen follow the rules of the \
                    target status; its validators need their fields filled; its post-functions \
                    (assign, set or clear a field) apply in order; then the fields required at the \
                    target status must hold a value. Writes `issue.transitioned` to the event \
@@ -214,9 +214,9 @@ pub async fn list(
         )),
         (status = 400, description = "`validation_failed`: `transitionId` `not_found` (not offered from its status), `fields.{id}` (`required`, `not_applicable`, a value code, `unknown_member`, `unknown_group`, `unknown_issue`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 403, description = "`permission.denied`: no `edit`, or the transition's condition is not met; or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`permission.denied`: no `edit`, or the transition is for other roles or groups (`conditions`); or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such ticket visible to the member", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`node.archived`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`node.archived`; `transition.condition_not_met`: the ticket does not meet the transition's condition (`conditions`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "`precondition_failed`: the ticket changed since this version", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`precondition_required`: `If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -239,21 +239,20 @@ pub async fn run(
         .into_iter()
         .find(|t| t.item_id == body.transition_id)
         .ok_or_else(|| Problem::validation(vec![FieldError::new("transitionId", "not_found")]))?;
-    let (actor, admin) = actor(&state, &mut tx, project.id).await?;
+    let actor = actor(&state, &mut tx, project.id).await?;
     let language = Language::of(&tx, &accept);
     let ran = Run {
         project: project.id,
         content: &content,
         transition,
         actor: &actor,
-        admin,
     };
     let view = perform(&state, &mut tx, &language, &ran, &project, issue, &body.fields).await?;
     tx.commit().await?;
     Ok(ticket_response(view, &language))
 }
 
-pub(crate) use infra::tickets::transition::{Run, leaving};
+pub(crate) use infra::tickets::transition::{Run, leaving, ticket_of};
 
 /// Runs `run.transition` on `issue` (locked, of `project`) as the member of
 /// `tx` with the values `fields` of its transition screen
@@ -272,9 +271,27 @@ pub(crate) async fn perform(
     let account = tx.account_id();
     match infra::tickets::transition::perform(tx, author, account, run, issue, fields).await? {
         Ok(moved) => issue_view(state, tx, language, moved, project, true).await,
-        Err(Refused::Restricted) => {
-            Err(Problem::new(ErrorCode::PermissionDenied).with_detail("the transition is restricted"))
-        }
+        Err(Refused::NotMet(unmet)) => Err(not_met(tx, language, run.content, &unmet).await?),
         Err(Refused::Invalid(errors)) => Err(Problem::validation(errors)),
     }
+}
+
+/// Why a transition of `content` is refused: `unmet`, a part of its
+/// condition. `permission.denied` when it is for other roles or groups,
+/// `transition.condition_not_met` when the ticket could meet it.
+pub(crate) async fn not_met(
+    tx: &mut TenantTx,
+    language: &Language,
+    content: &Content,
+    unmet: &Condition,
+) -> Result<Problem, Problem> {
+    let texts = infra::tickets::transition::unmet_texts(tx, content, unmet).await?;
+    let problem = if unmet.only_taker() {
+        Problem::new(ErrorCode::PermissionDenied).with_detail("the transition is restricted")
+    } else {
+        let asked = texts.get("en").map(|t| t.join("; ")).unwrap_or_default();
+        Problem::new(ErrorCode::TransitionConditionNotMet)
+            .with_detail(format!("the transition takes that {asked}"))
+    };
+    Ok(problem.with_conditions(language.texts(texts)))
 }

@@ -34,5 +34,14 @@
   </p>
 }
 @if (errorKey(); as key) {
-  <p class="message error" role="alert">{{ key | transloco }}</p>
+  <div class="message error" role="alert">
+    {{ key | transloco }}
+    @if (conditions().length > 0) {
+      <ul class="conditions" [attr.aria-label]="'issue.transition.takes' | transloco">
+        @for (condition of conditions(); track $index) {
+          <li>{{ condition }}</li>
+        }
+      </ul>
+    }
+  </div>
 }

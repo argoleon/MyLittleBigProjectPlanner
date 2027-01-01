@@ -923,6 +923,9 @@
       "source_unreachable": "La source est injoignable ou a mal répondu.",
       "wrong_state": "L’import a avancé entre-temps : rechargez la page.",
       "already_running": "Ce site est déjà en cours de réimport : terminez cet import ou abandonnez-le d’abord."
+    },
+    "transition": {
+      "condition_not_met": "Le ticket ne remplit pas la condition de cette transition."
     }
   },
   "dialog": {
@@ -1812,12 +1815,138 @@
           "set": "Renseigne {{field}}",
           "clear": "Vide {{field}}",
           "comment": "Ajoute un commentaire",
-          "screen": "Affiche {{name}}"
+          "screen": "Affiche {{name}}",
+          "onlyIf": "Seulement si {{condition}}"
         },
         "screen": "Écran de transition",
         "screenLabel": "Écran affiché avant qu’elle s’exécute",
         "noScreen": "Aucun",
-        "screenHint": "Ses champs suivent les règles du statut vers lequel elle mène."
+        "screenHint": "Ses champs suivent les règles du statut vers lequel elle mène.",
+        "advanced": {
+          "combine": "Combiner d’autres conditions",
+          "clear": "Retirer toutes les conditions",
+          "hint": "La transition est proposée quand le ticket et qui la prend remplissent ces conditions. Les administrateurs de l’organisation remplissent toujours ce qui est demandé aux personnes.",
+          "inShort": "Proposée quand",
+          "mode": "Comment les conditions se combinent",
+          "modeOf": "Comment les conditions du groupe {{place}} se combinent",
+          "modes": {
+            "all": "Toutes",
+            "any": "Une au moins"
+          },
+          "group": "Groupe",
+          "removeGroup": "Retirer le groupe {{place}}",
+          "condition": "Condition {{place}}",
+          "remove": "Retirer la condition {{place}}",
+          "removeRef": "Retirer {{name}}",
+          "add": "Ajouter une condition",
+          "addGroup": "Ajouter un groupe",
+          "kinds": {
+            "field": "Valeur d’un champ",
+            "assignee": "Responsable",
+            "reporter": "Rapporteur",
+            "roles": "Rôle de qui la prend",
+            "groups": "Groupe de qui la prend",
+            "subtasks": "Statut des sous-tâches",
+            "links": "Statut des tickets liés"
+          },
+          "persons": {
+            "current_user": "Qui prend la transition",
+            "not_current_user": "Quelqu’un d’autre, ou personne",
+            "member": "Un membre",
+            "somebody": "N’importe qui",
+            "nobody": "Personne"
+          },
+          "operator": "Comparaison",
+          "operators": {
+            "is_empty": "est vide",
+            "is_not_empty": "est rempli",
+            "equals": "vaut",
+            "not_equals": "ne vaut pas",
+            "contains": "contient",
+            "not_contains": "ne contient pas",
+            "less_than": "est inférieur à",
+            "at_most": "est au plus",
+            "greater_than": "est supérieur à",
+            "at_least": "est au moins",
+            "time": {
+              "less_than": "est avant le",
+              "at_most": "est au plus tard le",
+              "greater_than": "est après le",
+              "at_least": "est au plus tôt le"
+            }
+          },
+          "notChecked": "Non coché",
+          "groupValue": "Groupe d’utilisateurs",
+          "howMany": "Combien",
+          "quantifiers": {
+            "all": "Tous",
+            "any": "Au moins un",
+            "none": "Aucun"
+          },
+          "relation": "Ce ticket",
+          "statuses": "Leur statut",
+          "missing": {
+            "conditions": "Ajoutez une condition à ce groupe, ou retirez-le.",
+            "roles": "Choisissez un rôle.",
+            "groups": "Choisissez un groupe.",
+            "member": "Choisissez un membre.",
+            "field": "Choisissez un champ.",
+            "operator": "Choisissez une comparaison.",
+            "value": "Saisissez une valeur.",
+            "statuses": "Choisissez un statut."
+          },
+          "summary": {
+            "and": " et ",
+            "or": ", ou ",
+            "orName": " ou ",
+            "roles": "qui la prend a le rôle {{names}}",
+            "groups": "qui la prend est membre du groupe {{names}}",
+            "assignee": {
+              "current_user": "il est assigné à qui la prend",
+              "not_current_user": "il n’est pas assigné à qui la prend",
+              "member": "il est assigné à {{name}}",
+              "somebody": "il est assigné",
+              "nobody": "il n’est pas assigné"
+            },
+            "reporter": {
+              "current_user": "qui la prend en est le rapporteur",
+              "not_current_user": "qui la prend n’en est pas le rapporteur",
+              "member": "{{name}} en est le rapporteur",
+              "somebody": "il a un rapporteur",
+              "nobody": "il n’a pas de rapporteur"
+            },
+            "field": {
+              "ticked": "{{name}} est coché",
+              "not_ticked": "{{name}} n’est pas coché",
+              "is_empty": "{{name}} est vide",
+              "is_not_empty": "{{name}} est rempli",
+              "equals": "{{name}} vaut {{value}}",
+              "not_equals": "{{name}} ne vaut pas {{value}}",
+              "contains": "{{name}} contient {{value}}",
+              "not_contains": "{{name}} ne contient pas {{value}}",
+              "less_than": "{{name}} est inférieur à {{value}}",
+              "at_most": "{{name}} est au plus {{value}}",
+              "greater_than": "{{name}} est supérieur à {{value}}",
+              "at_least": "{{name}} est au moins {{value}}",
+              "time": {
+                "less_than": "{{name}} est avant le {{value}}",
+                "at_most": "{{name}} est au plus tard le {{value}}",
+                "greater_than": "{{name}} est après le {{value}}",
+                "at_least": "{{name}} est au plus tôt le {{value}}"
+              }
+            },
+            "subtasks": {
+              "all": "chaque sous-tâche est {{statuses}}",
+              "any": "au moins une sous-tâche est {{statuses}}",
+              "none": "aucune sous-tâche n’est {{statuses}}"
+            },
+            "links": {
+              "all": "chaque ticket lié par « {{relation}} » est {{statuses}}",
+              "any": "au moins un ticket lié par « {{relation}} » est {{statuses}}",
+              "none": "aucun ticket lié par « {{relation}} » n’est {{statuses}}"
+            }
+          }
+        }
       }
     },
     "screens": {
@@ -2077,7 +2206,8 @@
     },
     "transition": {
       "menu": "Statut : {{ status }}. Le changer",
-      "to": "Le ticket passe en « {{ status }} »."
+      "to": "Le ticket passe en « {{ status }} ».",
+      "takes": "Ce que la transition demande"
     },
     "comments": {
       "title": "Commentaires ({{ count }})",
@@ -2847,7 +2977,8 @@
       "transition_restricted": "Vous ne pouvez pas lancer la transition",
       "issue_subtask_moves": "Une sous-tâche se déplace avec son parent seulement",
       "move_not_mapped": "Un type ou un statut n’est pas associé",
-      "unknown": "Non modifié"
+      "unknown": "Non modifié",
+      "transition_condition_not_met": "Le ticket ne remplit pas la condition de la transition"
     },
     "report": {
       "page": "Action groupée",

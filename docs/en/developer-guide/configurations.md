@@ -51,10 +51,12 @@ Screens (L04-US06: `domain::screens`, `infra::screens`, `api::screens`) list fie
 
 A transition carries its rules (L04-US05: `domain::transitions`, `infra::transition_rules`, `api::transition_rules`) in `workflow_transition.rules`, copied with the transition:
 
-- **Conditions**: roles and groups of the tenant. None: whoever may edit the ticket; otherwise one of the roles on the project, or one of the groups, is enough (`domain::transitions::allowed`). A role or group deleted since matches nobody, and the workflow list (`references`) no longer names it.
+- **Conditions**: roles and groups of the tenant. None: whoever may edit the ticket; otherwise one of the roles on the project, or one of the groups, is enough. A role or group deleted since matches nobody, and the workflow list (`references`) no longer names it.
+- **Conditions in groups** (P02-US02: `domain::conditions`): `conditions.group` holds a tree of groups (`all` or `any`) and tests: roles, groups, assignee, reporter, field value, status categories of the sub-tasks or linked tickets. 50 at most, on 5 levels. A group that only says what `roleIds` and `groupIds` can is stored and returned in that simple form, and `group` is then absent, so older clients see no change; giving both forms is refused (`not_applicable`). An empty first group asks nothing; an empty one inside it is refused. A field removed from the draft takes its tests along, and the groups they leave empty.
+- **Unmet conditions** are told in words by `domain::condition_text`, in the language of the request (member `conditions` of the problem). The web editor has its own summary (`configuration/conditions.ts`), since it describes what is not saved yet.
 - **Validators**: fields of the configuration that must hold a value.
 - **Post-functions**, in their order: assign (to whoever takes the transition, the reporter, a member, or nobody), set or clear a field, add a comment. A value set must fit its field (`domain::fields::validate_value`).
-- **`domain::transitions::evaluate`** is what tickets (L05) call: from the rules, a snapshot of the ticket and the actor, it returns why the transition is refused (not allowed; every required field missing) or the changes to apply in one transaction, in order.
+- **`domain::transitions::evaluate`** is what tickets (L05) call: from the rules, a snapshot of the ticket and the actor, it returns why the transition is refused (the part of the condition not met; every required field missing) or the changes to apply in one transaction, in order.
 - Changing a transition without `rules` keeps them. A field removed from the draft leaves them (`infra::workflows::forget_field`). Configuration admins pick roles, groups and members from `GET /project-configs/transition-roles` and `/transition-candidates`.
 
 ## Fields

@@ -162,10 +162,14 @@ Each transition can carry rules:
 
 | Rule | Effect |
 | --- | --- |
-| **Who may take it** | Node roles on the project, or groups; one of them is enough. With none, whoever may edit the ticket takes it. |
+| **Who may take it** | Node roles on the project, or groups; one of them is enough. With none, whoever may edit the ticket takes it. **Combine more conditions** asks for more, see below. |
 | **Required fields** | The transition is refused, naming them, while one of these fields is empty. |
 | **Post-functions** | Run in order when the transition is taken: **Assign the ticket**, **Set a field**, **Clear a field** or **Add a comment**. |
 | **Transition screen** | A screen shown before the transition runs. |
+
+**Combine more conditions** adds conditions on the ticket to those on people: the value of a field, the assignee, the reporter, the status of the sub-tasks or of the linked tickets. For each group, choose **All of these** or **One of these**; **Add a group** puts a group inside another. The roles and groups already chosen are kept, and **Offered when** sums up the whole in words.
+
+A transition is offered only when its conditions are met. If it is refused all the same, because the ticket changed meanwhile for example, the message names what is not met. Organization administrators always meet what is asked of people, never what is asked of the ticket. The values entered on the transition screen do not count: the ticket is judged as it was before.
 
 The Standard workflow of the default configuration has five statuses, To do, In progress, In review, Done and Cancelled, and five transitions: Start (To do to In progress), Send to review (In progress to In review), Reject (back to In progress), Validate (In review to Done) and Cancel (from any status to Cancelled).
 

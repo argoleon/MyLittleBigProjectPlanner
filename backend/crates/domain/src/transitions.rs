@@ -2,9 +2,9 @@
 //! take it (conditions), which fields it requires (validators), and what
 //! it does to the ticket (post-functions).
 //!
-//! - A transition with no role and no group is open to whoever may edit
-//!   the ticket; otherwise the actor needs one of its roles on the project,
-//!   or to belong to one of its groups.
+//! - A transition without condition is open to whoever may edit the
+//!   ticket; otherwise the actor and the ticket must meet it
+//!   ([`crate::conditions`]).
 //! - Validators name fields of the configuration that must hold a value.
 //! - Post-functions run in their order: assign the ticket, set or clear a
 //!   field, add a comment.
@@ -16,27 +16,17 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+pub use crate::conditions::Condition;
+use crate::conditions::ids_errors;
 use crate::fields::{Kind, Options, Value, validate_value};
+use crate::links::Relation;
 use crate::validation::{FieldError, Violations};
+use crate::workflows::Category;
 
 /// Most post-functions of a transition.
 pub const MAX_POST_FUNCTIONS: usize = 20;
 /// Longest comment a post-function adds, in characters.
 pub const COMMENT_MAX_CHARS: usize = 2000;
-
-/// Who may take a transition: anyone (both empty), or the actors with one
-/// of the roles on the project, or in one of the groups.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Condition {
-    pub roles: Vec<u128>,
-    pub groups: Vec<u128>,
-}
-
-impl Condition {
-    pub fn is_open(&self) -> bool {
-        self.roles.is_empty() && self.groups.is_empty()
-    }
-}
 
 /// Whom the Assign post-function assigns the ticket to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,7 +64,7 @@ impl Rules {
     /// the configuration.
     pub fn without_field(&self, field: u128) -> Self {
         Self {
-            condition: self.condition.clone(),
+            condition: self.condition.without_field(field),
             validators: self.validators.iter().copied().filter(|f| *f != field).collect(),
             post_functions: self
                 .post_functions
@@ -117,13 +107,7 @@ pub struct References<'a> {
 /// its place in the rules (`conditions.roleIds[0]`, `postFunctions[1].value`).
 pub fn validate_rules(rules: &Rules, refs: &References<'_>) -> Result<(), Vec<FieldError>> {
     let mut v = Violations::new();
-    ids_errors(&mut v, "conditions.roleIds", &rules.condition.roles, &refs.roles);
-    ids_errors(
-        &mut v,
-        "conditions.groupIds",
-        &rules.condition.groups,
-        &refs.groups,
-    );
+    rules.condition.validate(&mut v, refs);
     let known: BTreeSet<u128> = refs.fields.keys().copied().collect();
     ids_errors(&mut v, "validators", &rules.validators, &known);
     if rules.post_functions.len() > MAX_POST_FUNCTIONS {
@@ -160,18 +144,6 @@ pub fn validate_rules(rules: &Rules, refs: &References<'_>) -> Result<(), Vec<Fi
     v.into_result()
 }
 
-/// Each of `ids` must be one of `known`, and named once.
-fn ids_errors(v: &mut Violations, path: &str, ids: &[u128], known: &BTreeSet<u128>) {
-    let mut seen = BTreeSet::new();
-    for (i, id) in ids.iter().enumerate() {
-        if !known.contains(id) {
-            v.add(format!("{path}[{i}]"), "not_found");
-        } else if !seen.insert(*id) {
-            v.add(format!("{path}[{i}]"), "duplicate");
-        }
-    }
-}
-
 /// Who takes the transition: their account, their roles on the project of
 /// the ticket (granted to them or their groups, there or above), their
 /// groups.
@@ -180,6 +152,9 @@ pub struct Actor {
     pub account: u128,
     pub roles: BTreeSet<u128>,
     pub groups: BTreeSet<u128>,
+    /// A tenant admin: meets what conditions ask of whoever takes the
+    /// transition, not what they ask of the ticket.
+    pub admin: bool,
 }
 
 /// What the rules read of the ticket.
@@ -189,22 +164,17 @@ pub struct Ticket {
     pub assignee: Option<u128>,
     /// The values of its fields; a field missing holds nothing.
     pub fields: BTreeMap<u128, Value>,
-}
-
-/// Whether the actor may take a transition with `condition`: it is open, or
-/// they have one of its roles, or belong to one of its groups. A role or a
-/// group deleted since matches nobody.
-pub fn allowed(condition: &Condition, actor: &Actor) -> bool {
-    condition.is_open()
-        || condition.roles.iter().any(|r| actor.roles.contains(r))
-        || condition.groups.iter().any(|g| actor.groups.contains(g))
+    /// The status category of each ticket under it.
+    pub subtasks: Vec<Category>,
+    /// The tickets linked to it: how, and their status category.
+    pub links: Vec<(Relation, Category)>,
 }
 
 /// Why a transition is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Refusal {
-    /// The actor has none of its roles and is in none of its groups.
-    NotAllowed,
+    /// This part of its condition is not met.
+    NotMet(Condition),
     /// This field must hold a value first.
     FieldRequired(u128),
 }
@@ -226,13 +196,13 @@ pub enum Change {
     },
 }
 
-/// The transition requested on `ticket` by `actor`: refused (whoever may
-/// not take it is told nothing more; otherwise every field missing, in the
-/// order of the validators), or the changes of its post-functions, in their
+/// The transition requested on `ticket` by `actor`: refused (by its
+/// condition, and nothing more is checked; otherwise every field missing,
+/// in the order of the validators), or the changes of its post-functions, in their
 /// order.
 pub fn evaluate(rules: &Rules, ticket: &Ticket, actor: &Actor) -> Result<Vec<Change>, Vec<Refusal>> {
-    if !allowed(&rules.condition, actor) {
-        return Err(vec![Refusal::NotAllowed]);
+    if let Some(unmet) = rules.condition.unmet(ticket, actor) {
+        return Err(vec![Refusal::NotMet(unmet)]);
     }
     let missing: Vec<Refusal> = rules
         .validators
@@ -302,6 +272,7 @@ mod tests {
             account: ALICE,
             roles: roles.iter().copied().collect(),
             groups: groups.iter().copied().collect(),
+            admin: false,
         }
     }
 
@@ -310,6 +281,7 @@ mod tests {
             reporter: Some(BOB),
             assignee: None,
             fields: fields.iter().cloned().collect(),
+            ..Ticket::default()
         }
     }
 
@@ -354,6 +326,7 @@ mod tests {
 
     #[test]
     fn an_open_transition_is_for_everyone() {
+        let allowed = |condition: &Condition, actor: &Actor| condition.unmet(&ticket(&[]), actor).is_none();
         let open = Condition::default();
         assert!(open.is_open());
         assert!(allowed(&open, &actor(&[], &[])));
@@ -361,26 +334,21 @@ mod tests {
 
     #[test]
     fn a_restricted_transition_needs_one_of_its_roles_or_groups() {
+        let allowed = |condition: &Condition, actor: &Actor| condition.unmet(&ticket(&[]), actor).is_none();
         // "Validate" for reviewers, or the quality group.
-        let validate = Condition {
-            roles: vec![REVIEWER],
-            groups: vec![QUALITY],
-        };
+        let validate = Condition::of(vec![REVIEWER], vec![QUALITY]);
         assert!(allowed(&validate, &actor(&[DEVELOPER, REVIEWER], &[])));
         assert!(allowed(&validate, &actor(&[], &[QUALITY])));
         assert!(!allowed(&validate, &actor(&[DEVELOPER], &[])));
-        let roles_only = Condition {
-            roles: vec![REVIEWER],
-            groups: Vec::new(),
-        };
+        let roles_only = Condition::of(vec![REVIEWER], Vec::new());
         assert!(!allowed(&roles_only, &actor(&[], &[QUALITY])));
         assert_eq!(
             evaluate(
-                &rules(validate, &[], Vec::new()),
+                &rules(validate.clone(), &[], Vec::new()),
                 &ticket(&[]),
                 &actor(&[DEVELOPER], &[])
             ),
-            Err(vec![Refusal::NotAllowed])
+            Err(vec![Refusal::NotMet(validate)])
         );
     }
 
@@ -404,15 +372,12 @@ mod tests {
         assert_eq!(evaluate(&review, &filled, &actor(&[], &[])), Ok(Vec::new()));
         // Not allowed: the fields are not even checked.
         let restricted = Rules {
-            condition: Condition {
-                roles: vec![REVIEWER],
-                groups: Vec::new(),
-            },
+            condition: Condition::of(vec![REVIEWER], Vec::new()),
             ..review
         };
         assert_eq!(
             evaluate(&restricted, &ticket(&[]), &actor(&[], &[])),
-            Err(vec![Refusal::NotAllowed])
+            Err(vec![Refusal::NotMet(Condition::of(vec![REVIEWER], Vec::new()))])
         );
     }
 
@@ -514,10 +479,7 @@ mod tests {
         let (numbers, lists) = (number(), application());
         let refs = references(&numbers, &lists);
         let fine = rules(
-            Condition {
-                roles: vec![REVIEWER],
-                groups: vec![QUALITY],
-            },
+            Condition::of(vec![REVIEWER], vec![QUALITY]),
             &[REMAINING],
             vec![
                 PostFunction::Assign(AssignTo::Member(BOB)),
@@ -533,10 +495,7 @@ mod tests {
         );
         assert_eq!(validate_rules(&fine, &refs), Ok(()));
         let wrong = rules(
-            Condition {
-                roles: vec![REVIEWER, 99, REVIEWER],
-                groups: vec![98],
-            },
+            Condition::of(vec![REVIEWER, 99, REVIEWER], vec![98]),
             &[REASON, REMAINING, REMAINING],
             vec![
                 PostFunction::Assign(AssignTo::Member(999)),

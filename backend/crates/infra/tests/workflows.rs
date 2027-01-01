@@ -420,10 +420,7 @@ async fn transition_rules_are_kept_in_copies_and_leave_a_removed_field() {
     let points = field(&mut tx, published, "story_points").await;
     let remaining = field(&mut tx, published, "remaining").await;
     let rules = Rules {
-        condition: Condition {
-            roles: vec![1],
-            groups: vec![2],
-        },
+        condition: Condition::of(vec![1], vec![2]),
         validators: vec![remaining.as_u128(), points.as_u128()],
         post_functions: vec![
             PostFunction::Assign(AssignTo::CurrentUser),

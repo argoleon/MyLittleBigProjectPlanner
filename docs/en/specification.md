@@ -178,6 +178,14 @@ After the MVP: drag-and-drop graphical editor, advanced conditions, automations.
 - A problem that prevents publishing is shown on the status or the transition it concerns.
 - The last changes can be undone, except removals, which are confirmed.
 
+**Advanced conditions on transitions (package P02)**
+
+- A condition bears on whoever takes the transition (role, group), on the assignee or the reporter, on the value of a field, or on the status category of the sub-tasks or linked tickets.
+- Conditions combine in nested groups: all of them, or at least one. 50 at most, on 5 levels. The roles and groups of earlier transitions keep their meaning: one of them is enough.
+- Only the transitions whose condition is met are offered. A refusal, in the interface, the API, a bulk action or the MCP server, names what is not met.
+- Organization administrators meet what is asked of people, not what is asked of the ticket.
+- The ticket is judged as it is before the transition, without the values given on its screen.
+
 **Tickets**
 
 - Readable key `PROJ-123`, unique per tenant. It is kept as an alias if the ticket moves to another project.

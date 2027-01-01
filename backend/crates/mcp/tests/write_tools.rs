@@ -337,6 +337,8 @@ async fn a_transition_runs_through_the_workflow_or_is_refused_with_the_reason() 
             &json!("the transition is restricted")
         )
     );
+    // And says for whom it is.
+    assert_eq!(error["conditions"].as_array().unwrap().len(), 1, "{error}");
     // Nothing of the workflow leads there.
     let (failed, error) = run(json!({"key": key, "to": "archived"})).await;
     assert!(failed);
@@ -361,6 +363,40 @@ async fn a_transition_runs_through_the_workflow_or_is_refused_with_the_reason() 
     )
     .await;
     assert_eq!(cancelled["status_category"], "done");
+}
+
+#[tokio::test]
+async fn a_condition_the_ticket_does_not_meet_is_named() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let t = &db.tenant_a;
+    let plat = project(&db, &api, t).await;
+    let key = story(&api, t, "Migrate to OIDC").await;
+    let writer = member_token(&db, &api, t, &plat, "Contributor", WRITE).await;
+    // "Start" takes an assigned ticket.
+    let path = format!("/api/v1/nodes/{plat}/configuration");
+    let used = admin_json(&api, t, Method::GET, &path, Value::Null).await;
+    let base = format!("/api/v1/project-configs/{}", used["id"].as_str().unwrap());
+    let workflows = admin_json(&api, t, Method::GET, &format!("{base}/workflows"), Value::Null).await;
+    let start = by(&workflows["items"][0]["transitions"], "name", "Start").clone();
+    let body = json!({
+        "nameTranslations": start["nameTranslations"], "fromId": start["fromId"], "toId": start["toId"],
+        "rules": {"conditions": {"group": {"mode": "all", "conditions": [{"kind": "assignee", "person": "somebody"}]}}},
+    });
+    let path = format!("{base}/workflow-transitions/{}", start["id"].as_str().unwrap());
+    admin_json(&api, t, Method::PUT, &path, body).await;
+    admin_json(&api, t, Method::POST, &format!("{base}/publish"), json!({})).await;
+
+    let move_on = json!({"key": key, "to": "in_progress"});
+    let error = refused(&mcp, t, &writer.access, "transition_ticket", move_on).await;
+    assert_eq!(error["code"], "transition.condition_not_met", "{error}");
+    assert_eq!(
+        error["detail"],
+        "the transition takes that the ticket is assigned"
+    );
+    assert_eq!(error["conditions"].as_array().unwrap().len(), 1, "{error}");
+    assert!(error["available"].is_array(), "{error}");
 }
 
 #[tokio::test]

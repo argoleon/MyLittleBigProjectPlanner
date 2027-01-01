@@ -14,6 +14,8 @@ import {
   isApiProblem,
 } from 'ui';
 
+import { GroupDraft, MAX_CONDITIONS, complete as completeGroup, conditionGroup, countOf, groupDraft, withError } from './conditions';
+
 /** The kinds of post-function, in the order they are offered. */
 export const POST_FUNCTION_KINDS: readonly PostFunctionKind[] = ['assign', 'set_field', 'clear_field', 'add_comment'];
 
@@ -93,6 +95,8 @@ export interface RulesControls {
   screenId: FormControl<string | null>;
   roleIds: FormControl<string[]>;
   groups: FormControl<NamedRef[]>;
+  /** Conditions in groups, which then hold the roles and groups too (P02-US02); null: only those above. */
+  group: FormControl<GroupDraft | null>;
   validators: FormControl<string[]>;
   postFunctions: FormArray<PostFunctionForm>;
 }
@@ -149,6 +153,10 @@ export function rulesForm(
     screenId: new FormControl(rules?.screenId ?? null),
     roleIds: new FormControl([...(rules?.conditions?.roleIds ?? [])], { nonNullable: true }),
     groups: new FormControl(groups, { nonNullable: true }),
+    group: new FormControl(rules?.conditions?.group ? groupDraft(rules.conditions.group, references, fields) : null, {
+      validators: ({ value }: AbstractControl<GroupDraft | null>) =>
+        !value || (completeGroup(value, fields) && countOf(value) <= MAX_CONDITIONS) ? null : { incomplete: true },
+    }),
     validators: new FormControl([...(rules?.validators ?? [])], { nonNullable: true }),
     postFunctions: new FormArray((rules?.postFunctions ?? []).map((post) => postFunctionForm(post, references, fields))),
   });
@@ -159,7 +167,10 @@ export function rulesValue(form: RulesForm, fields: readonly ConfigField[]): Tra
   const value = form.getRawValue();
   return {
     screenId: value.screenId,
-    conditions: { roleIds: value.roleIds, groupIds: value.groups.map((g) => g.id) },
+    conditions:
+      value.group && value.group.items.length > 0
+        ? { roleIds: [], groupIds: [], group: conditionGroup(value.group, fields) }
+        : { roleIds: value.group ? [] : value.roleIds, groupIds: value.group ? [] : value.groups.map((g) => g.id) },
     validators: value.validators,
     postFunctions: value.postFunctions.map((post): TransitionPostFunction => {
       switch (post.kind) {
@@ -193,13 +204,22 @@ export function movePostFunction(posts: FormArray<PostFunctionForm>, from: numbe
 
 /**
  * Puts the errors of the API on the post-functions they name
- * (`rules.postFunctions[1].value`), as `{ api: translationKey }`; true when
- * every error found its place there, so nothing is left to say above.
+ * (`rules.postFunctions[1].value`), as `{ api: translationKey }`, and on the
+ * conditions (`rules.conditions.group.conditions[0].value`); true when every
+ * error found its place there, so nothing is left to say above.
  */
 export function placeRuleErrors(error: unknown, form: RulesForm): boolean {
   if (!isApiProblem(error) || error.fieldErrors.length === 0) return false;
   let everyPlaced = true;
   for (const fieldError of error.fieldErrors) {
+    const condition = /^rules\.conditions\.group\.(.*)$/.exec(fieldError.field);
+    const group = form.controls.group;
+    if (condition && group.value) {
+      const marked = withError(group.value, condition[1], fieldErrorTranslationKey(fieldError.code));
+      if (marked) group.setValue(marked);
+      else everyPlaced = false;
+      continue;
+    }
     const match = /^rules\.postFunctions\[(\d+)\]\.(\w+)$/.exec(fieldError.field);
     const post = match ? form.controls.postFunctions.at(Number(match[1])) : undefined;
     const name = match ? (({ accountId: 'member' } as Record<string, string>)[match[2]] ?? match[2]) : '';

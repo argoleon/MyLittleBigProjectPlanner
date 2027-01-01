@@ -31,6 +31,7 @@ import {
   listScreens,
   LocaleService,
   listWorkflows,
+  Translations,
   resolveLabel,
   updateWorkflowLayout,
   updateWorkflowStatus,
@@ -48,6 +49,7 @@ import {
   WorkflowDialogData,
 } from './workflow-dialogs';
 import { chipCategory } from './workflow-layout';
+import { conditionTexts } from './conditions';
 import { Summary, conditionNames, postFunctionSummaries } from './transition-rules';
 import { UndoStep, WorkflowChange, undoSteps } from './workflow-undo';
 
@@ -139,6 +141,21 @@ export class WorkflowsTab {
       resolveLabel(labels, this.locale.language()),
     );
     return [...roles, ...groups].map((name) => name ?? '');
+  }
+
+  /** What the conditions of `transition` ask, when more than roles and groups. */
+  protected conditionsOf(transition: WorkflowTransition): string[] {
+    const references = this.references();
+    const label = (labels: Translations) => resolveLabel(labels, this.locale.language());
+    return conditionTexts(transition.rules.conditions, references, {
+      t: (name, params) => this.transloco.translate(name, params),
+      label,
+      fields: this.fields(),
+      role: (id) => {
+        const role = references?.roles.find((r) => r.id === id);
+        return role && label(role.labelTranslations);
+      },
+    });
   }
 
   /** The fields `transition` requires, by label. */

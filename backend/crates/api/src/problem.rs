@@ -111,6 +111,7 @@ pub enum ErrorCode {
     CalendarNameTaken,
     BoardNameTaken,
     BoardNoTransition,
+    TransitionConditionNotMet,
     BoardNotScrum,
     SprintClosed,
     SprintNotFuture,
@@ -220,7 +221,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 161] = [
+    pub const ALL: [Self; 162] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -288,6 +289,7 @@ impl ErrorCode {
         Self::CalendarNameTaken,
         Self::BoardNameTaken,
         Self::BoardNoTransition,
+        Self::TransitionConditionNotMet,
         Self::BoardNotScrum,
         Self::SprintClosed,
         Self::SprintNotFuture,
@@ -453,6 +455,7 @@ impl ErrorCode {
             Self::CalendarNameTaken => "calendar.name_taken",
             Self::BoardNameTaken => "board.name_taken",
             Self::BoardNoTransition => "board.no_transition",
+            Self::TransitionConditionNotMet => "transition.condition_not_met",
             Self::BoardNotScrum => "board.not_scrum",
             Self::SprintClosed => "sprint.closed",
             Self::SprintNotFuture => "sprint.not_future",
@@ -630,6 +633,7 @@ impl ErrorCode {
             | Self::CalendarNameTaken
             | Self::BoardNameTaken
             | Self::BoardNoTransition
+            | Self::TransitionConditionNotMet
             | Self::BoardNotScrum
             | Self::SprintClosed
             | Self::SprintNotFuture
@@ -788,6 +792,7 @@ impl ErrorCode {
             Self::CalendarNameTaken => "Another calendar already has this name",
             Self::BoardNameTaken => "This node already has a board with this name",
             Self::BoardNoTransition => "No transition of the workflow leads to this column",
+            Self::TransitionConditionNotMet => "The ticket does not meet the condition of the transition",
             Self::BoardNotScrum => "Only a Scrum board has a backlog and sprints",
             Self::SprintClosed => "The sprint is closed",
             Self::SprintNotFuture => "Only a sprint not started yet can be deleted",
@@ -943,6 +948,8 @@ pub struct Problem {
     pub overload: Option<Box<OverloadProblem>>,
     /// The slots overlapping, for `time_slot.conflict`.
     pub slots: Option<Box<SlotProblem>>,
+    /// What is not met of the condition of a transition.
+    pub conditions: Vec<String>,
 }
 
 /// A fixed time slot of a series overlapping another booking of its
@@ -1083,6 +1090,7 @@ impl Problem {
             query: None,
             overload: None,
             slots: None,
+            conditions: Vec::new(),
         }
     }
 
@@ -1108,6 +1116,13 @@ impl Problem {
             slots: Some(Box::new(slots)),
             ..Self::new(ErrorCode::TimeSlotConflict).with_detail(detail)
         }
+    }
+
+    /// Lists what is not met of the condition of a transition, in the
+    /// language of the request.
+    pub fn with_conditions(mut self, conditions: Vec<String>) -> Self {
+        self.conditions = conditions;
+        self
     }
 
     /// Adds a `Retry-After` header (at least one second).
@@ -1255,6 +1270,12 @@ pub struct ProblemBody<'a> {
     /// For `time_slot.conflict`: the slots overlapping.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slots: Option<&'a SlotProblem>,
+    /// For a transition refused by its condition (`permission.denied`,
+    /// `transition.condition_not_met`): each thing that should hold and does
+    /// not, in the language of the request.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    #[schema(required = false)]
+    pub conditions: &'a [String],
 }
 
 /// One invalid field of a request.
@@ -1291,6 +1312,7 @@ impl IntoResponse for Problem {
             query: self.query.as_deref(),
             overload: self.overload.as_deref(),
             slots: self.slots.as_deref(),
+            conditions: &self.conditions,
         };
         let mut response = (code.status(), axum::Json(body)).into_response();
         response
@@ -1340,7 +1362,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 154] = [
+        let expected: [(ErrorCode, u16); 155] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1396,6 +1418,7 @@ mod tests {
             (ErrorCode::ThemeLimitReached, 409),
             (ErrorCode::BoardNameTaken, 409),
             (ErrorCode::BoardNoTransition, 409),
+            (ErrorCode::TransitionConditionNotMet, 409),
             (ErrorCode::BoardNotScrum, 409),
             (ErrorCode::SprintClosed, 409),
             (ErrorCode::SprintNotFuture, 409),

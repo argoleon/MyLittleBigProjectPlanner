@@ -162,10 +162,14 @@ Chaque transition peut porter des règles :
 
 | Règle | Effet |
 | --- | --- |
-| **Qui peut la prendre** | Des rôles de nœud sur le projet, ou des groupes ; l’un d’eux suffit. Sans aucun, quiconque peut modifier le ticket la prend. |
+| **Qui peut la prendre** | Des rôles de nœud sur le projet, ou des groupes ; l’un d’eux suffit. Sans aucun, quiconque peut modifier le ticket la prend. **Combiner d’autres conditions** permet d’en demander plus, voir ci-dessous. |
 | **Champs obligatoires** | La transition est refusée, en les nommant, tant que l’un de ces champs est vide. |
 | **Post-fonctions** | Exécutées dans l’ordre quand la transition est prise : **Assigner le ticket**, **Renseigner un champ**, **Vider un champ** ou **Ajouter un commentaire**. |
 | **Écran de transition** | Un écran affiché avant que la transition s’exécute. |
+
+**Combiner d’autres conditions** ajoute aux conditions sur les personnes des conditions sur le ticket : la valeur d’un champ, le responsable, le rapporteur, le statut des sous-tâches ou des tickets liés. Pour chaque groupe, choisissez **Toutes** ou **Une au moins** ; **Ajouter un groupe** place un groupe dans un autre. Les rôles et groupes déjà choisis sont conservés, et **Proposée quand** résume le tout en toutes lettres.
+
+Une transition n’est proposée que si ses conditions sont remplies. Si elle est tout de même refusée, parce que le ticket a changé entre-temps par exemple, le message nomme ce qui n’est pas rempli. Les administrateurs de l’organisation remplissent toujours ce qui est demandé aux personnes, jamais ce qui est demandé au ticket. Les valeurs saisies dans l’écran de transition ne comptent pas : le ticket est jugé tel qu’il était avant.
 
 Le Workflow standard de la configuration par défaut a cinq statuts, À faire, En cours, En revue, Terminé et Annulé, et cinq transitions : Démarrer (de À faire à En cours), Passer en revue (de En cours à En revue), Refuser (retour à En cours), Valider (de En revue à Terminé) et Annuler (de tout statut vers Annulé).
 

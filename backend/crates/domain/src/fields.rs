@@ -862,6 +862,34 @@ pub fn is_date_time(text: &str) -> bool {
     two(hours, 23) && two(minutes, 59) && two(seconds, 60) && digits(fraction).is_some() && offset_ok
 }
 
+/// The instant an RFC 3339 date-time names, to order those of different
+/// offsets: its seconds since 1970 in UTC, then its nanoseconds. None: not
+/// a date-time.
+pub fn instant(text: &str) -> Option<(i64, u32)> {
+    if !is_date_time(text) {
+        return None;
+    }
+    let (date, time) = text.split_once(['T', 't'])?;
+    let days = crate::dates::Date::parse(date)?.days_since(crate::dates::Date::parse("1970-01-01")?);
+    let at = time.find(['Z', 'z', '+', '-'])?;
+    let (clock, offset) = time.split_at(at);
+    let (clock, fraction) = clock.split_once('.').unwrap_or((clock, ""));
+    let seconds = |clock: &str| {
+        clock
+            .split(':')
+            .chain(["0"])
+            .take(3)
+            .try_fold(0, |total: i64, part| Some(total * 60 + i64::from(digits(part)?)))
+    };
+    let shift = match offset.split_at(1) {
+        ("+", offset) => seconds(offset)?,
+        ("-", offset) => -seconds(offset)?,
+        _ => 0,
+    };
+    let nanos = digits(&format!("{fraction:0<9}")[..9])?;
+    Some((i64::from(days) * 86_400 + seconds(clock)? - shift, nanos))
+}
+
 /// The identifier `text` spells, in its hyphenated form
 /// (`01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a`).
 pub fn parse_uuid(text: &str) -> Option<u128> {
@@ -1041,6 +1069,20 @@ mod tests {
             .into_iter()
             .map(|e| (e.field, e.code))
             .collect()
+    }
+
+    #[test]
+    fn instants_are_compared_across_offsets() {
+        assert_eq!(instant("1970-01-01T00:00:00Z"), Some((0, 0)));
+        assert_eq!(
+            instant("1970-01-02T01:00:00.5+01:00"),
+            Some((86_400, 500_000_000))
+        );
+        assert_eq!(
+            instant("2027-03-28T23:30:00-02:30"),
+            instant("2027-03-29T02:00:00Z")
+        );
+        assert_eq!(instant("2027-03-28"), None);
     }
 
     #[test]

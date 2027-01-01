@@ -8,6 +8,12 @@ import { BulkOutcome } from '../models/bulk-outcome';
  * A ticket of a bulk action.
  */
 export interface BulkItem {
+
+  /**
+   * What is not met of the condition of the transition, in the language
+   * of the request; one text per thing that must hold.
+   */
+  conditions?: Array<string>;
   errors: Array<BulkItemError>;
   issueId: string;
 
@@ -25,7 +31,8 @@ export interface BulkItem {
   /**
    * Why it was refused: `not_found`, `permission.denied`,
    * `node.archived`, `validation_failed`, `transition.none`,
-   * `transition.restricted`, `issue.subtask_moves`, `move.not_mapped`.
+   * `transition.restricted`, `transition.condition_not_met`,
+   * `issue.subtask_moves`, `move.not_mapped`.
    */
   reason?: (string | null);
 }

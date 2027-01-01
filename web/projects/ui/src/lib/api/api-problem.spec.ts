@@ -109,6 +109,15 @@ describe('ApiProblem.fromHttpError', () => {
     expect(ApiProblem.fromHttpError(httpError(409, { status: 409, code: 'time_slot.conflict', slots: { conflicts: 1 } })).slots).toBeNull();
   });
 
+  it('keeps what is not met of the condition of a transition (P02-US02)', () => {
+    const body = { status: 409, code: 'transition.condition_not_met', conditions: ['every sub-task is Done'] };
+    const problem = ApiProblem.fromHttpError(httpError(409, body));
+    expect(problem.code).toBe('transition.condition_not_met');
+    expect(problem.conditions).toEqual(['every sub-task is Done']);
+    expect(ApiProblem.fromHttpError(httpError(409, { ...body, conditions: 'no' })).conditions).toEqual([]);
+    expect(ApiProblem.fromHttpError(httpError(404, { status: 404, code: 'not_found' })).conditions).toEqual([]);
+  });
+
   it('keeps where and why a query of the language was refused', () => {
     const query = { reason: 'syntax', position: 9, length: 0, expected: ['a value'], found: null };
     const problem = ApiProblem.fromHttpError(
