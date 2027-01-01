@@ -491,6 +491,19 @@ describe('tickets in the application', () => {
     expect(await axeViolations(page as HTMLElement)).toEqual([]);
   });
 
+  it('shows where an imported ticket comes from (P01-US01)', async () => {
+    const { harness, reply, root, text } = await setUp();
+    await harness.navigateByUrl('/issues/PLAT-142');
+    await reply((url) => url.startsWith('/api/v1/issues/PLAT-142'), {
+      ...ISSUE,
+      externalRefs: [{ system: 'jira', key: 'SUP-7', url: 'https://acme.example/browse/SUP-7' }],
+    });
+    await reply((url) => url === '/api/v1/nodes/p1/my-permissions', ['view']);
+    const link = root().querySelector('a[href="https://acme.example/browse/SUP-7"]')!;
+    expect(text(link.closest('p')!)).toBe('Imported from Jira: SUP-7');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  });
+
   it('links an occurrence to its recurring series (L11-US02)', async () => {
     const { harness, reply, root, text } = await setUp();
     await harness.navigateByUrl('/issues/PLAT-142');

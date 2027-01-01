@@ -205,7 +205,8 @@
       "forcedOverloads": "Surcharges forcées",
       "themes": "Thèmes",
       "quotas": "Quotas",
-      "export": "Export"
+      "export": "Export",
+      "import": "Import"
     },
     "auth": {
       "policyTitle": "Politique d’authentification",
@@ -709,7 +710,13 @@
       "insecure": "Uniquement https, ou http sur 127.0.0.1 ou localhost.",
       "low_contrast": "Le contraste est insuffisant.",
       "too_dark": "La couleur est trop foncée.",
-      "too_light": "La couleur est trop claire."
+      "too_light": "La couleur est trop claire.",
+      "unexpected": "Non attendu ici.",
+      "not_a_target": "N’existe plus dans cette configuration.",
+      "incompatible": "Ce champ ne peut pas contenir ces valeurs.",
+      "cannot_create": "Ce champ ne peut pas être créé.",
+      "archived": "Ce projet est archivé.",
+      "other_configuration": "Ce projet utilise une autre configuration."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -911,6 +918,10 @@
     "theme": {
       "name_taken": "Un autre thème porte déjà ce nom.",
       "limit_reached": "Le nombre maximal de thèmes est atteint."
+    },
+    "import": {
+      "source_unreachable": "La source est injoignable ou a mal répondu.",
+      "wrong_state": "L’import a avancé entre-temps : rechargez la page."
     }
   },
   "dialog": {
@@ -1955,7 +1966,8 @@
       "project": "Projet",
       "created": "Créé le {{ at }}",
       "remoteChange": "Quelqu’un d’autre a modifié ce ticket pendant que votre formulaire était ouvert : votre saisie est conservée. Rechargez pour voir la modification.",
-      "reload": "Recharger"
+      "reload": "Recharger",
+      "importedFrom": "Importé de {{ system }} :"
     },
     "list": {
       "create": "Nouveau ticket",
@@ -4882,6 +4894,214 @@
       "expired": "L’invitation de {{email}} a expiré le {{date}}.",
       "replaces": "Une nouvelle invitation remplace celle-ci : le lien précédent ne fonctionne plus. Vous pouvez aussi changer l’adresse.",
       "sent": "L’invitation a été envoyée à {{email}}."
+    }
+  },
+  "imports": {
+    "page": "Import",
+    "new": "Nouvel import",
+    "breadcrumb": "Fil d’Ariane",
+    "from": "{{ names }}, depuis {{ site }}",
+    "back": "Retour",
+    "resume": "Reprendre",
+    "start": "Lancer l’import",
+    "remap": "Modifier la correspondance",
+    "list": {
+      "intro": "Reprenez les projets et les tickets d’un site Jira Cloud. Rien n’est créé avant que vous ayez vérifié ce que fait l’import.",
+      "new": "Nouvel import",
+      "empty": "Aucun import",
+      "emptyHint": "Les imports de l’organisation apparaissent ici.",
+      "caption": "Imports de l’organisation, du plus récent au plus ancien",
+      "columns": {
+        "projects": "Projets",
+        "state": "État",
+        "tickets": "Tickets",
+        "when": "Demandé"
+      },
+      "stopped": "Arrêté : votre attention est requise",
+      "formerMember": "Un ancien membre"
+    },
+    "state": {
+      "reading": "Lecture de la source",
+      "mapping": "Correspondance à faire",
+      "checking": "Vérification",
+      "checked": "Vérifié, à lancer",
+      "writing": "Import en cours",
+      "completed": "Terminé"
+    },
+    "steps": {
+      "label": "Étapes de l’import",
+      "source": "Source",
+      "projects": "Projets",
+      "mapping": "Correspondance",
+      "check": "Vérification",
+      "import": "Import",
+      "done": "(terminée)"
+    },
+    "source": {
+      "title": "Choisissez la source",
+      "intro": "L’import lit ce que le compte de la connexion voit dans Jira. La connexion est testée avant de continuer.",
+      "connections": "Connexions",
+      "none": "Aucune connexion pour l’instant : ajoutez-en une.",
+      "use": "Utiliser",
+      "useOf": "Utiliser {{ name }}",
+      "editOf": "Modifier {{ name }}",
+      "deleteOf": "Supprimer {{ name }}",
+      "testing": "Test de la connexion"
+    },
+    "connection": {
+      "add": "Ajouter une connexion",
+      "edit": "Modifier la connexion",
+      "name": "Nom",
+      "nameHint": "Pour la reconnaître ici",
+      "site": "Adresse du site",
+      "siteHint": "Par exemple https://exemple.atlassian.net",
+      "login": "Email du compte Atlassian",
+      "loginHint": "Un compte qui voit les projets à importer",
+      "token": "Jeton d’API",
+      "tokenHint": "Créé dans les paramètres de sécurité du compte Atlassian. Stocké chiffré, jamais réaffiché.",
+      "tokenKeep": "Laissez vide pour garder l’actuel. Obligatoire si le site ou le compte change.",
+      "save": "Enregistrer et tester",
+      "delete": {
+        "title": "Supprimer la connexion ?",
+        "message": "Le jeton de « {{ name }} » est oublié. Un import encore en lecture s’arrête ; ce qui a été importé reste.",
+        "confirm": "Supprimer"
+      }
+    },
+    "projects": {
+      "title": "Choisissez les projets",
+      "signedIn": "{{ name }} : connecté en tant que {{ account }}.",
+      "none": "Aucun projet",
+      "noneHint": "Ce compte ne voit aucun projet : utilisez un autre compte, ou donnez-lui accès dans Jira.",
+      "filter": "Filtrer par nom ou par clé",
+      "noMatch": "Aucun projet ne correspond.",
+      "chosen": "Sélectionnés : {{ n }} sur {{ max }} au plus",
+      "readHint": "Les tickets sont d’abord lus ; rien n’est encore créé.",
+      "read": "Lire les tickets"
+    },
+    "title": {
+      "mapping": "Faites correspondre la source à votre organisation",
+      "stopped": "L’import s’est arrêté",
+      "checked": "Ce que fera l’import",
+      "completed": "L’import est terminé"
+    },
+    "progress": {
+      "reading": "Lecture des tickets…",
+      "checking": "Vérification de ce qui sera créé…",
+      "writing": "Création des projets et des tickets…",
+      "count": "Tickets : {{ done }} sur {{ total }}.",
+      "leave": "Vous pouvez quitter cette page : l’import continue."
+    },
+    "stopped": {
+      "hint": "Une fois la cause corrigée, reprenez l’import : il continue où il s’est arrêté et ne crée rien en double."
+    },
+    "checked": {
+      "hint": "Rien n’est encore créé. Vous pouvez encore modifier la correspondance."
+    },
+    "completed": {
+      "projects": "Projets importés"
+    },
+    "giveUp": {
+      "action": "Abandonner",
+      "title": "Abandonner cet import ?",
+      "message": "Ce qui a été lu et la correspondance sont oubliés. Rien n’a été créé.",
+      "messageWriting": "Ce qui a été lu et la correspondance sont oubliés. Les tickets déjà créés restent ; un autre import les ignorera.",
+      "confirm": "Abandonner"
+    },
+    "mapping": {
+      "intro": "Une correspondance est proposée d’après les noms. Relisez-la, puis lancez la vérification : rien n’est encore créé.",
+      "config": "Configuration de projet",
+      "configHint": "Utilisée par tous les projets de l’import",
+      "projects": "Projets",
+      "projectsHint": "Dans un nouveau projet, les tickets gardent leurs numéros. Dans un projet existant, ils sont numérotés à la suite des siens. Seuls les projets qui utilisent cette configuration sont proposés.",
+      "target": "Importer dans",
+      "newProject": "Un nouveau projet",
+      "existingProject": "Un projet existant",
+      "projectKey": "Clé",
+      "projectName": "Nom",
+      "project": "Projet",
+      "types": "Types et statuts",
+      "typesHint": "Chaque type et chaque statut a besoin d’un équivalent.",
+      "subtask": "Sous-tâche",
+      "typeOf": "Type pour « {{ name }} »",
+      "statusOf": "Statut pour « {{ name }} »",
+      "fields": "Champs",
+      "fieldsHint": "Un champ laissé de côté est signalé dans le rapport. Un champ à créer est ajouté à la configuration, qui est alors publiée : il apparaît dans tous ses projets.",
+      "unsupported": "Ses valeurs ne peuvent pas être importées",
+      "fieldOf": "Champ pour « {{ name }} »",
+      "ignore": "Ne pas importer",
+      "create": "Créer ce champ",
+      "startDate": "Date de début",
+      "priorities": "Priorités",
+      "priorityOf": "Priorité pour « {{ name }} »",
+      "check": "Enregistrer et vérifier",
+      "incomplete": "Des choix manquent ou sont invalides : voyez les champs en erreur."
+    },
+    "people": {
+      "title": "Personnes",
+      "hint": "Retrouvées par email, puis par nom. Une personne sans membre ici est signalée dans le rapport, et aucun compte n’est créé.",
+      "show": "Personnes à afficher",
+      "missing": "Sans membre ({{ n }})",
+      "all": "Toutes ({{ n }})",
+      "member": "Membre pour {{ name }}",
+      "nobody": "Personne",
+      "allFound": "Tout le monde a un membre.",
+      "more": "Afficher plus ({{ n }} restantes)",
+      "noMatch": "Aucun membre ne correspond."
+    },
+    "report": {
+      "foreseen": {
+        "created": "Tickets à créer",
+        "skipped": "Tickets non repris",
+        "linked": "Liens à créer",
+        "newFields": "Champs ajoutés à la configuration : {{ names }}"
+      },
+      "done": {
+        "created": "Tickets créés",
+        "skipped": "Tickets non repris",
+        "linked": "Liens créés",
+        "newFields": "Champs ajoutés à la configuration : {{ names }}"
+      },
+      "refused": "Tickets non repris",
+      "lost": "Ce que perdent les tickets",
+      "nothingLost": "Tout peut être représenté ici.",
+      "tickets": "Tickets : {{ n }} (par exemple {{ examples }})"
+    },
+    "loss": {
+      "unmapped": "Type ou statut sans équivalent :",
+      "subtask_without_parent": "Sous-tâche dont le parent n’est pas importé",
+      "already_imported": "Déjà importé",
+      "parent_missing": "Parent non importé : le ticket est au premier niveau",
+      "parent_not_allowed": "Parent d’un type non permis ici : le ticket est au premier niveau",
+      "field_ignored": "Champ non importé :",
+      "field_not_applicable": "Champ non utilisé par ce type de ticket :",
+      "value_unknown": "Valeur qui n’existe pas ici :",
+      "value_invalid": "Valeur que ce champ ne peut pas contenir :",
+      "person_unknown": "Personne sans membre ici :",
+      "date_dropped": "Date non reprise :",
+      "summary_cut": "Titre trop long, raccourci",
+      "text_simplified": "Mise en forme simplifiée :",
+      "link_kind_changed": "Lien d’un autre type, repris comme simple lien :",
+      "link_outside": "Lien vers un ticket non importé :",
+      "link_cycle": "Lien non repris, il formerait une boucle :",
+      "unknown": "Autre perte :"
+    },
+    "reason": {
+      "unauthorized": "La source refuse le compte ou son jeton : modifiez la connexion.",
+      "not_found": "Rien n’a été trouvé à cette adresse, ou le compte ne voit plus le projet.",
+      "address_refused": "Cette adresse n’est pas autorisée : le site doit être public, en HTTPS.",
+      "busy": "La source reçoit trop de requêtes : réessayez plus tard.",
+      "unavailable": "La source ne répond pas : réessayez plus tard.",
+      "unexpected_answer": "La source a répondu de façon inattendue : vérifiez l’adresse du site.",
+      "connection_missing": "La connexion a été supprimée : commencez un autre import.",
+      "connection_changed": "La connexion mène maintenant à un autre site : commencez un autre import.",
+      "secret_unreadable": "Le jeton stocké n’est plus lisible : saisissez-le à nouveau dans la connexion.",
+      "config_missing": "La configuration n’existe plus : modifiez la correspondance.",
+      "config_draft": "La configuration a un brouillon non publié : publiez-le ou abandonnez-le, puis reprenez.",
+      "mapping_outdated": "La configuration ou les membres ont changé : revoyez la correspondance.",
+      "projects_outdated": "Un projet cible a changé, ou sa clé a été prise : revoyez la correspondance.",
+      "requester_missing": "La personne qui l’a demandé n’est plus membre : commencez un autre import.",
+      "interrupted": "Il a été interrompu plusieurs fois : reprenez-le, et consultez les journaux du worker s’il s’arrête encore.",
+      "unknown": "La cause est inconnue : consultez les journaux du worker."
     }
   }
 }

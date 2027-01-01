@@ -1,0 +1,36 @@
+<h2 mat-dialog-title>{{ (editing ? 'imports.connection.edit' : 'imports.connection.add') | transloco }}</h2>
+<form [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <mat-dialog-content class="fields">
+    @if (errorKey(); as key) {
+      <p class="message error" role="alert">{{ key | transloco }}</p>
+    }
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'imports.connection.name' | transloco }}</mat-label>
+      <input matInput formControlName="name" autocomplete="off" required />
+      <mat-hint>{{ 'imports.connection.nameHint' | transloco }}</mat-hint>
+      <mat-error>{{ fieldError('name') | transloco }}</mat-error>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'imports.connection.site' | transloco }}</mat-label>
+      <input matInput formControlName="site" type="url" autocomplete="off" required />
+      <mat-hint>{{ 'imports.connection.siteHint' | transloco }}</mat-hint>
+      <mat-error>{{ fieldError('site') | transloco }}</mat-error>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'imports.connection.login' | transloco }}</mat-label>
+      <input matInput formControlName="login" type="email" autocomplete="off" required />
+      <mat-hint>{{ 'imports.connection.loginHint' | transloco }}</mat-hint>
+      <mat-error>{{ fieldError('login') | transloco }}</mat-error>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'imports.connection.token' | transloco }}</mat-label>
+      <input matInput formControlName="token" type="password" autocomplete="new-password" [required]="!editing" />
+      <mat-hint>{{ (editing ? 'imports.connection.tokenKeep' : 'imports.connection.tokenHint') | transloco }}</mat-hint>
+      <mat-error>{{ fieldError('token') | transloco }}</mat-error>
+    </mat-form-field>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" [disabled]="saving()">{{ 'imports.connection.save' | transloco }}</button>
+  </mat-dialog-actions>
+</form>

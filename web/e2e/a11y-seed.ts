@@ -122,6 +122,18 @@ async function createSeed(browser: Browser): Promise<Seed> {
     const bulk = await call<{ id: string }>('POST', '/api/v1/bulk-actions', { selection: { issueIds: [second.id] }, action: { kind: 'modify', priority: 'high' } }, {
       'idempotency-key': crypto.randomUUID(),
     });
+    // An import whose source never answers: it waits, or stops (P01-US01).
+    const connection = await call<{ id: string }>('POST', '/api/v1/import-connections', {
+      system: 'jira',
+      name: `Jira ${run}`,
+      site: 'https://jira.invalid',
+      login: 'a11y@example.test',
+      token: 'never-used',
+    });
+    const imported = await call<{ import: { id: string } }>('POST', '/api/v1/imports', {
+      connectionId: connection.id,
+      projects: [{ id: '1', key: 'A11Y', name: `Import ${run}` }],
+    });
     const configurations = await get<{ items: { id: string }[] } | { id: string }[]>('/api/v1/project-configs');
     const configuration = (Array.isArray(configurations) ? configurations : configurations.items)[0];
 
@@ -172,6 +184,7 @@ async function createSeed(browser: Browser): Promise<Seed> {
       seriesId: series.id,
       exportId: exported.id,
       bulkActionId: bulk.id,
+      importId: imported.import.id,
       configurationId: configuration.id,
       portalId: portal.id,
       portalSlug: slug,

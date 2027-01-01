@@ -15,6 +15,8 @@ Ce que l’application garde, combien de temps, et ce que l’exploitant doit sa
 | Sessions (Valkey) | Jusqu’à leur fin : 8 heures d’inactivité, 3 jours au plus | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
 | Exports de données personnelles | 15 minutes | |
 | Exports de listes (CSV, Excel) | 24 heures | |
+| Tickets lus par un import, avant leur création | Jusqu’à la fin ou l’abandon de l’import ; 30 jours au plus après sa dernière modification | |
+| Noms et emails des personnes d’un import | Avec l’import, dans sa correspondance et son rapport | |
 | Archive d’une organisation entière | 7 jours, la dernière seulement | |
 | Sauvegardes de la base | `BACKUP_RETENTION_FULL` semaines (4), plus une semaine au plus | `BACKUP_RETENTION_FULL` |
 | Fichiers supprimés, dans la sauvegarde des fichiers | `FILES_BACKUP_RETENTION_DAYS` jours (35) | `FILES_BACKUP_RETENTION_DAYS` |
