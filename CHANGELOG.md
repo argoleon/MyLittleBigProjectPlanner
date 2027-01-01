@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.19.0] - 2027-01-01
+
+Completes the MVP (L18): the export of a whole organization, the workload heatmap in real time, a home page and the administration of the platform on screen.
+
 ### Added
 
 - **Administration** › **Export**: organization admins export all the data (JSON) and files of their organization in one archive, without any secret, kept 7 days. The platform super admin does it for any organization.
@@ -16,6 +20,16 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 - Removing an assignment takes its load out of the weekly and monthly heatmap, and out of the load of the project and its ancestors.
 - The backlog and the boards no longer shift by a few pixels each time they are read again, which could make a drag miss its ticket.
 - On the request portals, the note under **Attachments** says who sees the files; it was the one written for the team.
+- Two members logging time on the same ticket at the same moment no longer lose one of the two entries to an error.
+
+### Upgrading from 0.18.0
+
+- **Migrations**: four, applied by `migrate`. They add two tables (the exports of organizations and the home dashboards) and the functions of the platform screens, and move no data.
+- **Deployment files**: take those of this release, not only its images: the files backup drops the archives of organizations once they are deleted from the storage, instead of keeping them with the other deleted files.
+- **Storage**: the archive of an organization weighs about as much as its files, and stays 7 days in the file storage and its backup. Check the free space before exporting a large one.
+- **Configuration**: no new variable, no new secret.
+- **First admin of an organization**: the platform super admin invites them by email from the organization's page, which needs a working email server. `api add-member` remains for installations without one.
+- **API clients**: no breaking change; the new operations concern the exports, the home dashboard and the platform.
 
 ## [0.18.0] - 2026-12-30
 
