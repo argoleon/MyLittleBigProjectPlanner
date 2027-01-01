@@ -1661,9 +1661,31 @@
       "noType": "Aucun type ne le suit",
       "toFix": "À corriger avant publication",
       "add": "Nouveau workflow",
-      "readOnlyGraph": "Vue graphique en lecture seule",
       "renameOf": "Renommer {{name}}",
-      "graph": "Graphe de {{name}} ; les tableaux des statuts et des transitions ci-dessous le décrivent.",
+      "graph": "Diagramme de {{name}}",
+      "diagram": {
+        "newStatus": "Nouveau statut",
+        "newTransition": "Nouvelle transition",
+        "undo": "Annuler",
+        "automatic": "Disposition automatique",
+        "help": "Faites glisser un statut pour le déplacer, ou utilisez les flèches du clavier (Maj pour de plus grands pas). Faites glisser le point à sa droite sur un autre statut pour les relier. Sélectionnez un statut ou une transition pour les modifier ou les retirer.",
+        "drag": "Faire glisser sur un autre statut pour ajouter une transition",
+        "status": "Statut {{name}}, {{category}}{{initial}}{{problem}}",
+        "initial": ", initial",
+        "transition": "Transition {{name}}, de {{from}} vers {{to}}{{problem}}",
+        "problems": {
+          "unreachable": ", rien n’y mène",
+          "duplicate_transition": ", répète une autre transition"
+        },
+        "editStatus": "Modifier le statut",
+        "linkFrom": "Ajouter une transition depuis ce statut",
+        "removeStatus": "Retirer le statut",
+        "editTransition": "Modifier la transition",
+        "removeTransition": "Retirer la transition",
+        "placed": "Disposition enregistrée dans le brouillon.",
+        "undone": "Dernière modification annulée.",
+        "undoStale": "Cette modification ne peut plus être annulée : le workflow a changé depuis."
+      },
       "problemsTitle": "Ce workflow ne peut pas encore être publié :",
       "problems": {
         "no_status": "il n’a aucun statut.",

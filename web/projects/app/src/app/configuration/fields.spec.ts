@@ -49,6 +49,7 @@ const status = (id: string, fr: string, en: string): WorkflowStatus => ({
   portalLabelTranslations: {},
   category: 'in_progress',
   isInitial: false,
+  layout: null,
   version: 1,
 });
 

@@ -4,13 +4,14 @@
 //! identities, a workflow duplicated with identities of its own; unique
 //! identifiers; one initial status; a status removed with its transitions;
 //! the statuses a draft removes; tenant isolation; transition rules kept in
-//! copies, leaving a removed field (L04-US05).
+//! copies, leaving a removed field (L04-US05); the layout of the diagram
+//! kept in copies and publications (P02-US01).
 
 #![allow(clippy::unwrap_used)]
 
 use std::collections::BTreeMap;
 
-use domain::workflows::{STANDARD_KEY, STANDARD_STATUSES, STANDARD_TRANSITIONS, problems};
+use domain::workflows::{Placement, STANDARD_KEY, STANDARD_STATUSES, STANDARD_TRANSITIONS, problems};
 use infra::configs;
 use infra::db::begin_tenant_tx;
 use infra::id::new_id;
@@ -501,4 +502,72 @@ async fn transition_rules_are_kept_in_copies_and_leave_a_removed_field() {
         rules_of(&workflows::load(&mut tx, published).await.unwrap(), standard),
         rules
     );
+}
+
+#[tokio::test]
+async fn the_layout_follows_the_statuses_into_drafts_publications_and_duplicates() {
+    let db = TestDb::new().await;
+    let mut tx = begin_tenant_tx(&db.app_pool, db.tenant_a.id).await.unwrap();
+    let (config, published) = config(&mut tx, "Software").await;
+    let before = workflows::load(&mut tx, published).await.unwrap();
+    assert!(before.statuses.iter().all(|s| s.layout.is_none()));
+    let standard = before.workflows[0].item_id;
+    let (todo, doing) = (before.statuses[0].item_id, before.statuses[1].item_id);
+    let place = |status: Uuid, x, y| Placement {
+        status: status.as_u128(),
+        x,
+        y,
+    };
+
+    let draft = configs::open_draft(&mut tx, config, None)
+        .await
+        .unwrap()
+        .unwrap()
+        .draft
+        .unwrap()
+        .id;
+    let stale = workflows::update_layout(&mut tx, draft, standard, Some(&[99]), &[place(todo, 1, 2)]).await;
+    assert_eq!(stale.unwrap(), Err(WriteConflict::VersionMismatch));
+    let missing = workflows::update_layout(&mut tx, draft, new_id(), None, &[]).await;
+    assert_eq!(missing.unwrap(), Err(WriteConflict::NotFound));
+    let placed = [place(todo, 10, 20), place(doing, 300, 0)];
+    workflows::update_layout(&mut tx, draft, standard, Some(&[1]), &placed)
+        .await
+        .unwrap()
+        .unwrap();
+    let layouts = |all: &Workflows, workflow: Uuid| -> Vec<Option<(i32, i32)>> {
+        all.statuses_of(workflow).map(|s| s.layout).collect()
+    };
+    let expected = vec![Some((10, 20)), Some((300, 0)), None, None, None];
+    let drafted = workflows::load(&mut tx, draft).await.unwrap();
+    assert_eq!(layouts(&drafted, standard), expected);
+    // The place is part of the workflow: its statuses keep their version.
+    assert_eq!(drafted.workflows[0].version, 2);
+    assert!(drafted.statuses.iter().all(|s| s.version == 1));
+    // The published version is as it was.
+    assert_eq!(workflows::load(&mut tx, published).await.unwrap(), before);
+
+    // A workflow duplicated.
+    let copy = new_id();
+    workflows::duplicate_workflow(&mut tx, draft, standard, copy, "copy", &labels("Copie", "Copy"))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        layouts(&workflows::load(&mut tx, draft).await.unwrap(), copy),
+        expected
+    );
+
+    // Left out: a computed place again.
+    workflows::update_layout(&mut tx, draft, standard, None, &[place(doing, 5, 5)])
+        .await
+        .unwrap()
+        .unwrap();
+    let after = workflows::load(&mut tx, draft).await.unwrap();
+    assert_eq!(
+        layouts(&after, standard),
+        vec![None, Some((5, 5)), None, None, None]
+    );
+    // The other workflow is untouched.
+    assert_eq!(layouts(&after, copy), expected);
 }

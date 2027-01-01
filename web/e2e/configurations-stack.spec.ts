@@ -166,7 +166,7 @@ test('a status nothing leads to keeps the workflow from being published until a 
 
   // The standard workflow, followed by every default type.
   await expect(admin.getByRole('button', { name: /Epic, Story, Task, Bug, Sub-task/ })).toBeVisible();
-  await expect(admin.getByRole('img', { name: /Graph of Standard workflow/ })).toBeVisible();
+  await expect(admin.getByRole('group', { name: 'Diagram of Standard workflow' })).toBeVisible();
   expect(await accessibilityViolations(admin), 'standard workflow').toEqual([]);
 
   // A new status: nothing leads to it yet.

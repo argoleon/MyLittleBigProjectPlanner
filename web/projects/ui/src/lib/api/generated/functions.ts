@@ -561,6 +561,8 @@ export type { UpdateWorkflow$Params as UpdateWorkflow$Params } from './fn/config
 export { updateWorkflow as updateWorkflow } from './fn/configurations/update-workflow';
 export type { DeleteWorkflow$Params as DeleteWorkflow$Params } from './fn/configurations/delete-workflow';
 export { deleteWorkflow as deleteWorkflow } from './fn/configurations/delete-workflow';
+export type { UpdateWorkflowLayout$Params as UpdateWorkflowLayout$Params } from './fn/configurations/update-workflow-layout';
+export { updateWorkflowLayout as updateWorkflowLayout } from './fn/configurations/update-workflow-layout';
 export type { CreateWorkflowStatus$Params as CreateWorkflowStatus$Params } from './fn/configurations/create-workflow-status';
 export { createWorkflowStatus as createWorkflowStatus } from './fn/configurations/create-workflow-status';
 export type { CreateWorkflowTransition$Params as CreateWorkflowTransition$Params } from './fn/configurations/create-workflow-transition';

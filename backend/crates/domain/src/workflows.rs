@@ -11,6 +11,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::validation::{FieldError, Violations};
+
 /// The category of a status.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
@@ -49,6 +51,39 @@ impl Category {
 
 /// Longest label of a workflow, a status or a transition, in characters.
 pub const WORKFLOW_LABEL_MAX_CHARS: usize = 60;
+
+/// Farthest place of a status on the diagram, across and down.
+pub const LAYOUT_MAX: i32 = 5000;
+
+/// The place of a status on the diagram of its workflow: its top left
+/// corner.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Placement {
+    pub status: u128,
+    pub x: i32,
+    pub y: i32,
+}
+
+/// The layout an admin sets, checked against the `statuses` of the
+/// workflow: each placed at most once, within [`LAYOUT_MAX`]. Those left out
+/// get a computed place.
+pub fn validate_layout(placements: &[Placement], statuses: &BTreeSet<u128>) -> Result<(), Vec<FieldError>> {
+    let mut v = Violations::new();
+    let mut seen = BTreeSet::new();
+    for (i, placement) in placements.iter().enumerate() {
+        if !statuses.contains(&placement.status) {
+            v.add(format!("statuses[{i}].statusId"), "not_found");
+        } else if !seen.insert(placement.status) {
+            v.add(format!("statuses[{i}].statusId"), "duplicate");
+        }
+        for (axis, value) in [("x", placement.x), ("y", placement.y)] {
+            if !(0..=LAYOUT_MAX).contains(&value) {
+                v.add(format!("statuses[{i}].{axis}"), "out_of_range");
+            }
+        }
+    }
+    v.into_result()
+}
 
 /// A status in its workflow.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -319,6 +354,31 @@ mod tests {
             edge(13, Some(REVIEW), DONE),
             edge(14, None, CANCELLED),
         ]
+    }
+
+    #[test]
+    fn a_layout_places_statuses_of_the_workflow_once_within_bounds() {
+        let known: BTreeSet<u128> = [TODO, DOING].into();
+        let at = |status, x, y| Placement { status, x, y };
+        assert_eq!(validate_layout(&[], &known), Ok(()));
+        assert_eq!(
+            validate_layout(&[at(TODO, 0, LAYOUT_MAX), at(DOING, 210, 40)], &known),
+            Ok(())
+        );
+        let errors = validate_layout(
+            &[at(TODO, -1, LAYOUT_MAX + 1), at(TODO, 0, 0), at(DONE, 0, 0)],
+            &known,
+        )
+        .unwrap_err();
+        assert_eq!(
+            errors,
+            vec![
+                FieldError::new("statuses[0].x", "out_of_range"),
+                FieldError::new("statuses[0].y", "out_of_range"),
+                FieldError::new("statuses[1].statusId", "duplicate"),
+                FieldError::new("statuses[2].statusId", "not_found"),
+            ]
+        );
     }
 
     #[test]

@@ -140,12 +140,23 @@ The **Fields** tab lists the system fields and the custom fields. **New field** 
 
 ### Workflows
 
-The **Workflows** tab shows, for each workflow, the issue types that follow it, a read-only graph, and the tables of its statuses and transitions.
+The **Workflows** tab shows, for each workflow, the issue types that follow it, its diagram, and the tables of its statuses and transitions. The diagram and the tables show the same draft: change either one.
 
 ![The Workflows tab of a project configuration: the standard workflow with its graph, statuses and transitions](images/workflows.png)
 
 - **Add a status**: a label, a **Category** (**To do**, **In progress** or **Done**, which boards, progress and burndown rely on), a **Label on the portal** that requesters see, and whether it is the initial status of new tickets.
 - **Add a transition**: its name, **From** (one status, or **All statuses**) and **To**.
+
+On the diagram:
+
+| To | With the mouse or a finger | With the keyboard |
+| --- | --- | --- |
+| Move a status | Drag it | Select it with Tab, then the arrow keys (with Shift, larger steps) |
+| Link two statuses | Drag the dot on the right of the first one onto the other | Enter on the status, then **Add a transition from here** |
+| Change or remove a status or a transition | Select it | Enter on it |
+| Undo the last change | **Undo** | Ctrl+Z |
+
+The places you give are kept with the workflow, published and copied with it; **Automatic layout** computes them again. A status or a transition with a problem is outlined in red. **Undo** goes back over the changes you made since you opened the workflow, as long as nobody changed the same thing. A removal asks for confirmation and cannot be undone, nor can what came before it.
 
 Each transition can carry rules:
 

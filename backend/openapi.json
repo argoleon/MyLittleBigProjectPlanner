@@ -29885,6 +29885,151 @@
         ]
       }
     },
+    "/api/v1/project-configs/{id}/workflows/{workflowId}/layout": {
+      "put": {
+        "tags": [
+          "configurations"
+        ],
+        "summary": "Place the statuses of a workflow on its diagram",
+        "description": "Tenant admins and configuration admins. In the draft, opened if needed. Replaces every place: a status left out gets a computed one.\n\n**API token:** scope `admin`.",
+        "operationId": "updateWorkflowLayout",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Id of the configuration",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "workflowId",
+            "in": "path",
+            "description": "Id of the workflow",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "If-Match",
+            "in": "header",
+            "description": "ETag of the workflow (its `version`), or `*`",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Accept-Language",
+            "in": "header",
+            "description": "Language of the labels",
+            "required": false,
+            "schema": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WorkflowLayout"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The workflow",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Workflow"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`validation_failed`; `statuses[0].statusId` `not_found` or `duplicate`, `statuses[0].x` `out_of_range`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "`unauthenticated`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "`forbidden`, or `csrf.invalid`",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such configuration or workflow",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "The workflow changed since this ETag",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "`If-Match` is missing",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "session": []
+          },
+          {
+            "bearer": [
+              "admin"
+            ]
+          }
+        ]
+      }
+    },
     "/api/v1/project-configs/{id}/workflows/{workflowId}/statuses": {
       "post": {
         "tags": [
@@ -65180,6 +65325,31 @@
           }
         }
       },
+      "WorkflowLayout": {
+        "type": "object",
+        "description": "The places of the statuses of a workflow on its diagram. A status left\nout gets a computed place; none: the whole diagram is computed.",
+        "required": [
+          "statuses"
+        ],
+        "properties": {
+          "statuses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkflowPlacement"
+            }
+          }
+        },
+        "additionalProperties": false,
+        "example": {
+          "statuses": [
+            {
+              "statusId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a",
+              "x": 240,
+              "y": 60
+            }
+          ]
+        }
+      },
       "WorkflowList": {
         "type": "object",
         "description": "The workflows of a configuration, in their order.",
@@ -65203,6 +65373,36 @@
             "$ref": "#/components/schemas/WorkflowStage"
           }
         }
+      },
+      "WorkflowPlacement": {
+        "type": "object",
+        "description": "The place of a status on the diagram.",
+        "required": [
+          "statusId",
+          "x",
+          "y"
+        ],
+        "properties": {
+          "statusId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "x": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From the left, 0 to 5000.",
+            "maximum": 5000,
+            "minimum": 0
+          },
+          "y": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From the top, 0 to 5000.",
+            "maximum": 5000,
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "WorkflowProblem": {
         "type": "object",
@@ -65254,6 +65454,7 @@
           "portalLabelTranslations",
           "category",
           "isInitial",
+          "layout",
           "version"
         ],
         "properties": {
@@ -65282,6 +65483,17 @@
           },
           "labelTranslations": {
             "$ref": "#/components/schemas/BTreeMap"
+          },
+          "layout": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/WorkflowStatusLayout",
+                "description": "Its place on the diagram; `null`: left to the application."
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "portalLabel": {
             "type": [
@@ -65333,6 +65545,28 @@
           "portalLabelTranslations": {
             "en": "Being checked",
             "fr": "En vérification"
+          }
+        }
+      },
+      "WorkflowStatusLayout": {
+        "type": "object",
+        "description": "The place of a status on the diagram of its workflow.",
+        "required": [
+          "x",
+          "y"
+        ],
+        "properties": {
+          "x": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of its left side, from the left of the diagram.",
+            "example": 240
+          },
+          "y": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Of its top side, from the top of the diagram.",
+            "example": 60
           }
         }
       },

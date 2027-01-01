@@ -39,7 +39,6 @@
             <h2 id="workflow-title" class="card-title">
               {{ workflow.labelTranslations | translated }} <code class="key">{{ workflow.key }}</code>
             </h2>
-            <span class="tag">{{ 'config.workflows.readOnlyGraph' | transloco }}</span>
             <button matIconButton type="button" class="rename" (click)="renameWorkflow(workflow)" [attr.aria-label]="'config.workflows.renameOf' | transloco: { name: workflow.labelTranslations | translated }">
               <mat-icon aria-hidden="true">edit</mat-icon>
             </button>
@@ -57,7 +56,18 @@
               </ul>
             </div>
           }
-          <app-workflow-graph [workflow]="workflow" />
+          <app-workflow-graph
+            [workflow]="workflow"
+            [canUndo]="history().length > 0"
+            (place)="savePlaces(workflow, $event)"
+            (link)="editTransition(workflow, undefined, $event)"
+            (addStatus)="editStatus(workflow)"
+            (editStatus)="editStatus(workflow, $event)"
+            (removeStatus)="removeStatus($event)"
+            (editTransition)="editTransition(workflow, $event)"
+            (removeTransition)="removeTransition($event)"
+            (undo)="undoLast(workflow)"
+          />
         </section>
 
         <section class="card" aria-labelledby="statuses-title">

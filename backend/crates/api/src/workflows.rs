@@ -8,7 +8,7 @@
 //! may hold an incomplete workflow: each one lists its `problems`, and
 //! publishing refuses them (`workflow.invalid`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -17,7 +17,8 @@ use domain::i18n::validate_translations;
 use domain::issue_types::is_key;
 use domain::validation::{FieldError, Violations};
 use domain::workflows::{
-    Category, Problem as WorkflowProblem, RemovalRefusal, WORKFLOW_LABEL_MAX_CHARS, problems, removal_refusal,
+    Category, Placement, Problem as WorkflowProblem, RemovalRefusal, WORKFLOW_LABEL_MAX_CHARS, problems,
+    removal_refusal, validate_layout,
 };
 use infra::configs as configs_repo;
 use infra::uuid::Uuid;
@@ -67,6 +68,18 @@ impl CategoryView {
     }
 }
 
+/// The place of a status on the diagram of its workflow.
+#[derive(Debug, Clone, Copy, Serialize, ToSchema)]
+#[schema(as = WorkflowStatusLayout)]
+pub struct LayoutView {
+    /// Of its left side, from the left of the diagram.
+    #[schema(example = 240)]
+    x: i32,
+    /// Of its top side, from the top of the diagram.
+    #[schema(example = 60)]
+    y: i32,
+}
+
 /// A status of a workflow.
 #[derive(Debug, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
@@ -86,6 +99,9 @@ pub struct StatusView {
     category: CategoryView,
     /// The status of a new ticket.
     is_initial: bool,
+    /// Its place on the diagram; `null`: left to the application.
+    #[schema(required = true)]
+    layout: Option<LayoutView>,
     #[schema(example = 1)]
     version: i64,
 }
@@ -191,6 +207,32 @@ pub struct NewWorkflowBody {
 #[schema(as = WorkflowFields, example = json!({"labelTranslations": {"en": "Software workflow", "fr": "Workflow logiciel"}}))]
 pub struct WorkflowBody {
     label_translations: Labels,
+}
+
+/// The place of a status on the diagram.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(as = WorkflowPlacement)]
+pub struct PlacementBody {
+    status_id: Uuid,
+    /// From the left, 0 to 5000.
+    #[schema(minimum = 0, maximum = 5000)]
+    x: i32,
+    /// From the top, 0 to 5000.
+    #[schema(minimum = 0, maximum = 5000)]
+    y: i32,
+}
+
+/// The places of the statuses of a workflow on its diagram. A status left
+/// out gets a computed place; none: the whole diagram is computed.
+#[derive(Debug, Clone, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[schema(
+    as = WorkflowLayout,
+    example = json!({"statuses": [{"statusId": "01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a", "x": 240, "y": 60}]})
+)]
+pub struct LayoutBody {
+    statuses: Vec<PlacementBody>,
 }
 
 /// A new status.
@@ -299,6 +341,7 @@ impl Language {
                     portal_label_translations: s.portal_label_translations.clone(),
                     category: CategoryView::of(&s.category),
                     is_initial: s.is_initial,
+                    layout: s.layout.map(|(x, y)| LayoutView { x, y }),
                     version: s.version,
                 })
                 .collect(),
@@ -641,6 +684,69 @@ pub async fn update(
     )
     .await?
     .map_err(conflict_problem)?;
+    changed(&mut tx, draft, workflow).await?;
+    let language = Language::of(&tx, &accept);
+    let view = workflow_response(&mut tx, &language, draft, workflow).await?;
+    tx.commit().await?;
+    Ok(ApiJson(view))
+}
+
+/// `PUT /api/v1/project-configs/{id}/workflows/{workflowId}/layout`:
+/// requires `If-Match`.
+#[utoipa::path(
+    put,
+    path = "/project-configs/{id}/workflows/{workflowId}/layout",
+    tag = TAG,
+    security(("session" = []), ("bearer" = ["admin"])),
+    operation_id = "updateWorkflowLayout",
+    summary = "Place the statuses of a workflow on its diagram",
+    description = "Tenant admins and configuration admins. In the draft, opened if needed. Replaces every \
+                   place: a status left out gets a computed one.",
+    params(
+        ("id" = Uuid, Path, description = "Id of the configuration"),
+        ("workflowId" = Uuid, Path, description = "Id of the workflow"),
+        ("If-Match" = String, Header, description = "ETag of the workflow (its `version`), or `*`"),
+        ("Accept-Language" = Option<String>, Header, description = "Language of the labels"),
+    ),
+    request_body = LayoutBody,
+    responses(
+        (status = 200, description = "The workflow", body = WorkflowView),
+        (status = 400, description = "`validation_failed`; `statuses[0].statusId` `not_found` or `duplicate`, `statuses[0].x` `out_of_range`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such configuration or workflow", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 412, description = "The workflow changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn update_layout(
+    mut tx: TenantTx,
+    accept: AcceptLanguage,
+    headers: HeaderMap,
+    ApiPath((id, workflow)): ApiPath<(Uuid, Uuid)>,
+    ApiJson(body): ApiJson<LayoutBody>,
+) -> Result<ApiJson<WorkflowView>, Problem> {
+    require_config_admin(&tx)?;
+    let if_match = require_if_match(&headers)?;
+    let draft = draft(&mut tx, id).await?;
+    let all = repo::load(&mut tx, draft).await?;
+    if !all.workflows.iter().any(|w| w.item_id == workflow) {
+        return Err(not_found("no such workflow"));
+    }
+    let placements: Vec<Placement> = body
+        .statuses
+        .iter()
+        .map(|s| Placement {
+            status: s.status_id.as_u128(),
+            x: s.x,
+            y: s.y,
+        })
+        .collect();
+    let statuses: BTreeSet<u128> = all.statuses_of(workflow).map(|s| s.item_id.as_u128()).collect();
+    validate_layout(&placements, &statuses).map_err(Problem::validation)?;
+    repo::update_layout(&mut tx, draft, workflow, if_match.versions(), &placements)
+        .await?
+        .map_err(conflict_problem)?;
     changed(&mut tx, draft, workflow).await?;
     let language = Language::of(&tx, &accept);
     let view = workflow_response(&mut tx, &language, draft, workflow).await?;
