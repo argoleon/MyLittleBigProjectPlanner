@@ -5,10 +5,12 @@
 //! - [`source`], [`jira`], [`adf`]: reading a source into the neutral model
 //!   of `domain::import`;
 //! - [`docs`]: what is stored as JSON;
+//! - [`content`]: the comments, time and files of the tickets;
 //! - [`plan`]: what the tickets become, and their creation;
 //! - here, the rows. The worker runs the imports (`worker::imports`).
 
 pub mod adf;
+pub mod content;
 pub mod docs;
 pub mod jira;
 pub mod plan;

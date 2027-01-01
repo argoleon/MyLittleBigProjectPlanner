@@ -16,6 +16,8 @@
           <span class="author">
             @if (comment.author) {
               {{ comment.author.name }}
+            } @else if (comment.externalAuthor; as name) {
+              {{ 'issue.externalAuthor' | transloco: { name } }}
             } @else if (comment.anonymousRequester; as requester) {
               {{ requester.email ? ('issue.requester.anonymous' | transloco: { email: requester.email }) : ('issue.requester.erased' | transloco) }}
             } @else {
@@ -34,12 +36,12 @@
           }
           <span class="actions">
             @if (comment.canEdit && editing() !== comment.id) {
-              <button matIconButton type="button" class="edit" [attr.aria-label]="'issue.comments.editOf' | transloco: { author: comment.author?.name ?? '' }" (click)="edit(comment)">
+              <button matIconButton type="button" class="edit" [attr.aria-label]="'issue.comments.editOf' | transloco: { author: comment.author?.name ?? comment.externalAuthor ?? '' }" (click)="edit(comment)">
                 <mat-icon aria-hidden="true">edit</mat-icon>
               </button>
             }
             @if (comment.canDelete) {
-              <button matIconButton type="button" class="remove" [attr.aria-label]="'issue.comments.removeOf' | transloco: { author: comment.author?.name ?? '' }" (click)="remove(comment)">
+              <button matIconButton type="button" class="remove" [attr.aria-label]="'issue.comments.removeOf' | transloco: { author: comment.author?.name ?? comment.externalAuthor ?? '' }" (click)="remove(comment)">
                 <mat-icon aria-hidden="true">delete</mat-icon>
               </button>
             }

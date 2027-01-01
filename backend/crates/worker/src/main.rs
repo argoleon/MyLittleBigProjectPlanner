@@ -84,6 +84,7 @@ fn serve() -> ExitCode {
 fn importer(
     config: &WorkerConfig,
     pool: &infra::sqlx::PgPool,
+    storage: Option<infra::storage::Storage>,
 ) -> Result<Option<worker::imports::Importer>, Box<dyn std::error::Error>> {
     let Some(data_key) = &config.data_key else {
         return Ok(None);
@@ -92,6 +93,7 @@ fn importer(
         pool.clone(),
         infra::crypto::SecretCipher::new(data_key)?,
         infra::http_client::HttpClient::new(config.imports.outbound())?,
+        storage,
     )))
 }
 
@@ -181,7 +183,7 @@ async fn run(config: WorkerConfig) -> ExitCode {
             worker::tenant_exports::EXPORTS_EVERY,
         ));
     }
-    match importer(&config, &pool) {
+    match importer(&config, &pool, storage.clone()) {
         Ok(Some(importer)) => {
             tokio::spawn(worker::imports::run_imports(
                 importer,

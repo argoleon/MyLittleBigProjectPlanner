@@ -157,6 +157,11 @@ describe('attachments on the ticket page', () => {
     expect(await axeViolations(section())).toEqual([]);
   });
 
+  it('names who attached an imported file, without an account here (P01-US02)', async () => {
+    const { text, section } = await openTicket(['view'], [file('old', { uploadedBy: null, externalAuthor: 'Eve Gone' })]);
+    expect(text(section().querySelector('.file .meta'))).toMatch(/^3\.1 MB · Eve Gone \(no account\) · Nov 10, 2026, /);
+  });
+
   it('shows a file on the portal, or hides it', async () => {
     const { section, click, reply, isList, texts } = await openTicket();
     const toggles = () => section().querySelectorAll('button.visibility-toggle');

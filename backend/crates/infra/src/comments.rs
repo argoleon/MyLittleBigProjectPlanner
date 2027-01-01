@@ -29,6 +29,8 @@ pub struct Comment {
     pub issue_id: Uuid,
     pub author_id: Option<Uuid>,
     pub author_name: Option<String>,
+    /// Who wrote it at the source of an import, without an account here.
+    pub external_author: Option<String>,
     /// Written on a portal without an account (L13-US05): the requester,
     /// kept once its tickets are attached to the account of its email.
     pub anonymous_requester_id: Option<Uuid>,
@@ -60,6 +62,7 @@ struct Row {
     issue_id: Uuid,
     author_id: Option<Uuid>,
     author_name: Option<String>,
+    external_author: Option<String>,
     anonymous_requester_id: Option<Uuid>,
     anonymous_requester_email: Option<String>,
     visibility: String,
@@ -80,6 +83,7 @@ impl From<Row> for Comment {
             issue_id: r.issue_id,
             author_id: r.author_id,
             author_name: r.author_name,
+            external_author: r.external_author,
             anonymous_requester_id: r.anonymous_requester_id,
             anonymous_requester_email: r.anonymous_requester_email,
             visibility: Visibility::parse(&r.visibility).unwrap_or_default(),
@@ -159,7 +163,7 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Comment>, 
         Row,
         r#"
         SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS "author_name?",
-               c.anonymous_requester_id, r.email AS "anonymous_requester_email?", c.visibility, c.source, c.content,
+               c.external_author, c.anonymous_requester_id, r.email AS "anonymous_requester_email?", c.visibility, c.source, c.content,
                c.content_html, c.mentions, c.edited_at, c.deleted_at, c.created_at, c.version
         FROM comment c LEFT JOIN anonymous_requester r ON r.id = c.anonymous_requester_id
         WHERE c.id = $1
@@ -182,7 +186,7 @@ pub async fn of_issue(
         Row,
         r#"
         SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS "author_name?",
-               c.anonymous_requester_id, r.email AS "anonymous_requester_email?", c.visibility, c.source, c.content,
+               c.external_author, c.anonymous_requester_id, r.email AS "anonymous_requester_email?", c.visibility, c.source, c.content,
                c.content_html, c.mentions, c.edited_at, c.deleted_at, c.created_at, c.version
         FROM comment c LEFT JOIN anonymous_requester r ON r.id = c.anonymous_requester_id
         WHERE c.issue_id = $1 AND (NOT $2 OR c.visibility = 'public')

@@ -91,6 +91,11 @@ pub struct AttachmentView {
     /// None: an erased account; "Deleted user #N" once erased.
     #[schema(required = true)]
     uploaded_by: Option<PersonView>,
+    /// Who attached it at the source of an import, without an account here: their name.
+    /// Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false, example = "Camille Martin")]
+    external_author: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
     /// An image's thumbnail can be read (`…/thumbnail`).
@@ -163,6 +168,7 @@ fn view(attachment: Attachment, acting: &Acting) -> AttachmentView {
     AttachmentView {
         can_delete: can_delete(attachment.uploaded_by.map(|id| id.as_u128()), acting),
         uploaded_by: person(attachment.uploaded_by, attachment.uploader_name.as_ref()),
+        external_author: attachment.external_author,
         has_thumbnail: attachment.status.downloadable() && attachment.thumbnail_key.is_some(),
         status: attachment.status.into(),
         visibility: attachment.visibility.into(),

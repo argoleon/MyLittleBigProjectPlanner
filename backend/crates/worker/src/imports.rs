@@ -1,21 +1,24 @@
-//! Runs the imports of projects from another tool (P01-US01), one at a time.
+//! Runs the imports of projects from another tool (P01), one at a time.
 //!
 //! Apart from the job queue, as the exports of organizations: reading a
 //! source may last hours. Each step (a page read, some tickets written) is
 //! one transaction that starts by renewing the lease of the import: a worker
 //! that lost it writes nothing, and the next one goes on from the last step.
+//! Files are copied one by one once the tickets exist, out of a transaction.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use domain::import::{Catalog, State};
+use domain::import::{Catalog, Finding, Loss, State};
 use infra::crypto::SecretCipher;
 use infra::http_client::HttpClient;
+use infra::imports::content::{self, CopyError, Room, ToCopy};
 use infra::imports::docs::{ReportDoc, merge};
 use infra::imports::plan::{self, PlanError, Planner};
 use infra::imports::source::{Metadata, Source, SourceError, System};
 use infra::imports::{self as repo, Claimed, Import, MAX_ATTEMPTS};
 use infra::sqlx::{PgPool, Postgres, Transaction};
+use infra::storage::{Storage, StorageError};
 use tokio_util::sync::CancellationToken;
 
 use crate::Batch;
@@ -41,6 +44,7 @@ enum RunError {
     Database(infra::sqlx::Error),
     Raced,
     Source(SourceError),
+    Storage(StorageError),
     /// Up to an admin, for this reason.
     Stopped(&'static str),
     /// Another worker has the import, or it was deleted.
@@ -53,6 +57,7 @@ impl std::fmt::Display for RunError {
             Self::Database(err) => write!(f, "database: {err}"),
             Self::Raced => f.write_str("another import created the same ticket"),
             Self::Source(err) => write!(f, "source: {err}"),
+            Self::Storage(err) => write!(f, "storage: {err}"),
             Self::Stopped(code) => write!(f, "stopped: {code}"),
             Self::Lost => f.write_str("no longer ours"),
         }
@@ -68,6 +73,15 @@ impl From<infra::sqlx::Error> for RunError {
 impl From<SourceError> for RunError {
     fn from(err: SourceError) -> Self {
         Self::Source(err)
+    }
+}
+
+impl From<CopyError> for RunError {
+    fn from(err: CopyError) -> Self {
+        match err {
+            CopyError::Source(err) => Self::Source(err),
+            CopyError::Storage(err) => Self::Storage(err),
+        }
     }
 }
 
@@ -112,7 +126,7 @@ impl RunError {
                 free: false,
                 failure: code,
             },
-            Self::Database(_) | Self::Raced | Self::Lost => Next {
+            Self::Database(_) | Self::Storage(_) | Self::Raced | Self::Lost => Next {
                 retry_in: again,
                 free: false,
                 failure: "interrupted",
@@ -127,16 +141,19 @@ pub struct Importer {
     pool: PgPool,
     cipher: SecretCipher,
     http: HttpClient,
+    /// Where the files go; without it, an import that has some stops.
+    storage: Option<Storage>,
     worker_id: String,
     lease: Duration,
 }
 
 impl Importer {
-    pub fn new(pool: PgPool, cipher: SecretCipher, http: HttpClient) -> Self {
+    pub fn new(pool: PgPool, cipher: SecretCipher, http: HttpClient, storage: Option<Storage>) -> Self {
         Self {
             pool,
             cipher,
             http,
+            storage,
             worker_id: format!("importer-{}", infra::id::new_id().simple()),
             lease: LEASE,
         }
@@ -325,6 +342,10 @@ impl Importer {
     async fn check(&self, claimed: &Claimed, import: &Import) -> Result<(), RunError> {
         let mut tx = self.step(claimed).await?;
         let planner = Planner::load(&mut tx, import).await?;
+        let mut room = match &self.storage {
+            Some(storage) => Some(Room::load(&mut tx, storage.max_attachment_bytes()).await?),
+            None => None,
+        };
         tx.commit().await?;
         let mut report = ReportDoc {
             new_fields: planner.new_field_names(),
@@ -337,7 +358,19 @@ impl Importer {
             let items = repo::items(&mut tx, import, false, after, BATCH).await?;
             let Some(last) = items.last() else { break };
             after = Some((last.depth, last.number, last.id));
-            for (item, (prepared, findings)) in items.iter().zip(planner.prepare(&items, &mut refused)) {
+            for (item, (prepared, mut findings)) in items.iter().zip(planner.prepare(&items, &mut refused)) {
+                if prepared.is_some() {
+                    let (ready, losses) = content::prepare(&planner, item);
+                    findings.extend(losses);
+                    report.comments += ready.comments();
+                    report.time_entries += ready.time_entries();
+                    if ready.files() > 0 {
+                        let room = room.as_mut().ok_or(RunError::Stopped("storage_missing"))?;
+                        let (fit, losses) = room.foresee(&ready);
+                        report.files += fit;
+                        findings.extend(losses);
+                    }
+                }
                 plan::count(&mut report, prepared.is_some(), &findings, &item.external_key);
             }
             let done = i32::try_from(report.created + report.skipped).unwrap_or(i32::MAX);
@@ -384,8 +417,10 @@ impl Importer {
         while self.link_batch(claimed, import).await? {
             *attempt = 1;
         }
+        self.copy_files(claimed, import, attempt).await?;
         let mut tx = self.step(claimed).await?;
-        let report = self.report(&mut tx, claimed).await?;
+        let mut report = self.report(&mut tx, claimed).await?;
+        report.files_left = 0;
         repo::complete(&mut tx, claimed.id, &report).await?;
         tx.commit().await?;
         tracing::info!(
@@ -394,6 +429,7 @@ impl Importer {
             tenant = %claimed.tenant_id,
             created = report.created,
             skipped = report.skipped,
+            files = report.files,
             "import completed"
         );
         Ok(())
@@ -418,9 +454,18 @@ impl Importer {
         // Loaded each time: the configuration may change meanwhile.
         let planner = Planner::load(&mut tx, import).await?;
         let mut report = self.report(&mut tx, claimed).await?;
-        for (item, (prepared, findings)) in items.iter().zip(planner.prepare_to_write(&items)) {
+        for (item, (prepared, mut findings)) in items.iter().zip(planner.prepare_to_write(&items)) {
             let issue = match &prepared {
-                Some(prepared) => Some(planner.write(&mut tx, import, item, prepared).await?),
+                Some(prepared) => {
+                    let issue = planner.write(&mut tx, import, item, prepared).await?;
+                    let (ready, losses) = content::prepare(&planner, item);
+                    content::write(&mut tx, import, item, issue, &ready).await?;
+                    findings.extend(losses);
+                    report.comments += ready.comments();
+                    report.time_entries += ready.time_entries();
+                    report.files_left += ready.files();
+                    Some(issue)
+                }
                 None => None,
             };
             repo::mark_written(&mut tx, item.id, issue).await?;
@@ -453,6 +498,113 @@ impl Importer {
         repo::set_progress(&mut tx, claimed.id, done, &report).await?;
         tx.commit().await?;
         Ok(true)
+    }
+
+    // --- Files ---------------------------------------------------------------
+
+    /// Copies the files of the tickets created, one by one.
+    async fn copy_files(
+        &self,
+        claimed: &Claimed,
+        import: &Import,
+        attempt: &mut i32,
+    ) -> Result<(), RunError> {
+        let mut source = None;
+        loop {
+            let mut tx = self.step(claimed).await?;
+            let Some(file) = content::next_file(&mut tx, claimed.id).await? else {
+                return Ok(());
+            };
+            let storage = self
+                .storage
+                .as_ref()
+                .ok_or(RunError::Stopped("storage_missing"))?;
+            let max = storage.max_attachment_bytes();
+            let room = Room::load(&mut tx, max).await?;
+            tx.commit().await?;
+            let object = infra::storage::upload_key(claimed.tenant_id, file.id);
+            let outcome = if let Some(loss) = room.loss(u64::try_from(file.size).unwrap_or(0)) {
+                Err(loss)
+            } else {
+                let source = match &source {
+                    Some(source) => source,
+                    None => {
+                        let found = self.source(claimed, import).await?;
+                        // Someone Jira does not know finds no file: a token
+                        // refused must stop the import, not lose them all.
+                        found.account().await?;
+                        source.insert(found)
+                    }
+                };
+                match source.file(&file.external_id).await {
+                    Ok(body) => {
+                        let copied = tokio::select! {
+                            copied = content::copy(storage, &object, body, max) => copied?,
+                            () = self.keep_lease(claimed) => return Err(RunError::Lost),
+                        };
+                        copied.ok_or(Loss::FileTooLarge)
+                    }
+                    Err(SourceError::NotFound) => Err(Loss::FileUnavailable),
+                    Err(err) => return Err(err.into()),
+                }
+            };
+            if !self.attach(claimed, &file, &object, max, outcome).await? && outcome.is_ok() {
+                storage.delete(&object).await.map_err(RunError::Storage)?;
+            }
+            *attempt = 1;
+        }
+    }
+
+    /// Attaches `file`, copied to `object` (its size) or lost, and counts
+    /// it; `false` if it is not attached.
+    async fn attach(
+        &self,
+        claimed: &Claimed,
+        file: &ToCopy,
+        object: &str,
+        max: u64,
+        outcome: Result<u64, Loss>,
+    ) -> Result<bool, RunError> {
+        let mut tx = self.step(claimed).await?;
+        // One file after another, with those members upload meanwhile.
+        infra::attachments::lock_quota(&mut tx).await?;
+        let outcome = match outcome {
+            Ok(size) => Room::load(&mut tx, max).await?.loss(size).map_or(Ok(size), Err),
+            lost => lost,
+        };
+        let expected = content::handled(&mut tx, file).await?;
+        let mut report = self.report(&mut tx, claimed).await?;
+        report.files_left = (report.files_left - 1).max(0);
+        if expected {
+            match outcome {
+                Ok(size) => {
+                    content::attach(&mut tx, file, size, object).await?;
+                    report.files += 1;
+                }
+                Err(loss) => report.add(&Finding::new(loss, file.name.clone()), &file.external_key),
+            }
+        }
+        let done = i32::try_from(report.created + report.skipped).unwrap_or(i32::MAX);
+        repo::set_progress(&mut tx, claimed.id, done, &report).await?;
+        tx.commit().await?;
+        Ok(expected && outcome.is_ok())
+    }
+
+    /// Renews the lease until it is lost. A database error is not a loss:
+    /// the next renewal may come in time.
+    async fn keep_lease(&self, claimed: &Claimed) {
+        loop {
+            tokio::time::sleep(self.lease / 4).await;
+            match self.step(claimed).await {
+                Ok(tx) => {
+                    if let Err(err) = tx.commit().await {
+                        tracing::warn!(error = %err, "cannot renew the lease of an import");
+                    }
+                }
+                Err(RunError::Lost) => return,
+                Err(err) => tracing::warn!(error = %err, "cannot renew the lease of an import"),
+            }
+        }
     }
 }
 

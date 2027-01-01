@@ -1914,6 +1914,7 @@
     "lowest": "La plus basse"
   },
   "issue": {
+    "externalAuthor": "{{ name }} (sans compte)",
     "people": {
       "remove": "Retirer {{ name }}",
       "search": "Rechercher un membre…",
@@ -4989,6 +4990,7 @@
       "checking": "Vérification de ce qui sera créé…",
       "writing": "Création des projets et des tickets…",
       "count": "Tickets : {{ done }} sur {{ total }}.",
+      "files": "Fichiers à copier : {{ left }}.",
       "leave": "Vous pouvez quitter cette page : l’import continue."
     },
     "stopped": {
@@ -5053,12 +5055,18 @@
         "created": "Tickets à créer",
         "skipped": "Tickets non repris",
         "linked": "Liens à créer",
+        "comments": "Commentaires à créer",
+        "timeEntries": "Temps saisis à créer",
+        "files": "Fichiers à copier",
         "newFields": "Champs ajoutés à la configuration : {{ names }}"
       },
       "done": {
         "created": "Tickets créés",
         "skipped": "Tickets non repris",
         "linked": "Liens créés",
+        "comments": "Commentaires créés",
+        "timeEntries": "Temps saisis créés",
+        "files": "Fichiers copiés",
         "newFields": "Champs ajoutés à la configuration : {{ names }}"
       },
       "refused": "Tickets non repris",
@@ -5083,6 +5091,14 @@
       "link_kind_changed": "Lien d’un autre type, repris comme simple lien :",
       "link_outside": "Lien vers un ticket non importé :",
       "link_cycle": "Lien non repris, il formerait une boucle :",
+      "author_unknown": "Auteur sans membre ici, son nom est affiché :",
+      "comment_simplified": "Mise en forme d’un commentaire simplifiée",
+      "restriction_lost": "Commentaire ou temps réservé à certaines personnes à la source : tous ceux qui voient le ticket le verront",
+      "time_split": "Temps de plus de 24 heures, réparti en plusieurs saisies",
+      "time_comment_cut": "Commentaire d’un temps saisi trop long, raccourci",
+      "file_too_large": "Fichier trop volumineux, non repris :",
+      "file_over_quota": "Fichier non repris, le quota de stockage est atteint :",
+      "file_unavailable": "Fichier vide, ou que la source ne donne plus :",
       "unknown": "Autre perte :"
     },
     "reason": {
@@ -5099,6 +5115,7 @@
       "config_draft": "La configuration a un brouillon non publié : publiez-le ou abandonnez-le, puis reprenez.",
       "mapping_outdated": "La configuration ou les membres ont changé : revoyez la correspondance.",
       "projects_outdated": "Un projet cible a changé, ou sa clé a été prise : revoyez la correspondance.",
+      "storage_missing": "Le worker n’a pas de stockage pour les fichiers : voyez sa configuration (S3_ENDPOINT).",
       "requester_missing": "La personne qui l’a demandé n’est plus membre : commencez un autre import.",
       "interrupted": "Il a été interrompu plusieurs fois : reprenez-le, et consultez les journaux du worker s’il s’arrête encore.",
       "unknown": "La cause est inconnue : consultez les journaux du worker."

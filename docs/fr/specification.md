@@ -910,6 +910,11 @@ Un assistant, dans l'administration, reprend les projets d'un autre outil. Il es
   - les personnes sont retrouvées par email, puis par nom. Aucun compte n'est créé ; une personne inconnue est signalée dans le rapport.
 - **Essai à blanc** : ne crée rien. Il compte les tickets et les liens à créer, et liste ce qui ne peut pas être représenté, avec des exemples.
 - **Tickets** : état actuel, texte riche, parent et liens, sans leur historique passé. L'historique contient leur création, avec l'origine `import` ; personne n'est notifié. Leur clé à la source est gardée comme référence externe, et affichée sur le ticket.
+- **Commentaires, temps et fichiers** suivent leur ticket, avec leur auteur et leur date d'origine. Personne n'est notifié.
+  - Un auteur sans compte est affiché par son nom, et aucun compte n'est créé.
+  - Un commentaire n'est public que si le demandeur le voyait à la source (projets de service de Jira) ; tous les autres sont internes. Un commentaire réservé à un groupe ou à un rôle à la source est signalé dans le rapport : ici, tous ceux qui voient le ticket le voient.
+  - Un temps de plus de 24 heures saisi en une fois est réparti en plusieurs saisies du même jour.
+  - Les fichiers sont copiés un par un une fois les tickets créés, passent par l'antivirus et comptent dans le quota de stockage. Ceux qui sont trop volumineux, au-delà du quota ou plus disponibles sont signalés dans le rapport.
 - **Reprise** : un import qui s'arrête (source indisponible, jeton refusé, configuration modifiée) dit pourquoi et reprend où il s'est arrêté. Un ticket déjà importé du même site n'est jamais créé deux fois.
 
 **Module Assets (après le MVP)**

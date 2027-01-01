@@ -50,6 +50,8 @@ pub struct Attachment {
     pub uploaded_by: Option<Uuid>,
     /// "Deleted user #N" once erased, none when no longer a member.
     pub uploader_name: Option<String>,
+    /// Who attached it at the source of an import, without an account here.
+    pub external_author: Option<String>,
     /// Internal, or also shown on the portal (L17-US03).
     pub visibility: Visibility,
     pub scanned_at: Option<OffsetDateTime>,
@@ -71,6 +73,7 @@ struct Row {
     signature: Option<String>,
     uploaded_by: Option<Uuid>,
     uploader_name: Option<String>,
+    external_author: Option<String>,
     visibility: String,
     scanned_at: Option<OffsetDateTime>,
     created_at: OffsetDateTime,
@@ -94,6 +97,7 @@ impl From<Row> for Attachment {
             signature: r.signature,
             uploaded_by: r.uploaded_by,
             uploader_name: r.uploader_name,
+            external_author: r.external_author,
             // The table only holds known visibilities.
             visibility: Visibility::parse(&r.visibility).unwrap_or_default(),
             scanned_at: r.scanned_at,
@@ -137,14 +141,56 @@ pub async fn insert(conn: &mut PgConnection, new: &NewAttachment<'_>) -> Result<
     find(conn, new.id).await?.ok_or(sqlx::Error::RowNotFound)
 }
 
+/// A file an import copied to the storage (P01-US02).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ImportedFile<'a> {
+    pub id: Uuid,
+    pub issue_id: Uuid,
+    /// Its identifier at the source.
+    pub external_id: &'a str,
+    pub name: &'a str,
+    pub size: i64,
+    pub media_type: &'a str,
+    pub object_key: &'a str,
+    pub uploaded_by: Option<Uuid>,
+    /// The name of who attached it, without an account.
+    pub external_author: Option<&'a str>,
+    /// When it was attached at the source.
+    pub created_at: OffsetDateTime,
+}
+
+/// Records `file`, internal, waiting for its scan.
+pub async fn insert_imported(conn: &mut PgConnection, file: &ImportedFile<'_>) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO attachment (id, tenant_id, issue_id, external_id, name, size, media_type, status, object_key,
+                                uploaded_by, external_author, visibility, created_at)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, 'scanning', $7, $8, $9, 'internal', $10)
+        "#,
+        file.id,
+        file.issue_id,
+        file.external_id,
+        file.name,
+        file.size,
+        file.media_type,
+        file.object_key,
+        file.uploaded_by,
+        file.external_author,
+        file.created_at
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
 /// The attachment `id`.
 pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<Attachment>, sqlx::Error> {
     sqlx::query_as!(
         Row,
         r#"
         SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,
-               signature, uploaded_by, app_member_name(uploaded_by) AS "uploader_name?", visibility, scanned_at,
-               created_at, version
+               signature, uploaded_by, app_member_name(uploaded_by) AS "uploader_name?", external_author, visibility,
+               scanned_at, created_at, version
         FROM attachment WHERE id = $1
         "#,
         id
@@ -177,8 +223,8 @@ pub async fn of_issue(conn: &mut PgConnection, issue: Uuid) -> Result<Vec<Attach
         Row,
         r#"
         SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,
-               signature, uploaded_by, app_member_name(uploaded_by) AS "uploader_name?", visibility, scanned_at,
-               created_at, version
+               signature, uploaded_by, app_member_name(uploaded_by) AS "uploader_name?", external_author, visibility,
+               scanned_at, created_at, version
         FROM attachment
         WHERE issue_id = $1 AND status <> 'pending'
         ORDER BY created_at, id

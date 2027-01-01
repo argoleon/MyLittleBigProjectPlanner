@@ -41,6 +41,8 @@ Erasure anonymizes the account: its name, email, password, preferences and perso
 
 Every erasure is logged with the `audit` log target.
 
+An import keeps the names of the authors who have no account here, on their comments, time entries and files. There is no account to erase for them: delete what bears their name. Mapping them to a member before the import avoids it.
+
 ## What stays in backups
 
 **Erased or deleted data remains in the backups until they rotate.** The database backups keep it for `BACKUP_RETENTION_FULL` weeks, a little over a month with the defaults; the file backup keeps deleted files `FILES_BACKUP_RETENTION_DAYS` days (35). Tell the people who ask for erasure about this delay. The backups are encrypted and only the operator can read them.

@@ -530,6 +530,10 @@ describe('ImportPage: running', () => {
     created: 1180,
     skipped: 20,
     linked: 340,
+    comments: 5400,
+    timeEntries: 210,
+    files: 75,
+    filesLeft: 0,
     newFields: ['Customer'],
     findings: [
       { loss: 'subtask_without_parent', about: '', count: 20, examples: ['SUP-4', 'SUP-9'] },
@@ -554,7 +558,14 @@ describe('ImportPage: running', () => {
   it('shows the report of the dry run, then starts', async () => {
     const { answer, open, text, click, button, poll } = setup();
     const page = await open(at({ state: 'checked' }, { report: REPORT, configId: 'k2', mapping: PROPOSAL.mapping }));
-    expect(Array.from(page.querySelectorAll('.count')).map(text)).toEqual(['Tickets to create1,180', 'Tickets left out20', 'Links to create340']);
+    expect(Array.from(page.querySelectorAll('.count')).map(text)).toEqual([
+      'Tickets to create1,180',
+      'Tickets left out20',
+      'Links to create340',
+      'Comments to create5,400',
+      'Time entries to create210',
+      'Files to copy75',
+    ]);
     expect(text(page)).toContain('Fields added to the configuration: Customer');
     expect(Array.from(page.querySelectorAll('.finding')).map(text)).toEqual([
       'Sub-task whose parent is not imported Tickets: 20 (for example SUP-4, SUP-9)',
@@ -565,6 +576,12 @@ describe('ImportPage: running', () => {
     const started = await answer('POST', `${IMPORTS}/i1/start`, at({ state: 'writing', canMap: false, version: 8 }));
     expect(started.headers.get('If-Match')).toBe('"7"');
     expect(button(page, 'Give up')).toBeUndefined();
+    poll();
+    await answer('GET', `${IMPORTS}/i1`, at(
+      { state: 'writing', canMap: false, doneCount: 1200, version: 8 },
+      { report: { ...REPORT, files: 15, filesLeft: 60 } },
+    ));
+    expect(text(page)).toContain('Files to copy: 60.');
     poll();
     await answer('GET', `${IMPORTS}/i1`, at(
       { state: 'completed', canMap: false, version: 9, projects: [{ ...ITEM.projects[0], projectId: 'n9' }] },

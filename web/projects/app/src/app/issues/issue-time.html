@@ -26,7 +26,11 @@
   } @else {
     <ol class="entries">
       @for (entry of entries(); track entry.id) {
-        @let author = entry.author?.name ?? ('time.tab.formerMember' | transloco);
+        @let author =
+          entry.author?.name ??
+          (entry.externalAuthor
+            ? ('issue.externalAuthor' | transloco: { name: entry.externalAuthor })
+            : ('time.tab.formerMember' | transloco));
         <li class="entry">
           <div class="meta">
             <span class="author">{{ author }}</span>

@@ -1,8 +1,8 @@
 //! Integration tests of the imports from Jira Cloud (P01-US01) on real
 //! PostgreSQL and Valkey, against a server answering as Jira does: the
 //! connection and its token, the reading, the mapping, the dry run, the
-//! creation of fields, projects, tickets and links; stops and resumptions,
-//! which create nothing twice; refusals.
+//! creation of fields, projects, tickets and links, of their comments, time
+//! and files; stops and resumptions, which create nothing twice; refusals.
 
 #![allow(clippy::unwrap_used, clippy::too_many_lines)]
 
@@ -11,7 +11,7 @@ mod common;
 use std::collections::{BTreeMap, VecDeque};
 use std::sync::{Arc, Mutex};
 
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -44,6 +44,12 @@ struct Recorded {
     asked: Vec<Option<String>>,
     /// The token no longer works.
     revoked: bool,
+    /// The content of the files, by identifier; the others are gone.
+    files: BTreeMap<String, Vec<u8>>,
+    /// Files asked, in order.
+    downloaded: Vec<String>,
+    /// How many files are refused for now (503).
+    files_down: usize,
 }
 
 #[derive(Debug, Clone)]
@@ -128,6 +134,99 @@ async fn search(
     axum::Json(body).into_response()
 }
 
+/// All the comments of a ticket, where the search gives the first ones.
+async fn comments(
+    State(state): Shared,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Response {
+    if let Some(refusal) = refused(&state, &headers) {
+        return refusal;
+    }
+    assert_eq!(id, "10002");
+    let from: usize = query["startAt"].parse().unwrap();
+    let all = recorded_comments();
+    let page: Vec<&Value> = all.iter().skip(from).take(2).collect();
+    axum::Json(json!({"startAt": from, "maxResults": 2, "total": all.len(), "comments": page}))
+        .into_response()
+}
+
+async fn file(
+    State(state): Shared,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Response {
+    if let Some(refusal) = refused(&state, &headers) {
+        return refusal;
+    }
+    assert_eq!(query["redirect"], "false");
+    let mut state = state.lock().unwrap();
+    state.downloaded.push(id.clone());
+    if state.files_down > 0 {
+        state.files_down -= 1;
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+    match state.files.get(&id) {
+        Some(content) => content.clone().into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+fn paragraph(text: &str) -> Value {
+    json!({"type": "doc", "version": 1, "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]})
+}
+
+/// Of a service project: one the requester sees, an internal one, and one
+/// for administrators only.
+fn recorded_comments() -> Vec<Value> {
+    let bob = json!({"accountId": "bob", "displayName": "Bob Elsewhere"});
+    let eve = json!({"accountId": "eve", "displayName": "Eve Gone"});
+    vec![
+        json!({"id": "501", "author": bob, "body": paragraph("We look at it"), "jsdPublic": true,
+               "created": "2025-03-05T08:00:00.000+0000", "updated": "2025-03-05T08:00:00.000+0000"}),
+        json!({"id": "502", "author": eve, "body": paragraph("Costs too much"), "jsdPublic": false,
+               "created": "2025-03-06T08:00:00.000+0000", "updated": "2025-03-07T08:00:00.000+0000"}),
+        json!({"id": "503", "author": eve, "body": paragraph("For us"), "jsdPublic": true,
+               "visibility": {"type": "role", "value": "Administrators"},
+               "created": "2025-03-08T08:00:00.000+0000", "updated": "2025-03-08T08:00:00.000+0000"}),
+    ]
+}
+
+/// One ticket with everything people added to it.
+fn commented_issue() -> Value {
+    let bob = json!({"accountId": "bob", "displayName": "Bob Elsewhere"});
+    let eve = json!({"accountId": "eve", "displayName": "Eve Gone"});
+    let file = |id: &str, author: &Value, name: &str, size: usize| {
+        json!({
+        "id": id, "author": author, "filename": name, "size": size, "mimeType": "text/plain",
+        "created": "2025-03-09T08:00:00.000+0000"})
+    };
+    issue(
+        2,
+        "Pay by card",
+        ("Task", false),
+        ("In Progress", "indeterminate"),
+        json!({
+            "project": {"id": "10000", "key": "SUP", "projectTypeKey": "service_desk"},
+            "comment": {"startAt": 0, "maxResults": 1, "total": 3, "comments": recorded_comments()[..1]},
+            "worklog": {"startAt": 0, "maxResults": 20, "total": 2, "worklogs": [
+                {"id": "601", "author": bob, "started": "2025-03-10T23:30:00.000-0500", "timeSpentSeconds": 5400,
+                 "comment": paragraph("Setup"), "created": "2025-03-11T08:00:00.000+0000"},
+                {"id": "602", "author": eve, "started": "2025-03-12T09:00:00.000+0000",
+                 "timeSpentSeconds": 30 * 3600, "created": "2025-03-12T19:00:00.000+0000"},
+            ]},
+            "attachment": [
+                file("701", &bob, "notes.txt", 5),
+                file("702", &eve, "virus.txt", testkit::eicar().len()),
+                file("703", &eve, "gone.txt", 10),
+                file("704", &eve, "huge.txt", 500),
+            ],
+        }),
+    )
+}
+
 /// A ticket of the source: `(type, status, category)`, and more fields.
 fn issue(number: u32, summary: &str, kind: (&str, bool), status: (&str, &str), more: Value) -> Value {
     let mut fields = json!({
@@ -209,6 +308,8 @@ async fn jira() -> Jira {
         .route("/rest/api/3/field", get(fields))
         .route("/rest/api/3/search/approximate-count", post(count))
         .route("/rest/api/3/search/jql", get(search))
+        .route("/rest/api/3/issue/{id}/comment", get(comments))
+        .route("/rest/api/3/attachment/content/{id}", get(file))
         .with_state(state.clone());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let site = format!("http://{}", listener.local_addr().unwrap());
@@ -232,10 +333,31 @@ struct Scene {
     api: TestApi,
     jira: Jira,
     importer: Importer,
+    storage: infra::storage::Storage,
 }
 
 impl Scene {
     async fn new() -> Self {
+        Self::with_storage(testkit::storage().await).await
+    }
+
+    /// Whose source has one ticket, with comments, time and files, and whose
+    /// storage takes files of 200 bytes at most.
+    async fn commented() -> Self {
+        let scene = Self::with_storage(testkit::storage_with(200).await).await;
+        {
+            let mut source = scene.jira.state.lock().unwrap();
+            source.issues = vec![commented_issue()];
+            source.files = BTreeMap::from([
+                ("701".to_owned(), b"notes".to_vec()),
+                ("702".to_owned(), testkit::eicar()),
+                ("704".to_owned(), vec![b'x'; 500]),
+            ]);
+        }
+        scene
+    }
+
+    async fn with_storage(storage: infra::storage::Storage) -> Self {
         let db = TestDb::new().await;
         let api = start(&db, multi()).await;
         let http = infra::http_client::HttpClient::new(infra::http_client::Outbound {
@@ -243,13 +365,60 @@ impl Scene {
             allow_private: true,
         })
         .unwrap();
-        let importer = Importer::new(db.app_pool.clone(), common::data_cipher(), http);
+        let importer = Importer::new(
+            db.app_pool.clone(),
+            common::data_cipher(),
+            http,
+            Some(storage.clone()),
+        );
         Self {
             jira: jira().await,
             db,
             api,
             importer,
+            storage,
         }
+    }
+
+    /// Reads the import at `path`, maps Bob to the member of the test, and
+    /// runs the dry run; the import then.
+    async fn checked_with_bob(&self, path: &str) -> Value {
+        self.work().await;
+        let config = self.default_config().await;
+        let body = json!({"configId": config});
+        let proposal = self
+            .ok(Method::POST, &format!("{path}/proposal"), Some(body))
+            .await;
+        let mut mapping = proposal["mapping"].clone();
+        mapping["people"]["bob"] = json!(self.api.session(self.tenant()).member.account_id);
+        let projects = json!({"10000": {"key": "SUP", "name": "Support"}});
+        self.ok(
+            Method::PUT,
+            &format!("{path}/mapping"),
+            Some(json!({"configId": config, "projects": projects, "mapping": mapping})),
+        )
+        .await;
+        self.ok(Method::POST, &format!("{path}/check"), None).await;
+        self.work().await;
+        self.ok(Method::GET, path, None).await
+    }
+
+    /// Runs the jobs queued (the scans).
+    async fn run_jobs(&self) {
+        let jobs = worker::jobs::Jobs {
+            mailer: infra::email::Mailer::new(
+                &infra::config::Secret::new(testkit::smtp_url()),
+                "Planner <noreply@example.org>",
+            )
+            .unwrap(),
+            exports: infra::exports::ExportStore::new(self.api.valkey.clone(), self.api.key_prefix.clone()),
+            storage: Some(self.storage.clone()),
+            clamav: Some(testkit::clamav_addr()),
+            public_url: None,
+            events: None,
+        };
+        let runner = worker::jobs::JobRunner::new(self.db.app_pool.clone());
+        while runner.next_batch(&jobs).await == Batch::Processed {}
     }
 
     fn tenant(&self) -> &SeedTenant {
@@ -853,4 +1022,195 @@ async fn an_unfinished_import_is_forgotten_after_a_month() {
         .await;
     assert_eq!(infra::imports::forget_stale(&scene.db.app_pool).await.unwrap(), 1);
     assert_eq!(scene.scalar("SELECT count(*) FROM data_import_item").await, 0);
+}
+
+#[tokio::test]
+async fn comments_time_and_files_follow_their_tickets() {
+    let scene = Scene::commented().await;
+    let path = scene.import().await;
+    let checked = scene.checked_with_bob(&path).await;
+    assert_eq!(checked["import"]["state"], "checked", "{checked}");
+    let counts = |import: &Value| {
+        ["comments", "timeEntries", "files", "filesLeft"].map(|n| import["report"][n].as_i64().unwrap())
+    };
+    assert_eq!(counts(&checked), [3, 3, 3, 0]);
+    let foreseen = findings(&checked);
+    for (loss, about) in [
+        ("author_unknown", "Eve Gone"),
+        ("restriction_lost", ""),
+        ("time_split", ""),
+        ("file_too_large", "huge.txt"),
+    ] {
+        assert!(
+            foreseen.contains(&(loss.to_owned(), about.to_owned(), 1)),
+            "{loss}: {foreseen:?}"
+        );
+    }
+    assert!(scene.jira.state.lock().unwrap().downloaded.is_empty());
+
+    scene.ok(Method::POST, &format!("{path}/start"), None).await;
+    scene.work().await;
+    let done = scene.ok(Method::GET, &path, None).await;
+    assert_eq!(done["import"]["state"], "completed", "{done}");
+    assert_eq!(counts(&done), [3, 3, 2, 0], "one file is gone");
+    assert!(findings(&done).contains(&("file_unavailable".to_owned(), "gone.txt".to_owned(), 1)));
+    assert_eq!(
+        scene.jira.state.lock().unwrap().downloaded,
+        ["701", "702", "703"],
+        "one too large is not even asked"
+    );
+
+    // Comments: their author, date and visibility.
+    let member = json!(scene.api.session(scene.tenant()).member.account_id);
+    let comments = scene.ok(Method::GET, "/api/v1/issues/SUP-2/comments", None).await;
+    let comments = comments.as_array().unwrap();
+    assert_eq!(comments.len(), 3, "{comments:?}");
+    assert_eq!(
+        (
+            &comments[0]["author"]["id"],
+            &comments[0]["createdAt"],
+            &comments[0]["visibility"]
+        ),
+        (&member, &json!("2025-03-05T08:00:00Z"), &json!("public"))
+    );
+    assert!(comments[0].get("externalAuthor").is_none());
+    for comment in &comments[1..] {
+        assert_eq!(
+            (
+                &comment["author"],
+                &comment["externalAuthor"],
+                &comment["visibility"]
+            ),
+            (&Value::Null, &json!("Eve Gone"), &json!("internal"))
+        );
+    }
+    assert_eq!(comments[1]["contentHtml"], "<p>Costs too much</p>");
+    assert_eq!(comments[1]["editedAt"], "2025-03-07T08:00:00Z");
+    assert_eq!(comments[0]["editedAt"], Value::Null);
+
+    // Time: the day of the source, a day at most per entry.
+    let time = scene
+        .ok(Method::GET, "/api/v1/issues/SUP-2/time-entries", None)
+        .await;
+    let entries: Vec<(&str, i64, &str)> = time["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|e| {
+            assert_eq!(e["origin"], "import");
+            let name = e["externalAuthor"].as_str().unwrap_or("member");
+            (
+                e["workDate"].as_str().unwrap(),
+                e["minutes"].as_i64().unwrap(),
+                name,
+            )
+        })
+        .collect();
+    assert_eq!(entries.len(), 3);
+    assert!(entries.contains(&("2025-03-10", 90, "member")), "{entries:?}");
+    assert!(entries.contains(&("2025-03-12", 1440, "Eve Gone")), "{entries:?}");
+    assert!(entries.contains(&("2025-03-12", 360, "Eve Gone")), "{entries:?}");
+
+    // Files: through the antivirus, in the quota, never downloadable before.
+    let files = async || {
+        let files = scene
+            .ok(Method::GET, "/api/v1/issues/SUP-2/attachments", None)
+            .await;
+        let of = |name: &str| {
+            let items = files.as_array().unwrap();
+            items.iter().find(|f| f["name"] == name).unwrap().clone()
+        };
+        (of("notes.txt"), of("virus.txt"))
+    };
+    let (notes, virus) = files().await;
+    assert_eq!(
+        (&notes["status"], &virus["status"]),
+        (&json!("scanning"), &json!("scanning"))
+    );
+    assert_eq!(
+        (&notes["uploadedBy"]["id"], &notes["createdAt"]),
+        (&member, &json!("2025-03-09T08:00:00Z"))
+    );
+    assert_eq!(
+        (&virus["uploadedBy"], &virus["externalAuthor"]),
+        (&Value::Null, &json!("Eve Gone"))
+    );
+    scene.run_jobs().await;
+    let (notes, virus) = files().await;
+    assert_eq!(
+        (&notes["status"], &virus["status"]),
+        (&json!("clean"), &json!("infected"))
+    );
+    let mut tx = infra::db::begin_tenant_tx(&scene.db.app_pool, scene.tenant().id)
+        .await
+        .unwrap();
+    assert_eq!(infra::attachments::used_bytes(&mut tx).await.unwrap(), 5);
+    drop(tx);
+
+    // Nobody was told, and no account was created.
+    assert_eq!(scene.scalar("SELECT count(*) FROM notification").await, 0);
+    assert_eq!(scene.scalar("SELECT count(*) FROM outbox_event").await, 0);
+    assert_eq!(scene.scalar("SELECT count(*) FROM data_import_file").await, 0);
+    let strangers = scene
+        .scalar("SELECT count(*) FROM membership m JOIN account a ON a.id = m.account_id WHERE a.display_name = 'Eve Gone'")
+        .await;
+    assert_eq!(strangers, 0);
+}
+
+#[tokio::test]
+async fn files_stop_at_the_storage_quota_of_the_organization() {
+    let scene = Scene::commented().await;
+    let path = scene.import().await;
+    // Room for the notes only.
+    scene
+        .db
+        .exec_as_owner(&format!(
+            "UPDATE tenant SET storage_quota_bytes = 10 WHERE id = '{}'",
+            scene.tenant().id
+        ))
+        .await;
+    let checked = scene.checked_with_bob(&path).await;
+    let over = ("file_over_quota".to_owned(), "virus.txt".to_owned(), 1);
+    assert_eq!(checked["report"]["files"], 1, "{checked}");
+    assert!(findings(&checked).contains(&over));
+    scene.ok(Method::POST, &format!("{path}/start"), None).await;
+    scene.work().await;
+    let done = scene.ok(Method::GET, &path, None).await;
+    assert_eq!(done["import"]["state"], "completed", "{done}");
+    assert_eq!(done["report"]["files"], 1);
+    assert!(findings(&done).contains(&over));
+    assert_eq!(scene.scalar("SELECT count(*) FROM attachment").await, 1);
+    assert_eq!(scene.jira.state.lock().unwrap().downloaded, ["701"]);
+}
+
+#[tokio::test]
+async fn files_resume_where_they_stopped() {
+    let scene = Scene::commented().await;
+    let path = scene.import().await;
+    scene.checked_with_bob(&path).await;
+    scene.ok(Method::POST, &format!("{path}/start"), None).await;
+    // The source goes down after the tickets, then answers again.
+    scene.jira.state.lock().unwrap().files_down = 1;
+    scene.work().await;
+    assert_eq!(scene.state(&path).await, ("writing".to_owned(), None));
+    let stopped = scene.ok(Method::GET, &path, None).await;
+    assert_eq!(stopped["report"]["filesLeft"], 4, "{stopped}");
+    assert_eq!(scene.scalar("SELECT count(*) FROM attachment").await, 0);
+    // A token refused stops the import instead of losing every file.
+    scene.hurry().await;
+    scene.jira.state.lock().unwrap().revoked = true;
+    scene.work().await;
+    assert_eq!(scene.state(&path).await.1.as_deref(), Some("unauthorized"));
+    scene.jira.state.lock().unwrap().revoked = false;
+    scene.ok(Method::POST, &format!("{path}/resume"), None).await;
+    scene.work().await;
+    let done = scene.ok(Method::GET, &path, None).await;
+    assert_eq!(done["import"]["state"], "completed", "{done}");
+    assert_eq!(
+        (&done["report"]["files"], &done["report"]["comments"]),
+        (&json!(2), &json!(3))
+    );
+    assert_eq!(scene.scalar("SELECT count(*) FROM comment").await, 3);
+    assert_eq!(scene.scalar("SELECT count(*) FROM time_entry").await, 3);
+    assert_eq!(scene.scalar("SELECT count(*) FROM attachment").await, 2);
 }

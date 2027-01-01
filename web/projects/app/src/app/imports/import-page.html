@@ -27,6 +27,9 @@
                   | transloco: { done: (detail.import.doneCount | localNumber), total: (detail.import.totalCount | localNumber) }
               }}
             }
+            @if (detail.import.state === 'writing' && detail.report?.filesLeft; as left) {
+              {{ 'imports.progress.files' | transloco: { left: (left | localNumber) } }}
+            }
             {{ 'imports.progress.leave' | transloco }}
           </p>
         }

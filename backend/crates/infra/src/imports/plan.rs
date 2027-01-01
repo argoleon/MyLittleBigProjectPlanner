@@ -317,6 +317,11 @@ impl Planner {
             .collect()
     }
 
+    /// Who the person `person` of the source is here.
+    pub fn author(&self, person: Option<&str>) -> domain::import::Author {
+        domain::import::author(person, &self.mapping, &self.catalog)
+    }
+
     fn project(&self, external_id: &str) -> Option<&ImportProject> {
         self.projects.iter().find(|p| p.external_id == external_id)
     }

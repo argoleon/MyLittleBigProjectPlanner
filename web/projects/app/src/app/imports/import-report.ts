@@ -26,6 +26,18 @@ import { isRefusal, lossKey } from './imports';
         <dt>{{ 'imports.report.' + tense + '.linked' | transloco }}</dt>
         <dd>{{ report().linked | localNumber }}</dd>
       </div>
+      <div class="count">
+        <dt>{{ 'imports.report.' + tense + '.comments' | transloco }}</dt>
+        <dd>{{ report().comments | localNumber }}</dd>
+      </div>
+      <div class="count">
+        <dt>{{ 'imports.report.' + tense + '.timeEntries' | transloco }}</dt>
+        <dd>{{ report().timeEntries | localNumber }}</dd>
+      </div>
+      <div class="count">
+        <dt>{{ 'imports.report.' + tense + '.files' | transloco }}</dt>
+        <dd>{{ report().files | localNumber }}</dd>
+      </div>
     </dl>
     @if (report().newFields.length > 0) {
       <p class="fields">{{ 'imports.report.' + tense + '.newFields' | transloco: { names: report().newFields.join(', ') } }}</p>

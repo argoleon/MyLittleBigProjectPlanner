@@ -67,6 +67,10 @@ const REPORT = {
   created: 1180,
   skipped: 20,
   linked: 340,
+  comments: 5400,
+  timeEntries: 210,
+  files: 75,
+  filesLeft: 0,
   newFields: ['Customer'],
   findings: [
     { loss: 'subtask_without_parent', about: '', count: 20, examples: ['SUP-4'] },
