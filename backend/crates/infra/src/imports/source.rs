@@ -7,29 +7,35 @@ use hyper::body::Incoming;
 
 use super::docs::TicketDoc;
 use super::jira::{FieldBean, Jira};
-use crate::http_client::HttpClient;
+use super::openproject::{OpenProject, StatusBean};
+use crate::http_client::{HttpClient, HttpError};
 
 /// A tool projects are imported from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum System {
     Jira,
+    OpenProject,
 }
 
 impl System {
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Jira => "jira",
+            Self::OpenProject => "openproject",
         }
     }
 
     pub fn parse(raw: &str) -> Option<Self> {
-        (raw == "jira").then_some(Self::Jira)
+        [Self::Jira, Self::OpenProject]
+            .into_iter()
+            .find(|system| system.as_str() == raw)
     }
 
     /// The page of the ticket `key` on `site`.
     pub fn ticket_url(self, site: &str, key: &str) -> String {
         match self {
             Self::Jira => format!("{site}/browse/{key}"),
+            Self::OpenProject => format!("{site}/work_packages/{key}"),
         }
     }
 }
@@ -83,6 +89,45 @@ impl SourceError {
     }
 }
 
+pub(super) fn source_error(err: HttpError) -> SourceError {
+    match err {
+        HttpError::Status {
+            status: 401 | 403, ..
+        } => SourceError::Unauthorized,
+        HttpError::Status { status: 404, .. } => SourceError::NotFound,
+        HttpError::Status {
+            status: 429,
+            retry_after,
+            ..
+        } => SourceError::Busy(retry_after),
+        HttpError::Status {
+            status: 500..,
+            retry_after,
+            ..
+        } => SourceError::Unavailable(retry_after),
+        HttpError::Status { status, body, .. } => SourceError::Refused(format!("{status}: {body}")),
+        HttpError::Timeout | HttpError::Request(_) => SourceError::Unavailable(None),
+        HttpError::PrivateAddress(_) | HttpError::PlainHttp(_) | HttpError::Url(_) => SourceError::Address,
+        HttpError::Tls(e) | HttpError::Body(e) => SourceError::Answer(e),
+    }
+}
+
+/// A numeric id (a project, a ticket, a file), as a query or a path takes
+/// it: digits, nothing to escape.
+pub(super) fn checked(id: &str) -> Result<&str, SourceError> {
+    if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+        Ok(id)
+    } else {
+        Err(SourceError::NotFound)
+    }
+}
+
+pub(super) fn query(pairs: &[(&str, &str)]) -> String {
+    url::form_urlencoded::Serializer::new(String::new())
+        .extend_pairs(pairs)
+        .finish()
+}
+
 /// A project of a source.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SourceProject {
@@ -116,18 +161,21 @@ pub struct Page {
 #[derive(Debug, Clone)]
 pub enum Source {
     Jira(Jira),
+    OpenProject(OpenProject),
 }
 
 /// What a source needs read once before its pages.
 #[derive(Debug, Clone)]
 pub enum Metadata {
     Jira(Vec<FieldBean>),
+    OpenProject(Vec<StatusBean>),
 }
 
 impl Source {
     pub fn new(system: System, http: HttpClient, site: &str, login: &str, secret: &str) -> Self {
         match system {
             System::Jira => Self::Jira(Jira::new(http, site, login, secret)),
+            System::OpenProject => Self::OpenProject(OpenProject::new(http, site, login, secret)),
         }
     }
 
@@ -135,18 +183,21 @@ impl Source {
     pub async fn account(&self) -> Result<String, SourceError> {
         match self {
             Self::Jira(jira) => jira.account().await,
+            Self::OpenProject(openproject) => openproject.account().await,
         }
     }
 
     pub async fn projects(&self) -> Result<Vec<SourceProject>, SourceError> {
         match self {
             Self::Jira(jira) => jira.projects().await,
+            Self::OpenProject(openproject) => openproject.projects().await,
         }
     }
 
     pub async fn metadata(&self) -> Result<Metadata, SourceError> {
         match self {
             Self::Jira(jira) => Ok(Metadata::Jira(jira.fields().await?)),
+            Self::OpenProject(openproject) => Ok(Metadata::OpenProject(openproject.statuses().await?)),
         }
     }
 
@@ -154,6 +205,7 @@ impl Source {
     pub async fn count(&self, project: &str) -> Result<i64, SourceError> {
         match self {
             Self::Jira(jira) => jira.count(project).await,
+            Self::OpenProject(openproject) => openproject.count(project).await,
         }
     }
 
@@ -166,6 +218,10 @@ impl Source {
     ) -> Result<Page, SourceError> {
         match (self, metadata) {
             (Self::Jira(jira), Metadata::Jira(fields)) => jira.page(project, cursor, fields).await,
+            (Self::OpenProject(openproject), Metadata::OpenProject(statuses)) => {
+                openproject.page(project, cursor, statuses).await
+            }
+            _ => Err(SourceError::Answer("metadata of another source".to_owned())),
         }
     }
 
@@ -174,6 +230,7 @@ impl Source {
     pub async fn file(&self, id: &str) -> Result<Incoming, SourceError> {
         match self {
             Self::Jira(jira) => jira.file(id).await,
+            Self::OpenProject(openproject) => openproject.file(id).await,
         }
     }
 }

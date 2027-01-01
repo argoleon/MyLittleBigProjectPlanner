@@ -27,7 +27,7 @@ import {
 
 import { ConnectionDialog, ConnectionDialogData } from './connection-dialog';
 import { ImportSteps } from './import-steps';
-import { IMPORT_PROJECTS_MAX, reasonKey } from './imports';
+import { IMPORT_PROJECTS_MAX, reasonKey, systemName } from './imports';
 
 /**
  * The first two steps of the import assistant (specification §21,
@@ -61,6 +61,7 @@ export class ImportNewPage {
   private readonly heading = viewChild.required<ElementRef<HTMLElement>>('heading');
 
   protected readonly max = IMPORT_PROJECTS_MAX;
+  protected readonly systemName = systemName;
   protected readonly connections = resource({ loader: () => this.api.invoke(listImportConnections) });
   protected readonly errorKey = signal<string | null>(null);
   /** The connection being tested. */

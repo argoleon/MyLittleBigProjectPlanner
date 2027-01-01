@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 
 use domain::audit::{Action, Origin};
 use domain::configuration::{Item as ChangedItem, ItemKind};
+use domain::dependencies::MAX_LAG_DAYS;
 use domain::hierarchy::{Health, NodeType, is_project_key};
 use domain::import::{
     Catalog, FieldOfTypes, FieldTarget, Finding, Loss, Mapping, Member, Plan, Prepared, SourceTicket,
@@ -659,7 +660,13 @@ pub async fn link(
             findings.push(Finding::new(Loss::LinkCycle, link.external_key.clone()));
             continue;
         }
-        if crate::links::insert(conn, crate::id::new_id(), &new, 0, author)
+        let is_dependency = domain::gantt::finish_to_start(new.link_type, new.source, new.target).is_some();
+        let lag = if is_dependency {
+            link.lag.clamp(-MAX_LAG_DAYS, MAX_LAG_DAYS)
+        } else {
+            0
+        };
+        if crate::links::insert(conn, crate::id::new_id(), &new, lag, author)
             .await?
             .is_ok()
         {

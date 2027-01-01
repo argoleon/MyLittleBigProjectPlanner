@@ -899,7 +899,7 @@ Everything discussed that is not in the MVP makes up the roadmap, in no fixed or
 
 An assistant, in the administration, brings the projects of another tool in. It is reserved for tenant admins, with a session: no API token starts an import.
 
-- **Source**: Jira Cloud first (address of the site, email and API token), then OpenProject. The reader of each source fills the same neutral model. The import reads what the account of the connection sees.
+- **Source**: Jira Cloud (address of the site, email and API token) or OpenProject (address and API token). The reader of each source fills the same neutral model. The import reads what the account of the connection sees.
   - The token is stored encrypted, never shown again, and never sent to another site than the one it was given for.
   - Sources must be public HTTPS addresses, unless the operator allows others.
 - **Steps**: connection tested by listing its projects; 1 to 20 projects chosen; tickets read by a worker; mapping; dry run; import; report. An import lives on the server: the page can be left.
@@ -912,9 +912,13 @@ An assistant, in the administration, brings the projects of another tool in. It 
 - **Tickets**: current state, rich text, parent and links, without their past history. The history holds their creation, with the `import` origin; nobody is notified. Their key at the source is kept as an external reference, and shown on the ticket.
 - **Comments, time and files** follow their ticket, with their original author and date. Nobody is notified.
   - An author without an account is shown by name, and no account is created.
-  - A comment is public only if the requester saw it at the source (service projects of Jira); all others are internal. One kept for a group or a role at the source is listed in the report: here, everyone who sees the ticket sees it.
+  - A comment is public only if the requester saw it at the source (service projects of Jira); all others are internal. One kept for a group or a role at the source, or internal in OpenProject, is listed in the report: here, everyone who sees the ticket sees it.
   - Time logged at once for more than 24 hours is split into several entries of the same day.
   - Files are copied one by one once the tickets exist, go through the antivirus and count in the storage quota. Those that are too large, beyond the quota or no longer available are listed in the report.
+- **OpenProject**:
+  - A work package keeps its number. Those of subprojects are not read with their parent: each is a project to choose.
+  - The hierarchy follows the parent types the configuration allows. Under another type, the ticket is created without its parent, and the report lists it.
+  - "Follows" and "precedes" become a dependency, with its lag; "requires" a dependency. "Includes" and "part of" have no equivalent: they become a simple link, listed in the report.
 - **Resuming**: an import that stops (source unavailable, token refused, configuration changed) says why and resumes where it stopped. A ticket already imported from the same site is never created twice.
 
 **Assets module (after the MVP)**

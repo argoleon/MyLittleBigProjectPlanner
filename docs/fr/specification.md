@@ -899,7 +899,7 @@ Tout ce qui a été évoqué et n'entre pas dans le MVP constitue la feuille de 
 
 Un assistant, dans l'administration, reprend les projets d'un autre outil. Il est réservé aux administrateurs du tenant, avec une session : aucun jeton d'API ne lance d'import.
 
-- **Source** : Jira Cloud d'abord (adresse du site, email et jeton d'API), puis OpenProject. Le lecteur de chaque source remplit le même modèle neutre. L'import lit ce que voit le compte de la connexion.
+- **Source** : Jira Cloud (adresse du site, email et jeton d'API) ou OpenProject (adresse et jeton d'API). Le lecteur de chaque source remplit le même modèle neutre. L'import lit ce que voit le compte de la connexion.
   - Le jeton est stocké chiffré, jamais réaffiché, et jamais envoyé à un autre site que celui pour lequel il a été donné.
   - Les sources doivent être des adresses HTTPS publiques, sauf si l'exploitant en autorise d'autres.
 - **Étapes** : connexion testée en listant ses projets ; 1 à 20 projets choisis ; tickets lus par un worker ; correspondance ; essai à blanc ; import ; rapport. Un import vit sur le serveur : on peut quitter la page.
@@ -915,6 +915,10 @@ Un assistant, dans l'administration, reprend les projets d'un autre outil. Il es
   - Un commentaire n'est public que si le demandeur le voyait à la source (projets de service de Jira) ; tous les autres sont internes. Un commentaire réservé à un groupe ou à un rôle à la source est signalé dans le rapport : ici, tous ceux qui voient le ticket le voient.
   - Un temps de plus de 24 heures saisi en une fois est réparti en plusieurs saisies du même jour.
   - Les fichiers sont copiés un par un une fois les tickets créés, passent par l'antivirus et comptent dans le quota de stockage. Ceux qui sont trop volumineux, au-delà du quota ou plus disponibles sont signalés dans le rapport.
+- **OpenProject** :
+  - Un lot de travaux garde son numéro. Ceux des sous-projets ne sont pas lus avec leur parent : chacun est un projet à choisir.
+  - La hiérarchie suit les types parents que la configuration autorise. Sous un autre type, le ticket est créé sans son parent, et le rapport le signale.
+  - « Suit » et « précède » deviennent une dépendance, avec son délai ; « requiert » une dépendance. « Inclut » et « fait partie de » n'ont pas d'équivalent : ils deviennent un simple lien, signalé au rapport.
 - **Reprise** : un import qui s'arrête (source indisponible, jeton refusé, configuration modifiée) dit pourquoi et reprend où il s'est arrêté. Un ticket déjà importé du même site n'est jamais créé deux fois.
 
 **Module Assets (après le MVP)**

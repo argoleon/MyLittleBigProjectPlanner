@@ -5,5 +5,5 @@
 /**
  * A tool projects are imported from.
  */
-export type ImportSystem = 'jira';
+export type ImportSystem = 'jira' | 'openproject';
 

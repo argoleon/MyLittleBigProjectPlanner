@@ -384,6 +384,7 @@ enum ValueDoc {
     Names(Vec<String>),
     Path(Vec<String>),
     People(Vec<String>),
+    Flag(bool),
 }
 
 impl From<SourceValue> for ValueDoc {
@@ -396,6 +397,7 @@ impl From<SourceValue> for ValueDoc {
             SourceValue::Names(v) => Self::Names(v),
             SourceValue::Path(v) => Self::Path(v),
             SourceValue::People(v) => Self::People(v),
+            SourceValue::Flag(v) => Self::Flag(v),
         }
     }
 }
@@ -410,6 +412,7 @@ impl From<ValueDoc> for SourceValue {
             ValueDoc::Names(v) => Self::Names(v),
             ValueDoc::Path(v) => Self::Path(v),
             ValueDoc::People(v) => Self::People(v),
+            ValueDoc::Flag(v) => Self::Flag(v),
         }
     }
 }
@@ -447,6 +450,10 @@ pub struct LinkDoc {
     pub outward: bool,
     pub external_id: String,
     pub external_key: String,
+    /// Days between the end of one and the start of the other, for a
+    /// dependency.
+    #[serde(default)]
+    pub lag: i32,
 }
 
 /// A comment of a ticket of the source.
@@ -702,6 +709,7 @@ mod tests {
             fields: BTreeMap::from([
                 ("n".to_owned(), SourceValue::Number(1.5)),
                 ("p".to_owned(), SourceValue::People(vec!["x".to_owned()])),
+                ("f".to_owned(), SourceValue::Flag(true)),
                 ("d".to_owned(), SourceValue::DateTime("t".to_owned())),
             ]),
             links: Vec::new(),

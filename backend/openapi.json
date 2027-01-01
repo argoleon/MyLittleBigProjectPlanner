@@ -7054,7 +7054,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed` (`name`, `site`, `login`, `token`) or invalid JSON",
+            "description": "`validation_failed` (`system`, `name`, `site`, `login`, `token`) or invalid JSON",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -7279,7 +7279,7 @@
             }
           },
           "400": {
-            "description": "`validation_failed` (`name`, `site`, `login`, `token`) or invalid JSON",
+            "description": "`validation_failed` (`system`, `name`, `site`, `login`, `token`) or invalid JSON",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -50647,7 +50647,11 @@
             "format": "uuid"
           },
           "login": {
-            "type": "string"
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "None for OpenProject."
           },
           "name": {
             "type": "string"
@@ -50671,13 +50675,15 @@
         "required": [
           "system",
           "name",
-          "site",
-          "login"
+          "site"
         ],
         "properties": {
           "login": {
-            "type": "string",
-            "description": "Email of the account the API token belongs to: the import reads what\nthis account sees."
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Email of the account the API token belongs to: the import reads what\nthis account sees. Required for Jira; ignored for OpenProject, whose\ntoken is enough."
           },
           "name": {
             "type": "string",
@@ -51298,7 +51304,8 @@
         "type": "string",
         "description": "A tool projects are imported from.",
         "enum": [
-          "jira"
+          "jira",
+          "openproject"
         ]
       },
       "ImportTargetField": {

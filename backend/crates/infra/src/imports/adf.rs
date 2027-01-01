@@ -20,12 +20,14 @@ pub fn convert(adf: &Value) -> Converted {
         Value::String(text) => paragraphs(text),
         other => reader.blocks(content(other)),
     };
+    fitted(blocks, reader.simplified)
+}
+
+/// The document of `blocks`, or only their words when it would be refused.
+pub(super) fn fitted(blocks: Vec<Block>, simplified: bool) -> Converted {
     let doc = Doc(blocks);
     if doc.validate().is_ok() {
-        return Converted {
-            doc,
-            simplified: reader.simplified,
-        };
+        return Converted { doc, simplified };
     }
     // Too long or too deep: its words, as far as they fit.
     let text: String = doc.plain_text().chars().take(MAX_TEXT_CHARS).collect();
@@ -61,7 +63,7 @@ fn attr<'a>(node: &'a Value, name: &str) -> Option<&'a str> {
     node.get("attrs")?.get(name)?.as_str()
 }
 
-fn text(text: impl Into<String>, marks: Vec<Mark>) -> Inline {
+pub(super) fn text(text: impl Into<String>, marks: Vec<Mark>) -> Inline {
     Inline::Text {
         text: text.into(),
         marks,
@@ -69,7 +71,7 @@ fn text(text: impl Into<String>, marks: Vec<Mark>) -> Inline {
 }
 
 /// The blocks of `blocks` ready to sit in a list item, never empty.
-fn item(blocks: Vec<Block>) -> Vec<Block> {
+pub(super) fn item(blocks: Vec<Block>) -> Vec<Block> {
     if blocks.is_empty() {
         vec![Block::Paragraph(Vec::new())]
     } else {

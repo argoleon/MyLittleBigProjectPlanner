@@ -10,9 +10,10 @@ export interface ImportConnectionInput {
 
   /**
    * Email of the account the API token belongs to: the import reads what
-   * this account sees.
+   * this account sees. Required for Jira; ignored for OpenProject, whose
+   * token is enough.
    */
-  login: string;
+  login?: (string | null);
 
   /**
    * 1 to 100 characters.

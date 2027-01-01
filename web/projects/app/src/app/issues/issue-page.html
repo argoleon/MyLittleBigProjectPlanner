@@ -216,7 +216,7 @@
         </p>
         @for (ref of current.externalRefs ?? []; track ref.system + ref.key) {
           <p class="meta">
-            {{ 'issue.page.importedFrom' | transloco: { system: ref.system === 'jira' ? 'Jira' : ref.system } }}
+            {{ 'issue.page.importedFrom' | transloco: { system: systemName(ref.system) } }}
             @if (ref.url) {
               <a [href]="ref.url" target="_blank" rel="noopener noreferrer">{{ ref.key }}</a>
             } @else {
