@@ -13,6 +13,7 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 ### Fixed
 
 - Removing an assignment takes its load out of the weekly and monthly heatmap, and out of the load of the project and its ancestors.
+- The backlog and the boards no longer shift by a few pixels each time they are read again, which could make a drag miss its ticket.
 - On the request portals, the note under **Attachments** says who sees the files; it was the one written for the team.
 
 ## [0.18.0] - 2026-12-30

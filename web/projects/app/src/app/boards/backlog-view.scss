@@ -1,4 +1,5 @@
 :host {
+  position: relative;
   display: block;
   margin-top: var(--app-space-4);
 }
@@ -38,8 +39,11 @@
   }
 }
 
+// Laid over the gap above: reading again must not push the tickets away from
+// under the pointer.
 .progress {
-  margin-bottom: var(--app-space-2);
+  position: absolute;
+  width: 100%;
 }
 
 .lists {
