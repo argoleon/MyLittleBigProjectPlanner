@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM data_import_item WHERE import_id = $1 AND external_id = $2) AS \"read!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "read!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0e24c7e7890c8db859714afd5004e1aa6ca7b34dcad1ebbfa6dfb477a73bd4a4"
+}

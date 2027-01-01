@@ -122,6 +122,23 @@ async function createSeed(browser: Browser): Promise<Seed> {
     const bulk = await call<{ id: string }>('POST', '/api/v1/bulk-actions', { selection: { issueIds: [second.id] }, action: { kind: 'modify', priority: 'high' } }, {
       'idempotency-key': crypto.randomUUID(),
     });
+    // An import whose source the server may not reach: it stops at once, where
+    // a source that does not answer is tried again for minutes (P01-US01).
+    const connection = await call<{ id: string }>('POST', '/api/v1/import-connections', {
+      system: 'jira',
+      name: `Jira ${run}`,
+      site: 'https://127.0.0.1',
+      login: 'a11y@example.test',
+      token: 'never-used',
+    });
+    const imported = await call<{ import: { id: string } }>('POST', '/api/v1/imports', {
+      connectionId: connection.id,
+      projects: [{ id: '1', key: 'A11Y', name: `Import ${run}` }],
+    });
+    for (let tries = 0; (await get<{ import: { failure: string | null } }>(`/api/v1/imports/${imported.import.id}`)).import.failure === null; tries++) {
+      if (tries === 60) throw new Error('the import did not stop');
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     const configurations = await get<{ items: { id: string }[] } | { id: string }[]>('/api/v1/project-configs');
     const configuration = (Array.isArray(configurations) ? configurations : configurations.items)[0];
 
@@ -172,6 +189,7 @@ async function createSeed(browser: Browser): Promise<Seed> {
       seriesId: series.id,
       exportId: exported.id,
       bulkActionId: bulk.id,
+      importId: imported.import.id,
       configurationId: configuration.id,
       portalId: portal.id,
       portalSlug: slug,

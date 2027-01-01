@@ -80,6 +80,8 @@ pub struct AppState {
     pub(crate) fields: Arc<crate::fields::FieldTable>,
     /// The user guide of the help menu (`HELP_URL`, `crate::routes`).
     pub(crate) help_url: Arc<str>,
+    /// What the sources of imports may be (`crate::imports`).
+    pub(crate) imports: infra::config::ImportSources,
 }
 
 impl AppState {
@@ -105,6 +107,7 @@ impl AppState {
             scopes: Arc::default(),
             fields: Arc::default(),
             help_url: Arc::from(domain::help::DEFAULT_USER_GUIDE),
+            imports: infra::config::ImportSources::default(),
         }
     }
 
@@ -161,6 +164,14 @@ impl AppState {
     #[must_use]
     pub fn with_help_url(mut self, template: &str) -> Self {
         self.help_url = Arc::from(template);
+        self
+    }
+
+    /// Lets imports read `sources` besides public HTTPS addresses
+    /// (`IMPORT_ALLOW_HTTP`, `IMPORT_ALLOW_PRIVATE_ADDRESSES`).
+    #[must_use]
+    pub const fn with_import_sources(mut self, sources: infra::config::ImportSources) -> Self {
+        self.imports = sources;
         self
     }
 

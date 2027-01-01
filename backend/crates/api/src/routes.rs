@@ -41,6 +41,7 @@ use crate::gdpr;
 use crate::grants;
 use crate::groups;
 use crate::hierarchy;
+use crate::imports;
 use crate::invitations;
 use crate::issue_attachments;
 use crate::issue_changes;
@@ -539,6 +540,20 @@ fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     .routes(routes!(tenant_exports::list, tenant_exports::create))
     .routes(routes!(tenant_exports::read))
     .routes(routes!(tenant_exports::download))
+    .routes(routes!(imports::list_connections, imports::create_connection))
+    .routes(routes!(
+        imports::read_connection,
+        imports::update_connection,
+        imports::delete_connection
+    ))
+    .routes(routes!(imports::source_projects))
+    .routes(routes!(imports::list, imports::create))
+    .routes(routes!(imports::read, imports::delete))
+    .routes(routes!(imports::propose))
+    .routes(routes!(imports::save_mapping))
+    .routes(routes!(imports::check))
+    .routes(routes!(imports::start))
+    .routes(routes!(imports::resume))
     .routes(routes!(reference_items::list, reference_items::create))
     .routes(routes!(
         reference_items::read,

@@ -123,6 +123,80 @@ pub async fn create(conn: &mut PgConnection, new: &NewIssue<'_>) -> Result<Issue
     find(conn, new.id).await?.ok_or_else(|| sqlx::Error::RowNotFound)
 }
 
+/// What an imported ticket keeps of its life at its source (P01-US01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Imported {
+    /// Its number in its project, kept by [`reserve_numbers`]; the next one
+    /// if none.
+    pub number: Option<i32>,
+    pub created_by: Option<Uuid>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
+/// Keeps the numbers up to `last` of `project` for imported tickets: those
+/// created meanwhile come after.
+pub async fn reserve_numbers(conn: &mut PgConnection, project: Uuid, last: i32) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO project_issue_counter (tenant_id, project_id, last_number)
+        VALUES (app_current_tenant(), $1, $2)
+        ON CONFLICT (tenant_id, project_id)
+        DO UPDATE SET last_number = greatest(project_issue_counter.last_number, EXCLUDED.last_number)
+        "#,
+        project,
+        last
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Creates a ticket read from another tool, in the status it has there; its
+/// id.
+pub async fn import(
+    conn: &mut PgConnection,
+    new: &NewIssue<'_>,
+    imported: &Imported,
+) -> Result<Uuid, sqlx::Error> {
+    let number = match imported.number {
+        None => next_number(conn, new.project_id).await?,
+        Some(number) => number,
+    };
+    let key = domain::issues::key(new.project_key, u32::try_from(number).unwrap_or(u32::MAX));
+    sqlx::query!(
+        r#"
+        INSERT INTO issue
+            (id, tenant_id, project_id, key_number, key, type_id, status_id, parent_id, summary, description,
+             priority, reporter_id, assignee_id, start_date, due_date, fields, created_by, created_at, updated_at)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+                $18)
+        "#,
+        new.id,
+        new.project_id,
+        number,
+        key,
+        new.type_id,
+        new.status_id,
+        new.parent_id,
+        new.summary,
+        new.description,
+        new.priority,
+        new.reporter_id,
+        new.assignee_id,
+        new.start_date,
+        new.due_date,
+        new.fields,
+        imported.created_by,
+        imported.created_at,
+        imported.updated_at
+    )
+    .execute(&mut *conn)
+    .await?;
+    crate::aggregates::mark_tickets_stale(conn, &[new.project_id]).await?;
+    Ok(new.id)
+}
+
 /// Locks the ticket `id` until the transaction ends; its version, if it
 /// exists.
 pub async fn lock(conn: &mut PgConnection, id: Uuid) -> Result<Option<i64>, sqlx::Error> {

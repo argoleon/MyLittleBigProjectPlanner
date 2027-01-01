@@ -214,6 +214,16 @@
           <a [routerLink]="['/nodes', current.project.id]">{{ current.project.name }}</a>
           ({{ current.project.key }})
         </p>
+        @for (ref of current.externalRefs ?? []; track ref.system + ref.key) {
+          <p class="meta">
+            {{ 'issue.page.importedFrom' | transloco: { system: ref.system === 'jira' ? 'Jira' : ref.system } }}
+            @if (ref.url) {
+              <a [href]="ref.url" target="_blank" rel="noopener noreferrer">{{ ref.key }}</a>
+            } @else {
+              {{ ref.key }}
+            }
+          </p>
+        }
         <p class="meta">{{ 'issue.page.created' | transloco: { at: (current.createdAt | instant) } }}</p>
       </section>
     </aside>

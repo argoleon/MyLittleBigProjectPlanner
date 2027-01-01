@@ -152,7 +152,12 @@ pub async fn start_on(
         request_timeout: Duration::from_secs(10),
         body_limit_bytes: 16 * 1024,
     };
-    let state = AppState::new(db.app_pool.clone(), tenancy, auth).with_storage(testkit::storage().await);
+    let state = AppState::new(db.app_pool.clone(), tenancy, auth)
+        .with_storage(testkit::storage().await)
+        .with_import_sources(infra::config::ImportSources {
+            allow_http: true,
+            allow_private: true,
+        });
     let app = build(state, &settings);
     let (stop, stopped) = oneshot::channel::<()>();
     tokio::spawn(api::serve(

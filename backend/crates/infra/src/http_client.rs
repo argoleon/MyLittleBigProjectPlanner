@@ -1,4 +1,5 @@
-//! Outgoing HTTPS for the server (OIDC discovery, keys and tokens).
+//! Outgoing HTTPS for the server (OIDC discovery, keys and tokens; the
+//! sources of imports).
 //!
 //! rustls with ring and the system's certificates. Redirects are never
 //! followed, answers are bounded in time and size, and plain HTTP is refused
@@ -15,7 +16,7 @@ use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
 use hyper::body::Bytes;
-use hyper::header::{ACCEPT, CONTENT_TYPE};
+use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue, RETRY_AFTER};
 use hyper::{Method, Request, StatusCode, Uri};
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::Client;
@@ -27,6 +28,8 @@ use tower_service::Service;
 
 /// Longest wait for an answer.
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// Longest wait for a page of a source of imports.
+const PAGE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Largest answer read.
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
@@ -42,10 +45,15 @@ pub enum HttpError {
     PrivateAddress(String),
     #[error("request failed: {0}")]
     Request(String),
-    #[error("no answer within {} seconds", TIMEOUT.as_secs())]
+    #[error("no answer in time")]
     Timeout,
     #[error("HTTP {status}: {body}")]
-    Status { status: u16, body: String },
+    Status {
+        status: u16,
+        body: String,
+        /// How long the server asks to wait (`Retry-After`, in seconds).
+        retry_after: Option<Duration>,
+    },
     #[error("unexpected answer: {0}")]
     Body(String),
 }
@@ -210,7 +218,55 @@ impl HttpClient {
             .header(ACCEPT, "application/json")
             .body(Full::new(Bytes::new()))
             .map_err(|e| HttpError::Request(e.to_string()))?;
-        self.send(request).await
+        self.send(request, TIMEOUT, MAX_BODY_BYTES).await
+    }
+
+    /// `GET url` with the `Authorization` header `authorization`, its JSON
+    /// answer of `max_bytes` at most: a page of a source of imports, larger
+    /// and slower than an identity provider's answers.
+    pub async fn get_page<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        authorization: &str,
+        max_bytes: usize,
+    ) -> Result<T, HttpError> {
+        let request = self
+            .page_request(Method::GET, url, authorization)?
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        self.send(request, PAGE_TIMEOUT, max_bytes).await
+    }
+
+    /// [`Self::get_page`], as a `POST` of the JSON `body`.
+    pub async fn post_page<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        authorization: &str,
+        body: &serde_json::Value,
+        max_bytes: usize,
+    ) -> Result<T, HttpError> {
+        let request = self
+            .page_request(Method::POST, url, authorization)?
+            .header(CONTENT_TYPE, "application/json")
+            .body(Full::new(Bytes::from(body.to_string())))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        self.send(request, PAGE_TIMEOUT, max_bytes).await
+    }
+
+    fn page_request(
+        &self,
+        method: Method,
+        url: &str,
+        authorization: &str,
+    ) -> Result<hyper::http::request::Builder, HttpError> {
+        let mut secret =
+            HeaderValue::from_str(authorization).map_err(|e| HttpError::Request(e.to_string()))?;
+        secret.set_sensitive(true);
+        Ok(Request::builder()
+            .method(method)
+            .uri(self.uri(url)?)
+            .header(ACCEPT, "application/json")
+            .header(AUTHORIZATION, secret))
     }
 
     /// `POST url` with a form body, its JSON answer.
@@ -229,28 +285,36 @@ impl HttpClient {
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(Full::new(Bytes::from(body)))
             .map_err(|e| HttpError::Request(e.to_string()))?;
-        self.send(request).await
+        self.send(request, TIMEOUT, MAX_BODY_BYTES).await
     }
 
-    async fn send<T: DeserializeOwned>(&self, request: Request<Full<Bytes>>) -> Result<T, HttpError> {
-        let response = tokio::time::timeout(TIMEOUT, self.client.request(request))
+    async fn send<T: DeserializeOwned>(
+        &self,
+        request: Request<Full<Bytes>>,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<T, HttpError> {
+        let response = tokio::time::timeout(timeout, self.client.request(request))
             .await
             .map_err(|_| HttpError::Timeout)?
             .map_err(|e| HttpError::Request(e.to_string()))?;
         let status = response.status();
-        let body = tokio::time::timeout(
-            TIMEOUT,
-            Limited::new(response.into_body(), MAX_BODY_BYTES).collect(),
-        )
-        .await
-        .map_err(|_| HttpError::Timeout)?
-        .map_err(|e| HttpError::Body(e.to_string()))?
-        .to_bytes();
+        let retry_after = response
+            .headers()
+            .get(RETRY_AFTER)
+            .and_then(|value| value.to_str().ok()?.trim().parse().ok())
+            .map(Duration::from_secs);
+        let body = tokio::time::timeout(timeout, Limited::new(response.into_body(), max_bytes).collect())
+            .await
+            .map_err(|_| HttpError::Timeout)?
+            .map_err(|e| HttpError::Body(e.to_string()))?
+            .to_bytes();
         if status != StatusCode::OK {
             let text = String::from_utf8_lossy(&body).chars().take(300).collect();
             return Err(HttpError::Status {
                 status: status.as_u16(),
                 body: text,
+                retry_after,
             });
         }
         serde_json::from_slice(&body).map_err(|e| HttpError::Body(e.to_string()))
@@ -361,6 +425,44 @@ mod tests {
         assert!(
             matches!(err, HttpError::Request(_)),
             "allowed, then refused by the network: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn pages_are_asked_with_their_credentials_within_their_size() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = [0_u8; 1024];
+                let read = tokio::io::AsyncReadExt::read(&mut socket, &mut buffer)
+                    .await
+                    .unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]).to_lowercase();
+                let answer = if request.contains("authorization: basic abc") {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}"
+                } else {
+                    "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 7\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
+                let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, answer.as_bytes()).await;
+            }
+        });
+        let client = HttpClient::new(LOCAL).unwrap();
+        let url = format!("http://{addr}/page");
+        let page: serde_json::Value = client.get_page(&url, "Basic abc", 100).await.unwrap();
+        assert_eq!(page, serde_json::json!({"ok": true}));
+        let err = client
+            .get_page::<serde_json::Value>(&url, "Basic abc", 5)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, HttpError::Body(_)), "too large: {err}");
+        let err = client
+            .get_page::<serde_json::Value>(&url, "Basic other", 100)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, HttpError::Status { status: 429, retry_after: Some(wait), .. } if wait.as_secs() == 7),
+            "{err}"
         );
     }
 

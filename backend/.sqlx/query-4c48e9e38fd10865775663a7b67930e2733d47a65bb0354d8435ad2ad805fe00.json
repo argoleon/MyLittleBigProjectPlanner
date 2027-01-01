@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE data_import_project SET cursor = $3, read_done = $3::text IS NULL WHERE import_id = $1 AND external_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4c48e9e38fd10865775663a7b67930e2733d47a65bb0354d8435ad2ad805fe00"
+}

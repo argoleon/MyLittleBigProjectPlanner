@@ -55,7 +55,7 @@ Le script crée chaque fichier de `deploy/secrets/` avec des valeurs aléatoires
 | `mlbpp_owner_password`, `mlbpp_app_password` | Mots de passe du rôle propriétaire (migrations) et du rôle d’exécution |
 | `database_url`, `database_migration_url` | `postgres://mlbpp_app:<mot de passe>@postgres:5432/mlbpp`, et la même avec `mlbpp_owner` |
 | `pgbackrest_cipher_pass` | Clé de chiffrement des sauvegardes. **Gardez-en une copie hors du serveur** : sans elle, aucune restauration n’est possible |
-| `data_encryption_key` | Clé qui chiffre les secrets stockés en base (vérification en deux étapes, secrets des fournisseurs d’identité). **Gardez-en une copie avec les sauvegardes** : sans elle, les membres en vérification en deux étapes ne peuvent plus se connecter |
+| `data_encryption_key` | Clé qui chiffre les secrets stockés en base (vérification en deux étapes, secrets des fournisseurs d’identité, jetons des sources d’imports). **Gardez-en une copie avec les sauvegardes** : sans elle, les membres en vérification en deux étapes ne peuvent plus se connecter |
 | `valkey_password`, `valkey_url` | Mot de passe de Valkey, et son URL pour les services |
 | `s3_access_key`, `s3_secret_key`, `seaweedfs_s3_config` | Clés du stockage des pièces jointes, et la liste des identités du stockage faite de ces clés |
 | `bootstrap_admin_password` | Mot de passe du premier administrateur, 12 caractères ou plus. Changez-le une fois connecté |

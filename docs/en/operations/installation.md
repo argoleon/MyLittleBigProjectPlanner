@@ -55,7 +55,7 @@ It creates every file of `deploy/secrets/` with random values, and never overwri
 | `mlbpp_owner_password`, `mlbpp_app_password` | Passwords of the owner role (migrations) and of the runtime role |
 | `database_url`, `database_migration_url` | `postgres://mlbpp_app:<password>@postgres:5432/mlbpp`, and the same with `mlbpp_owner` |
 | `pgbackrest_cipher_pass` | Encryption key of the backups. **Keep a copy off the server**: without it, no restore is possible |
-| `data_encryption_key` | Key encrypting the secrets stored in the database (two-step verification, identity provider secrets). **Keep a copy with the backups**: without it, members with two-step verification cannot sign in |
+| `data_encryption_key` | Key encrypting the secrets stored in the database (two-step verification, identity provider secrets, tokens of the sources of imports). **Keep a copy with the backups**: without it, members with two-step verification cannot sign in |
 | `valkey_password`, `valkey_url` | Valkey password, and its URL for the services |
 | `s3_access_key`, `s3_secret_key`, `seaweedfs_s3_config` | Keys of the attachment storage, and the storage's own list of identities made of them |
 | `bootstrap_admin_password` | Password of the first administrator, 12 characters or more. Change it once signed in |

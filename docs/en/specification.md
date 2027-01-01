@@ -878,7 +878,7 @@ Everyone pairs on Rust during the first two months, so the skill does not rest o
 
 ## 21. After the MVP and out of scope
 
-Everything discussed that is not in the MVP makes up the roadmap, in no fixed order at this stage. The MVP data model already anticipates these evolutions.
+Everything discussed that is not in the MVP makes up the roadmap, in no fixed order at this stage. The MVP data model already anticipates these evolutions. Import from Jira and OpenProject comes first (package P01).
 
 | Area | Planned evolutions |
 | --- | --- |
@@ -894,6 +894,23 @@ Everything discussed that is not in the MVP makes up the roadmap, in no fixed or
 | Reporting | Cumulative flow, SLA, planned vs. actual, per-tenant reporting views |
 | Organization | Project templates, wiki |
 | Operations | Helm chart, PostgreSQL high availability |
+
+**Import from Jira and OpenProject (package P01)**
+
+An assistant, in the administration, brings the projects of another tool in. It is reserved for tenant admins, with a session: no API token starts an import.
+
+- **Source**: Jira Cloud first (address of the site, email and API token), then OpenProject. The reader of each source fills the same neutral model. The import reads what the account of the connection sees.
+  - The token is stored encrypted, never shown again, and never sent to another site than the one it was given for.
+  - Sources must be public HTTPS addresses, unless the operator allows others.
+- **Steps**: connection tested by listing its projects; 1 to 20 projects chosen; tickets read by a worker; mapping; dry run; import; report. An import lives on the server: the page can be left.
+- **Destination of a project**: a new project, with the key of the source or another one, where the tickets keep their numbers; or an existing project that uses the chosen configuration, where they are numbered after its own.
+- **Mapping** onto one published configuration, proposed from the names:
+  - every type and every status needs an equivalent;
+  - a field without one is left out and reported; the import can create it: it is then added to the configuration, which is published again;
+  - people are found by email, then by name. No account is created; someone unknown is listed in the report.
+- **Dry run**: creates nothing. It counts the tickets and links to create, and lists what cannot be represented, with examples.
+- **Tickets**: current state, rich text, parent and links, without their past history. The history holds their creation, with the `import` origin; nobody is notified. Their key at the source is kept as an external reference, and shown on the ticket.
+- **Resuming**: an import that stops (source unavailable, token refused, configuration changed) says why and resumes where it stopped. A ticket already imported from the same site is never created twice.
 
 **Assets module (after the MVP)**
 

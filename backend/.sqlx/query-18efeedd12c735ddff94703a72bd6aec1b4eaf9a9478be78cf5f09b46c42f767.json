@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO project_issue_counter (tenant_id, project_id, last_number)\n        VALUES (app_current_tenant(), $1, $2)\n        ON CONFLICT (tenant_id, project_id)\n        DO UPDATE SET last_number = greatest(project_issue_counter.last_number, EXCLUDED.last_number)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "18efeedd12c735ddff94703a72bd6aec1b4eaf9a9478be78cf5f09b46c42f767"
+}

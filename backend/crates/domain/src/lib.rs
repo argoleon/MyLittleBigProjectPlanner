@@ -39,6 +39,7 @@ pub mod hierarchy;
 pub mod holidays;
 pub mod i18n;
 pub mod idempotency;
+pub mod import;
 pub mod issue_types;
 pub mod issues;
 pub mod jobs;

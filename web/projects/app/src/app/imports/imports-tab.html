@@ -1,0 +1,49 @@
+<div class="toolbar">
+  <p class="intro">{{ 'imports.list.intro' | transloco }}</p>
+  <a matButton="filled" routerLink="/admin/import/new">
+    <mat-icon aria-hidden="true">add</mat-icon>
+    {{ 'imports.list.new' | transloco }}
+  </a>
+</div>
+@if (imports.error()) {
+  <ui-error-state [error]="imports.error()" [headingLevel]="2" (retry)="imports.reload()" />
+} @else if (!imports.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else if (items().length === 0) {
+  <ui-empty-state icon="drive_file_move" [title]="'imports.list.empty' | transloco" [message]="'imports.list.emptyHint' | transloco" />
+} @else {
+  <div class="table-card">
+    <table mat-table [dataSource]="items()" class="table">
+      <caption class="cdk-visually-hidden">{{ 'imports.list.caption' | transloco }}</caption>
+      <ng-container matColumnDef="projects">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'imports.list.columns.projects' | transloco }}</th>
+        <td mat-cell *matCellDef="let item">
+          <a [routerLink]="['/admin/import', item.id]">{{ projectsOf(item) }}</a>
+          <span class="secondary">{{ item.site }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="state">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'imports.list.columns.state' | transloco }}</th>
+        <td mat-cell *matCellDef="let item">
+          {{ 'imports.state.' + item.state | transloco }}
+          @if (item.failure) {
+            <span class="stopped">{{ 'imports.list.stopped' | transloco }}</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="tickets">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'imports.list.columns.tickets' | transloco }}</th>
+        <td mat-cell *matCellDef="let item">{{ item.totalCount | localNumber }}</td>
+      </ng-container>
+      <ng-container matColumnDef="when">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'imports.list.columns.when' | transloco }}</th>
+        <td mat-cell *matCellDef="let item">
+          {{ item.createdAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}
+          <span class="secondary">{{ item.requestedBy ?? ('imports.list.formerMember' | transloco) }}</span>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let item; columns: columns"></tr>
+    </table>
+  </div>
+}

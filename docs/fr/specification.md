@@ -878,7 +878,7 @@ Chacun passe du temps en binôme sur Rust pendant les deux premiers mois, pour q
 
 ## 21. Après le MVP et hors périmètre
 
-Tout ce qui a été évoqué et n'entre pas dans le MVP constitue la feuille de route, sans ordre arrêté à ce stade. Le modèle de données du MVP prévoit déjà ces évolutions.
+Tout ce qui a été évoqué et n'entre pas dans le MVP constitue la feuille de route, sans ordre arrêté à ce stade. Le modèle de données du MVP prévoit déjà ces évolutions. L'import depuis Jira et OpenProject vient en premier (lot P01).
 
 | Domaine | Évolutions prévues |
 | --- | --- |
@@ -894,6 +894,23 @@ Tout ce qui a été évoqué et n'entre pas dans le MVP constitue la feuille de 
 | Reporting | Flux cumulé, SLA, prévu / réel, vues de reporting par tenant |
 | Organisation | Templates de projet, wiki |
 | Exploitation | Chart Helm, haute disponibilité PostgreSQL |
+
+**Import depuis Jira et OpenProject (lot P01)**
+
+Un assistant, dans l'administration, reprend les projets d'un autre outil. Il est réservé aux administrateurs du tenant, avec une session : aucun jeton d'API ne lance d'import.
+
+- **Source** : Jira Cloud d'abord (adresse du site, email et jeton d'API), puis OpenProject. Le lecteur de chaque source remplit le même modèle neutre. L'import lit ce que voit le compte de la connexion.
+  - Le jeton est stocké chiffré, jamais réaffiché, et jamais envoyé à un autre site que celui pour lequel il a été donné.
+  - Les sources doivent être des adresses HTTPS publiques, sauf si l'exploitant en autorise d'autres.
+- **Étapes** : connexion testée en listant ses projets ; 1 à 20 projets choisis ; tickets lus par un worker ; correspondance ; essai à blanc ; import ; rapport. Un import vit sur le serveur : on peut quitter la page.
+- **Destination d'un projet** : un nouveau projet, avec la clé de la source ou une autre, où les tickets gardent leurs numéros ; ou un projet existant qui utilise la configuration choisie, où ils sont numérotés à la suite des siens.
+- **Correspondance** avec une configuration publiée, proposée d'après les noms :
+  - chaque type et chaque statut a besoin d'un équivalent ;
+  - un champ sans équivalent est laissé de côté et signalé ; l'import peut le créer : il est alors ajouté à la configuration, qui est publiée à nouveau ;
+  - les personnes sont retrouvées par email, puis par nom. Aucun compte n'est créé ; une personne inconnue est signalée dans le rapport.
+- **Essai à blanc** : ne crée rien. Il compte les tickets et les liens à créer, et liste ce qui ne peut pas être représenté, avec des exemples.
+- **Tickets** : état actuel, texte riche, parent et liens, sans leur historique passé. L'historique contient leur création, avec l'origine `import` ; personne n'est notifié. Leur clé à la source est gardée comme référence externe, et affichée sur le ticket.
+- **Reprise** : un import qui s'arrête (source indisponible, jeton refusé, configuration modifiée) dit pourquoi et reprend où il s'est arrêté. Un ticket déjà importé du même site n'est jamais créé deux fois.
 
 **Module Assets (après le MVP)**
 

@@ -105,6 +105,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
         (name = crate::api_quota::TAG, description = "Quotas of the tenant: rate limits of the API and storage, for its admins"),
         (name = crate::themes::TAG, description = "Themes of the application shared by the members of the tenant, and its default"),
         (name = crate::tenant_exports::TAG, description = "Exports of the whole tenant, for its admins"),
+        (name = crate::imports::TAG, description = "Imports of projects from another tool, for the tenant admins"),
         (name = platform::TAG, description = "Platform administration, for the platform super admin"),
         (name = reference_items::TAG, description = "Reference resource showing every API convention; \
                                                      new endpoints copy it"),
@@ -442,6 +443,12 @@ mod tests {
         ("/api/v1/dashboards/share-candidates", PICKER),
         ("/api/v1/exports", PER_USER),
         ("/api/v1/hierarchy", COMPUTED),
+        ("/api/v1/import-connections", PER_TENANT),
+        (
+            "/api/v1/import-connections/{id}/projects",
+            "what the source lists, asked live",
+        ),
+        ("/api/v1/imports", "the last 100 imports of the tenant"),
         ("/api/v1/issues", PICKER),
         ("/api/v1/issues/{idOrKey}/assignments", PER_PARENT),
         ("/api/v1/issues/{idOrKey}/attachments", PER_PARENT),

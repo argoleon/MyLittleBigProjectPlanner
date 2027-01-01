@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE data_import SET locked_until = now() + make_interval(secs => $3)\n        WHERE id = $1 AND locked_by = $2 AND failure IS NULL AND state IN ('reading', 'checking', 'writing')\n          AND EXISTS (SELECT 1 FROM tenant t WHERE t.id = tenant_id AND t.status = 'active')\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "263b52f395a5ed6afe55bb4b4a9c19be4bd1b4ea8f48e4fbd7ef0f8dc6542c95"
+}

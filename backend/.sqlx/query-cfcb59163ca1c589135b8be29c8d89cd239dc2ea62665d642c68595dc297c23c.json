@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT app_forget_stale_data_imports($1) AS \"forgotten!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "forgotten!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cfcb59163ca1c589135b8be29c8d89cd239dc2ea62665d642c68595dc297c23c"
+}

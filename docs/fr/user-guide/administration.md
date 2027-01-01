@@ -1,6 +1,6 @@
 # Administration
 
-Cette page s’adresse aux administrateurs de l’organisation, et aux administrateurs de configuration là où elle le précise. Elle couvre les membres de l’organisation, leurs invitations et leurs groupes, les rôles, les réglages d’authentification, les configurations de projet (types de ticket, champs, workflows, écrans, notifications), les réglages de charge, les surcharges forcées, les quotas, l’export de l’organisation et les comptes de service. L’installation, les variables d’environnement et Keycloak relèvent du guide d’exploitation : voir [Membres et connexion](../operations/members-and-sign-in.md).
+Cette page s’adresse aux administrateurs de l’organisation, et aux administrateurs de configuration là où elle le précise. Elle couvre les membres de l’organisation, leurs invitations et leurs groupes, les rôles, les réglages d’authentification, les configurations de projet (types de ticket, champs, workflows, écrans, notifications), les réglages de charge, les surcharges forcées, les quotas, l’import de projets depuis Jira, l’export de l’organisation et les comptes de service. L’installation, les variables d’environnement et Keycloak relèvent du guide d’exploitation : voir [Membres et connexion](../operations/members-and-sign-in.md).
 
 In English: [Administration](../../en/user-guide/administration.md)
 
@@ -197,6 +197,25 @@ Une modification est visible à la prochaine ouverture de l’application. Quand
 ## Quotas
 
 L’onglet **Quotas** affiche les limites en vigueur : les requêtes à l’API par minute (pour tous les jetons et applications de l’organisation ensemble, pour chaque jeton ou application, pour chaque personne dans l’interface web, et pour les requêtes sans connexion) et le stockage des pièces jointes utilisé. Au-delà d’une limite, les requêtes sont refusées un moment. L’administrateur de la plateforme fixe les quotas : adressez-vous à lui pour en modifier un.
+
+## Import
+
+L’onglet **Import** reprend dans l’organisation les projets et les tickets d’un site Jira Cloud. Rien n’est créé avant que vous lanciez l’import à la dernière étape, et vous pouvez quitter la page à tout moment : l’import se retrouve dans l’onglet.
+
+1. Choisissez **Nouvel import**, puis **Ajouter une connexion** : l’adresse du site, l’email d’un compte Atlassian et l’un de ses jetons d’API, créé dans les paramètres de sécurité de ce compte. L’import lit ce que voit ce compte. **Enregistrer et tester** liste les projets qu’il lit.
+2. Choisissez les projets (20 au plus), puis **Lire les tickets**.
+3. Relisez la correspondance :
+   - la **Configuration de projet** qu’utilisent les projets importés ;
+   - où va chaque projet : **Un nouveau projet**, où les tickets gardent leurs numéros, ou **Un projet existant** de cette configuration, où ils sont numérotés à la suite des siens ;
+   - l’équivalent de chaque type et de chaque statut, tous obligatoires ;
+   - ce que devient chaque champ : un champ existant, la date de début, ou **Créer ce champ**. Un champ à créer est ajouté à la configuration, qui est alors publiée : il apparaît dans tous ses projets. Publiez ou abandonnez d’abord le brouillon de la configuration ;
+   - les priorités, et les membres que sont les personnes de Jira. Aucun compte n’est créé pour une personne sans membre.
+4. **Enregistrer et vérifier** montre ce que fera l’import : les tickets et les liens à créer, les tickets non repris, et ce qui ne peut pas être représenté. Revenez avec **Modifier la correspondance** autant de fois que nécessaire.
+5. **Lancer l’import**. Personne n’est notifié. À la fin, le rapport donne ce qui a été créé et mène aux projets.
+
+Les tickets arrivent avec leur état actuel, leur description, leurs champs, leur parent et leurs liens, sans leur historique passé. Leur page affiche leur clé Jira, avec un lien vers l’original.
+
+Un import qui s’arrête dit pourquoi : un jeton refusé, une source qui ne répond pas, une configuration qui a changé. Une fois la cause corrigée, choisissez **Reprendre** : il continue où il s’est arrêté et ne crée rien en double. Un import inachevé et laissé de côté pendant 30 jours est supprimé.
 
 ## Export
 

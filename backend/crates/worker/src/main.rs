@@ -80,6 +80,21 @@ fn serve() -> ExitCode {
     code
 }
 
+/// What runs the imports; none without the key of their tokens.
+fn importer(
+    config: &WorkerConfig,
+    pool: &infra::sqlx::PgPool,
+) -> Result<Option<worker::imports::Importer>, Box<dyn std::error::Error>> {
+    let Some(data_key) = &config.data_key else {
+        return Ok(None);
+    };
+    Ok(Some(worker::imports::Importer::new(
+        pool.clone(),
+        infra::crypto::SecretCipher::new(data_key)?,
+        infra::http_client::HttpClient::new(config.imports.outbound())?,
+    )))
+}
+
 async fn run(config: WorkerConfig) -> ExitCode {
     // First: a SIGTERM while the worker starts is kept, not fatal.
     let shutdown = infra::shutdown::listen();
@@ -165,6 +180,20 @@ async fn run(config: WorkerConfig) -> ExitCode {
             token.clone(),
             worker::tenant_exports::EXPORTS_EVERY,
         ));
+    }
+    match importer(&config, &pool) {
+        Ok(Some(importer)) => {
+            tokio::spawn(worker::imports::run_imports(
+                importer,
+                token.clone(),
+                worker::imports::IMPORTS_EVERY,
+            ));
+        }
+        Ok(None) => tracing::warn!("DATA_ENCRYPTION_KEY is not set: imports from other tools will wait"),
+        Err(err) => {
+            eprintln!("worker: {err}");
+            return ExitCode::FAILURE;
+        }
     }
     let handler = std::sync::Arc::new(worker::jobs::Jobs {
         mailer,

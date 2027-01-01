@@ -1,0 +1,184 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id, connection_id, system, site, requested_by, config_id, state, failure, prepared, done_count,\n               total_count, created_at, completed_at, version\n        FROM data_import\n        WHERE $1::uuid IS NULL OR id = $1\n        ORDER BY created_at DESC, id DESC\n        LIMIT 100\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "connection_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "connection_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "system",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "system"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "site",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "site"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "requested_by",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "requested_by"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "config_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "config_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "state",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "failure",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "failure"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "prepared",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "prepared"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "done_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "done_count"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "total_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "total_count"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "completed_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "completed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "681548495dca0cfed45e7fa7c8633c4bcd42027b3b2eb062a1cb14dc1e8feb33"
+}

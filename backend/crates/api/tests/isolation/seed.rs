@@ -621,6 +621,22 @@ async fn seed_more(s: &mut Seeder<'_>, db: &TestDb, marker: &str, key: &str, nam
     s.keep("personalExport", &personal["id"]);
     let whole = s.send(Method::POST, "/api/v1/tenant/exports", None, 202).await;
     s.keep("tenantExport", &whole["id"]);
+    let connection = s
+        .post(
+            "/api/v1/import-connections",
+            json!({"system": "jira", "name": format!("{marker} source"), "site": "https://jira.invalid",
+                   "login": "source@example.test", "token": "isolation"}),
+        )
+        .await;
+    let connection_id = s.keep("importConnection", &connection["id"]);
+    let import = s
+        .post(
+            "/api/v1/imports",
+            json!({"connectionId": connection_id,
+                   "projects": [{"id": "1", "key": "SRC", "name": format!("{marker} source project")}]}),
+        )
+        .await;
+    s.keep("import", &import["import"]["id"]);
     let issue = s.fixture["issue"].clone();
     let bulk = s
         .send(

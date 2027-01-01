@@ -125,6 +125,8 @@ pub enum ErrorCode {
     ExportTooLarge,
     ExportNotReady,
     TenantExportInProgress,
+    ImportSourceUnreachable,
+    ImportWrongState,
     BulkTooMany,
     PermissionDenied,
     RoleLabelTaken,
@@ -216,7 +218,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 158] = [
+    pub const ALL: [Self; 160] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -298,6 +300,8 @@ impl ErrorCode {
         Self::ExportTooLarge,
         Self::ExportNotReady,
         Self::TenantExportInProgress,
+        Self::ImportSourceUnreachable,
+        Self::ImportWrongState,
         Self::BulkTooMany,
         Self::PermissionDenied,
         Self::RoleLabelTaken,
@@ -460,6 +464,8 @@ impl ErrorCode {
             Self::ExportTooLarge => "export.too_large",
             Self::ExportNotReady => "export.not_ready",
             Self::TenantExportInProgress => "tenant_export.in_progress",
+            Self::ImportSourceUnreachable => "import.source_unreachable",
+            Self::ImportWrongState => "import.wrong_state",
             Self::BulkTooMany => "bulk.too_many",
             Self::PermissionDenied => "permission.denied",
             Self::RoleLabelTaken => "role.label_taken",
@@ -583,7 +589,7 @@ impl ErrorCode {
             | Self::PortalAnonymousDisabled
             | Self::PortalTrackingLinkInvalid
             | Self::ServiceAccountNotAllowed => StatusCode::FORBIDDEN,
-            Self::OidcProviderUnreachable => StatusCode::BAD_GATEWAY,
+            Self::OidcProviderUnreachable | Self::ImportSourceUnreachable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -633,6 +639,7 @@ impl ErrorCode {
             | Self::VersionNotReleased
             | Self::ExportNotReady
             | Self::TenantExportInProgress
+            | Self::ImportWrongState
             | Self::RoleLabelTaken
             | Self::RoleInUse
             | Self::AccountNoPassword
@@ -790,6 +797,8 @@ impl ErrorCode {
             Self::ExportTooLarge => "The query finds more tickets than an export holds",
             Self::ExportNotReady => "The export is not ready",
             Self::TenantExportInProgress => "An export of the organization is already under way",
+            Self::ImportSourceUnreachable => "The source of the import cannot be reached or answered badly",
+            Self::ImportWrongState => "The import is at another step",
             Self::BulkTooMany => "More tickets than a bulk action takes",
             Self::PermissionDenied => "You do not have the permission this needs",
             Self::RoleLabelTaken => "Another role already has this label",
@@ -1325,7 +1334,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 151] = [
+        let expected: [(ErrorCode, u16); 153] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1395,6 +1404,8 @@ mod tests {
             (ErrorCode::ExportTooLarge, 422),
             (ErrorCode::ExportNotReady, 409),
             (ErrorCode::TenantExportInProgress, 409),
+            (ErrorCode::ImportSourceUnreachable, 502),
+            (ErrorCode::ImportWrongState, 409),
             (ErrorCode::BulkTooMany, 422),
             (ErrorCode::PermissionDenied, 403),
             (ErrorCode::RoleLabelTaken, 409),

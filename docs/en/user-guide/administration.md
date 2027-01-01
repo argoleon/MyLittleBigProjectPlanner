@@ -1,6 +1,6 @@
 # Administration
 
-This page is for organization admins, and for configuration admins where it says so. It covers the members of the organization, their invitations and groups, the roles, the authentication settings, the project configurations (issue types, fields, workflows, screens, notifications), the workload settings, the forced overloads, the quotas, the export of the organization and the service accounts. Installing the application, its environment variables and Keycloak are in the operations guide: see [Members and sign-in](../operations/members-and-sign-in.md).
+This page is for organization admins, and for configuration admins where it says so. It covers the members of the organization, their invitations and groups, the roles, the authentication settings, the project configurations (issue types, fields, workflows, screens, notifications), the workload settings, the forced overloads, the quotas, the import of projects from Jira, the export of the organization and the service accounts. Installing the application, its environment variables and Keycloak are in the operations guide: see [Members and sign-in](../operations/members-and-sign-in.md).
 
 En français : [Administration](../../fr/user-guide/administration.md)
 
@@ -197,6 +197,25 @@ A change is seen the next time a member opens the application. When you delete a
 ## Quotas
 
 The **Quotas** tab shows the limits in force: API requests per minute (for all the organization's tokens and applications together, for each token or application, for each person in the web interface, and for requests without sign-in) and the attachment storage used. Beyond a limit, requests are refused for a moment. The platform administrator sets the quotas: ask them to change one.
+
+## Import
+
+The **Import** tab brings the projects and tickets of a Jira Cloud site into the organization. Nothing is created before you start the import at the last step, and you can leave the page at any time: the import is found again in the tab.
+
+1. Select **New import**, then **Add a connection**: the address of the site, the email of an Atlassian account and one of its API tokens, created in the security settings of that account. The import reads what this account sees. **Save and test** lists the projects it reads.
+2. Choose the projects (20 at most), then **Read the tickets**.
+3. Check the mapping:
+   - the **Project configuration** the imported projects use;
+   - where each project goes: **A new project**, where the tickets keep their numbers, or **An existing project** of that configuration, where they are numbered after its own;
+   - the equivalent of each type and each status, all required;
+   - what each field becomes: an existing field, the start date, or **Create this field**. A field to create is added to the configuration, which is then published: it appears in all its projects. Publish or discard the draft of the configuration first;
+   - the priorities, and the members the people of Jira are. No account is created for someone without a member.
+4. **Save and check** shows what the import will do: the tickets and links to create, the tickets left out, and what cannot be represented. Go back with **Change the mapping** as often as needed.
+5. **Start the import**. Nobody is notified. At the end, the report gives what was created and links to the projects.
+
+The tickets come with their current state, description, fields, parent and links, not their past history. Their page shows their Jira key, with a link to the original.
+
+An import that stops says why: a token refused, a source that does not answer, a configuration that changed. Once the cause is fixed, select **Resume**: it goes on where it stopped and creates nothing twice. An unfinished import left untouched for 30 days is deleted.
 
 ## Export
 
