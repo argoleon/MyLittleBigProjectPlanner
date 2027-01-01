@@ -945,6 +945,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.19.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.19.0
 [0.18.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.18.0
 [0.17.1]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.17.1
 [0.17.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.17.0
