@@ -7,7 +7,18 @@ import { ImportFinding } from '../models/import-finding';
  * What an import does, foreseen by the dry run then counted for real.
  */
 export interface ImportReport {
+  comments: number;
   created: number;
+
+  /**
+   * Files copied; each then goes through the antivirus.
+   */
+  files: number;
+
+  /**
+   * Files still to copy, once the tickets are created.
+   */
+  filesLeft: number;
   findings: Array<ImportFinding>;
   linked: number;
 
@@ -16,4 +27,5 @@ export interface ImportReport {
    */
   newFields: Array<string>;
   skipped: number;
+  timeEntries: number;
 }

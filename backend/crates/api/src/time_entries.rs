@@ -71,6 +71,11 @@ pub struct TimeEntryView {
     /// members show as "Deleted user #N".
     #[schema(required = true)]
     author: Option<PersonView>,
+    /// Who logged it at the source of an import, without an account here: their name.
+    /// Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false, example = "Camille Martin")]
+    external_author: Option<String>,
     /// The day the time was spent: a local date.
     #[schema(value_type = String, format = Date, example = "2026-11-06")]
     work_date: Date,
@@ -243,6 +248,7 @@ fn view(entry: TimeEntry, acting: &Acting) -> TimeEntryView {
     TimeEntryView {
         can_change: rules::can_change(entry.account_id.map(|id| id.as_u128()), acting),
         author: person(entry.account_id, entry.author_name.as_ref()),
+        external_author: entry.external_author,
         issue: IssueRefView {
             id: entry.issue_id,
             key: entry.issue_key,

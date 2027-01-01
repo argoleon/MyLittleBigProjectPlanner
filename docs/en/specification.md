@@ -910,6 +910,11 @@ An assistant, in the administration, brings the projects of another tool in. It 
   - people are found by email, then by name. No account is created; someone unknown is listed in the report.
 - **Dry run**: creates nothing. It counts the tickets and links to create, and lists what cannot be represented, with examples.
 - **Tickets**: current state, rich text, parent and links, without their past history. The history holds their creation, with the `import` origin; nobody is notified. Their key at the source is kept as an external reference, and shown on the ticket.
+- **Comments, time and files** follow their ticket, with their original author and date. Nobody is notified.
+  - An author without an account is shown by name, and no account is created.
+  - A comment is public only if the requester saw it at the source (service projects of Jira); all others are internal. One kept for a group or a role at the source is listed in the report: here, everyone who sees the ticket sees it.
+  - Time logged at once for more than 24 hours is split into several entries of the same day.
+  - Files are copied one by one once the tickets exist, go through the antivirus and count in the storage quota. Those that are too large, beyond the quota or no longer available are listed in the report.
 - **Resuming**: an import that stops (source unavailable, token refused, configuration changed) says why and resumes where it stopped. A ticket already imported from the same site is never created twice.
 
 **Assets module (after the MVP)**

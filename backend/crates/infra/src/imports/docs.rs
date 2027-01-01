@@ -449,6 +449,52 @@ pub struct LinkDoc {
     pub external_key: String,
 }
 
+/// A comment of a ticket of the source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CommentDoc {
+    pub external_id: String,
+    pub author: Option<String>,
+    /// A document of the editor, already converted, and its HTML.
+    pub content: serde_json::Value,
+    pub content_html: String,
+    /// Converting it lost some of its form.
+    pub simplified: bool,
+    /// Shown to the requester at the source; internal otherwise.
+    pub public: bool,
+    /// Only some of those who see the ticket see it at the source.
+    pub restricted: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+    #[serde(with = "time::serde::rfc3339::option")]
+    pub edited_at: Option<OffsetDateTime>,
+}
+
+/// Time logged on a ticket of the source.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkDoc {
+    pub external_id: String,
+    pub author: Option<String>,
+    /// The day it was spent, as the source says it.
+    pub date: time::Date,
+    pub seconds: i64,
+    pub comment: Option<String>,
+    pub restricted: bool,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+}
+
+/// A file of a ticket of the source: what describes it, not its content.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileDoc {
+    pub external_id: String,
+    pub author: Option<String>,
+    pub name: String,
+    pub size: u64,
+    pub media_type: Option<String>,
+    #[serde(with = "time::serde::rfc3339")]
+    pub created_at: OffsetDateTime,
+}
+
 /// A ticket of the source, apart from its place (project, type, parent),
 /// which the database needs as columns.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -470,6 +516,12 @@ pub struct TicketDoc {
     #[serde(with = "values")]
     pub fields: BTreeMap<String, SourceValue>,
     pub links: Vec<LinkDoc>,
+    #[serde(default)]
+    pub comments: Vec<CommentDoc>,
+    #[serde(default)]
+    pub work: Vec<WorkDoc>,
+    #[serde(default)]
+    pub files: Vec<FileDoc>,
 }
 
 /// Tickets that lost the same thing.
@@ -496,6 +548,16 @@ pub struct ReportDoc {
     pub skipped: i64,
     #[schema(required = true)]
     pub linked: i64,
+    #[schema(required = true)]
+    pub comments: i64,
+    #[schema(required = true)]
+    pub time_entries: i64,
+    /// Files copied; each then goes through the antivirus.
+    #[schema(required = true)]
+    pub files: i64,
+    /// Files still to copy, once the tickets are created.
+    #[schema(required = true)]
+    pub files_left: i64,
     /// Names of the fields added to the configuration.
     #[schema(required = true)]
     pub new_fields: Vec<String>,
@@ -643,9 +705,46 @@ mod tests {
                 ("d".to_owned(), SourceValue::DateTime("t".to_owned())),
             ]),
             links: Vec::new(),
+            comments: vec![CommentDoc {
+                external_id: "1".to_owned(),
+                author: None,
+                content: serde_json::json!({"type": "doc"}),
+                content_html: "<p>A</p>".to_owned(),
+                simplified: false,
+                public: true,
+                restricted: false,
+                created_at: OffsetDateTime::UNIX_EPOCH,
+                edited_at: Some(OffsetDateTime::UNIX_EPOCH),
+            }],
+            work: vec![WorkDoc {
+                external_id: "2".to_owned(),
+                author: Some("x".to_owned()),
+                date: OffsetDateTime::UNIX_EPOCH.date(),
+                seconds: 60,
+                comment: None,
+                restricted: true,
+                created_at: OffsetDateTime::UNIX_EPOCH,
+            }],
+            files: vec![FileDoc {
+                external_id: "3".to_owned(),
+                author: None,
+                name: "a.txt".to_owned(),
+                size: 1,
+                media_type: None,
+                created_at: OffsetDateTime::UNIX_EPOCH,
+            }],
         };
-        let stored = serde_json::to_value(&ticket).unwrap();
-        assert_eq!(serde_json::from_value::<TicketDoc>(stored).unwrap(), ticket);
+        let mut stored = serde_json::to_value(&ticket).unwrap();
+        assert_eq!(
+            serde_json::from_value::<TicketDoc>(stored.clone()).unwrap(),
+            ticket
+        );
+        // Read before comments, time and files were.
+        for added in ["comments", "work", "files"] {
+            stored.as_object_mut().unwrap().remove(added);
+        }
+        let earlier: TicketDoc = serde_json::from_value(stored).unwrap();
+        assert!(earlier.comments.is_empty() && earlier.work.is_empty() && earlier.files.is_empty());
     }
 
     #[test]

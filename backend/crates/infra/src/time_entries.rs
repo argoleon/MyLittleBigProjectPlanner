@@ -26,6 +26,8 @@ pub struct TimeEntry {
     /// The name the author shows under: "Deleted user #N" once erased, none
     /// when no longer a member.
     pub author_name: Option<String>,
+    /// Who logged it at the source of an import, without an account here.
+    pub external_author: Option<String>,
     pub resource_id: Option<Uuid>,
     pub work_date: Date,
     pub minutes: i32,
@@ -61,6 +63,7 @@ struct Row {
     issue_summary: String,
     account_id: Option<Uuid>,
     author_name: Option<String>,
+    external_author: Option<String>,
     resource_id: Option<Uuid>,
     work_date: Date,
     minutes: i32,
@@ -82,6 +85,7 @@ impl From<Row> for TimeEntry {
             issue_summary: r.issue_summary,
             account_id: r.account_id,
             author_name: r.author_name,
+            external_author: r.external_author,
             resource_id: r.resource_id,
             work_date: r.work_date,
             minutes: r.minutes,
@@ -201,8 +205,8 @@ pub async fn find(conn: &mut PgConnection, id: Uuid) -> Result<Option<TimeEntry>
         Row,
         r#"
         SELECT e.id, e.issue_id, i.project_id, i.key AS issue_key, i.summary AS issue_summary, e.account_id,
-               app_member_name(e.account_id) AS "author_name?", e.resource_id, e.work_date, e.minutes, e.comment,
-               e.billable, e.origin, e.created_at, e.updated_at, e.version
+               app_member_name(e.account_id) AS "author_name?", e.external_author, e.resource_id, e.work_date,
+               e.minutes, e.comment, e.billable, e.origin, e.created_at, e.updated_at, e.version
         FROM time_entry e
         JOIN issue i ON i.id = e.issue_id
         WHERE e.id = $1
@@ -227,8 +231,8 @@ pub async fn of_issue(
         Row,
         r#"
         SELECT e.id, e.issue_id, i.project_id, i.key AS issue_key, i.summary AS issue_summary, e.account_id,
-               app_member_name(e.account_id) AS "author_name?", e.resource_id, e.work_date, e.minutes, e.comment,
-               e.billable, e.origin, e.created_at, e.updated_at, e.version
+               app_member_name(e.account_id) AS "author_name?", e.external_author, e.resource_id, e.work_date,
+               e.minutes, e.comment, e.billable, e.origin, e.created_at, e.updated_at, e.version
         FROM time_entry e
         JOIN issue i ON i.id = e.issue_id
         WHERE e.issue_id = $1 AND ($2::date IS NULL OR (e.work_date, e.id) < ($2, $3))
@@ -327,8 +331,8 @@ pub async fn of_account(
         Row,
         r#"
         SELECT e.id, e.issue_id, i.project_id, i.key AS issue_key, i.summary AS issue_summary, e.account_id,
-               app_member_name(e.account_id) AS "author_name?", e.resource_id, e.work_date, e.minutes, e.comment,
-               e.billable, e.origin, e.created_at, e.updated_at, e.version
+               app_member_name(e.account_id) AS "author_name?", e.external_author, e.resource_id, e.work_date,
+               e.minutes, e.comment, e.billable, e.origin, e.created_at, e.updated_at, e.version
         FROM time_entry e
         JOIN issue i ON i.id = e.issue_id
         WHERE e.account_id = $1 AND e.work_date BETWEEN $2 AND $3

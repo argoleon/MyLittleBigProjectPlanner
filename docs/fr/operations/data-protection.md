@@ -41,6 +41,8 @@ L’effacement anonymise le compte : son nom, son email, son mot de passe, ses p
 
 Chaque effacement est journalisé avec la cible de journal `audit`.
 
+Un import garde le nom des auteurs qui n’ont pas de compte ici, sur leurs commentaires, leurs temps saisis et leurs fichiers. Il n’y a pas de compte à effacer pour eux : supprimez ce qui porte leur nom. Les faire correspondre à un membre avant l’import l’évite.
+
 ## Ce qui reste dans les sauvegardes
 
 **Les données effacées ou supprimées restent dans les sauvegardes jusqu’à leur rotation.** Les sauvegardes de la base les gardent `BACKUP_RETENTION_FULL` semaines, un peu plus d’un mois avec les valeurs par défaut ; la sauvegarde des fichiers garde les fichiers supprimés `FILES_BACKUP_RETENTION_DAYS` jours (35). Informez de ce délai les personnes qui demandent l’effacement. Les sauvegardes sont chiffrées et seul l’exploitant peut les lire.

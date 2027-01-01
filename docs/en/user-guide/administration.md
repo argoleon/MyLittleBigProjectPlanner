@@ -215,6 +215,8 @@ The **Import** tab brings the projects and tickets of a Jira Cloud site into the
 
 The tickets come with their current state, description, fields, parent and links, not their past history. Their page shows their Jira key, with a link to the original.
 
+Their comments, time entries and files follow, with their original author and date. Someone without a member here is shown by name, followed by "(no account)". Comments are **Internal**, except those the requester saw in a service project of Jira, which are **Public (portal)**. The report lists the comments and time kept for some people in Jira: here, everyone who sees the ticket sees them. Files are copied last, and each can be downloaded once the antivirus has scanned it. A file that is too large, or beyond the storage quota, is left out and listed in the report.
+
 An import that stops says why: a token refused, a source that does not answer, a configuration that changed. Once the cause is fixed, select **Resume**: it goes on where it stopped and creates nothing twice. An unfinished import left untouched for 30 days is deleted.
 
 ## Export

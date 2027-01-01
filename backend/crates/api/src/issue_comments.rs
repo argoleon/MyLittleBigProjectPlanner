@@ -75,6 +75,11 @@ pub struct CommentView {
     /// None: an erased account, or a requester without an account.
     #[schema(required = true)]
     author: Option<PersonView>,
+    /// Who wrote it at the source of an import, without an account here: their name.
+    /// Absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(required = false, nullable = false, example = "Camille Martin")]
+    external_author: Option<String>,
     /// Written on a portal without an account (L13-US05): who wrote it;
     /// `null` otherwise.
     #[schema(required = true)]
@@ -149,6 +154,7 @@ fn view(comment: Comment, acting: &Acting) -> CommentView {
         can_edit: can_edit(author, deleted, acting),
         can_delete: can_delete(author, deleted, acting),
         author: person(comment.author_id, comment.author_name.as_ref()),
+        external_author: comment.external_author,
         anonymous_requester: crate::issues::AnonymousRequesterView::of(
             comment.anonymous_requester_id,
             comment.anonymous_requester_email,

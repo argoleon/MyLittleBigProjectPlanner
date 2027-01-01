@@ -606,10 +606,28 @@ pub enum Loss {
     LinkOutside,
     /// A dependency that would close a cycle.
     LinkCycle,
+    /// The author of a comment, a file or some time without an account:
+    /// their name is shown.
+    AuthorUnknown,
+    /// A comment whose formatting does not exist here, or too long.
+    CommentSimplified,
+    /// A comment or some time only some people see at the source: everyone
+    /// who sees the ticket sees it here.
+    RestrictionLost,
+    /// Time logged at once for more than a day, kept as several entries.
+    TimeSplit,
+    /// The comment of some time, cut.
+    TimeCommentCut,
+    /// A file larger than what may be attached here.
+    FileTooLarge,
+    /// A file beyond the storage quota of the organization.
+    FileOverQuota,
+    /// An empty file, or one the source no longer gives.
+    FileUnavailable,
 }
 
 impl Loss {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 24] = [
         Self::SubtaskWithoutParent,
         Self::AlreadyImported,
         Self::Unmapped,
@@ -626,6 +644,14 @@ impl Loss {
         Self::LinkKindChanged,
         Self::LinkOutside,
         Self::LinkCycle,
+        Self::AuthorUnknown,
+        Self::CommentSimplified,
+        Self::RestrictionLost,
+        Self::TimeSplit,
+        Self::TimeCommentCut,
+        Self::FileTooLarge,
+        Self::FileOverQuota,
+        Self::FileUnavailable,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -646,6 +672,14 @@ impl Loss {
             Self::LinkKindChanged => "link_kind_changed",
             Self::LinkOutside => "link_outside",
             Self::LinkCycle => "link_cycle",
+            Self::AuthorUnknown => "author_unknown",
+            Self::CommentSimplified => "comment_simplified",
+            Self::RestrictionLost => "restriction_lost",
+            Self::TimeSplit => "time_split",
+            Self::TimeCommentCut => "time_comment_cut",
+            Self::FileTooLarge => "file_too_large",
+            Self::FileOverQuota => "file_over_quota",
+            Self::FileUnavailable => "file_unavailable",
         }
     }
 
@@ -677,6 +711,66 @@ impl Finding {
             about: about.into(),
         }
     }
+}
+
+/// Longest name kept of an author without an account.
+pub const AUTHOR_MAX_CHARS: usize = 255;
+
+/// Who wrote something at the source, here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Author {
+    Member(u128),
+    /// Without an account: their name.
+    Named(String),
+    /// The source does not say.
+    Nobody,
+}
+
+/// The author here of what `person` of the source wrote: the member they
+/// are mapped to, else their name.
+pub fn author(person: Option<&str>, mapping: &Mapping, catalog: &Catalog) -> Author {
+    let Some(person) = person else {
+        return Author::Nobody;
+    };
+    if let Some(member) = mapping.people.get(person) {
+        return Author::Member(*member);
+    }
+    let name = catalog
+        .people
+        .iter()
+        .find(|p| p.id == person)
+        .map(|p| cut(&p.name, AUTHOR_MAX_CHARS))
+        .filter(|name| !name.is_empty());
+    name.map_or(Author::Nobody, Author::Named)
+}
+
+/// The minutes of the entries that hold `seconds` logged at once: rounded
+/// up, a day at most each. None for no time at all.
+pub fn entries_of(seconds: i64) -> Vec<i32> {
+    let day = i64::from(crate::time_tracking::DAY_MINUTES);
+    let mut left = seconds.max(0).saturating_add(59) / 60;
+    // Ten years logged at once are a mistake of the source.
+    left = left.min(day * 3650);
+    let mut entries = Vec::new();
+    while left > 0 {
+        let taken = left.min(day);
+        entries.extend(i32::try_from(taken));
+        left -= taken;
+    }
+    entries
+}
+
+/// Why a file of `size` bytes does not come, if so: the largest accepted
+/// being `max`, `used` bytes of the `quota` (none: unlimited) being taken.
+pub fn file_loss(size: u64, max: u64, used: u64, quota: Option<u64>) -> Option<Loss> {
+    use crate::attachments::{UploadRefusal, check_upload};
+    check_upload(size, max, used, quota)
+        .err()
+        .map(|refusal| match refusal {
+            UploadRefusal::Empty => Loss::FileUnavailable,
+            UploadRefusal::TooLarge => Loss::FileTooLarge,
+            UploadRefusal::QuotaExceeded => Loss::FileOverQuota,
+        })
 }
 
 /// A ticket ready to create.
@@ -1692,5 +1786,48 @@ mod tests {
             assert_eq!(Loss::parse(loss.as_str()), Some(loss));
         }
         assert_eq!(State::parse("?"), None);
+    }
+
+    #[test]
+    fn an_author_is_the_member_mapped_else_a_name() {
+        let person = |id: &str, name: &str| SourcePerson {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            email: None,
+        };
+        let catalog = Catalog {
+            people: vec![person("a", "Ana"), person("b", "  Bob  "), person("c", " ")],
+            ..Catalog::default()
+        };
+        let mapping = Mapping {
+            people: BTreeMap::from([("a".to_owned(), 7)]),
+            ..Mapping::default()
+        };
+        let of = |id| author(id, &mapping, &catalog);
+        assert_eq!(of(Some("a")), Author::Member(7));
+        assert_eq!(of(Some("b")), Author::Named("Bob".to_owned()));
+        assert_eq!(of(Some("c")), Author::Nobody);
+        assert_eq!(of(Some("unread")), Author::Nobody);
+        assert_eq!(of(None), Author::Nobody);
+    }
+
+    #[test]
+    fn time_logged_at_once_fits_in_days() {
+        assert_eq!(entries_of(0), [0_i32; 0]);
+        assert_eq!(entries_of(-60), [0_i32; 0]);
+        assert_eq!(entries_of(1), [1]);
+        assert_eq!(entries_of(5400), [90]);
+        assert_eq!(entries_of(24 * 3600), [1440]);
+        assert_eq!(entries_of(40 * 3600), [1440, 960]);
+        assert_eq!(entries_of(i64::MAX).len(), 3650);
+    }
+
+    #[test]
+    fn a_file_comes_within_the_limits_of_uploads() {
+        assert_eq!(file_loss(5, 10, 0, None), None);
+        assert_eq!(file_loss(0, 10, 0, None), Some(Loss::FileUnavailable));
+        assert_eq!(file_loss(11, 10, 0, None), Some(Loss::FileTooLarge));
+        assert_eq!(file_loss(5, 10, 6, Some(10)), Some(Loss::FileOverQuota));
+        assert_eq!(file_loss(5, 10, 5, Some(10)), None);
     }
 }

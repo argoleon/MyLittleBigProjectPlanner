@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,\n               signature, uploaded_by, app_member_name(uploaded_by) AS \"uploader_name?\", visibility, scanned_at,\n               created_at, version\n        FROM attachment\n        WHERE issue_id = $1 AND status <> 'pending'\n        ORDER BY created_at, id\n        ",
+  "query": "\n        SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,\n               signature, uploaded_by, app_member_name(uploaded_by) AS \"uploader_name?\", external_author, visibility,\n               scanned_at, created_at, version\n        FROM attachment WHERE id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -143,6 +143,17 @@
       },
       {
         "ordinal": 13,
+        "name": "external_author",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "attachment",
+            "name": "external_author"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "visibility",
         "type_info": "Text",
         "origin": {
@@ -153,7 +164,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "scanned_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -164,7 +175,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -175,7 +186,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -205,11 +216,12 @@
       true,
       true,
       null,
+      true,
       false,
       true,
       false,
       false
     ]
   },
-  "hash": "963189f207c97963060b1dc8a8a5a5b0e5ca0a165635b2009b3883009b016ad8"
+  "hash": "2b19db399a5fef0bc783abd1581594433b958967c53b54fe2d55c8c612f73a4c"
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, issue_id, name, size, media_type, status, sha256, object_key, thumbnail_key, served_type,\n               signature, uploaded_by, app_member_name(uploaded_by) AS \"uploader_name?\", visibility, scanned_at,\n               created_at, version\n        FROM attachment WHERE id = $1\n        ",
+  "query": "\n        SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS \"author_name?\",\n               c.external_author, c.anonymous_requester_id, r.email AS \"anonymous_requester_email?\", c.visibility, c.source, c.content,\n               c.content_html, c.mentions, c.edited_at, c.deleted_at, c.created_at, c.version\n        FROM comment c LEFT JOIN anonymous_requester r ON r.id = c.anonymous_requester_id\n        WHERE c.issue_id = $1 AND (NOT $2 OR c.visibility = 'public')\n        ORDER BY c.created_at, c.id\n        ",
   "describe": {
     "columns": [
       {
@@ -9,7 +9,7 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "attachment",
+            "table": "comment",
             "name": "id"
           }
         }
@@ -20,167 +20,156 @@
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "attachment",
+            "table": "comment",
             "name": "issue_id"
           }
         }
       },
       {
         "ordinal": 2,
-        "name": "name",
-        "type_info": "Text",
+        "name": "author_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "attachment",
-            "name": "name"
+            "table": "comment",
+            "name": "author_id"
           }
         }
       },
       {
         "ordinal": 3,
-        "name": "size",
-        "type_info": "Int8",
-        "origin": {
-          "Table": {
-            "table": "attachment",
-            "name": "size"
-          }
-        }
+        "name": "author_name?",
+        "type_info": "Text",
+        "origin": "Expression"
       },
       {
         "ordinal": 4,
-        "name": "media_type",
+        "name": "external_author",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "attachment",
-            "name": "media_type"
+            "table": "comment",
+            "name": "external_author"
           }
         }
       },
       {
         "ordinal": 5,
-        "name": "status",
-        "type_info": "Text",
+        "name": "anonymous_requester_id",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "attachment",
-            "name": "status"
+            "table": "comment",
+            "name": "anonymous_requester_id"
           }
         }
       },
       {
         "ordinal": 6,
-        "name": "sha256",
+        "name": "anonymous_requester_email?",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "attachment",
-            "name": "sha256"
+            "table": "anonymous_requester",
+            "name": "email"
           }
         }
       },
       {
         "ordinal": 7,
-        "name": "object_key",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "attachment",
-            "name": "object_key"
-          }
-        }
-      },
-      {
-        "ordinal": 8,
-        "name": "thumbnail_key",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "attachment",
-            "name": "thumbnail_key"
-          }
-        }
-      },
-      {
-        "ordinal": 9,
-        "name": "served_type",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "attachment",
-            "name": "served_type"
-          }
-        }
-      },
-      {
-        "ordinal": 10,
-        "name": "signature",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "attachment",
-            "name": "signature"
-          }
-        }
-      },
-      {
-        "ordinal": 11,
-        "name": "uploaded_by",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "attachment",
-            "name": "uploaded_by"
-          }
-        }
-      },
-      {
-        "ordinal": 12,
-        "name": "uploader_name?",
-        "type_info": "Text",
-        "origin": "Expression"
-      },
-      {
-        "ordinal": 13,
         "name": "visibility",
         "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "attachment",
+            "table": "comment",
             "name": "visibility"
           }
         }
       },
       {
-        "ordinal": 14,
-        "name": "scanned_at",
-        "type_info": "Timestamptz",
+        "ordinal": 8,
+        "name": "source",
+        "type_info": "Text",
         "origin": {
           "Table": {
-            "table": "attachment",
-            "name": "scanned_at"
+            "table": "comment",
+            "name": "source"
           }
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 9,
+        "name": "content",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "content_html",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "content_html"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "mentions",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "mentions"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "edited_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "edited_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
           "Table": {
-            "table": "attachment",
+            "table": "comment",
             "name": "created_at"
           }
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 15,
         "name": "version",
         "type_info": "Int8",
         "origin": {
           "Table": {
-            "table": "attachment",
+            "table": "comment",
             "name": "version"
           }
         }
@@ -188,28 +177,28 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Bool"
       ]
     },
     "nullable": [
       false,
       false,
-      false,
-      false,
-      false,
-      false,
-      true,
-      false,
-      true,
-      true,
-      true,
       true,
       null,
+      true,
+      true,
+      true,
       false,
+      false,
+      true,
+      true,
+      false,
+      true,
       true,
       false,
       false
     ]
   },
-  "hash": "5c982c374ffb5833be74a00976c07d75c3b698e4ca26c3aa0920a52671e5e5ca"
+  "hash": "980a2723bb5e72493e4741f8468e50708b7dd81d03f9593769a156b50c15d641"
 }

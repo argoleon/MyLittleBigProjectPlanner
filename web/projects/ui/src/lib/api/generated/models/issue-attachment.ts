@@ -17,6 +17,12 @@ export interface IssueAttachment {
   createdAt: string;
 
   /**
+   * Who attached it at the source of an import, without an account here: their name.
+   * Absent otherwise.
+   */
+  externalAuthor?: string;
+
+  /**
    * An image's thumbnail can be read (`…/thumbnail`).
    */
   hasThumbnail: boolean;

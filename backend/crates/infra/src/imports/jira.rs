@@ -13,13 +13,14 @@ use domain::import::{
     Catalog, SourceChoice, SourceField, SourcePerson, SourceStatus, SourceType, SourceValue,
 };
 use domain::workflows::Category;
+use hyper::body::Incoming;
 use serde::Deserialize;
 use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 
 use super::adf;
-use super::docs::{LinkDoc, TicketDoc, merge};
+use super::docs::{CommentDoc, FileDoc, LinkDoc, TicketDoc, WorkDoc, merge};
 use super::source::{Page, ReadTicket, SourceError, SourceProject};
 use crate::http_client::{HttpClient, HttpError};
 
@@ -165,10 +166,11 @@ fn source_error(err: HttpError) -> SourceError {
     }
 }
 
-/// The id of a project, as a query takes it: digits, nothing to escape.
-fn checked(project: &str) -> Result<&str, SourceError> {
-    if !project.is_empty() && project.bytes().all(|b| b.is_ascii_digit()) {
-        Ok(project)
+/// An id of Jira (a project, a ticket, a file), as a query or a path takes
+/// it: digits, nothing to escape.
+fn checked(id: &str) -> Result<&str, SourceError> {
+    if !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit()) {
+        Ok(id)
     } else {
         Err(SourceError::NotFound)
     }
@@ -250,7 +252,7 @@ impl Jira {
         let mut pairs = vec![
             ("jql", jql.as_str()),
             ("maxResults", size.as_str()),
-            ("fields", "*all,-comment,-worklog,-attachment"),
+            ("fields", "*all"),
         ];
         if let Some(cursor) = cursor {
             pairs.push(("nextPageToken", cursor));
@@ -264,12 +266,66 @@ impl Jira {
             next: page.next_page_token.filter(|_| !page.issues.is_empty()),
             ..Page::default()
         };
-        for issue in &page.issues {
-            let (ticket, used) = ticket(issue, fields)?;
+        for mut issue in page.issues {
+            self.complete(&mut issue, "comment", "comments").await?;
+            self.complete(&mut issue, "worklog", "worklogs").await?;
+            let (ticket, used) = ticket(&issue, fields)?;
             merge(&mut read.catalog, used);
             read.tickets.push(ticket);
         }
         Ok(read)
+    }
+
+    /// Replaces the list `name` of the field `field` of `issue` by the whole
+    /// one, if the page only gave its beginning.
+    async fn complete(&self, issue: &mut IssueBean, field: &str, name: &str) -> Result<(), SourceError> {
+        let Some(given) = issue.fields.get(field) else {
+            return Ok(());
+        };
+        let listed = given.get(name).and_then(Value::as_array).map_or(0, Vec::len);
+        let total = given.get("total").and_then(Value::as_u64).unwrap_or(0);
+        if total <= listed as u64 {
+            return Ok(());
+        }
+        let id = checked(&issue.id)?;
+        let mut whole: Vec<Value> = Vec::new();
+        loop {
+            let start = whole.len().to_string();
+            let query = query(&[("startAt", &start), ("maxResults", "100")]);
+            let mut page: BTreeMap<String, Value> = self.get(&format!("issue/{id}/{field}?{query}")).await?;
+            let total = page.get("total").and_then(Value::as_u64).unwrap_or(0);
+            let Some(Value::Array(items)) = page.remove(name) else {
+                return Err(SourceError::Answer(format!("no {name}")));
+            };
+            let ended = items.is_empty();
+            whole.extend(items);
+            if ended || whole.len() as u64 >= total {
+                break;
+            }
+        }
+        issue
+            .fields
+            .insert(field.to_owned(), serde_json::json!({ name: whole }));
+        Ok(())
+    }
+
+    /// The content of the file `id`. Jira gives it itself when asked not to
+    /// redirect to where it stores it.
+    pub async fn file(&self, id: &str) -> Result<Incoming, SourceError> {
+        let url = format!(
+            "{}/rest/api/3/attachment/content/{}?redirect=false",
+            self.site,
+            checked(id)?
+        );
+        match self.http.get_file(&url, &self.authorization).await {
+            Ok(body) => Ok(body),
+            // This file is refused, not the token.
+            Err(HttpError::Status {
+                status: 400 | 403 | 410,
+                ..
+            }) => Err(SourceError::NotFound),
+            Err(err) => Err(source_error(err)),
+        }
     }
 }
 
@@ -411,6 +467,106 @@ fn choices_of(kind: Kind, value: Option<&SourceValue>) -> Vec<SourceChoice> {
     }
 }
 
+/// The items of the list `name` of the field `field`.
+fn listed<'a>(issue: &'a IssueBean, field: &str, name: &str) -> impl Iterator<Item = &'a Value> {
+    issue
+        .fields
+        .get(field)
+        .and_then(|f| f.get(name))
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+}
+
+fn is_restricted(item: &Value) -> bool {
+    item.get("visibility").is_some_and(|v| !is_blank(v))
+}
+
+/// The author of `item`, added to `people`.
+fn author_of(item: &Value, people: &mut Vec<SourcePerson>) -> Option<String> {
+    let found = person_of(item.get("author")?)?;
+    let id = found.id.clone();
+    people.push(found);
+    Some(id)
+}
+
+/// The comments of `issue`; those that say nothing are left out.
+fn comments_of(issue: &IssueBean, people: &mut Vec<SourcePerson>) -> Vec<CommentDoc> {
+    // Jira calls every comment public out of its service projects.
+    let on_desk = issue
+        .fields
+        .get("project")
+        .and_then(|p| str_of(p, "projectTypeKey"))
+        == Some("service_desk");
+    listed(issue, "comment", "comments")
+        .filter_map(|comment| {
+            let created_at = time_of(str_of(comment, "created")?)?;
+            let body = adf::convert(comment.get("body")?);
+            if body.doc.is_empty() {
+                return None;
+            }
+            let restricted = is_restricted(comment);
+            let public = comment.get("jsdPublic").and_then(Value::as_bool) == Some(true);
+            Some(CommentDoc {
+                external_id: str_of(comment, "id")?.to_owned(),
+                author: author_of(comment, people),
+                content: crate::rich_text::to_json(&body.doc),
+                content_html: body.doc.to_html(),
+                simplified: body.simplified,
+                public: on_desk && public && !restricted,
+                restricted,
+                created_at,
+                edited_at: str_of(comment, "updated")
+                    .and_then(time_of)
+                    .filter(|at| *at > created_at),
+            })
+        })
+        .collect()
+}
+
+fn work_of(issue: &IssueBean, people: &mut Vec<SourcePerson>) -> Vec<WorkDoc> {
+    listed(issue, "worklog", "worklogs")
+        .filter_map(|work| {
+            let started = time_of(str_of(work, "started")?)?;
+            let comment = work
+                .get("comment")
+                .map(|c| adf::convert(c).doc.plain_text().trim().to_owned());
+            Some(WorkDoc {
+                external_id: str_of(work, "id")?.to_owned(),
+                author: author_of(work, people),
+                // The day the offset of Jira says, not the one in UTC.
+                date: started.date(),
+                seconds: work.get("timeSpentSeconds")?.as_i64()?,
+                comment: comment.filter(|c| !c.is_empty()),
+                restricted: is_restricted(work),
+                created_at: str_of(work, "created").and_then(time_of).unwrap_or(started),
+            })
+        })
+        .collect()
+}
+
+fn files_of(issue: &IssueBean, people: &mut Vec<SourcePerson>) -> Vec<FileDoc> {
+    issue
+        .fields
+        .get("attachment")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|file| {
+            Some(FileDoc {
+                external_id: str_of(file, "id")?.to_owned(),
+                author: author_of(file, people),
+                name: str_of(file, "filename")
+                    .and_then(domain::attachments::clean_name)
+                    .unwrap_or_else(|| "file".to_owned()),
+                size: file.get("size")?.as_u64()?,
+                media_type: str_of(file, "mimeType").map(str::to_owned),
+                created_at: time_of(str_of(file, "created")?)?,
+            })
+        })
+        .collect()
+}
+
 /// The ticket `issue`, and what it uses.
 fn ticket(issue: &IssueBean, metas: &[FieldBean]) -> Result<(ReadTicket, Catalog), SourceError> {
     let missing = |what: &str| SourceError::Answer(format!("{} has no {what}", issue.key));
@@ -519,6 +675,9 @@ fn ticket(issue: &IssueBean, metas: &[FieldBean]) -> Result<(ReadTicket, Catalog
         updated_at: time("updated").unwrap_or(created_at),
         fields: values,
         links,
+        comments: comments_of(issue, &mut used.people),
+        work: work_of(issue, &mut used.people),
+        files: files_of(issue, &mut used.people),
     };
     let number = issue
         .key
@@ -670,6 +829,69 @@ mod tests {
         );
         assert_eq!(used.fields[2].choices[0].children, ["FR"]);
         assert_eq!(used.people.len(), 2);
+    }
+
+    fn with_content(project: &str) -> IssueBean {
+        let text = |text: &str| json!({"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": text}]}]});
+        let ana = json!({"accountId": "a", "displayName": "Ana"});
+        serde_json::from_value(json!({
+            "id": "1", "key": "OPS-1",
+            "fields": {
+                "project": {"id": "1", "projectTypeKey": project},
+                "comment": {"total": 4, "comments": [
+                    {"id": "11", "author": ana, "body": text("Seen"), "jsdPublic": true,
+                     "created": "2026-01-17T12:34:00.000+0000", "updated": "2026-01-17T12:34:00.000+0000"},
+                    {"id": "12", "author": ana, "body": text("Ours"), "jsdPublic": false,
+                     "created": "2026-01-17T12:34:00.000+0000", "updated": "2026-01-18T12:34:00.000+0000"},
+                    {"id": "13", "body": text("Admins"), "jsdPublic": true,
+                     "visibility": {"type": "role", "value": "Administrators"},
+                     "created": "2026-01-17T12:34:00.000+0000"},
+                    {"id": "14", "body": text(""), "created": "2026-01-17T12:34:00.000+0000"},
+                ]},
+                "worklog": {"total": 1, "worklogs": [
+                    {"id": "21", "author": ana, "started": "2026-01-17T23:30:00.000-0500",
+                     "timeSpentSeconds": 5400, "comment": text("Setup"), "created": "2026-01-19T08:00:00.000+0000"},
+                ]},
+                "attachment": [
+                    {"id": "31", "author": ana, "filename": "../plan.pdf", "size": 12, "mimeType": "application/pdf",
+                     "created": "2026-01-17T12:34:00.000+0000"},
+                ],
+            },
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn comments_are_public_only_when_a_requester_sees_them() {
+        let mut people = Vec::new();
+        let desk = comments_of(&with_content("service_desk"), &mut people);
+        let seen: Vec<_> = desk.iter().map(|c| (c.public, c.restricted)).collect();
+        assert_eq!(seen, [(true, false), (false, false), (false, true)]);
+        assert_eq!(desk[0].content_html, "<p>Seen</p>");
+        assert_eq!(
+            (desk[0].edited_at.is_some(), desk[1].edited_at.is_some()),
+            (false, true)
+        );
+        assert_eq!(desk[2].author, None);
+        // Elsewhere Jira calls them all public.
+        let software = comments_of(&with_content("software"), &mut people);
+        assert!(software.iter().all(|c| !c.public));
+        assert!(people.iter().all(|p| p.name == "Ana"));
+    }
+
+    #[test]
+    fn time_and_files_are_read_as_jira_dates_them() {
+        let mut people = Vec::new();
+        let issue = with_content("software");
+        let work = work_of(&issue, &mut people);
+        assert_eq!(work[0].date.to_string(), "2026-01-17", "the day of who reads");
+        assert_eq!(
+            (work[0].seconds, work[0].comment.as_deref()),
+            (5400, Some("Setup"))
+        );
+        let files = files_of(&issue, &mut people);
+        assert_eq!((files[0].name.as_str(), files[0].size), ("plan.pdf", 12));
+        assert_eq!(files[0].author.as_deref(), Some("a"));
     }
 
     #[test]

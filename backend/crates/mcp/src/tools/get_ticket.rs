@@ -200,7 +200,11 @@ fn view(
                 ("created", comment["createdAt"].clone()),
                 (
                     "external",
-                    flag(comment["external"] == true || comment["anonymousRequester"].is_object()),
+                    flag(
+                        comment["external"] == true
+                            || comment["anonymousRequester"].is_object()
+                            || comment["externalAuthor"].is_string(),
+                    ),
                 ),
                 ("edited", flag(comment["editedAt"].is_string())),
                 ("visibility", comment["visibility"].clone()),
@@ -286,11 +290,15 @@ pub fn changed(ticket: &Value) -> Value {
 }
 
 fn person(of: &Value, role: &str) -> Value {
-    [&of[role]["name"], &of["anonymousRequester"]["email"]]
-        .into_iter()
-        .take(if role == "assignee" { 1 } else { 2 })
-        .find_map(Value::as_str)
-        .map_or(Value::Null, |name| json!(cut(name, NAME_CHARS)))
+    [
+        &of[role]["name"],
+        &of["externalAuthor"],
+        &of["anonymousRequester"]["email"],
+    ]
+    .into_iter()
+    .take(if role == "assignee" { 1 } else { 3 })
+    .find_map(Value::as_str)
+    .map_or(Value::Null, |name| json!(cut(name, NAME_CHARS)))
 }
 
 #[cfg(test)]
@@ -350,7 +358,10 @@ mod tests {
         theirs["external"] = json!(true);
         let mut anonymous = comment("c2", "Me too", false);
         anonymous["anonymousRequester"] = json!({"email": null});
-        let all = json!([theirs, anonymous, comment("c3", "Ours", false)]);
+        let mut imported = comment("c4", "From Jira", false);
+        imported["author"] = Value::Null;
+        imported["externalAuthor"] = json!("Eve Gone");
+        let all = json!([theirs, anonymous, comment("c3", "Ours", false), imported]);
         let comments = Comments::latest(&all, None, 10).unwrap();
         let none = json!({"items": []});
         let told = view(&ticket(), &comments, Ok(&none), 1);
@@ -358,6 +369,10 @@ mod tests {
         assert_eq!(told["comments"][0]["external"], true);
         assert_eq!(told["comments"][1]["external"], true);
         assert!(told["comments"][2].get("external").is_none());
+        assert_eq!(
+            (&told["comments"][3]["external"], &told["comments"][3]["author"]),
+            (&json!(true), &json!("Eve Gone"))
+        );
 
         let mut ours = ticket();
         ours["anonymousRequester"] = Value::Null;

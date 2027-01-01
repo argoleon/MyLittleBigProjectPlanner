@@ -215,6 +215,8 @@ L’onglet **Import** reprend dans l’organisation les projets et les tickets d
 
 Les tickets arrivent avec leur état actuel, leur description, leurs champs, leur parent et leurs liens, sans leur historique passé. Leur page affiche leur clé Jira, avec un lien vers l’original.
 
+Leurs commentaires, temps saisis et fichiers suivent, avec leur auteur et leur date d’origine. Une personne sans membre ici est affichée par son nom, suivi de « (sans compte) ». Les commentaires sont marqués **Interne**, sauf ceux que le demandeur voyait dans un projet de service de Jira, marqués **Public (portail)**. Le rapport signale les commentaires et les temps réservés à certaines personnes dans Jira : ici, tous ceux qui voient le ticket les voient. Les fichiers sont copiés en dernier, et chacun peut être téléchargé une fois analysé par l’antivirus. Un fichier trop volumineux, ou au-delà du quota de stockage, n’est pas repris et figure dans le rapport.
+
 Un import qui s’arrête dit pourquoi : un jeton refusé, une source qui ne répond pas, une configuration qui a changé. Une fois la cause corrigée, choisissez **Reprendre** : il continue où il s’est arrêté et ne crée rien en double. Un import inachevé et laissé de côté pendant 30 jours est supprimé.
 
 ## Export

@@ -15,9 +15,9 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
-use hyper::body::Bytes;
+use hyper::body::{Bytes, Incoming};
 use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue, RETRY_AFTER};
-use hyper::{Method, Request, StatusCode, Uri};
+use hyper::{Method, Request, Response, StatusCode, Uri};
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
@@ -231,7 +231,7 @@ impl HttpClient {
         max_bytes: usize,
     ) -> Result<T, HttpError> {
         let request = self
-            .page_request(Method::GET, url, authorization)?
+            .page_request(Method::GET, url, authorization, "application/json")?
             .body(Full::new(Bytes::new()))
             .map_err(|e| HttpError::Request(e.to_string()))?;
         self.send(request, PAGE_TIMEOUT, max_bytes).await
@@ -246,7 +246,7 @@ impl HttpClient {
         max_bytes: usize,
     ) -> Result<T, HttpError> {
         let request = self
-            .page_request(Method::POST, url, authorization)?
+            .page_request(Method::POST, url, authorization, "application/json")?
             .header(CONTENT_TYPE, "application/json")
             .body(Full::new(Bytes::from(body.to_string())))
             .map_err(|e| HttpError::Request(e.to_string()))?;
@@ -258,6 +258,7 @@ impl HttpClient {
         method: Method,
         url: &str,
         authorization: &str,
+        accept: &'static str,
     ) -> Result<hyper::http::request::Builder, HttpError> {
         let mut secret =
             HeaderValue::from_str(authorization).map_err(|e| HttpError::Request(e.to_string()))?;
@@ -265,8 +266,27 @@ impl HttpClient {
         Ok(Request::builder()
             .method(method)
             .uri(self.uri(url)?)
-            .header(ACCEPT, "application/json")
+            .header(ACCEPT, accept)
             .header(AUTHORIZATION, secret))
+    }
+
+    /// `GET url` with the `Authorization` header `authorization`: the body
+    /// of its answer, to read as it comes. Its size and its pace are the
+    /// reader's to bound.
+    pub async fn get_file(&self, url: &str, authorization: &str) -> Result<Incoming, HttpError> {
+        let request = self
+            .page_request(Method::GET, url, authorization, "*/*")?
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        let response = tokio::time::timeout(PAGE_TIMEOUT, self.client.request(request))
+            .await
+            .map_err(|_| HttpError::Timeout)?
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        if response.status() == StatusCode::OK {
+            Ok(response.into_body())
+        } else {
+            Err(Self::refusal(response, PAGE_TIMEOUT, MAX_BODY_BYTES).await?)
+        }
     }
 
     /// `POST url` with a form body, its JSON answer.
@@ -298,26 +318,39 @@ impl HttpClient {
             .await
             .map_err(|_| HttpError::Timeout)?
             .map_err(|e| HttpError::Request(e.to_string()))?;
-        let status = response.status();
+        if response.status() != StatusCode::OK {
+            return Err(Self::refusal(response, timeout, max_bytes).await?);
+        }
+        let body = Self::read(response.into_body(), timeout, max_bytes).await?;
+        serde_json::from_slice(&body).map_err(|e| HttpError::Body(e.to_string()))
+    }
+
+    async fn read(body: Incoming, timeout: Duration, max_bytes: usize) -> Result<Bytes, HttpError> {
+        let read = tokio::time::timeout(timeout, Limited::new(body, max_bytes).collect())
+            .await
+            .map_err(|_| HttpError::Timeout)?
+            .map_err(|e| HttpError::Body(e.to_string()))?;
+        Ok(read.to_bytes())
+    }
+
+    /// The error an answer other than 200 is.
+    async fn refusal(
+        response: Response<Incoming>,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<HttpError, HttpError> {
+        let status = response.status().as_u16();
         let retry_after = response
             .headers()
             .get(RETRY_AFTER)
             .and_then(|value| value.to_str().ok()?.trim().parse().ok())
             .map(Duration::from_secs);
-        let body = tokio::time::timeout(timeout, Limited::new(response.into_body(), max_bytes).collect())
-            .await
-            .map_err(|_| HttpError::Timeout)?
-            .map_err(|e| HttpError::Body(e.to_string()))?
-            .to_bytes();
-        if status != StatusCode::OK {
-            let text = String::from_utf8_lossy(&body).chars().take(300).collect();
-            return Err(HttpError::Status {
-                status: status.as_u16(),
-                body: text,
-                retry_after,
-            });
-        }
-        serde_json::from_slice(&body).map_err(|e| HttpError::Body(e.to_string()))
+        let body = Self::read(response.into_body(), timeout, max_bytes).await?;
+        Ok(HttpError::Status {
+            status,
+            body: String::from_utf8_lossy(&body).chars().take(300).collect(),
+            retry_after,
+        })
     }
 }
 

@@ -1914,6 +1914,7 @@
     "lowest": "Lowest"
   },
   "issue": {
+    "externalAuthor": "{{ name }} (no account)",
     "people": {
       "remove": "Remove {{ name }}",
       "search": "Search for a member…",
@@ -4989,6 +4990,7 @@
       "checking": "Checking what will be created…",
       "writing": "Creating the projects and tickets…",
       "count": "Tickets: {{ done }} of {{ total }}.",
+      "files": "Files to copy: {{ left }}.",
       "leave": "You can leave this page: the import goes on."
     },
     "stopped": {
@@ -5053,12 +5055,18 @@
         "created": "Tickets to create",
         "skipped": "Tickets left out",
         "linked": "Links to create",
+        "comments": "Comments to create",
+        "timeEntries": "Time entries to create",
+        "files": "Files to copy",
         "newFields": "Fields added to the configuration: {{ names }}"
       },
       "done": {
         "created": "Tickets created",
         "skipped": "Tickets left out",
         "linked": "Links created",
+        "comments": "Comments created",
+        "timeEntries": "Time entries created",
+        "files": "Files copied",
         "newFields": "Fields added to the configuration: {{ names }}"
       },
       "refused": "Tickets left out",
@@ -5083,6 +5091,14 @@
       "link_kind_changed": "Link of another kind, imported as a simple link:",
       "link_outside": "Link to a ticket that is not imported:",
       "link_cycle": "Link left out, it would close a loop:",
+      "author_unknown": "Author without a member here, their name is shown:",
+      "comment_simplified": "Formatting of a comment simplified",
+      "restriction_lost": "Comment or time kept for some people at the source: everyone who sees the ticket will see it",
+      "time_split": "Time longer than 24 hours, split into several entries",
+      "time_comment_cut": "Comment of a time entry too long, shortened",
+      "file_too_large": "File too large, left out:",
+      "file_over_quota": "File left out, the storage quota is reached:",
+      "file_unavailable": "File empty, or no longer given by the source:",
       "unknown": "Other loss:"
     },
     "reason": {
@@ -5099,6 +5115,7 @@
       "config_draft": "The configuration has an unpublished draft: publish or discard it, then resume.",
       "mapping_outdated": "The configuration or the members changed: check the mapping again.",
       "projects_outdated": "A target project changed, or its key was taken: check the mapping again.",
+      "storage_missing": "The worker has no storage for the files: see its configuration (S3_ENDPOINT).",
       "requester_missing": "The person who asked for it is no longer a member: start another import.",
       "interrupted": "It was interrupted several times: resume it, and see the logs of the worker if it stops again.",
       "unknown": "The cause is unknown: see the logs of the worker."

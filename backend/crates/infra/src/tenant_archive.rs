@@ -167,6 +167,7 @@ const SECRET: &str = "short-lived secrets";
 pub const EXCLUDED: &[(&str, &str)] = &[
     ("bulk_action", TEMPORARY),
     ("bulk_action_item", TEMPORARY),
+    ("data_import_file", TEMPORARY),
     ("data_import_item", TEMPORARY),
     ("idempotency_key", TEMPORARY),
     ("job", QUEUE),

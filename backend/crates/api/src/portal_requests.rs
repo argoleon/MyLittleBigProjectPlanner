@@ -338,7 +338,10 @@ pub(crate) fn comment_view(comment: Comment, viewer: Viewer) -> CommentView {
         id: comment.id,
         mine: viewer.wrote(&comment),
         // A requester without an account goes by their email, if not erased.
-        author: comment.author_name.or(comment.anonymous_requester_email),
+        author: comment
+            .author_name
+            .or(comment.external_author)
+            .or(comment.anonymous_requester_email),
         html: comment.content_html.unwrap_or_default(),
         created_at: comment.created_at,
     }

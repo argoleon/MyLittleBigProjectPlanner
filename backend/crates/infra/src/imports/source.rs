@@ -3,6 +3,7 @@
 use std::time::Duration;
 
 use domain::import::Catalog;
+use hyper::body::Incoming;
 
 use super::docs::TicketDoc;
 use super::jira::{FieldBean, Jira};
@@ -165,6 +166,14 @@ impl Source {
     ) -> Result<Page, SourceError> {
         match (self, metadata) {
             (Self::Jira(jira), Metadata::Jira(fields)) => jira.page(project, cursor, fields).await,
+        }
+    }
+
+    /// The content of the file `id`, to read as it comes. `NotFound`: this
+    /// file cannot be had, others may.
+    pub async fn file(&self, id: &str) -> Result<Incoming, SourceError> {
+        match self {
+            Self::Jira(jira) => jira.file(id).await,
         }
     }
 }

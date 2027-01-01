@@ -334,6 +334,15 @@ describe('IssueTime', () => {
     expect(canLog).toEqual([false]);
   });
 
+  it('names who logged imported time, without an account here (P01-US02)', async () => {
+    const { host } = await open({
+      ...PAGE,
+      items: [entry('e1', { author: null, externalAuthor: 'Eve Gone', origin: 'import', canChange: true }), entry('e2', { author: null, canChange: false })],
+    });
+    expect(Array.from(host.querySelectorAll('li.entry .author')).map(text)).toEqual(['Eve Gone (no account)', 'Former member']);
+    expect(host.querySelector('li.entry button.remove')?.getAttribute('aria-label')).toContain('Eve Gone (no account)');
+  });
+
   it('reads more entries on demand', async () => {
     const { http, host } = await open({ ...PAGE, nextCursor: 'c2' });
     (host.querySelector('button.more') as HTMLElement).click();

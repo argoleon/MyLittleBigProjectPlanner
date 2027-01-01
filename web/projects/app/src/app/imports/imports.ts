@@ -49,6 +49,7 @@ const REASONS: ReadonlySet<string> = new Set([
   'mapping_outdated',
   'projects_outdated',
   'requester_missing',
+  'storage_missing',
   'interrupted',
 ]);
 
@@ -75,6 +76,14 @@ const LOSSES: ReadonlySet<string> = new Set([
   'link_kind_changed',
   'link_outside',
   'link_cycle',
+  'author_unknown',
+  'comment_simplified',
+  'restriction_lost',
+  'time_split',
+  'time_comment_cut',
+  'file_too_large',
+  'file_over_quota',
+  'file_unavailable',
 ]);
 
 export function isRefusal(finding: Pick<ImportFinding, 'loss'>): boolean {

@@ -143,9 +143,15 @@ describe('comments on the ticket page', () => {
         comment('c5', { author: null, anonymousRequester: { email: 'm.roche@client.example' }, visibility: 'public' }),
         comment('c6', { author: null, anonymousRequester: { email: null }, visibility: 'public' }),
         comment('c7', { author: null }),
+        comment('c8', { author: null, externalAuthor: 'Eve Gone', canDelete: true }),
       ],
     );
-    expect(texts('.comment .author')).toEqual(['m.roche@client.example (no account)', 'Erased requester without an account', 'Former member']);
+    expect(texts('.comment .author')).toEqual([
+      'm.roche@client.example (no account)',
+      'Erased requester without an account',
+      'Former member',
+      'Eve Gone (no account)',
+    ]);
   });
 
   it('lists the comments with their author, visibility and content, a placeholder once deleted', async () => {

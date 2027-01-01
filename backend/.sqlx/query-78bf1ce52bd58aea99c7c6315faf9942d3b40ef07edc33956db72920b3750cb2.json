@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT e.id, e.issue_id, i.project_id, i.key AS issue_key, i.summary AS issue_summary, e.account_id,\n               app_member_name(e.account_id) AS \"author_name?\", e.resource_id, e.work_date, e.minutes, e.comment,\n               e.billable, e.origin, e.created_at, e.updated_at, e.version\n        FROM time_entry e\n        JOIN issue i ON i.id = e.issue_id\n        WHERE e.account_id = $1 AND e.work_date BETWEEN $2 AND $3\n          AND ($4::uuid[] IS NULL OR i.project_id = ANY ($4))\n          AND ($5::date IS NULL OR (e.work_date, e.id) > ($5, $6))\n        ORDER BY e.work_date, e.id\n        LIMIT $7\n        ",
+  "query": "\n        SELECT e.id, e.issue_id, i.project_id, i.key AS issue_key, i.summary AS issue_summary, e.account_id,\n               app_member_name(e.account_id) AS \"author_name?\", e.external_author, e.resource_id, e.work_date,\n               e.minutes, e.comment, e.billable, e.origin, e.created_at, e.updated_at, e.version\n        FROM time_entry e\n        JOIN issue i ON i.id = e.issue_id\n        WHERE e.id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -77,6 +77,17 @@
       },
       {
         "ordinal": 7,
+        "name": "external_author",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "time_entry",
+            "name": "external_author"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "resource_id",
         "type_info": "Uuid",
         "origin": {
@@ -87,7 +98,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "work_date",
         "type_info": "Date",
         "origin": {
@@ -98,7 +109,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "minutes",
         "type_info": "Int4",
         "origin": {
@@ -109,7 +120,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "comment",
         "type_info": "Text",
         "origin": {
@@ -120,7 +131,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "billable",
         "type_info": "Bool",
         "origin": {
@@ -131,7 +142,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "origin",
         "type_info": "Text",
         "origin": {
@@ -142,7 +153,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "created_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -153,7 +164,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "updated_at",
         "type_info": "Timestamptz",
         "origin": {
@@ -164,7 +175,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "version",
         "type_info": "Int8",
         "origin": {
@@ -177,13 +188,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Date",
-        "Date",
-        "UuidArray",
-        "Date",
-        "Uuid",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -195,6 +200,7 @@
       true,
       null,
       true,
+      true,
       false,
       false,
       true,
@@ -205,5 +211,5 @@
       false
     ]
   },
-  "hash": "721475472b9169f22f18bd3b5a507c7a0f74cca8e2a0d845d140dbeb3c6906de"
+  "hash": "78bf1ce52bd58aea99c7c6315faf9942d3b40ef07edc33956db72920b3750cb2"
 }

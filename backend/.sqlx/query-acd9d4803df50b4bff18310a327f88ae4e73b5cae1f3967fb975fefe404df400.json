@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO data_import_file (id, tenant_id, import_id, issue_id, external_key, external_id, name, size,\n                                          media_type, author_id, external_author, attached_at)\n            VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)\n            ON CONFLICT (tenant_id, import_id, issue_id, external_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Text",
+        "Uuid",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "acd9d4803df50b4bff18310a327f88ae4e73b5cae1f3967fb975fefe404df400"
+}
