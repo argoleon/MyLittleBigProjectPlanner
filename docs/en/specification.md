@@ -159,6 +159,15 @@ Permissions are not part of the configuration: they go through roles (section 14
 
 Custom field values are stored in a JSONB column of the ticket, with a GIN index. This makes filtering on several fields at once fast.
 
+**Calculated fields (package P02)**
+
+- A number, short text, date or checkbox field can be calculated by a formula. This is chosen when the field is added, like its type.
+- A formula reads the fields of its own ticket only: its summary, priority and dates, and the fields of the configuration, other calculated fields included. It reads neither today's date nor other tickets. Operators (arithmetic, text, comparison, logic) and 19 functions (condition, rounding, dates, texts); 1,000 characters at most.
+- A field of another type (list, user, rich text…) can only be tested for being empty. An empty value, or a division by zero, makes the result empty.
+- A formula that refers to itself, even through another field, or to an unknown field is refused, saying why and where. It can be tried on a ticket before it is saved.
+- The value is stored with the ticket and follows each change at once. When the formula changes, the values are calculated again in the background once the configuration is published.
+- A calculated field is never entered, required, imported nor shown on a portal form. It is searched and sorted like a field of its type. Calculating it is not an edit: neither the history nor the date of the last change of the ticket shows it.
+
 **Workflows (MVP)**
 
 - Statuses fall into three categories: To do, In progress, Done. These categories feed aggregates, boards and burndown, whatever the labels.

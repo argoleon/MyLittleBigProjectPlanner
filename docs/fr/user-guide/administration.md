@@ -138,6 +138,24 @@ L’onglet **Types** liste les types de ticket dans leur ordre. Chaque type a un
 
 L’onglet **Champs** liste les champs système et les champs personnalisés. **Nouveau champ** propose texte court, texte long riche, nombre, case à cocher, date, date et heure, liste simple, liste multiple, liste en cascade, utilisateur, groupe, étiquettes, URL et lien vers un ticket. Choisissez les types de ticket qui affichent le champ, puis définissez ses **Règles par type et par étape** : cliquez une case pour passer de **Masqué** à **Visible**, puis **Obligatoire**, à la création et dans chaque statut du workflow. Une valeur de liste que vous ne proposez plus peut être désactivée : les tickets qui l’ont la conservent.
 
+#### Champs calculés
+
+Un champ nombre, texte court, date ou case à cocher peut être calculé : activez **Champ calculé** à l'ajout du champ, puis écrivez sa **Formule**. Les suggestions complètent les champs et les fonctions pendant la saisie. Personne ne saisit la valeur : elle suit les autres champs du ticket.
+
+| Pour obtenir | Écrivez |
+| --- | --- |
+| Le nombre de jours entre deux dates | `due - start` |
+| Une date, une semaine avant l'échéance | `due - 7` |
+| Un score à partir de deux champs nombre | `round(value / effort, 1)` |
+| Une case pour le travail urgent | `priority = "highest" or due - start < 3` |
+| Un texte | `upper(priority) & " : " & summary` |
+
+- Les champs s'écrivent avec leur **Identifiant** ; `summary`, `priority`, `start` et `due` désignent le résumé, la priorité, le début et l'échéance, que tout ticket possède.
+- `and`, `or` et `not` combinent des conditions, `&` assemble des textes, `if(condition, oui, non)` choisit, et `ifEmpty(valeur, autre)` remplace une valeur vide. Sinon, une valeur vide donne un résultat vide.
+- Des listes, des utilisateurs et des textes riches, on peut seulement savoir s'ils sont vides, avec `isEmpty(champ)`.
+
+Avant d'enregistrer, **Essayer** vérifie la formule ; avec la clé d'un ticket, il montre aussi la valeur que le ticket aurait. Une erreur est expliquée et sélectionnée dans la formule. Les tickets sont recalculés en arrière-plan une fois la configuration publiée. Un champ lu par une formule ne peut pas être retiré tant que cette formule n'a pas changé.
+
 ### Workflows
 
 L’onglet **Workflows** montre, pour chaque workflow, les types de ticket qui le suivent, son diagramme, et les tableaux de ses statuts et de ses transitions. Le diagramme et les tableaux montrent le même brouillon : modifiez l’un ou l’autre.

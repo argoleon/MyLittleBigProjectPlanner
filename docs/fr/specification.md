@@ -159,6 +159,15 @@ Les permissions ne font pas partie de la configuration : elles passent par les r
 
 Les valeurs des champs personnalisés sont stockées dans une colonne JSONB du ticket, indexée en GIN. Ça permet de filtrer rapidement sur plusieurs champs à la fois.
 
+**Champs calculés (lot P02)**
+
+- Un champ nombre, texte court, date ou case à cocher peut être calculé par une formule. Ce choix se fait à l'ajout du champ, comme son type.
+- Une formule lit seulement les champs de son propre ticket : son résumé, sa priorité et ses dates, et les champs de la configuration, autres champs calculés compris. Elle ne lit ni la date du jour ni d'autres tickets. Opérateurs (calcul, texte, comparaison, logique) et 19 fonctions (condition, arrondi, dates, textes) ; 1 000 caractères au plus.
+- D'un champ d'un autre type (liste, utilisateur, texte riche…), une formule peut seulement savoir s'il est vide. Une valeur vide ou une division par zéro donne un résultat vide.
+- Une formule qui se réfère à elle-même, même à travers un autre champ, ou à un champ inconnu est refusée, en disant pourquoi et où. Elle peut être essayée sur un ticket avant d'être enregistrée.
+- La valeur est stockée avec le ticket et suit aussitôt chaque modification. Quand la formule change, les valeurs sont recalculées en arrière-plan une fois la configuration publiée.
+- Un champ calculé n'est jamais saisi, obligatoire, importé ni affiché dans un formulaire de portail. Il se recherche et se trie comme un champ de son type. Son calcul n'est pas une modification : ni l'historique ni la date de dernière modification du ticket ne le montrent.
+
 **Workflows (MVP)**
 
 - Statuts classés en trois catégories : À faire, En cours, Terminé. Ces catégories alimentent les agrégats, boards et burndown, quels que soient les libellés.

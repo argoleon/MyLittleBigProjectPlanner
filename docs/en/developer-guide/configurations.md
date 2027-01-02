@@ -69,6 +69,17 @@ Fields (L04-US03: `domain::fields`, `infra::fields`, `api::config_fields`) are t
 - **List values keep their identity**, in `field_def.options` with an `active` flag. A value of the published version that a change leaves out is put back, deactivated (`domain::fields::keep_published`): tickets may hold it, and `Options::value` still resolves it. A value added in the draft and never published goes for good. The API marks each value `published` so the interface knows which.
 - **The key and the type of a field are set once.** A system field keeps its label and options too (409 `config_field.system`), and cannot be removed; its types and rules change like any field's.
 
+### Calculated fields
+
+A field with a `formula` in its options is calculated (P02-US04: `domain::formula`, `infra::calculated`, `api::formulas`):
+
+- **The language** is parsed and typed in the domain: `Formula::read` gives the expression or the reason, position and length of the problem; `Plan::of` orders the fields of a version so that each comes after those it reads, and finds the cycles. Positions count characters, not bytes nor UTF-16 units.
+- **Computed on write**: every function that writes a ticket ends with `infra::calculated::refresh`, in the same transaction. A new way to write a ticket must call it too. It changes only `fields`: no version, no event, no history, and `touch_updated_at` leaves `updated_at` as it was.
+- **Computed again** by the job `fields.recalculate`, in batches of 500, queued by a publication and by a project that changes configuration.
+- **Never entered**: `ConfigField::is_calculated` keeps it out of the creation form, the transition screens, the bulk edit, the portal forms, the import targets, and what rules and automations set or watch. A value sent is refused with `calculated`.
+- **Trying a formula** (`POST /project-configs/{id}/formula-preview`) reads the draft with the field as it is being edited, and writes nothing.
+- **Removing a field a formula reads** answers 409 `config_field.used_in_formula`, each reader in `errors`.
+
 ## Notification rules
 
 Notification rules (L04-US07: `domain::notifications`, `infra::notification_rules`, `api::notification_rules`) say whom each ticket event notifies:

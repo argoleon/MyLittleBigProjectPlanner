@@ -138,6 +138,24 @@ The **Types** tab lists the issue types in their order. Each type has a **Label*
 
 The **Fields** tab lists the system fields and the custom fields. **New field** offers short text, rich long text, number, checkbox, date, date and time, single select, multi-select, cascading select, user, group, labels, URL and link to a ticket. Choose the issue types that show the field, then set its **Rules per type and per step**: click a cell to go from **Hidden** to **Visible**, then **Required**, at creation and in each status of the workflow. A list value you no longer offer can be deactivated: tickets that have it keep it.
 
+#### Calculated fields
+
+A number, short text, date or checkbox field can be calculated: turn on **Calculated field** when you add it, then write its **Formula**. The suggestions complete the fields and the functions as you type. Nobody enters the value: it follows the other fields of the ticket.
+
+| To get | Write |
+| --- | --- |
+| The days between two dates | `due - start` |
+| A date a week before the due date | `due - 7` |
+| A score from two number fields | `round(value / effort, 1)` |
+| A checkbox for urgent work | `priority = "highest" or due - start < 3` |
+| A text | `upper(priority) & ": " & summary` |
+
+- Fields are written with their **Identifier**, and `summary`, `priority`, `start` and `due` stand for what every ticket has.
+- `and`, `or` and `not` combine conditions, `&` joins texts, `if(condition, yes, no)` chooses, and `ifEmpty(value, other)` replaces an empty value. An empty value otherwise gives an empty result.
+- Lists, users and rich texts can only be tested with `isEmpty(field)`.
+
+Before saving, **Try** checks the formula; with the key of a ticket, it also shows the value the ticket would get. A mistake is explained and selected in the formula. The tickets are calculated again in the background once the configuration is published. A field that a formula reads cannot be removed until that formula changes.
+
 ### Workflows
 
 The **Workflows** tab shows, for each workflow, the issue types that follow it, its diagram, and the tables of its statuses and transitions. The diagram and the tables show the same draft: change either one.
