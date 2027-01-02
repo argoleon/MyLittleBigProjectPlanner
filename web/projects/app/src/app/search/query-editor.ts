@@ -51,6 +51,9 @@ export class QueryEditor {
   /** Ids of what describes the field (a refused query). */
   readonly describedBy = input<string | null>(null);
   readonly invalid = input(false);
+  /** Translation keys: what the query is for, and how to write it. */
+  readonly label = input('search.query.label');
+  readonly hint = input('search.query.hint');
   /** Enter (no suggestion chosen) or Ctrl+Enter: run the query. */
   readonly submitted = output<void>();
 

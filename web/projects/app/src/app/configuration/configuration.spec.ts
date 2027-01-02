@@ -297,7 +297,7 @@ describe('ConfigPage', () => {
     expect(text(root().querySelector('h1'))).toBe('Software development');
     expect(texts('nav.eyebrow a')).toEqual(['Administration', 'Project configurations']);
     expect(texts('app-config-page .chip')).toEqual(['shareShared by 6 projects', 'edit_noteUnpublished draft · 2 changes']);
-    expect(texts('a[mat-tab-link]')).toEqual(['Types', 'Fields', 'Workflows', 'Screens', 'Notifications', 'Projects (6)']);
+    expect(texts('a[mat-tab-link]')).toEqual(['Types', 'Fields', 'Workflows', 'Screens', 'Notifications', 'Automations', 'Projects (6)']);
     // Every section is a tab of its own (the last one, L04-US07).
     expect(root().querySelector('app-notifications-tab')).not.toBeNull();
     expect((root().querySelector('button.publish') as HTMLButtonElement).disabled).toBe(false);
