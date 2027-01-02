@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::extract::State;
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
-use domain::fields::{Kind, ListValue, Mode, Rules, Step, Value};
+use domain::fields::{Kind, ListValue, Mode, Options, Rules, Step, Value};
 use domain::issues::{Parent, Priority, parse_key};
 use domain::permissions::Permission;
 use domain::screens::{FieldRules, Kind as ScreenKind, pick, resolve};
@@ -174,6 +174,19 @@ pub struct FieldValueView {
     /// kinds. Those that no longer exist, or tickets of projects the
     /// member does not see, are left out.
     references: Vec<PersonView>,
+    /// The values of `value` gone from the source of the list (see
+    /// `options.sourceId` of a field): still shown, no longer offered.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    obsolete: Vec<ObsoleteValueView>,
+}
+
+/// A value a ticket holds that the source of the list no longer gives.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = IssueObsoleteValue)]
+pub struct ObsoleteValueView {
+    id: Uuid,
+    label: Option<String>,
 }
 
 /// Another ticket, in a few words.
@@ -441,6 +454,10 @@ pub struct FormValueView {
     label: Option<String>,
     #[schema(no_recursion)]
     children: Vec<FormValueView>,
+    /// Gone from the source of the list: held by the ticket, no longer
+    /// offered to others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    obsolete: Option<bool>,
 }
 
 /// A field of the creation screen.
@@ -472,6 +489,11 @@ pub struct FormFieldView {
     /// The values to pick from, for a list field.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<FormValueView>>,
+    /// `values` only holds the first ones, and those the ticket holds: the
+    /// others are found by searching (`searchFieldValues`; on a portal,
+    /// `searchPortalFieldValues`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    searchable: Option<bool>,
 }
 
 /// What creating a ticket in a project offers.
@@ -609,8 +631,26 @@ pub(crate) fn field_values(
                 label: language.label(&field.label_translations),
                 kind: field.kind.into(),
                 display: language.display(field, &value, people),
+                obsolete: obsolete_in(language, field, &value),
                 value: json.clone(),
                 references,
+            })
+        })
+        .collect()
+}
+
+/// The values of `value` that the source of `field` no longer gives.
+fn obsolete_in(language: &Language, field: &Field, value: &Value) -> Vec<ObsoleteValueView> {
+    if field.options.source_id.is_none() {
+        return Vec::new();
+    }
+    ids_in(value)
+        .into_iter()
+        .filter_map(|id| {
+            let value = field.options.value(id.as_u128()).filter(|v| !v.active)?;
+            Some(ObsoleteValueView {
+                id,
+                label: language.label(&value.labels),
             })
         })
         .collect()
@@ -1180,7 +1220,6 @@ pub(crate) fn fields_shown(
             },
         })
         .collect();
-    let offered = |v: &ListValue| v.active || held.contains(&v.id);
     resolve(on_screen, &rules, type_id, step)
         .into_iter()
         .filter_map(|shown| {
@@ -1192,6 +1231,7 @@ pub(crate) fn fields_shown(
             if o.is_calculated() && step == Step::Creation {
                 return None;
             }
+            let (values, searchable) = form_values(language, o, held);
             Some(FormFieldView {
                 field_id: field.item_id,
                 key: field.key.clone(),
@@ -1209,17 +1249,49 @@ pub(crate) fn fields_shown(
                 unit: o.unit.map(|u| u.as_str().to_owned()),
                 multiple: o.multiple,
                 calculated: o.is_calculated(),
-                values: o
-                    .values
-                    .as_deref()
-                    .map(|values| offered_values(language, values, offered)),
+                values,
+                searchable,
             })
         })
         .collect()
 }
 
+/// Values of a source that forms list at first.
+const LISTED: usize = 50;
+
+/// The values a list field with `options` offers, and those of `held` even
+/// if deactivated; whether the others must be searched, for a long list fed
+/// by a source.
+pub(crate) fn form_values(
+    language: &Language,
+    options: &Options,
+    held: &BTreeSet<u128>,
+) -> (Option<Vec<FormValueView>>, Option<bool>) {
+    let Some(values) = options.values.as_deref() else {
+        return (None, None);
+    };
+    if options.source_id.is_none() {
+        let offered = |v: &ListValue| v.active || held.contains(&v.id);
+        return (Some(offered_values(language, values, offered)), None);
+    }
+    // The active ones come first, in the order of the source.
+    let shown = values
+        .iter()
+        .enumerate()
+        .filter(|(i, v)| (v.active && *i < LISTED) || held.contains(&v.id))
+        .map(|(_, v)| FormValueView {
+            id: Uuid::from_u128(v.id),
+            label: language.label(&v.labels),
+            children: Vec::new(),
+            obsolete: (!v.active).then_some(true),
+        })
+        .collect();
+    let is_long = values.get(LISTED).is_some_and(|v| v.active);
+    (Some(shown), is_long.then_some(true))
+}
+
 /// The values of a list field that are `offered`, with their labels.
-pub(crate) fn offered_values(
+fn offered_values(
     language: &Language,
     values: &[ListValue],
     offered: impl Fn(&ListValue) -> bool + Copy,
@@ -1231,6 +1303,7 @@ pub(crate) fn offered_values(
             id: Uuid::from_u128(v.id),
             label: language.label(&v.labels),
             children: offered_values(language, &v.children, offered),
+            obsolete: None,
         })
         .collect()
 }
@@ -1351,6 +1424,53 @@ pub async fn people(
             })
             .collect(),
     ))
+}
+
+/// The source that feeds the field `field` of `content`, if one does.
+pub(crate) fn source_of_field(content: &Content, field: Uuid) -> Result<Uuid, Problem> {
+    content
+        .fields
+        .iter()
+        .find(|f| f.item_id == field)
+        .and_then(|f| f.options.source_id)
+        .map(Uuid::from_u128)
+        .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no such field fed by a source"))
+}
+
+/// `GET /api/v1/projects/{key}/fields/{fieldId}/values`.
+#[utoipa::path(
+    get,
+    path = "/projects/{key}/fields/{fieldId}/values",
+    tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
+    operation_id = "searchFieldValues",
+    summary = "Search the values of a list field fed by a source",
+    description = "Whoever sees the project. Those offered whose label or key at the source holds `search`, 50 \
+                   at most: the labels that start with it first. For the fields marked `searchable`, whose \
+                   list is too long for a form.",
+    params(
+        ("key" = String, Path, description = "Key of the project"),
+        ("fieldId" = Uuid, Path, description = "Id of the field"),
+        crate::external_sources::SearchParams,
+    ),
+    responses(
+        (status = 200, description = "The values", body = Vec<crate::external_sources::ValueView>),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such project visible to the member, or field fed by a source", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn field_source_values(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    ApiPath((key, field)): ApiPath<(String, Uuid)>,
+    ApiQuery(params): ApiQuery<crate::external_sources::SearchParams>,
+) -> Result<ApiJson<Vec<crate::external_sources::ValueView>>, Problem> {
+    let project = project_of_key(&state, &mut tx, &key).await?;
+    let content = Content::of(&mut tx, project.id).await?;
+    let source = source_of_field(&content, field)?;
+    let values = crate::external_sources::found(&mut tx, source, params.search.as_deref()).await?;
+    tx.commit().await?;
+    Ok(ApiJson(values))
 }
 
 #[cfg(test)]

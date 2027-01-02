@@ -231,6 +231,10 @@ pub struct OptionsView {
     /// Single, multi and cascading select: the values, in their order.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<ValueView>>,
+    /// Single and multi select: the source that gives the values, then not
+    /// listed here (`listExternalSourceValues`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    source_id: Option<Uuid>,
     /// Number, short text, date, checkbox: the formula that calculates the
     /// field, which nobody fills then.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -264,6 +268,10 @@ pub struct OptionsBody {
     /// deactivated.
     #[serde(default)]
     values: Option<Vec<ValueBody>>,
+    /// Single and multi select, instead of `values`: the source that gives
+    /// them. Given when the field is added, or never: it stays the same.
+    #[serde(default)]
+    source_id: Option<Uuid>,
     /// Number, short text, date, checkbox: the formula that calculates the
     /// field, 1,000 characters at most. Given when the field is added, or
     /// never: afterwards it only changes.
@@ -285,6 +293,7 @@ impl OptionsBody {
                 .values
                 .as_ref()
                 .map(|values| values.iter().map(ValueBody::value).collect()),
+            source_id: self.source_id.map(|id| id.as_u128()),
             formula: self.formula.as_ref().map(|f| f.trim().to_owned()),
         }
     }
@@ -522,7 +531,9 @@ impl Language {
                 values: options
                     .values
                     .as_ref()
+                    .filter(|_| options.source_id.is_none())
                     .map(|values| values.iter().map(|v| self.value_view(v, published)).collect()),
+                source_id: options.source_id.map(Uuid::from_u128),
                 formula: options.formula.clone(),
             },
             rules: field.rules.iter().map(RuleView::of).collect(),
@@ -608,8 +619,13 @@ struct Checked {
 enum Naming<'a> {
     /// A new field, with the one asked for.
     New(&'a str),
-    /// A field there is; whether it is calculated, which stays.
-    Kept { name: &'a str, calculated: bool },
+    /// A field there is; whether it is calculated and the source of its
+    /// values, which stay.
+    Kept {
+        name: &'a str,
+        calculated: bool,
+        source: Option<u128>,
+    },
 }
 
 async fn check(
@@ -645,6 +661,23 @@ async fn check(
     {
         let code = if calculated { "required" } else { "not_applicable" };
         errors.push(FieldError::new("options.formula", code));
+    }
+    // So is where its values come from: those of a source are not those of
+    // a list, which tickets hold.
+    match naming {
+        Naming::Kept { source, .. } if source != options.source_id => {
+            errors.push(FieldError::new("options.sourceId", "immutable"));
+        }
+        Naming::New(_) => {
+            if let Some(source) = options.source_id
+                && infra::external_sources::lock(tx, Uuid::from_u128(source))
+                    .await?
+                    .is_none()
+            {
+                errors.push(FieldError::new("options.sourceId", "not_found"));
+            }
+        }
+        Naming::Kept { .. } => {}
     }
     if options.is_calculated() {
         if errors.iter().all(|e| e.field != "options.formula") {
@@ -814,7 +847,8 @@ pub async fn read(
     description = "Tenant admins and configuration admins. It goes last, in the draft, opened if \
                    needed, with its rules; the projects get it once the draft is published. With \
                    `options.formula`, it is calculated on each ticket: nobody fills it, and no rule \
-                   makes it required.",
+                   makes it required. With `options.sourceId`, a list takes its values from a source \
+                   (`listExternalSources`) and follows it.",
     params(
         ("id" = Uuid, Path, description = "Id of the configuration"),
         ("Idempotency-Key" = Option<String>, Header, description = "Unique key of this creation, 1 to 255 visible ASCII characters"),
@@ -927,6 +961,7 @@ pub async fn update(
     let naming = Naming::Kept {
         name: &current.key,
         calculated: current.options.is_calculated(),
+        source: current.options.source_id,
     };
     let mut checked = check(&mut tx, draft, published, item, naming, current.kind, &body).await?;
     if current.is_system {

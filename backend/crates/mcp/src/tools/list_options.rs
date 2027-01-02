@@ -9,7 +9,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 use super::compact::{fit, flag, items, object};
-use super::{CallerApi, MAX_RESPONSE_CHARS, ToolError, ToolResult, key_argument, read_tool};
+use super::{CallerApi, MAX_RESPONSE_CHARS, ToolError, ToolResult, key_argument, query, read_tool};
 
 pub const NAME: &str = "list_options";
 
@@ -22,7 +22,8 @@ const DESCRIPTION: &str = "List what the tickets of a project can be: its types,
 and transitions from one status to another, `allowed` when the user may run them), and its fields with the \
 values of the lists. Queries and tickets use the `key` of each; changes also take the `id`. `from: \"*\"` is \
 any status. `required_at_creation` is true, or the types it is required for. A list longer than what is \
-shown gives its `values_total`: ask for this `field` alone to get more. Ask for one `type` to get only what \
+shown gives its `values_total`: ask for this `field` alone to get more. One marked `searchable` only shows its \
+first values: give part of a label as `value` with this `field` to find the others. Ask for one `type` to get only what \
 applies to it.";
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -37,6 +38,10 @@ pub struct Arguments {
     /// Key of a field: only this field, with all its values.
     #[serde(default)]
     field: Option<String>,
+    /// With `field`, for one marked `searchable`: its values that hold this
+    /// text.
+    #[serde(default)]
+    value: Option<String>,
 }
 
 pub fn tool() -> Tool {
@@ -45,7 +50,10 @@ pub fn tool() -> Tool {
 
 pub async fn call(api: CallerApi<'_>, arguments: Arguments) -> ToolResult {
     let project = key_argument("project", &arguments.project)?;
-    let options = api.get(&format!("/projects/{project}/options")).await?;
+    let mut options = api.get(&format!("/projects/{project}/options")).await?;
+    if let Some(value) = &arguments.value {
+        search(api, &project, &mut options, arguments.field.as_deref(), value).await?;
+    }
     let chosen = Chosen::of(
         &options,
         arguments.issue_type.as_deref(),
@@ -54,6 +62,32 @@ pub async fn call(api: CallerApi<'_>, arguments: Arguments) -> ToolResult {
     Ok(fit(MAX_RESPONSE_CHARS, |divisor| {
         view(&options, &chosen, divisor)
     }))
+}
+
+/// Puts in `options` the values of the field `key` that hold `value`.
+async fn search(
+    api: CallerApi<'_>,
+    project: &str,
+    options: &mut Value,
+    key: Option<&str>,
+    value: &str,
+) -> Result<(), ToolError> {
+    let key = key.ok_or_else(|| ToolError::arguments("`value` goes with the `field` to search"))?;
+    let field = options["fields"]
+        .as_array_mut()
+        .into_iter()
+        .flatten()
+        .find(|f| f["key"] == key.trim() && f["searchable"] == true);
+    // Of another list, every value is listed already.
+    if let Some(field) = field {
+        let id = field["fieldId"].as_str().unwrap_or_default();
+        let path = format!(
+            "/projects/{project}/fields/{id}/values{}",
+            query(&[("search", value.trim())])
+        );
+        field["values"] = api.get(&path).await?;
+    }
+    Ok(())
 }
 
 /// What is asked of the options of a project.
@@ -139,6 +173,7 @@ fn view(options: &Value, chosen: &Chosen<'_>, divisor: usize) -> Value {
                 ("unit", field["unit"].clone()),
                 ("multiple", flag(field["multiple"] == true)),
                 ("calculated", flag(field["calculated"] == true)),
+                ("searchable", flag(field["searchable"] == true)),
                 ("values", values.iter().take(max).map(value_view).collect()),
                 (
                     "values_total",

@@ -9,6 +9,8 @@
 //! that writes queries and reads tickets needs the names the language and
 //! the tickets use.
 
+use std::collections::BTreeSet;
+
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use domain::permissions::Permission;
@@ -22,8 +24,7 @@ use crate::config_fields::{KindView, RuleView};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
 use crate::issue_transitions::actor;
 use crate::issues::{
-    Content, FormValueView, ProjectView, StatusView, TAG, TypeView, offered_values, project_of_key,
-    project_view,
+    Content, FormValueView, ProjectView, StatusView, TAG, TypeView, form_values, project_of_key, project_view,
 };
 use crate::nodes::ensure_changeable;
 use crate::permissions;
@@ -99,6 +100,10 @@ pub struct OptionFieldView {
     /// The active values to pick from, for a list field.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<FormValueView>>,
+    /// `values` only holds the first ones: the others are found by searching
+    /// (`searchFieldValues`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    searchable: Option<bool>,
 }
 
 /// What the tickets of a project can be.
@@ -114,6 +119,7 @@ pub struct OptionsView {
 }
 
 fn field_view(language: &Language, field: &Field) -> OptionFieldView {
+    let (values, searchable) = form_values(language, &field.options, &BTreeSet::new());
     OptionFieldView {
         field_id: field.item_id,
         key: field.key.clone(),
@@ -125,11 +131,8 @@ fn field_view(language: &Language, field: &Field) -> OptionFieldView {
         unit: field.options.unit.map(|u| u.as_str().to_owned()),
         multiple: field.options.multiple,
         calculated: field.options.is_calculated(),
-        values: field
-            .options
-            .values
-            .as_deref()
-            .map(|values| offered_values(language, values, |v| v.active)),
+        values,
+        searchable,
     }
 }
 

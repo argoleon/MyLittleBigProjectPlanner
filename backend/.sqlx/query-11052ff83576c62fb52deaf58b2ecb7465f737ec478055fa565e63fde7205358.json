@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE external_source SET next_sync_at = now() WHERE id = $1 AND kind = 'json'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "11052ff83576c62fb52deaf58b2ecb7465f737ec478055fa565e63fde7205358"
+}

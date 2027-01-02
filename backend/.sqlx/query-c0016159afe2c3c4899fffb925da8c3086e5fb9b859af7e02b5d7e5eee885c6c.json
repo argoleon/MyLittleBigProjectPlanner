@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO external_source\n            (id, tenant_id, name, kind, url, items_path, key_field, label_field, frequency,\n             secret_ciphertext, secret_nonce, next_sync_at)\n        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, $10,\n                CASE WHEN $3 = 'json' THEN now() END)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c0016159afe2c3c4899fffb925da8c3086e5fb9b859af7e02b5d7e5eee885c6c"
+}

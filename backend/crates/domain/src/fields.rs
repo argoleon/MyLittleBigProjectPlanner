@@ -115,6 +115,7 @@ impl Kind {
             }
             OptionName::Multiple => matches!(self, Self::User),
             OptionName::Values => self.has_values(),
+            OptionName::Source => matches!(self, Self::SingleSelect | Self::MultiSelect),
             OptionName::Formula => crate::formula::can_calculate(self),
         }
     }
@@ -154,6 +155,7 @@ pub enum OptionName {
     Unit,
     Multiple,
     Values,
+    Source,
     Formula,
 }
 
@@ -167,6 +169,7 @@ impl OptionName {
             Self::Unit => "unit",
             Self::Multiple => "multiple",
             Self::Values => "values",
+            Self::Source => "sourceId",
             Self::Formula => "formula",
         }
     }
@@ -198,6 +201,10 @@ pub struct Options {
     pub multiple: Option<bool>,
     /// Single, multi and cascading select: the values to pick from.
     pub values: Option<Vec<ListValue>>,
+    /// Single and multi select: the source that gives the values, set when
+    /// the field is added ([`crate::external_sources`]). `values` then holds
+    /// what it gave, read with the field and never kept with it.
+    pub source_id: Option<u128>,
     /// Number, short text, date, checkbox: what calculates it, set when the
     /// field is added ([`crate::formula`]).
     pub formula: Option<String>,
@@ -219,6 +226,7 @@ impl Options {
             (self.unit.is_some(), OptionName::Unit),
             (self.multiple.is_some(), OptionName::Multiple),
             (self.values.is_some(), OptionName::Values),
+            (self.source_id.is_some(), OptionName::Source),
             (self.formula.is_some(), OptionName::Formula),
         ];
         for (is_set, name) in names {
@@ -242,7 +250,11 @@ impl Options {
     /// The value `id`, active or not, wherever it sits: deactivated values
     /// stay readable on the tickets that hold them.
     pub fn value(&self, id: u128) -> Option<&ListValue> {
-        self.all_values().into_iter().find(|v| v.id == id)
+        let values = self.values.as_deref().unwrap_or_default();
+        values
+            .iter()
+            .find(|v| v.id == id)
+            .or_else(|| values.iter().flat_map(|v| &v.children).find(|v| v.id == id))
     }
 }
 
@@ -318,7 +330,11 @@ fn validate_options(v: &mut Violations, kind: Kind, options: &Options) {
     {
         v.add("options.max", "less_than_min");
     }
-    if kind.has_values() {
+    if options.source_id.is_some() && kind.accepts(OptionName::Source) {
+        if options.values.is_some() {
+            v.add("options.values", "not_applicable");
+        }
+    } else if kind.has_values() {
         validate_values(v, kind, options.values.as_deref().unwrap_or_default());
     }
 }
@@ -1204,6 +1220,7 @@ mod tests {
             unit: Some(Unit::Hours),
             multiple: Some(true),
             values: Some(vec![value(DIRECTORY, "Annuaire", "Directory")]),
+            source_id: None,
             formula: None,
         };
         let accepted = |kind: Kind| -> Vec<&'static str> {
@@ -1248,6 +1265,30 @@ mod tests {
                 "{kind:?} needs no option"
             );
         }
+    }
+
+    #[test]
+    fn a_list_takes_its_values_or_a_source() {
+        let names = labels("Client", "Customer");
+        let fed = Options {
+            source_id: Some(7),
+            ..Options::default()
+        };
+        for kind in Kind::ALL {
+            let found = errors(validate_field(&input(None, &names, kind, &fed)));
+            let refused = found.contains(&("options.sourceId".to_owned(), "not_applicable"));
+            let takes_one = matches!(kind, Kind::SingleSelect | Kind::MultiSelect);
+            assert_eq!(refused, !takes_one, "{kind:?}");
+            assert_eq!(found.is_empty(), takes_one, "{kind:?}");
+        }
+        let both = Options {
+            values: Some(vec![value(DIRECTORY, "Annuaire", "Directory")]),
+            ..fed
+        };
+        assert_eq!(
+            errors(validate_field(&input(None, &names, Kind::MultiSelect, &both))),
+            [("options.values".to_owned(), "not_applicable")]
+        );
     }
 
     #[test]

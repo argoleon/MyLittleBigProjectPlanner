@@ -37,6 +37,7 @@ pub mod epics;
 pub mod erasure;
 pub mod events;
 pub mod exports;
+pub mod external_sources;
 pub mod fields;
 pub mod full_text;
 pub mod gantt;

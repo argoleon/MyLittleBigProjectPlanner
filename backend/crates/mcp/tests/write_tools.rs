@@ -203,6 +203,53 @@ async fn a_ticket_is_created_in_its_first_status_as_made_through_mcp() {
 }
 
 #[tokio::test]
+async fn a_value_of_a_long_list_fed_by_a_source_is_searched() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let t = &db.tenant_a;
+    project(&db, &api, t).await;
+    let source = json!({"name": "Sites", "kind": "csv", "keyField": "code", "labelField": "name"});
+    let source = admin_json(&api, t, Method::POST, "/api/v1/external-sources", source).await["id"].clone();
+    let lines: Vec<String> = (1..=120).map(|i| format!("S{i:03},Site {i:03}")).collect();
+    let file = format!("/api/v1/external-sources/{}/file", source.as_str().unwrap());
+    let content = json!({"content": format!("code,name\n{}", lines.join("\n"))});
+    admin_json(&api, t, Method::PUT, &file, content).await;
+    let configs = admin_json(&api, t, Method::GET, "/api/v1/project-configs", Value::Null).await;
+    let config = by(&configs["items"], "name", "Software")["id"].clone();
+    let base = format!("/api/v1/project-configs/{}", config.as_str().unwrap());
+    let body = json!({"key": "site", "labelTranslations": {"en": "Site"}, "kind": "single_select",
+                      "options": {"sourceId": source}, "allTypes": true});
+    admin_json(&api, t, Method::POST, &format!("{base}/fields"), body).await;
+    admin_json(&api, t, Method::POST, &format!("{base}/publish"), json!({})).await;
+    let granted = mcp_token(&api, t, WRITE).await;
+
+    let listed = json!({"project": "PLAT", "field": "site"});
+    let listed = done(&mcp, t, &granted.access, "list_options", listed).await;
+    let site = by(&listed["fields"], "key", "site");
+    assert_eq!(site["searchable"], true);
+    assert_eq!(site["values"].as_array().unwrap().len(), 50);
+    let found = json!({"project": "PLAT", "field": "site", "value": "site 12"});
+    let found = done(&mcp, t, &granted.access, "list_options", found).await;
+    let values = &by(&found["fields"], "key", "site")["values"];
+    assert_eq!(values.as_array().unwrap().len(), 1, "{values}");
+    assert_eq!(values[0]["label"], "Site 120");
+
+    let create = |site: &str| {
+        json!({"project": "PLAT", "type": "story", "summary": "Visit",
+               "fields": {"application": "Mail", "site": site}})
+    };
+    let created = done(&mcp, t, &granted.access, "create_ticket", create("site 120")).await;
+    let key = created["key"].as_str().unwrap();
+    assert_eq!(field(&ticket(&api, t, key).await, "site")["display"], "Site 120");
+    let error = refused(&mcp, t, &granted.access, "create_ticket", create("Site 999")).await;
+    assert!(
+        error["detail"].as_str().unwrap().contains("no value `Site 999`"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
 async fn a_change_is_refused_when_the_ticket_changed_meanwhile() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;

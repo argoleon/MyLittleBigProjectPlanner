@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO external_value (id, tenant_id, source_id, external_key, label, position)\n        SELECT v.id, app_current_tenant(), $1, v.external_key, v.label, v.position::integer\n        FROM unnest($2::uuid[], $3::text[], $4::text[]) WITH ORDINALITY AS v (id, external_key, label, position)\n        ON CONFLICT (source_id, external_key) DO UPDATE\n        SET label = EXCLUDED.label, position = EXCLUDED.position, obsolete_at = NULL,\n            version = external_value.version + 1\n        WHERE (external_value.label, external_value.position, external_value.obsolete_at)\n            IS DISTINCT FROM (EXCLUDED.label, EXCLUDED.position, NULL::timestamptz)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "411e96ea34ddb0dab1d51c8c67a01ea10188e3b77fe439623c048c3576abe3f2"
+}

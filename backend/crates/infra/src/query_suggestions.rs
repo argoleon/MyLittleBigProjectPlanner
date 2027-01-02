@@ -217,7 +217,7 @@ pub async fn list_values(
         "#,
         key
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     fn walk(values: &[domain::fields::ListValue], text: &str, found: &mut Vec<Suggested>) {
         for value in values {
@@ -241,8 +241,9 @@ pub async fn list_values(
     }
     let text = text.to_lowercase();
     let mut found = Vec::new();
-    for options in rows {
-        let options = crate::fields::options_of(options);
+    let mut lists: Vec<_> = rows.into_iter().map(crate::fields::options_of).collect();
+    crate::external_sources::fill(conn, &mut lists).await?;
+    for options in &lists {
         walk(options.values.as_deref().unwrap_or_default(), &text, &mut found);
     }
     found.truncate(limit);

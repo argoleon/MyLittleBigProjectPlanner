@@ -166,6 +166,10 @@ pub enum ErrorCode {
     FieldKeyTaken,
     FieldUsedInFormula,
     FieldSystem,
+    ExternalSourceNameTaken,
+    ExternalSourceLimitReached,
+    ExternalSourceInUse,
+    ExternalSourceUnreadable,
     ScreenExists,
     ScreenGeneral,
     ScreenInUse,
@@ -224,7 +228,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 165] = [
+    pub const ALL: [Self; 169] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -345,6 +349,10 @@ impl ErrorCode {
         Self::AutomationLimitReached,
         Self::FieldKeyTaken,
         Self::FieldUsedInFormula,
+        Self::ExternalSourceNameTaken,
+        Self::ExternalSourceLimitReached,
+        Self::ExternalSourceInUse,
+        Self::ExternalSourceUnreadable,
         Self::FieldSystem,
         Self::ScreenExists,
         Self::ScreenGeneral,
@@ -514,6 +522,10 @@ impl ErrorCode {
             Self::AutomationLimitReached => "automation.limit_reached",
             Self::FieldKeyTaken => "config_field.key_taken",
             Self::FieldUsedInFormula => "config_field.used_in_formula",
+            Self::ExternalSourceNameTaken => "external_source.name_taken",
+            Self::ExternalSourceLimitReached => "external_source.limit_reached",
+            Self::ExternalSourceInUse => "external_source.in_use",
+            Self::ExternalSourceUnreadable => "external_source.unreadable",
             Self::FieldSystem => "config_field.system",
             Self::ScreenExists => "screen.exists",
             Self::ScreenGeneral => "screen.general",
@@ -605,7 +617,9 @@ impl ErrorCode {
             | Self::PortalAnonymousDisabled
             | Self::PortalTrackingLinkInvalid
             | Self::ServiceAccountNotAllowed => StatusCode::FORBIDDEN,
-            Self::OidcProviderUnreachable | Self::ImportSourceUnreachable => StatusCode::BAD_GATEWAY,
+            Self::OidcProviderUnreachable
+            | Self::ImportSourceUnreachable
+            | Self::ExternalSourceUnreadable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -689,6 +703,9 @@ impl ErrorCode {
             | Self::AutomationLimitReached
             | Self::FieldKeyTaken
             | Self::FieldUsedInFormula
+            | Self::ExternalSourceNameTaken
+            | Self::ExternalSourceLimitReached
+            | Self::ExternalSourceInUse
             | Self::FieldSystem
             | Self::ScreenExists
             | Self::ScreenGeneral
@@ -869,6 +886,10 @@ impl ErrorCode {
             Self::AutomationLimitReached => "A configuration has 50 automations at most",
             Self::FieldKeyTaken => "Another field of this configuration already has this identifier",
             Self::FieldUsedInFormula => "The formulas of other fields read this one: see errors",
+            Self::ExternalSourceNameTaken => "Another source already has this name",
+            Self::ExternalSourceLimitReached => "The organization has as many sources as it can: 50",
+            Self::ExternalSourceInUse => "Fields take their values from this source: see errors",
+            Self::ExternalSourceUnreadable => "The source cannot be reached or gives no list of values",
             Self::FieldSystem => {
                 "A system field keeps its label and options and cannot be removed; only its types and rules change"
             }
@@ -1377,7 +1398,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 158] = [
+        let expected: [(ErrorCode, u16); 162] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1486,6 +1507,10 @@ mod tests {
             (ErrorCode::AutomationLimitReached, 409),
             (ErrorCode::FieldKeyTaken, 409),
             (ErrorCode::FieldUsedInFormula, 409),
+            (ErrorCode::ExternalSourceNameTaken, 409),
+            (ErrorCode::ExternalSourceLimitReached, 409),
+            (ErrorCode::ExternalSourceInUse, 409),
+            (ErrorCode::ExternalSourceUnreadable, 502),
             (ErrorCode::FieldSystem, 409),
             (ErrorCode::ScreenExists, 409),
             (ErrorCode::ScreenGeneral, 409),

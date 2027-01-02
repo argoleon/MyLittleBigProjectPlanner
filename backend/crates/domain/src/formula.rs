@@ -1240,6 +1240,7 @@ mod tests {
         unit: None,
         multiple: None,
         values: None,
+        source_id: None,
         formula: None,
     };
 

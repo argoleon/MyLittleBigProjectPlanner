@@ -248,6 +248,26 @@ impl HttpClient {
         self.send(request, PAGE_TIMEOUT, max_bytes).await
     }
 
+    /// `GET url`, with the `Authorization` header when there is one, its JSON
+    /// answer of `max_bytes` at most: a source of list values.
+    pub async fn get_list<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        authorization: Option<&str>,
+        max_bytes: usize,
+    ) -> Result<T, HttpError> {
+        if let Some(authorization) = authorization {
+            return self.get_page(url, authorization, max_bytes).await;
+        }
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(self.uri(url)?)
+            .header(ACCEPT, "application/json")
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        self.send(request, PAGE_TIMEOUT, max_bytes).await
+    }
+
     /// [`Self::get_page`], as a `POST` of the JSON `body`.
     pub async fn post_page<T: DeserializeOwned>(
         &self,

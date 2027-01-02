@@ -34,6 +34,7 @@ pub mod devices;
 pub mod epics;
 pub mod erasure;
 pub mod export;
+pub mod external_sources;
 pub mod fields;
 pub mod formula;
 pub mod gantt;
