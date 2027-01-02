@@ -4,6 +4,10 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 
 ## [Unreleased]
 
+## [0.20.0] - 2027-01-02
+
+Import from Jira Cloud and OpenProject (P01), and advanced project configuration (P02): workflow diagram, conditions on the ticket, automations, calculated fields and lists fed by other tools.
+
 ### Added
 
 - The diagram of a workflow is edited in place: move the statuses, link them by drag and drop or with the keyboard, change or remove them, and undo the last changes. The tables below show the same draft, and the layout is published and copied with the workflow.
@@ -12,6 +16,16 @@ All notable changes of My Little Big Project Planner. The format follows [Keep a
 - **Calculated fields**: a number, short text, date or checkbox field of a configuration can be given by a formula on the other fields of the ticket. The formula is completed as you write it and tried on a ticket before it is saved; its values follow each change, and are searched and sorted like any other.
 - **Administration** › **Sources**: a list field can take its values from another tool, through a CSV file or an address that answers JSON, read every hour, day or week. Values are added and renamed as the source changes; one that is gone stays on its tickets, marked obsolete. A failing source keeps its last values and the organization admins are told. Long lists are searched as you type, in the application and on the portals. **Operators**: `IMPORT_ALLOW_PRIVATE_ADDRESSES` also decides whether these sources may be on a private network.
 - **Administration** › **Import**: organization admins import the projects and tickets of a Jira Cloud site or an OpenProject instance. An assistant tests the connection, maps types, statuses, fields and people, shows what the import will do before creating anything, and resumes an import that stopped without creating a ticket twice. Comments, time entries and files follow, with their original author and date; someone without an account is shown by name. While the original tool is still in use, **Import again** brings only the tickets created or changed since, and reports those changed on both sides, following the rule you choose. **Operators**: the worker now needs `DATA_ENCRYPTION_KEY`, which `compose.yaml` gives it; an OpenProject on a private network needs `IMPORT_ALLOW_PRIVATE_ADDRESSES=true`.
+
+### Upgrading from 0.19.0
+
+- **Migrations**: nine, applied by `migrate`. They add the tables of imports, automations and external sources, and columns to existing tables; they move no data.
+- **Deployment files**: take those of this release, not only its images: `compose.yaml` now gives the worker the secret `data_encryption_key`, which the API already has. Without it, imports and external sources wait.
+- **Configuration**: two optional variables for `compose.yaml`. `AUTOMATION_RUNS_PER_HOUR` (2,000 by default) bounds the automations of an organization; `IMPORT_ALLOW_PRIVATE_ADDRESSES` (`false` by default) lets imports and external sources read addresses of a private network. No new secret.
+- **Outgoing traffic**: the API and the worker read, over HTTPS, the addresses that organization admins enter for imports and external sources. Open your firewall if you use them.
+- **Existing configurations** work as before: a transition keeps its roles and groups, and nothing is automated or calculated until someone sets it up.
+- **Request portals**: a field fed by an external source can be put on a request form; whoever enters the portal can then search all the values of that source.
+- **API clients**: no breaking change. A transition can now be refused with 409 `transition.condition_not_met`.
 
 ## [0.19.0] - 2027-01-01
 
@@ -954,6 +968,7 @@ Work package **L01 Technical foundation**: the base every later work package bui
   - License policy enforced on Rust crates and npm packages, RustSec and npm advisories, secret scan of the git history.
   - CI: every step a `just` recipe (`just ci` locally), GitHub Actions only calls them; release workflow publishing the images to GitHub Container Registry.
 
+[0.20.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.20.0
 [0.19.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.19.0
 [0.18.0]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.18.0
 [0.17.1]: https://github.com/argoleon/MyLittleBigProjectPlanner/releases/tag/v0.17.1
