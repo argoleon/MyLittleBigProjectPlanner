@@ -1,0 +1,281 @@
+<div class="action" [formGroup]="form()">
+  @switch (form().controls.kind.value) {
+    @case ('set_field') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.field' | transloco }}</mat-label>
+        <mat-select formControlName="field" class="field" (selectionChange)="fieldChanged()">
+          @for (choice of settable(); track choice.id) {
+            <mat-option [value]="choice.id">{{ choice.key ? (choice.key | transloco) : (choice.labels | translated) }}</mat-option>
+          }
+        </mat-select>
+        @if (problem('field'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+      @let entered = inputOf();
+      @if (entered === 'date') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'config.automations.dateAs.label' | transloco }}</mat-label>
+          <mat-select formControlName="dateAs" class="date-as">
+            <mat-option value="in_days">{{ 'config.automations.dateAs.in_days' | transloco }}</mat-option>
+            <mat-option value="value">{{ 'config.automations.dateAs.value' | transloco }}</mat-option>
+          </mat-select>
+        </mat-form-field>
+      }
+      @if (entered === 'date' && form().controls.dateAs.value === 'in_days') {
+        <mat-form-field appearance="outline" subscriptSizing="dynamic">
+          <mat-label>{{ 'config.automations.inDays' | transloco }}</mat-label>
+          <input matInput type="number" step="1" formControlName="inDays" class="in-days" />
+          @if (problem('inDays'); as key) {
+            <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+          } @else {
+            <mat-hint>{{ 'config.automations.inDaysHint' | transloco }}</mat-hint>
+          }
+        </mat-form-field>
+      } @else {
+        @switch (entered) {
+          @case ('checkbox') {
+            <mat-slide-toggle formControlName="value">{{ 'config.workflows.rules.checked' | transloco }}</mat-slide-toggle>
+          }
+          @case ('priority') {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
+              <mat-select formControlName="value" class="value">
+                @for (priority of priorities; track priority) {
+                  <mat-option [value]="priority">{{ 'priority.' + priority | transloco }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+          }
+          @case ('select') {
+            @if (sourceOf(); as sourceId) {
+              <app-source-values-field
+                [sourceId]="sourceId"
+                [label]="'config.automations.value' | transloco"
+                [value]="form().controls.value.value"
+                (changed)="form().controls.value.setValue($event)"
+                (touched)="form().controls.value.markAsTouched()"
+              />
+            } @else {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
+                <mat-select formControlName="value" class="value">
+                  @for (value of valuesOf(); track value.id) {
+                    <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+          }
+          @case ('multi') {
+            @if (sourceOf(); as sourceId) {
+              <app-source-values-field
+                [sourceId]="sourceId"
+                [label]="'config.automations.value' | transloco"
+                [value]="form().controls.value.value"
+                [multiple]="true"
+                (changed)="form().controls.value.setValue($event)"
+                (touched)="form().controls.value.markAsTouched()"
+              />
+            } @else {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
+                <mat-select formControlName="value" class="value" multiple>
+                  @for (value of valuesOf(); track value.id) {
+                    <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+          }
+          @case ('long_text') {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
+              <textarea matInput formControlName="value" class="value" rows="3"></textarea>
+            </mat-form-field>
+          }
+          @case (null) {
+            @if (form().controls.field.value) {
+              <p class="hint">{{ 'config.automations.apiValue' | transloco }}</p>
+            }
+          }
+          @default {
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
+              <input matInput formControlName="value" class="value" [type]="entered === 'number' || entered === 'date' ? entered : 'text'" />
+              @if (entered === 'labels') {
+                <mat-hint>{{ 'config.workflows.rules.labelsHint' | transloco }}</mat-hint>
+              }
+            </mat-form-field>
+          }
+        }
+        @if (problem('value'); as key) {
+          <p class="error-text">{{ key | transloco }}</p>
+        }
+      }
+    }
+    @case ('clear_field') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.field' | transloco }}</mat-label>
+        <mat-select formControlName="field" class="field">
+          @for (choice of clearable(); track choice.id) {
+            <mat-option [value]="choice.id">{{ choice.key ? (choice.key | transloco) : (choice.labels | translated) }}</mat-option>
+          }
+        </mat-select>
+        @if (problem('field'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+    }
+    @case ('transition') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.toStatus' | transloco }}</mat-label>
+        <mat-select formControlName="statusId" class="status">
+          @for (choice of statuses(); track choice.id) {
+            <mat-option [value]="choice.id">{{ choice.labels | translated }}@if (choice.of) { · {{ choice.of | translated }}}</mat-option>
+          }
+        </mat-select>
+        @if (problem('statusId'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        } @else {
+          <mat-hint>{{ 'config.automations.toStatusHint' | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+    }
+    @case ('assign') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.assignTo' | transloco }}</mat-label>
+        <mat-select formControlName="assignTo" class="assign-to">
+          @for (assignee of assignees; track assignee) {
+            <mat-option [value]="assignee" [disabled]="assignee === 'author' && scheduled()">
+              {{ 'config.automations.assignees.' + assignee | transloco }}
+            </mat-option>
+          }
+        </mat-select>
+        @if (problem('assignTo'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+      @if (form().controls.assignTo.value === 'member') {
+        <app-candidates-field
+          kind="member"
+          [label]="'config.automations.member' | transloco"
+          [chosen]="refs(form().controls.member.value)"
+          (changed)="setMember($event)"
+        />
+        @if (problem('member'); as key) {
+          <p class="error-text">{{ key | transloco }}</p>
+        }
+      }
+    }
+    @case ('comment') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.comment' | transloco }}</mat-label>
+        <textarea matInput formControlName="text" class="text" rows="3" [attr.maxlength]="textMax"></textarea>
+        @if (problem('text'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        } @else {
+          <mat-hint>{{ 'config.automations.placeholders' | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+      <mat-slide-toggle formControlName="public">{{ 'config.automations.public' | transloco }}</mat-slide-toggle>
+    }
+    @case ('create_ticket') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.type' | transloco }}</mat-label>
+        <mat-select formControlName="typeId" class="type" (selectionChange)="typeChanged()">
+          @for (choice of ground().types; track choice.id) {
+            <mat-option [value]="choice.id">{{ choice.labelTranslations | translated }}</mat-option>
+          }
+        </mat-select>
+        @if (problem('typeId'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.place' | transloco }}</mat-label>
+        <mat-select formControlName="place" class="place">
+          @for (place of places; track place) {
+            <mat-option [value]="place" [disabled]="place !== 'under' && isSubtask()">
+              {{ 'config.automations.places.' + place | transloco }}
+            </mat-option>
+          }
+        </mat-select>
+        @if (problem('place'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.summary' | transloco }}</mat-label>
+        <input matInput formControlName="summary" class="summary" [attr.maxlength]="summaryMax" />
+        @if (problem('summary'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        } @else {
+          <mat-hint>{{ 'config.automations.placeholders' | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.description' | transloco }}</mat-label>
+        <textarea matInput formControlName="description" class="description" rows="3" [attr.maxlength]="textMax"></textarea>
+        @if (problem('description'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+    }
+    @case ('notify') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.notifications.people' | transloco }}</mat-label>
+        <mat-select formControlName="kinds" class="kinds" multiple>
+          @for (kind of notified; track kind) {
+            <mat-option [value]="kind">{{ 'config.notifications.kinds.' + kind | transloco }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.notifications.roles' | transloco }}</mat-label>
+        <mat-select formControlName="roleIds" class="roles" multiple>
+          @for (role of roles(); track role.id) {
+            <mat-option [value]="role.id">{{ role.labelTranslations | translated }}</mat-option>
+          }
+        </mat-select>
+        @if (problem('roleIds'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        } @else {
+          <mat-hint>{{ 'config.notifications.rolesHint' | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+      <app-candidates-field
+        kind="group"
+        [multiple]="true"
+        [label]="'config.automations.groups' | transloco"
+        [chosen]="form().controls.groups.value"
+        (changed)="form().controls.groups.setValue($event)"
+      />
+      @if (problem('groups'); as key) {
+        <p class="error-text">{{ key | transloco }}</p>
+      }
+      <app-candidates-field
+        kind="member"
+        [multiple]="true"
+        [label]="'config.automations.members' | transloco"
+        [chosen]="form().controls.members.value"
+        (changed)="form().controls.members.setValue($event)"
+      />
+      @if (problem('members'); as key) {
+        <p class="error-text">{{ key | transloco }}</p>
+      }
+      @if (problem('kinds')) {
+        <p class="error-text">{{ 'config.automations.recipientsRequired' | transloco }}</p>
+      }
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.message' | transloco }}</mat-label>
+        <textarea matInput formControlName="message" class="message-text" rows="2" [attr.maxlength]="messageMax"></textarea>
+        @if (problem('message'); as key) {
+          <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+        } @else {
+          <mat-hint>{{ 'config.automations.placeholders' | transloco }}</mat-hint>
+        }
+      </mat-form-field>
+    }
+  }
+</div>

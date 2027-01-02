@@ -205,7 +205,9 @@
       "forcedOverloads": "Forced overloads",
       "themes": "Themes",
       "quotas": "Quotas",
-      "export": "Export"
+      "export": "Export",
+      "import": "Import",
+      "sources": "Sources"
     },
     "auth": {
       "policyTitle": "Authentication policy",
@@ -709,7 +711,24 @@
       "insecure": "Only https, or http on 127.0.0.1 or localhost.",
       "low_contrast": "The contrast is too low.",
       "too_dark": "The color is too dark.",
-      "too_light": "The color is too light."
+      "too_light": "The color is too light.",
+      "unexpected": "Not expected here.",
+      "not_a_target": "No longer in this configuration.",
+      "incompatible": "This field cannot hold these values.",
+      "cannot_create": "This field cannot be created.",
+      "archived": "This project is archived.",
+      "other_configuration": "This project uses another configuration.",
+      "current_user": "currentUser() has no meaning here: nobody runs an automation.",
+      "invalid_query": "The query cannot be read.",
+      "calculated": "This field is calculated: it cannot be entered.",
+      "formula_syntax": "The formula is not well written here.",
+      "unknown_function": "This function does not exist.",
+      "formula_arguments": "This function does not take that many values.",
+      "formula_type": "This type of value does not fit here.",
+      "formula_unsupported_field": "A field of this type can only be read with isEmpty.",
+      "formula_result": "The formula does not give a value of the type of the field.",
+      "formula_cycle": "The formula depends on its own field.",
+      "used_in_formula": "A formula reads this field."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -785,7 +804,8 @@
     },
     "config_field": {
       "key_taken": "Another field of this configuration already has this identifier.",
-      "system": "A system field keeps its label and options and cannot be removed: only its issue types and rules change."
+      "system": "A system field keeps its label and options and cannot be removed: only its issue types and rules change.",
+      "used_in_formula": "A calculated field reads this field: change its formula first."
     },
     "screen": {
       "exists": "This type, or the configuration, already has a screen of this kind.",
@@ -911,6 +931,24 @@
     "theme": {
       "name_taken": "Another theme already has this name.",
       "limit_reached": "The maximum number of themes is reached."
+    },
+    "import": {
+      "source_unreachable": "The source cannot be reached or answered badly.",
+      "wrong_state": "The import has moved on since: reload the page.",
+      "already_running": "This site is already being imported again: finish that import or give it up first."
+    },
+    "transition": {
+      "condition_not_met": "The ticket does not meet the condition of this transition."
+    },
+    "automation": {
+      "invalid": "Automations of the draft cannot be published as they are: fix what the Automations tab lists.",
+      "limit_reached": "A configuration has at most 50 automations."
+    },
+    "external_source": {
+      "name_taken": "Another source already has this name.",
+      "limit_reached": "The organization has reached the maximum number of sources.",
+      "in_use": "A field takes its values from this source: delete that field first, in the published version and the draft of its configuration.",
+      "unreadable": "The source could not be read."
     }
   },
   "dialog": {
@@ -1411,6 +1449,9 @@
       },
       "notifications": {
         "tab": "Notifications"
+      },
+      "automations": {
+        "tab": "Automations"
       }
     },
     "projects": {
@@ -1453,7 +1494,8 @@
         "unreachable": "nothing leads to this status",
         "duplicate_transition": "a transition repeated"
       },
-      "migrate": "Map and migrate"
+      "migrate": "Map and migrate",
+      "automationProblems": "Automations of the draft to fix first:"
     },
     "migration": {
       "title": "Migrate the tickets",
@@ -1629,7 +1671,8 @@
         "type": "Type",
         "creation": "Creation",
         "cell": "{{type}}, {{step}}: {{mode}}",
-        "empty": "Choose the issue types of the field to set its rules."
+        "empty": "Choose the issue types of the field to set its rules.",
+        "calculatedHint": "Click a cell to go from Hidden to Visible. A calculated field is never required."
       },
       "modes": {
         "hidden": "Hidden",
@@ -1642,6 +1685,60 @@
         "title": "Remove “{{name}}”?",
         "message": "It leaves the draft with its rules. Once published, tickets no longer show its values.",
         "confirm": "Remove"
+      },
+      "formula": {
+        "badge": "Calculated",
+        "toggle": "Calculated field",
+        "toggleHint": "A formula gives its value; nobody enters it. This is chosen when the field is added and no longer changes.",
+        "toggleFixed": "Set when the field was added; it does not change.",
+        "label": "Formula",
+        "hint": "For example due - start, or if(priority = \"highest\", 1, 0). Ctrl+Space suggests fields and functions, Enter tries it.",
+        "at": "(character {{position}})",
+        "ticket": "Try on the ticket",
+        "ticketHint": "Its key, for example PLAT-12. Empty: the formula is only checked.",
+        "try": "Try",
+        "result": "On {{ticket}}:",
+        "valid": "The formula is valid.",
+        "empty": "Empty",
+        "functions": {
+          "if": "condition, if yes, if no",
+          "isEmpty": "true when empty",
+          "ifEmpty": "value, else another value",
+          "min": "the smallest",
+          "max": "the largest",
+          "round": "rounded, decimals",
+          "floor": "rounded down",
+          "ceil": "rounded up",
+          "abs": "absolute value",
+          "date": "year, month, day",
+          "year": "year of a date",
+          "month": "month of a date",
+          "day": "day of the month",
+          "weekday": "day of the week, Monday = 1",
+          "length": "number of characters",
+          "upper": "in capitals",
+          "lower": "in lower case",
+          "left": "text, first characters",
+          "contains": "text, text looked for"
+        },
+        "words": {
+          "and": "both",
+          "or": "either",
+          "not": "opposite",
+          "true": "yes",
+          "false": "no",
+          "empty": "nothing"
+        }
+      },
+      "source": {
+        "toggle": "Values given by an external source",
+        "toggleHint": "The list follows a CSV file or an address managed by the organization admins. This choice does not change afterwards.",
+        "toggleFixed": "Set when the field was added; this choice does not change.",
+        "label": "Source",
+        "option": "{{ name }} ({{ n }} values)",
+        "hint": "A value gone from the source stays on the tickets that have it, marked obsolete.",
+        "none": "No source: an organization admin adds them in Administration › Sources.",
+        "failed": "The sources could not be loaded."
       }
     },
     "workflows": {
@@ -1649,9 +1746,31 @@
       "noType": "No type follows it",
       "toFix": "To fix before publishing",
       "add": "New workflow",
-      "readOnlyGraph": "Read-only graph",
       "renameOf": "Rename {{name}}",
-      "graph": "Graph of {{name}}; the statuses and transitions tables below describe it.",
+      "graph": "Diagram of {{name}}",
+      "diagram": {
+        "newStatus": "New status",
+        "newTransition": "New transition",
+        "undo": "Undo",
+        "automatic": "Automatic layout",
+        "help": "Drag a status to move it, or use the arrow keys (Shift for larger steps). Drag the dot on its right onto another status to link them. Select a status or a transition to change or remove it.",
+        "drag": "Drag onto another status to add a transition",
+        "status": "Status {{name}}, {{category}}{{initial}}{{problem}}",
+        "initial": ", initial",
+        "transition": "Transition {{name}}, from {{from}} to {{to}}{{problem}}",
+        "problems": {
+          "unreachable": ", nothing leads to it",
+          "duplicate_transition": ", repeats another transition"
+        },
+        "editStatus": "Change the status",
+        "linkFrom": "Add a transition from here",
+        "removeStatus": "Remove the status",
+        "editTransition": "Change the transition",
+        "removeTransition": "Remove the transition",
+        "placed": "Layout saved in the draft.",
+        "undone": "Last change undone.",
+        "undoStale": "This change can no longer be undone: the workflow changed since."
+      },
       "problemsTitle": "This workflow cannot be published yet:",
       "problems": {
         "no_status": "it has no status.",
@@ -1778,12 +1897,138 @@
           "set": "Sets {{field}}",
           "clear": "Clears {{field}}",
           "comment": "Adds a comment",
-          "screen": "Shows {{name}}"
+          "screen": "Shows {{name}}",
+          "onlyIf": "Only if {{condition}}"
         },
         "screen": "Transition screen",
         "screenLabel": "Screen shown before it runs",
         "noScreen": "None",
-        "screenHint": "Its fields follow the rules of the status it leads to."
+        "screenHint": "Its fields follow the rules of the status it leads to.",
+        "advanced": {
+          "combine": "Combine more conditions",
+          "clear": "Remove all the conditions",
+          "hint": "The transition is offered when the ticket and whoever takes it meet these conditions. Organization administrators always meet what is asked of people.",
+          "inShort": "Offered when",
+          "mode": "How the conditions combine",
+          "modeOf": "How the conditions of group {{place}} combine",
+          "modes": {
+            "all": "All of these",
+            "any": "One of these"
+          },
+          "group": "Group",
+          "removeGroup": "Remove group {{place}}",
+          "condition": "Condition {{place}}",
+          "remove": "Remove condition {{place}}",
+          "removeRef": "Remove {{name}}",
+          "add": "Add a condition",
+          "addGroup": "Add a group",
+          "kinds": {
+            "field": "Value of a field",
+            "assignee": "Assignee",
+            "reporter": "Reporter",
+            "roles": "Role of whoever takes it",
+            "groups": "Group of whoever takes it",
+            "subtasks": "Status of the sub-tasks",
+            "links": "Status of the linked tickets"
+          },
+          "persons": {
+            "current_user": "Whoever takes the transition",
+            "not_current_user": "Someone else, or nobody",
+            "member": "A member",
+            "somebody": "Anyone",
+            "nobody": "Nobody"
+          },
+          "operator": "Comparison",
+          "operators": {
+            "is_empty": "is empty",
+            "is_not_empty": "is filled in",
+            "equals": "is",
+            "not_equals": "is not",
+            "contains": "contains",
+            "not_contains": "does not contain",
+            "less_than": "is less than",
+            "at_most": "is at most",
+            "greater_than": "is more than",
+            "at_least": "is at least",
+            "time": {
+              "less_than": "is before",
+              "at_most": "is on or before",
+              "greater_than": "is after",
+              "at_least": "is on or after"
+            }
+          },
+          "notChecked": "Not ticked",
+          "groupValue": "Group of users",
+          "howMany": "How many",
+          "quantifiers": {
+            "all": "All of them",
+            "any": "At least one",
+            "none": "None"
+          },
+          "relation": "This ticket",
+          "statuses": "Their status",
+          "missing": {
+            "conditions": "Add a condition to this group, or remove it.",
+            "roles": "Choose a role.",
+            "groups": "Choose a group.",
+            "member": "Choose a member.",
+            "field": "Choose a field.",
+            "operator": "Choose a comparison.",
+            "value": "Enter a value.",
+            "statuses": "Choose a status."
+          },
+          "summary": {
+            "and": " and ",
+            "or": ", or ",
+            "orName": " or ",
+            "roles": "whoever takes it has the role {{names}}",
+            "groups": "whoever takes it is in the group {{names}}",
+            "assignee": {
+              "current_user": "it is assigned to whoever takes it",
+              "not_current_user": "it is not assigned to whoever takes it",
+              "member": "it is assigned to {{name}}",
+              "somebody": "it is assigned",
+              "nobody": "it is not assigned"
+            },
+            "reporter": {
+              "current_user": "whoever takes it reported it",
+              "not_current_user": "someone else reported it",
+              "member": "{{name}} reported it",
+              "somebody": "it has a reporter",
+              "nobody": "it has no reporter"
+            },
+            "field": {
+              "ticked": "{{name}} is ticked",
+              "not_ticked": "{{name}} is not ticked",
+              "is_empty": "{{name}} is empty",
+              "is_not_empty": "{{name}} is filled in",
+              "equals": "{{name}} is {{value}}",
+              "not_equals": "{{name}} is not {{value}}",
+              "contains": "{{name}} contains {{value}}",
+              "not_contains": "{{name}} does not contain {{value}}",
+              "less_than": "{{name}} is less than {{value}}",
+              "at_most": "{{name}} is at most {{value}}",
+              "greater_than": "{{name}} is more than {{value}}",
+              "at_least": "{{name}} is at least {{value}}",
+              "time": {
+                "less_than": "{{name}} is before {{value}}",
+                "at_most": "{{name}} is on or before {{value}}",
+                "greater_than": "{{name}} is after {{value}}",
+                "at_least": "{{name}} is on or after {{value}}"
+              }
+            },
+            "subtasks": {
+              "all": "every sub-task is {{statuses}}",
+              "any": "at least one sub-task is {{statuses}}",
+              "none": "no sub-task is {{statuses}}"
+            },
+            "links": {
+              "all": "every ticket linked as “{{relation}}” is {{statuses}}",
+              "any": "at least one ticket linked as “{{relation}}” is {{statuses}}",
+              "none": "no ticket linked as “{{relation}}” is {{statuses}}"
+            }
+          }
+        }
       }
     },
     "screens": {
@@ -1875,6 +2120,213 @@
       "removeMember": "Remove {{name}}",
       "save": "Save",
       "saved": "Notifications of “{{event}}” saved in the draft."
+    },
+    "automations": {
+      "intro": "Rules that act on the tickets by themselves, in this order. A new or changed rule runs once the draft is published; its switch applies at once, for every project of the configuration.",
+      "caption": "Automations, in the order they run",
+      "create": "New automation",
+      "empty": {
+        "title": "No automation yet",
+        "message": "Create a rule to assign, move, comment or create tickets without doing it by hand."
+      },
+      "columns": {
+        "name": "Name",
+        "lastRun": "Last run",
+        "enabled": "On",
+        "buttons": "Actions"
+      },
+      "broken": "To fix before publishing: it names something the configuration no longer has.",
+      "onlyIf": "Only if",
+      "neverRun": "Not in the last 30 days",
+      "enabledOf": "{{name}} is on",
+      "testOf": "Try {{name}} on a ticket",
+      "editOf": "Edit {{name}}",
+      "deleteOf": "Delete {{name}}",
+      "saved": "“{{name}}” saved in the draft.",
+      "deleted": "“{{name}}” removed from the draft.",
+      "switchedOn": "“{{name}}” is on.",
+      "switchedOff": "“{{name}}” is off: it no longer runs.",
+      "delete": {
+        "title": "Delete “{{name}}”?",
+        "message": "The published rule keeps running until the draft is published. To stop it at once, switch it off.",
+        "confirm": "Delete"
+      },
+      "createTitle": "New automation",
+      "editTitle": "Edit the automation",
+      "name": "Name",
+      "save": "Save",
+      "incomplete": "Some of the rule is missing or wrong: see the fields marked below.",
+      "when": "When",
+      "if": "If",
+      "then": "Then",
+      "trigger": "What starts it",
+      "triggers": {
+        "created": "A ticket is created",
+        "field_changed": "A field changes",
+        "transitioned": "A status is reached",
+        "commented": "A comment is added",
+        "scheduled": "On a schedule"
+      },
+      "watchedFields": "Fields",
+      "watchedFieldsHint": "None chosen: any field.",
+      "reached": "Statuses",
+      "reachedHint": "None chosen: any status.",
+      "frequency": "Frequency",
+      "frequencies": {
+        "daily": "Every day",
+        "weekly": "Days of the week",
+        "monthly": "Day of the month"
+      },
+      "weekdays": "Days",
+      "day": "Day",
+      "dayHint": "1 to 31; the last day of a shorter month.",
+      "time": "Time",
+      "timeHint": "In the time zone of the organization.",
+      "condition": "Condition on the ticket",
+      "conditionHint": "The rule runs only on a ticket matching this query. Empty: on any ticket.",
+      "conditionScheduled": "The rule runs on the tickets matching this query, 500 at most each time.",
+      "conditionSyntax": "As in the search: status = in_progress. currentUser() is refused.",
+      "thenHint": "In this order. If one action cannot be done, none of them is.",
+      "action": "Action {{position}}",
+      "actionKinds": {
+        "set_field": "Set a field",
+        "clear_field": "Clear a field",
+        "transition": "Take a transition",
+        "assign": "Assign the ticket",
+        "comment": "Comment",
+        "create_ticket": "Create a ticket",
+        "notify": "Notify"
+      },
+      "moveUp": "Move action {{position}} up",
+      "moveDown": "Move action {{position}} down",
+      "removeAction": "Remove action {{position}}",
+      "addAction": "Add an action",
+      "field": "Field",
+      "fields": {
+        "summary": "Summary",
+        "description": "Description",
+        "priority": "Priority",
+        "assigneeId": "Assignee",
+        "startDate": "Start date",
+        "dueDate": "Due date"
+      },
+      "dateAs": {
+        "label": "Date",
+        "in_days": "Counted from the run",
+        "value": "A fixed date"
+      },
+      "inDays": "Days from the run",
+      "inDaysHint": "0: the day it runs; negative: before.",
+      "value": "Value",
+      "apiValue": "This value was set through the API; it is kept as it is.",
+      "toStatus": "Status to reach",
+      "toStatusHint": "The transition that leads there from the ticket’s status is taken, if there is one.",
+      "assignTo": "Assign to",
+      "assignees": {
+        "author": "The author of the change",
+        "reporter": "The reporter",
+        "member": "A member",
+        "nobody": "Nobody (unassign)"
+      },
+      "member": "Member",
+      "comment": "Comment",
+      "public": "Visible to the requester on the portal",
+      "placeholders": "{ticket} is replaced with the key of the ticket, {title} with its summary.",
+      "type": "Type",
+      "place": "Where",
+      "places": {
+        "under": "Under the ticket",
+        "linked": "In the same project, linked to the ticket",
+        "alone": "In the same project, on its own"
+      },
+      "summary": "Summary",
+      "description": "Description",
+      "groups": "Groups to notify",
+      "members": "Members to notify",
+      "recipientsRequired": "Choose whom to notify.",
+      "message": "Message",
+      "statuses": {
+        "done": "Done",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "limited": "Limit reached"
+      },
+      "reasons": {
+        "condition_invalid": "The condition names something that no longer exists.",
+        "no_author": "Nobody active made the change.",
+        "no_transition": "No transition leads to this status from the ticket’s.",
+        "condition_not_met": "The transition has conditions that are not met:",
+        "assigns_taker": "The transition assigns the ticket to whoever takes it, and a rule is nobody.",
+        "validation_failed": "The ticket would not be valid:",
+        "workflow_invalid": "The type of the ticket to create has no usable workflow.",
+        "unexpected": "An unexpected error."
+      },
+      "test": {
+        "title": "Try “{{name}}” on a ticket",
+        "intro": "Says what the rule would do. Nothing is changed and nobody is notified. You stand for the author of the change.",
+        "ticket": "Key of the ticket",
+        "ticketHint": "For example PLAT-12, in a project of this configuration.",
+        "run": "Try",
+        "fails": "It would fail on {{ticket}}, and change nothing.",
+        "notMet": "{{ticket}} does not match the condition: nothing would be done.",
+        "would": "On {{ticket}}, it would:"
+      },
+      "log": {
+        "title": "Log",
+        "intro": "The runs of the last 30 days. A rule whose condition is not met is not in it.",
+        "rule": "Automation",
+        "allRules": "All",
+        "status": "Result",
+        "allStatuses": "All",
+        "refresh": "Refresh",
+        "empty": "No run to show.",
+        "columns": {
+          "at": "Date",
+          "rule": "Automation",
+          "ticket": "Ticket",
+          "status": "Result",
+          "detail": "Detail"
+        },
+        "noTicket": "Not available",
+        "why": {
+          "stopped": "Rules were starting one another: likely a loop.",
+          "limited": "The organization had used all its runs of the hour."
+        },
+        "more": "Show more"
+      },
+      "words": {
+        "missing": "(deleted)",
+        "anyFieldChanged": "Any field changes",
+        "fieldsChanged": "One of these changes: {{fields}}",
+        "anyStatusReached": "Any status is reached",
+        "statusReached": "Status reached: {{statuses}}",
+        "daily": "Every day at {{time}}",
+        "weekly": "Every week at {{time}}: {{days}}",
+        "monthly": "Every month on day {{day}} at {{time}}",
+        "sets": "Sets {{field}}",
+        "setsTo": "Sets {{field}}: {{value}}",
+        "dayOfRun": "the day it runs",
+        "daysAfter": "day of the run + {{count}} d",
+        "daysBefore": "day of the run − {{count}} d",
+        "ticked": "ticked",
+        "notTicked": "not ticked",
+        "clears": "Clears {{field}}",
+        "moves": "Moves to {{status}}",
+        "assigns": "Assigns to {{name}}",
+        "assignsTo": {
+          "author": "Assigns to the author of the change",
+          "reporter": "Assigns to the reporter",
+          "nobody": "Unassigns"
+        },
+        "comments": "Adds a comment",
+        "commentsPublicly": "Adds a comment visible to the requester",
+        "creates": "Creates a ticket: {{type}}",
+        "notifies": "Notifies: {{names}}",
+        "created": "{{action}}: {{ticket}}",
+        "alreadySo": "{{action}}: already so",
+        "actionFailed": "Action {{position}}. {{reason}}",
+        "fieldError": "{{field}}: {{error}}"
+      }
     }
   },
   "richText": {
@@ -1903,6 +2355,7 @@
     "lowest": "Lowest"
   },
   "issue": {
+    "externalAuthor": "{{ name }} (no account)",
     "people": {
       "remove": "Remove {{ name }}",
       "search": "Search for a member…",
@@ -1919,7 +2372,13 @@
         "days": "d",
         "percent": "%"
       },
-      "issueLinkHint": "A ticket key, such as PLAT-12"
+      "issueLinkHint": "A ticket key, such as PLAT-12",
+      "obsoleteValue": "{{ label }} (obsolete)",
+      "unnamedValue": "Unnamed value",
+      "removeValue": "Remove {{ label }}",
+      "searchValue": "Search for a value…",
+      "noValue": "No value matches.",
+      "searchFailed": "The search failed. Change the text to try again."
     },
     "dialog": {
       "title": "New ticket",
@@ -1934,7 +2393,9 @@
       "startDate": "Start",
       "dueDate": "Due",
       "fields": "Fields of this type",
-      "create": "Create"
+      "create": "Create",
+      "calculated": "Calculated fields",
+      "calculatedHint": "They follow the other values and are calculated again when you save."
     },
     "page": {
       "title": "Ticket",
@@ -1955,7 +2416,9 @@
       "project": "Project",
       "created": "Created {{ at }}",
       "remoteChange": "Someone else changed this ticket while your form was open: your input is kept. Reload to see the change.",
-      "reload": "Reload"
+      "reload": "Reload",
+      "importedFrom": "Imported from {{ system }}:",
+      "obsolete": "No longer in the source: {{ values }}"
     },
     "list": {
       "create": "New ticket",
@@ -2041,7 +2504,8 @@
     },
     "transition": {
       "menu": "Status: {{ status }}. Change it",
-      "to": "The ticket goes to “{{ status }}”."
+      "to": "The ticket goes to “{{ status }}”.",
+      "takes": "What the transition takes"
     },
     "comments": {
       "title": "Comments ({{ count }})",
@@ -2093,7 +2557,8 @@
         "mcp": "via MCP",
         "api": "via the API",
         "import": "by import",
-        "portal": "via the portal"
+        "portal": "via the portal",
+        "automation": "by an automation"
       },
       "fields": {
         "type": "the type",
@@ -2128,7 +2593,8 @@
       "shiftUnits": {
         "calendar_days": "same weekdays",
         "working_days": "in each resource's working days"
-      }
+      },
+      "viaRule": "by the automation “{{ rule }}”"
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -2200,7 +2666,8 @@
       "export_ready": "Exports",
       "bulk_done": "Bulk actions",
       "absence_conflict": "Absence conflicts",
-      "occurrence_late": "Late occurrences"
+      "occurrence_late": "Late occurrences",
+      "automation": "Automations"
     },
     "empty": "No notification.",
     "more": "Show older notifications",
@@ -2221,7 +2688,8 @@
       "export_ready": "Your export {{ file }} is ready",
       "bulk_done": "Your bulk {{ action }} is done",
       "absence_conflict": "{{ hours }} to reschedule on {{ key }} (absence of {{ resource }})",
-      "occurrence_late": "{{ key }} is late: its day has passed"
+      "occurrence_late": "{{ key }} is late: its day has passed",
+      "automation": "Notification of an automation · {{ key }}"
     },
     "preferences": {
       "title": "Notification preferences",
@@ -2240,7 +2708,8 @@
         "export_ready": "Export ready",
         "bulk_done": "Bulk action done",
         "absence_conflict": "Absence conflict",
-        "occurrence_late": "Late recurring occurrence"
+        "occurrence_late": "Late recurring occurrence",
+        "automation": "Notification of an automation"
       },
       "digest": "Daily email digest",
       "digestHint": "Each working day at 8:00, instead of one email per event."
@@ -2811,7 +3280,8 @@
       "transition_restricted": "You may not run the transition",
       "issue_subtask_moves": "A sub-task moves with its parent only",
       "move_not_mapped": "A type or status is not mapped",
-      "unknown": "Not changed"
+      "unknown": "Not changed",
+      "transition_condition_not_met": "The ticket does not meet the condition of the transition"
     },
     "report": {
       "page": "Bulk action",
@@ -4882,6 +5352,378 @@
       "expired": "The invitation of {{email}} expired on {{date}}.",
       "replaces": "A new invitation replaces this one: the previous link stops working. You can also change the address.",
       "sent": "The invitation was sent to {{email}}."
+    }
+  },
+  "imports": {
+    "page": "Import",
+    "new": "New import",
+    "breadcrumb": "Breadcrumb",
+    "from": "{{ names }}, from {{ site }}",
+    "back": "Back",
+    "resume": "Resume",
+    "start": "Start the import",
+    "remap": "Change the mapping",
+    "list": {
+      "intro": "Bring in the projects and tickets of a Jira Cloud site or an OpenProject instance. Nothing is created before you have checked what the import does.",
+      "new": "New import",
+      "empty": "No import",
+      "emptyHint": "The imports of the organization appear here.",
+      "caption": "Imports of the organization, newest first",
+      "columns": {
+        "projects": "Projects",
+        "state": "State",
+        "tickets": "Tickets",
+        "when": "Requested",
+        "result": "Result",
+        "actions": "Actions"
+      },
+      "stopped": "Stopped: needs your attention",
+      "formerMember": "A former member",
+      "again": "Run again",
+      "created": "Created: {{ n }}",
+      "updated": "Updated: {{ n }}",
+      "conflicts": "Conflicts: {{ n }}",
+      "skipped": "Left out: {{ n }}"
+    },
+    "state": {
+      "reading": "Reading the source",
+      "mapping": "To map",
+      "checking": "Checking",
+      "checked": "Checked, to start",
+      "writing": "Importing",
+      "completed": "Completed"
+    },
+    "steps": {
+      "label": "Steps of the import",
+      "source": "Source",
+      "projects": "Projects",
+      "mapping": "Mapping",
+      "check": "Check",
+      "import": "Import",
+      "done": "(done)"
+    },
+    "source": {
+      "title": "Choose the source",
+      "intro": "The import reads what the account of the connection sees. The connection is tested before you go on.",
+      "connections": "Connections",
+      "none": "No connection yet: add one.",
+      "use": "Use",
+      "useOf": "Use {{ name }}",
+      "editOf": "Change {{ name }}",
+      "deleteOf": "Delete {{ name }}",
+      "testing": "Testing the connection"
+    },
+    "connection": {
+      "add": "Add a connection",
+      "edit": "Change the connection",
+      "system": "Tool",
+      "name": "Name",
+      "nameHint": "To recognize it here",
+      "site": "Address of the site",
+      "siteHint": "For example https://example.atlassian.net",
+      "siteHintOpenProject": "For example https://openproject.example.com",
+      "login": "Email of the Atlassian account",
+      "loginHint": "An account that sees the projects to import",
+      "token": "API token",
+      "tokenHint": "Created in the security settings of the Atlassian account. Stored encrypted, never shown again.",
+      "tokenHintOpenProject": "Created in OpenProject, in the access tokens of an account that sees the projects to import. Stored encrypted, never shown again.",
+      "tokenKeep": "Leave empty to keep the current one. Required if the site or the account changes.",
+      "save": "Save and test",
+      "delete": {
+        "title": "Delete the connection?",
+        "message": "The token of “{{ name }}” is forgotten. An import still reading stops; what was imported stays.",
+        "confirm": "Delete"
+      }
+    },
+    "projects": {
+      "title": "Choose the projects",
+      "signedIn": "{{ name }}: signed in as {{ account }}.",
+      "none": "No project",
+      "noneHint": "This account sees no project: use another account, or give it access in the source.",
+      "filter": "Filter by name or key",
+      "noMatch": "No project matches.",
+      "chosen": "Selected: {{ n }} of {{ max }} at most",
+      "readHint": "The tickets are read first; nothing is created yet.",
+      "read": "Read the tickets"
+    },
+    "title": {
+      "mapping": "Map the source to your organization",
+      "stopped": "The import stopped",
+      "checked": "What the import will do",
+      "completed": "The import is complete"
+    },
+    "progress": {
+      "reading": "Reading the tickets…",
+      "checking": "Checking what will be created…",
+      "writing": "Creating the projects and tickets…",
+      "count": "Tickets: {{ done }} of {{ total }}.",
+      "files": "Files to copy: {{ left }}.",
+      "leave": "You can leave this page: the import goes on."
+    },
+    "stopped": {
+      "hint": "Once the cause is fixed, resume the import: it goes on where it stopped and creates nothing twice."
+    },
+    "checked": {
+      "hint": "Nothing is created yet. You can still change the mapping."
+    },
+    "completed": {
+      "projects": "Projects imported"
+    },
+    "giveUp": {
+      "action": "Give up",
+      "title": "Give up this import?",
+      "message": "What was read and the mapping are forgotten. Nothing was created.",
+      "messageWriting": "What was read and the mapping are forgotten. The tickets already created stay; another import will skip them.",
+      "confirm": "Give up"
+    },
+    "mapping": {
+      "intro": "A mapping is proposed from the names. Check it, then run the check: nothing is created yet.",
+      "config": "Project configuration",
+      "configHint": "Used by every project of the import",
+      "projects": "Projects",
+      "projectsHint": "In a new project, the tickets keep their numbers. In an existing one, they are numbered after its own. Only the projects that use this configuration are offered.",
+      "target": "Import into",
+      "newProject": "A new project",
+      "existingProject": "An existing project",
+      "projectKey": "Key",
+      "projectName": "Name",
+      "project": "Project",
+      "types": "Types and statuses",
+      "typesHint": "Each type and each status needs an equivalent.",
+      "subtask": "Sub-task",
+      "typeOf": "Type for “{{ name }}”",
+      "statusOf": "Status for “{{ name }}”",
+      "fields": "Fields",
+      "fieldsHint": "A field left out is listed in the report. A field to create is added to the configuration, which is then published: it appears in all its projects.",
+      "unsupported": "Its values cannot be imported",
+      "fieldOf": "Field for “{{ name }}”",
+      "ignore": "Leave out",
+      "create": "Create this field",
+      "startDate": "Start date",
+      "priorities": "Priorities",
+      "priorityOf": "Priority for “{{ name }}”",
+      "check": "Save and check",
+      "incomplete": "Some choices are missing or invalid: see the fields in error.",
+      "introAgain": "It starts from the choices of the previous import. Review what is new, then start the check: nothing is changed yet.",
+      "projectsHintAgain": "A project already imported stays where it is."
+    },
+    "people": {
+      "title": "People",
+      "hint": "Found by email, then by name. Someone without a member here is listed in the report, and no account is created.",
+      "show": "People to show",
+      "missing": "Without a member ({{ n }})",
+      "all": "All ({{ n }})",
+      "member": "Member for {{ name }}",
+      "nobody": "Nobody",
+      "allFound": "Everyone has a member.",
+      "more": "Show more ({{ n }} left)",
+      "noMatch": "No member matches."
+    },
+    "report": {
+      "foreseen": {
+        "created": "Tickets to create",
+        "skipped": "Tickets left out",
+        "linked": "Links to create",
+        "comments": "Comments to create",
+        "timeEntries": "Time entries to create",
+        "files": "Files to copy",
+        "newFields": "Fields added to the configuration: {{ names }}",
+        "updated": "Tickets to update",
+        "unchanged": "Tickets without a new value",
+        "conflicts": "Conflicts"
+      },
+      "done": {
+        "created": "Tickets created",
+        "skipped": "Tickets left out",
+        "linked": "Links created",
+        "comments": "Comments created",
+        "timeEntries": "Time entries created",
+        "files": "Files copied",
+        "newFields": "Fields added to the configuration: {{ names }}",
+        "updated": "Tickets updated",
+        "unchanged": "Tickets without a new value",
+        "conflicts": "Conflicts"
+      },
+      "refused": "Tickets left out",
+      "lost": "What the tickets lose",
+      "nothingLost": "Everything can be represented here.",
+      "tickets": "Tickets: {{ n }} (for example {{ examples }})",
+      "conflicts": "Tickets changed on both sides",
+      "rule": {
+        "foreseen": {
+          "report": "They will stay as they are here.",
+          "keep": "They will keep their values here.",
+          "overwrite": "They will take the values of the source."
+        },
+        "done": {
+          "report": "They stayed as they are here; the next import will report them again.",
+          "keep": "They kept their values here.",
+          "overwrite": "They took the values of the source."
+        }
+      },
+      "here": "{{ ticket }} (here {{ here }})",
+      "moreConflicts": "And {{ n }} more."
+    },
+    "loss": {
+      "unmapped": "Type or status without an equivalent:",
+      "subtask_without_parent": "Sub-task whose parent is not imported",
+      "already_imported": "Already imported",
+      "parent_missing": "Parent not imported: the ticket is at the top level",
+      "parent_not_allowed": "Parent of a type not allowed here: the ticket is at the top level",
+      "field_ignored": "Field not imported:",
+      "field_not_applicable": "Field not used by this type of ticket:",
+      "value_unknown": "Value that does not exist here:",
+      "value_invalid": "Value this field cannot hold:",
+      "person_unknown": "Person without a member here:",
+      "date_dropped": "Date left out:",
+      "summary_cut": "Title too long, shortened",
+      "text_simplified": "Formatting simplified:",
+      "link_kind_changed": "Link of another kind, imported as a simple link:",
+      "link_outside": "Link to a ticket that is not imported:",
+      "link_cycle": "Link left out, it would close a loop:",
+      "author_unknown": "Author without a member here, their name is shown:",
+      "comment_simplified": "Formatting of a comment simplified",
+      "restriction_lost": "Comment or time kept for some people at the source: everyone who sees the ticket will see it",
+      "time_split": "Time longer than 24 hours, split into several entries",
+      "time_comment_cut": "Comment of a time entry too long, shortened",
+      "file_too_large": "File too large, left out:",
+      "file_over_quota": "File left out, the storage quota is reached:",
+      "file_unavailable": "File empty, or no longer given by the source:",
+      "unknown": "Other loss:",
+      "number_taken": "Its number is already taken here: the ticket is numbered after the last one",
+      "moved_here": "Moved here to another project: not updated",
+      "type_kept": "Its sub-tickets cannot stay under its new type: not updated"
+    },
+    "reason": {
+      "unauthorized": "The source refuses the account or its token: change the connection.",
+      "not_found": "Nothing was found at this address, or the account no longer sees the project.",
+      "address_refused": "This address is not allowed: the site must be public, over HTTPS, unless whoever runs this service allows others.",
+      "busy": "The source receives too many requests: try again later.",
+      "unavailable": "The source does not answer: try again later.",
+      "unexpected_answer": "The source answered something unexpected: check the address of the site.",
+      "connection_missing": "The connection was deleted: start another import.",
+      "connection_changed": "The connection now leads to another site: start another import.",
+      "secret_unreadable": "The stored token can no longer be read: enter it again in the connection.",
+      "config_missing": "The configuration no longer exists: change the mapping.",
+      "config_draft": "The configuration has an unpublished draft: publish or discard it, then resume.",
+      "mapping_outdated": "The configuration or the members changed: check the mapping again.",
+      "projects_outdated": "A target project changed, or its key was taken: check the mapping again.",
+      "storage_missing": "The worker has no storage for the files: see its configuration (S3_ENDPOINT).",
+      "requester_missing": "The person who asked for it is no longer a member: start another import.",
+      "interrupted": "It was interrupted several times: resume it, and see the logs of the worker if it stops again.",
+      "unknown": "The cause is unknown: see the logs of the worker."
+    },
+    "again": {
+      "action": "Import again",
+      "actionOf": "Import {{ names }} again",
+      "hint": "If the original tool is still in use, import again: only the tickets created or changed since are brought.",
+      "since": "Only the tickets created or changed at the source since {{ date }} are brought.",
+      "previous": "See the previous import",
+      "noConnection": "No connection leads to this site any more: add one, then try again."
+    },
+    "conflicts": {
+      "title": "Tickets changed on both sides",
+      "hint": "What should happen to a ticket changed both at the source and here since the last import? The report lists them in every case. Comments, time and files added at the source always come.",
+      "rule": {
+        "report": "Report them to me",
+        "keep": "Keep the values here",
+        "overwrite": "Take the values of the source"
+      },
+      "ruleHint": {
+        "report": "Nothing changes here; the next import reports them again.",
+        "keep": "They are no longer reported, unless they change again at the source.",
+        "overwrite": "The changes made here are replaced; the history of the tickets keeps them."
+      }
+    }
+  },
+  "sources": {
+    "intro": "The lists kept in other tools (customers, sites, products…) that feed the fields of the configurations. They come from a CSV file, or from an address that answers JSON and is read again regularly.",
+    "add": "Add a source",
+    "edit": "Change the source",
+    "empty": "No source",
+    "emptyHint": "Add a source, then choose it when adding a list field to a configuration.",
+    "caption": "Sources of values of the organization, by name",
+    "columns": {
+      "name": "Source",
+      "values": "Values",
+      "state": "Last reading",
+      "actions": "Actions"
+    },
+    "kinds": {
+      "json": "Address that answers JSON",
+      "csv": "CSV file"
+    },
+    "frequencies": {
+      "hourly": "Every hour",
+      "daily": "Every day",
+      "weekly": "Every week"
+    },
+    "obsolete": "Obsolete: {{ n }}",
+    "skipped": "Lines left out (key or label missing, too long or repeated): {{ n }}",
+    "pending": "Being read…",
+    "waitingFile": "Waiting for its file",
+    "neverRead": "Never read",
+    "syncedAt": "Read on {{ date }}",
+    "failingSince": "Failing since {{ date }}",
+    "syncOf": "Read “{{ name }}” now",
+    "sendFileOf": "Send a file to “{{ name }}”",
+    "editOf": "Change “{{ name }}”",
+    "deleteOf": "Delete “{{ name }}”",
+    "saved": "“{{ name }}” is saved.",
+    "syncAsked": "“{{ name }}” will be read within seconds.",
+    "fileRead": "The file of “{{ name }}” is read: its values are up to date.",
+    "deleted": "“{{ name }}” is deleted.",
+    "delete": {
+      "title": "Delete the source?",
+      "message": "The values of “{{ name }}” are deleted with it. This is not possible while a field uses them.",
+      "confirm": "Delete"
+    },
+    "form": {
+      "name": "Name",
+      "nameHint": "Shown when choosing the source of a field",
+      "kind": "Kind of source",
+      "kindFixed": "Set when the source was added; it does not change.",
+      "url": "Address",
+      "urlHint": "Over HTTPS, read by the server without an account: add an authorization below if it asks for one.",
+      "itemsPath": "Where the list is",
+      "itemsPathHint": "For example data.items; empty if the answer itself is the list.",
+      "chooseFile": "Choose a file",
+      "noFile": "No file chosen",
+      "fileHint": "1 MB at most. The first line names the columns, separated by commas, semicolons or tabs.",
+      "keyField": "Key",
+      "keyFieldHint": "Column or property that identifies a value, even if its label changes",
+      "labelField": "Label",
+      "labelFieldHint": "Column or property shown in the list",
+      "authorization": "Authorization header",
+      "authorizationHint": "Optional, for example “Bearer …”. Stored encrypted, never shown again.",
+      "authorizationKeep": "Leave empty to keep the current one. Required if the site changes.",
+      "forget": "Forget the stored authorization",
+      "frequency": "How often it is read",
+      "save": "Save"
+    },
+    "test": {
+      "title": "Try the source",
+      "action": "Test",
+      "running": "Reading the source…",
+      "count": "Values read: {{ n }}"
+    },
+    "reason": {
+      "unauthorized": "The source refuses access: check the authorization.",
+      "not_found": "Nothing was found at this address.",
+      "address_refused": "This address is not allowed: it must be public, over HTTPS, unless whoever runs this service allows others.",
+      "busy": "The source receives too many requests: try again later.",
+      "unavailable": "The source does not answer: check the address, or try again later.",
+      "unexpected_answer": "The source did not answer JSON, or its answer is too long: check the address.",
+      "secret_unreadable": "The stored authorization can no longer be read: enter it again.",
+      "not_a_list": "No list was found: check where the list is, or the format of the file.",
+      "no_key": "No line has this key: check the name of the column or property.",
+      "no_label": "No line has this label: check the name of the column or property.",
+      "empty": "The source gives no value: the previous ones are kept.",
+      "too_many": "The source gives more than 5,000 values.",
+      "too_many_kept": "Too many obsolete values are kept for the tickets: start a new source.",
+      "too_long": "The file is over 1 MB.",
+      "required": "Choose a file.",
+      "unknown": "The cause is unknown: see the logs of the server."
     }
   }
 }

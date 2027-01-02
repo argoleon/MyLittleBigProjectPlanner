@@ -67,7 +67,7 @@ pub fn validate_provider(
 
 /// An issuer: an absolute `https://` URL (or `http://` when allowed), with a
 /// host, without query, fragment or credentials.
-fn is_issuer_url(issuer: &str, allow_http: bool) -> bool {
+pub(crate) fn is_issuer_url(issuer: &str, allow_http: bool) -> bool {
     let rest = if let Some(rest) = issuer.strip_prefix("https://") {
         rest
     } else if let Some(rest) = issuer.strip_prefix("http://").filter(|_| allow_http) {

@@ -71,6 +71,15 @@ pub enum EmailMessage {
         /// How long the archive is kept.
         valid_days: i64,
     },
+    /// The address that feeds list fields no longer gives them (P02-US05).
+    ExternalSourceFailing {
+        tenant_name: String,
+        source_name: String,
+        /// Its failure code (`external_source.failure`).
+        reason: String,
+        /// The page of the sources.
+        link: Option<String>,
+    },
     /// A member's bulk action, run in the background, is done (L06-US08).
     BulkDone {
         tenant_name: String,
@@ -195,6 +204,8 @@ pub fn notification_sentence(line: &NotificationLine, locale: &str) -> String {
         ("status_changed", false) => format!("{actor} a passé {key} à {status}"),
         ("commented", true) => format!("{actor} commented on {key}"),
         ("commented", false) => format!("{actor} a commenté {key}"),
+        ("automation", true) => format!("An automation notifies you about {key}"),
+        ("automation", false) => format!("Une automatisation vous prévient pour {key}"),
         ("occurrence_late", true) => format!("{key} is late: its day has passed"),
         ("occurrence_late", false) => format!("{key} est en retard : son jour est passé"),
         (_, true) => format!("{actor} created {key}"),
@@ -260,6 +271,12 @@ pub fn render(message: &EmailMessage, locale: &str) -> RenderedEmail {
             link,
             valid_days,
         } => tenant_export_ready(locale, tenant_name, link.as_deref(), *valid_days),
+        EmailMessage::ExternalSourceFailing {
+            tenant_name,
+            source_name,
+            reason,
+            link,
+        } => external_source_failing(locale, tenant_name, source_name, reason, link.as_deref()),
         EmailMessage::BulkDone {
             tenant_name,
             kind,
@@ -446,12 +463,17 @@ fn tenant_export_ready(locale: &str, tenant: &str, link: Option<&str>, valid_day
             "Télécharger l’archive",
         )
     };
+    titled(en, subject, &body, link, button)
+}
+
+/// An email of a few paragraphs, and a button when there is a link.
+fn titled(en: bool, subject: String, body: &[String], link: Option<&str>, button: &str) -> RenderedEmail {
     let mut text = body.join("\n");
     let mut html = format!(
         "<!doctype html><html lang=\"{lang}\"><body>",
         lang = if en { "en" } else { "fr" }
     );
-    for part in &body {
+    for part in body {
         html.push_str(&format!("<p>{}</p>", escape_html(part)));
     }
     if let Some(link) = link {
@@ -465,6 +487,66 @@ fn tenant_export_ready(locale: &str, tenant: &str, link: Option<&str>, valid_day
     text.push('\n');
     html.push_str("</body></html>");
     RenderedEmail { subject, text, html }
+}
+
+/// Why a source gives no values, in a sentence.
+fn source_failure(reason: &str, en: bool) -> &'static str {
+    let (in_english, in_french) = match reason {
+        "unauthorized" => ("It refuses the credentials.", "Elle refuse les identifiants."),
+        "not_found" => ("The address no longer exists.", "L’adresse n’existe plus."),
+        "address_refused" => (
+            "The server may not reach this address.",
+            "Le serveur n’a pas le droit de joindre cette adresse.",
+        ),
+        "busy" | "unavailable" => ("It does not answer.", "Elle ne répond pas."),
+        "secret_unreadable" => (
+            "Its stored credentials can no longer be read: enter them again.",
+            "Ses identifiants enregistrés ne sont plus lisibles : saisissez-les de nouveau.",
+        ),
+        "empty" => ("It gives an empty list.", "Elle donne une liste vide."),
+        "too_many" | "too_many_kept" => (
+            "It gives more values than a list can hold.",
+            "Elle donne plus de valeurs qu’une liste ne peut en contenir.",
+        ),
+        _ => (
+            "Its answer is not the list expected.",
+            "Sa réponse n’est pas la liste attendue.",
+        ),
+    };
+    if en { in_english } else { in_french }
+}
+
+fn external_source_failing(
+    locale: &str,
+    tenant: &str,
+    source: &str,
+    reason: &str,
+    link: Option<&str>,
+) -> RenderedEmail {
+    let en = locale == "en";
+    let failure = source_failure(reason, en);
+    let (subject, body, button) = if en {
+        (
+            format!("The source “{source}” can no longer be read · {tenant}"),
+            [
+                format!("The source “{source}” of {tenant} could not be read. {failure}"),
+                "The fields it feeds keep the values of the last reading. It is tried again every hour, and you will not be written to again until it works."
+                    .to_owned(),
+            ],
+            "See the sources",
+        )
+    } else {
+        (
+            format!("La source « {source} » n’est plus lisible · {tenant}"),
+            [
+                format!("La source « {source} » de {tenant} n’a pas pu être lue. {failure}"),
+                "Les champs qu’elle alimente gardent les valeurs de la dernière lecture. Un nouvel essai a lieu chaque heure, et vous ne recevrez pas d’autre message tant qu’elle ne fonctionne pas."
+                    .to_owned(),
+            ],
+            "Voir les sources",
+        )
+    };
+    titled(en, subject, &body, link, button)
 }
 
 fn notification(locale: &str, tenant: &str, line: &NotificationLine, link: Option<&str>) -> RenderedEmail {
@@ -1213,6 +1295,32 @@ mod tests {
         let fr = render(&message(None), "fr");
         assert_eq!(fr.subject, "L’export de Acme <Industrie> est prêt");
         assert!(fr.text.contains("pendant 7 jours") && !fr.html.contains("<a "));
+    }
+
+    #[test]
+    fn a_failing_source_email_says_why_and_what_stays() {
+        let message = |reason: &str, link: Option<&str>| EmailMessage::ExternalSourceFailing {
+            tenant_name: "Acme".to_owned(),
+            source_name: "Clients <ERP>".to_owned(),
+            reason: reason.to_owned(),
+            link: link.map(str::to_owned),
+        };
+        let en = render(
+            &message("unauthorized", Some("https://acme.example.org/admin/sources")),
+            "en",
+        );
+        assert_eq!(
+            en.subject,
+            "The source “Clients <ERP>” can no longer be read · Acme"
+        );
+        assert!(en.text.contains("It refuses the credentials.") && en.text.contains("keep the values"));
+        assert!(en.html.contains("Clients &lt;ERP&gt;") && en.html.contains(">See the sources</a>"));
+        let fr = render(&message("no_key", None), "fr");
+        assert_eq!(
+            fr.subject,
+            "La source « Clients <ERP> » n’est plus lisible · Acme"
+        );
+        assert!(fr.text.contains("n’est pas la liste attendue") && !fr.html.contains("<a "));
     }
 
     #[test]

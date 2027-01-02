@@ -18,7 +18,11 @@
                 @if (item.entry.origin === 'mcp') {
                   <mat-icon aria-hidden="true">smart_toy</mat-icon>
                 }
-                {{ 'issue.activity.via.' + item.entry.origin | transloco }}
+                @if (item.entry.rule; as rule) {
+                  {{ 'issue.activity.viaRule' | transloco: { rule } }}
+                } @else {
+                  {{ 'issue.activity.via.' + item.entry.origin | transloco }}
+                }
               </span>
             }
           </p>

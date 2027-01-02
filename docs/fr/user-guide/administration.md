@@ -1,6 +1,6 @@
 # Administration
 
-Cette page s’adresse aux administrateurs de l’organisation, et aux administrateurs de configuration là où elle le précise. Elle couvre les membres de l’organisation, leurs invitations et leurs groupes, les rôles, les réglages d’authentification, les configurations de projet (types de ticket, champs, workflows, écrans, notifications), les réglages de charge, les surcharges forcées, les quotas, l’export de l’organisation et les comptes de service. L’installation, les variables d’environnement et Keycloak relèvent du guide d’exploitation : voir [Membres et connexion](../operations/members-and-sign-in.md).
+Cette page s’adresse aux administrateurs de l’organisation, et aux administrateurs de configuration là où elle le précise. Elle couvre les membres de l’organisation, leurs invitations et leurs groupes, les rôles, les réglages d’authentification, les configurations de projet (types de ticket, champs, workflows, écrans, notifications), les réglages de charge, les surcharges forcées, les quotas, l’import de projets depuis Jira, l’export de l’organisation et les comptes de service. L’installation, les variables d’environnement et Keycloak relèvent du guide d’exploitation : voir [Membres et connexion](../operations/members-and-sign-in.md).
 
 In English: [Administration](../../en/user-guide/administration.md)
 
@@ -114,7 +114,7 @@ La carte **Applications OAuth** liste les applications autorisées à demander u
 
 ## Configurations de projet
 
-Une configuration de projet regroupe les types de ticket, champs, workflows, écrans et notifications des projets qui la partagent. Les administrateurs de l’organisation et les administrateurs de configuration les gèrent dans **Administration** › **Configurations de projet**. Chaque organisation a une configuration **Par défaut**, que reçoivent les nouveaux projets.
+Une configuration de projet regroupe les types de ticket, champs, workflows, écrans, notifications et automatisations des projets qui la partagent. Les administrateurs de l’organisation et les administrateurs de configuration les gèrent dans **Administration** › **Configurations de projet**. Chaque organisation a une configuration **Par défaut**, que reçoivent les nouveaux projets.
 
 La liste affiche chaque configuration avec sa version publiée, le nombre de projets qui l’utilisent, et une puce comme **Brouillon non publié · 2 modifications** quand des modifications attendent. **Nouvelle configuration** en crée une ; une configuration peut être supprimée quand aucun projet ne l’utilise et qu’elle n’est pas celle par défaut.
 
@@ -138,23 +138,60 @@ L’onglet **Types** liste les types de ticket dans leur ordre. Chaque type a un
 
 L’onglet **Champs** liste les champs système et les champs personnalisés. **Nouveau champ** propose texte court, texte long riche, nombre, case à cocher, date, date et heure, liste simple, liste multiple, liste en cascade, utilisateur, groupe, étiquettes, URL et lien vers un ticket. Choisissez les types de ticket qui affichent le champ, puis définissez ses **Règles par type et par étape** : cliquez une case pour passer de **Masqué** à **Visible**, puis **Obligatoire**, à la création et dans chaque statut du workflow. Une valeur de liste que vous ne proposez plus peut être désactivée : les tickets qui l’ont la conservent.
 
+#### Champs calculés
+
+Un champ nombre, texte court, date ou case à cocher peut être calculé : activez **Champ calculé** à l'ajout du champ, puis écrivez sa **Formule**. Les suggestions complètent les champs et les fonctions pendant la saisie. Personne ne saisit la valeur : elle suit les autres champs du ticket.
+
+| Pour obtenir | Écrivez |
+| --- | --- |
+| Le nombre de jours entre deux dates | `due - start` |
+| Une date, une semaine avant l'échéance | `due - 7` |
+| Un score à partir de deux champs nombre | `round(value / effort, 1)` |
+| Une case pour le travail urgent | `priority = "highest" or due - start < 3` |
+| Un texte | `upper(priority) & " : " & summary` |
+
+- Les champs s'écrivent avec leur **Identifiant** ; `summary`, `priority`, `start` et `due` désignent le résumé, la priorité, le début et l'échéance, que tout ticket possède.
+- `and`, `or` et `not` combinent des conditions, `&` assemble des textes, `if(condition, oui, non)` choisit, et `ifEmpty(valeur, autre)` remplace une valeur vide. Sinon, une valeur vide donne un résultat vide.
+- Des listes, des utilisateurs et des textes riches, on peut seulement savoir s'ils sont vides, avec `isEmpty(champ)`.
+
+Avant d'enregistrer, **Essayer** vérifie la formule ; avec la clé d'un ticket, il montre aussi la valeur que le ticket aurait. Une erreur est expliquée et sélectionnée dans la formule. Les tickets sont recalculés en arrière-plan une fois la configuration publiée. Un champ lu par une formule ne peut pas être retiré tant que cette formule n'a pas changé.
+
+#### Valeurs d’une source externe
+
+Les valeurs d’une liste simple ou multiple peuvent venir d’un autre outil : activez **Valeurs données par une source externe** à l’ajout du champ, puis choisissez la **Source**. Les administrateurs de l’organisation gèrent les sources (voir [Sources](#sources)). La liste suit alors sa source, sans nouvelle version de la configuration. Ce choix ne change plus ensuite.
+
 ### Workflows
 
-L’onglet **Workflows** montre, pour chaque workflow, les types de ticket qui le suivent, une vue graphique en lecture seule, et les tableaux de ses statuts et de ses transitions.
+L’onglet **Workflows** montre, pour chaque workflow, les types de ticket qui le suivent, son diagramme, et les tableaux de ses statuts et de ses transitions. Le diagramme et les tableaux montrent le même brouillon : modifiez l’un ou l’autre.
 
 ![L’onglet Workflows d’une configuration de projet : le workflow standard avec son graphe, ses statuts et ses transitions](images/workflows.png)
 
 - **Ajouter un statut** : un libellé, une **Catégorie** (**À faire**, **En cours** ou **Terminé**, sur laquelle s’appuient boards, avancement et burndown), un **Libellé sur le portail** que voient les demandeurs, et s’il est le statut initial des nouveaux tickets.
 - **Ajouter une transition** : son nom, **De** (un statut, ou **Tous les statuts**) et **Vers**.
 
+Sur le diagramme :
+
+| Pour | À la souris ou au doigt | Au clavier |
+| --- | --- | --- |
+| Déplacer un statut | Le faire glisser | Le sélectionner avec Tab, puis les flèches (avec Maj, de plus grands pas) |
+| Relier deux statuts | Faire glisser le point à droite du premier sur l’autre | Entrée sur le statut, puis **Ajouter une transition depuis ce statut** |
+| Modifier ou retirer un statut ou une transition | Le sélectionner | Entrée |
+| Annuler la dernière modification | **Annuler** | Ctrl+Z |
+
+Les positions que vous donnez sont gardées avec le workflow, publiées et copiées avec lui ; **Disposition automatique** les recalcule. Un statut ou une transition qui pose problème est entouré en rouge. **Annuler** revient sur les modifications faites depuis que vous avez ouvert le workflow, tant que personne n’a changé la même chose. Un retrait demande une confirmation et ne peut pas être annulé, ni ce qui le précède.
+
 Chaque transition peut porter des règles :
 
 | Règle | Effet |
 | --- | --- |
-| **Qui peut la prendre** | Des rôles de nœud sur le projet, ou des groupes ; l’un d’eux suffit. Sans aucun, quiconque peut modifier le ticket la prend. |
+| **Qui peut la prendre** | Des rôles de nœud sur le projet, ou des groupes ; l’un d’eux suffit. Sans aucun, quiconque peut modifier le ticket la prend. **Combiner d’autres conditions** permet d’en demander plus, voir ci-dessous. |
 | **Champs obligatoires** | La transition est refusée, en les nommant, tant que l’un de ces champs est vide. |
 | **Post-fonctions** | Exécutées dans l’ordre quand la transition est prise : **Assigner le ticket**, **Renseigner un champ**, **Vider un champ** ou **Ajouter un commentaire**. |
 | **Écran de transition** | Un écran affiché avant que la transition s’exécute. |
+
+**Combiner d’autres conditions** ajoute aux conditions sur les personnes des conditions sur le ticket : la valeur d’un champ, le responsable, le rapporteur, le statut des sous-tâches ou des tickets liés. Pour chaque groupe, choisissez **Toutes** ou **Une au moins** ; **Ajouter un groupe** place un groupe dans un autre. Les rôles et groupes déjà choisis sont conservés, et **Proposée quand** résume le tout en toutes lettres.
+
+Une transition n’est proposée que si ses conditions sont remplies. Si elle est tout de même refusée, parce que le ticket a changé entre-temps par exemple, le message nomme ce qui n’est pas rempli. Les administrateurs de l’organisation remplissent toujours ce qui est demandé aux personnes, jamais ce qui est demandé au ticket. Les valeurs saisies dans l’écran de transition ne comptent pas : le ticket est jugé tel qu’il était avant.
 
 Le Workflow standard de la configuration par défaut a cinq statuts, À faire, En cours, En revue, Terminé et Annulé, et cinq transitions : Démarrer (de À faire à En cours), Passer en revue (de En cours à En revue), Refuser (retour à En cours), Valider (de En revue à Terminé) et Annuler (de tout statut vers Annulé).
 
@@ -165,6 +202,33 @@ L’onglet **Écrans** définit les champs affichés, dans leur ordre, à la cr�
 ### Notifications
 
 L’onglet **Notifications** indique qui chaque événement d’un ticket notifie sur les projets qui utilisent la configuration : les personnes du ticket (rapporteur, assigné, observateurs, personnes mentionnées), des rôles de nœud sur le projet, des groupes et des membres. Les événements sont **Ticket créé**, **Ticket assigné**, **Statut modifié**, **Commentaire ajouté**, **Mention d’une personne**, **Conflit d’absence** et **Occurrence récurrente en retard**. L’auteur d’une modification n’en est jamais notifié, et chaque membre peut couper des événements dans ses propres préférences.
+
+### Automatisations
+
+L’onglet **Automatisations** liste les règles qui agissent d’elles-mêmes sur les tickets. Chaque règle dit ce qui la déclenche, la condition que le ticket doit remplir, et ce qui est fait alors.
+
+| Partie | Ce que vous choisissez |
+| --- | --- |
+| **Quand** | Un ticket est créé, un champ change, un statut est atteint, un commentaire est ajouté, ou une planification : chaque jour, certains jours de la semaine ou un jour du mois, à une heure du fuseau de l’organisation. |
+| **Si** | Une requête, comme dans la recherche, à laquelle le ticket doit répondre. Facultative, sauf pour une planification : elle choisit les tickets, 500 au plus à chaque fois. `currentUser()` est refusé, car personne n’exécute la règle. |
+| **Alors** | 1 à 10 actions, dans l’ordre : renseigner ou vider un champ, prendre une transition, affecter, commenter, créer un ticket, notifier. Dans les textes, `{ticket}` est la clé du ticket et `{title}` son résumé. |
+
+Les règles suivent le brouillon de la configuration : une règle ajoutée ou modifiée s’exécute une fois publiée. L’interrupteur de la liste fait exception : il désactive ou réactive une règle aussitôt, pour tous les projets de la configuration. Une planification dont l’heure est déjà passée au moment de publier commence au jour suivant où elle tombe.
+
+Les règles agissent sous le nom **Automation**, qui n’a aucun rôle. Une transition réservée à certains rôles ou groupes la refuse donc, de même qu’une transition qui affecte le ticket à la personne qui la prend. Les champs obligatoires d’une transition doivent être renseignés, au besoin par une action précédente de la règle. Si une action ne peut pas être faite, aucune ne l’est.
+
+**Essayer sur un ticket** dit ce que ferait une règle sur un ticket, et pourquoi elle échouerait, sans rien modifier ni notifier personne. Vous tenez la place de l’auteur de la modification.
+
+Le **journal**, sous la liste, garde les exécutions pendant 30 jours :
+
+| Résultat | Signification |
+| --- | --- |
+| **Faite** | Les actions ont été faites, ou le ticket était déjà ainsi. |
+| **Échouée** | Une action n’a pas pu être faite ; le journal dit laquelle et pourquoi. Rien n’a changé. |
+| **Arrêtée** | Plus de 5 règles à la suite se déclenchaient les unes les autres : sans doute une boucle. |
+| **Limite atteinte** | L’organisation avait utilisé toutes ses exécutions de l’heure, 2 000 sauf réglage de votre exploitant. |
+
+Une règle dont la condition n’est pas remplie ne s’exécute pas et n’est pas au journal. L’historique d’un ticket nomme la règle à l’origine de chaque modification.
 
 ### Attribuer une configuration à un projet
 
@@ -197,6 +261,43 @@ Une modification est visible à la prochaine ouverture de l’application. Quand
 ## Quotas
 
 L’onglet **Quotas** affiche les limites en vigueur : les requêtes à l’API par minute (pour tous les jetons et applications de l’organisation ensemble, pour chaque jeton ou application, pour chaque personne dans l’interface web, et pour les requêtes sans connexion) et le stockage des pièces jointes utilisé. Au-delà d’une limite, les requêtes sont refusées un moment. L’administrateur de la plateforme fixe les quotas : adressez-vous à lui pour en modifier un.
+
+## Sources
+
+L’onglet **Sources** contient les listes tenues dans d’autres outils, comme les clients, les sites ou les produits, qui alimentent les champs des configurations de projet. Seuls les administrateurs de l’organisation le voient.
+
+1. Choisissez **Ajouter une source** et son **Type de source** : une **Adresse qui répond en JSON** ou un **Fichier CSV**.
+2. Pour une adresse, saisissez-la, puis l’**Emplacement de la liste** dans la réponse : `data.items` pour `{"data": {"items": […]}}`, rien si la réponse est elle-même la liste. Si elle demande une autorisation, saisissez l’**En-tête Authorization** complet, comme `Bearer …`. Pour un fichier, choisissez-le : sa première ligne nomme les colonnes.
+3. Nommez la **Clé**, la colonne ou la propriété qui identifie une valeur pour de bon, et le **Libellé**, celle que l’on voit.
+4. Choisissez **Tester** : les premières valeurs s’affichent, ou la raison pour laquelle la source est illisible.
+5. Choisissez la fréquence de lecture d’une adresse, puis **Enregistrer**.
+
+- Un nouveau libellé renomme la valeur partout. Une valeur disparue de la source n’est plus proposée ; les tickets qui l’ont la gardent, marquée **obsolète**. Tout repose sur la clé : prenez un code, pas un nom qui peut changer.
+- La liste montre la dernière lecture de chaque source et les lignes ignorées. Depuis sa ligne, vous pouvez lire une adresse tout de suite ou envoyer un nouveau fichier.
+- Quand une source est illisible, ses dernières valeurs restent et les administrateurs de l’organisation reçoivent un email. L’onglet dit pourquoi et depuis quand ; une adresse est réessayée dans l’heure.
+- Une source qui ne donne plus aucune valeur est considérée en échec : rien ne devient obsolète par accident.
+- Une source ne peut pas être supprimée tant qu’un champ l’utilise, dans la version publiée ou le brouillon d’une configuration.
+
+## Import
+
+L’onglet **Import** reprend dans l’organisation les projets et les tickets d’un site Jira Cloud. Rien n’est créé avant que vous lanciez l’import à la dernière étape, et vous pouvez quitter la page à tout moment : l’import se retrouve dans l’onglet.
+
+1. Choisissez **Nouvel import**, puis **Ajouter une connexion** : l’adresse du site, l’email d’un compte Atlassian et l’un de ses jetons d’API, créé dans les paramètres de sécurité de ce compte. L’import lit ce que voit ce compte. **Enregistrer et tester** liste les projets qu’il lit.
+2. Choisissez les projets (20 au plus), puis **Lire les tickets**.
+3. Relisez la correspondance :
+   - la **Configuration de projet** qu’utilisent les projets importés ;
+   - où va chaque projet : **Un nouveau projet**, où les tickets gardent leurs numéros, ou **Un projet existant** de cette configuration, où ils sont numérotés à la suite des siens ;
+   - l’équivalent de chaque type et de chaque statut, tous obligatoires ;
+   - ce que devient chaque champ : un champ existant, la date de début, ou **Créer ce champ**. Un champ à créer est ajouté à la configuration, qui est alors publiée : il apparaît dans tous ses projets. Publiez ou abandonnez d’abord le brouillon de la configuration ;
+   - les priorités, et les membres que sont les personnes de Jira. Aucun compte n’est créé pour une personne sans membre.
+4. **Enregistrer et vérifier** montre ce que fera l’import : les tickets et les liens à créer, les tickets non repris, et ce qui ne peut pas être représenté. Revenez avec **Modifier la correspondance** autant de fois que nécessaire.
+5. **Lancer l’import**. Personne n’est notifié. À la fin, le rapport donne ce qui a été créé et mène aux projets.
+
+Les tickets arrivent avec leur état actuel, leur description, leurs champs, leur parent et leurs liens, sans leur historique passé. Leur page affiche leur clé Jira, avec un lien vers l’original.
+
+Leurs commentaires, temps saisis et fichiers suivent, avec leur auteur et leur date d’origine. Une personne sans membre ici est affichée par son nom, suivi de « (sans compte) ». Les commentaires sont marqués **Interne**, sauf ceux que le demandeur voyait dans un projet de service de Jira, marqués **Public (portail)**. Le rapport signale les commentaires et les temps réservés à certaines personnes dans Jira : ici, tous ceux qui voient le ticket les voient. Les fichiers sont copiés en dernier, et chacun peut être téléchargé une fois analysé par l’antivirus. Un fichier trop volumineux, ou au-delà du quota de stockage, n’est pas repris et figure dans le rapport.
+
+Un import qui s’arrête dit pourquoi : un jeton refusé, une source qui ne répond pas, une configuration qui a changé. Une fois la cause corrigée, choisissez **Reprendre** : il continue où il s’est arrêté et ne crée rien en double. Un import inachevé et laissé de côté pendant 30 jours est supprimé.
 
 ## Export
 

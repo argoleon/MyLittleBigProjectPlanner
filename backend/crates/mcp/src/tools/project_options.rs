@@ -149,11 +149,14 @@ impl<'a> ProjectOptions<'a> {
             }
         };
         match field["kind"].as_str().unwrap_or_default() {
-            "single_select" => Ok(json!(pick(key, &field["values"], value)?)),
-            "multi_select" => one_or_many(value)
-                .iter()
-                .map(|v| pick(key, &field["values"], v).map(Value::from))
-                .collect(),
+            "single_select" => Ok(json!(self.list_value(field, value).await?)),
+            "multi_select" => {
+                let mut ids = Vec::new();
+                for given in one_or_many(value) {
+                    ids.push(json!(self.list_value(field, &given).await?));
+                }
+                Ok(Value::Array(ids))
+            }
             "cascading_select" => {
                 let path = one_or_many(value);
                 let parent = match path.first() {
@@ -178,6 +181,40 @@ impl<'a> ProjectOptions<'a> {
             "issue_link" => Ok(json!(self.ticket_id(key, value).await?)),
             _ => Ok(value.clone()),
         }
+    }
+
+    /// The id of the value `given` of the list `field`: its label or its id.
+    /// A list too long for the options is searched.
+    async fn list_value(&self, field: &Value, given: &Value) -> Result<String, ToolError> {
+        let key = field["key"].as_str().unwrap_or_default();
+        let listed = pick(key, &field["values"], given);
+        let (true, Err(_), Some(text)) = (
+            field["searchable"] == true,
+            &listed,
+            given.as_str().map(str::trim),
+        ) else {
+            return listed;
+        };
+        // Whether it is a value of the field is the API's answer.
+        if is_id(text) {
+            return Ok(text.to_owned());
+        }
+        let found = self
+            .api
+            .get(&format!(
+                "/projects/{}/fields/{}/values{}",
+                self.project,
+                field["fieldId"].as_str().unwrap_or_default(),
+                query(&[("search", text)])
+            ))
+            .await?;
+        if items(&found).is_empty() {
+            return Err(ToolError::arguments(format!(
+                "`{key}` has no value `{}`, nor one that holds it",
+                cut(text, NAME_CHARS)
+            )));
+        }
+        pick(key, &found, given)
     }
 
     /// The id of the member (or group, `kind`) `who` names: an id, `me`

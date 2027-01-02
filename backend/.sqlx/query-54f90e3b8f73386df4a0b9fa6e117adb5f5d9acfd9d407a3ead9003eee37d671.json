@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE data_import\n        SET state = 'mapping', done_count = $2, total_count = $2, locked_by = NULL, locked_until = NULL,\n            version = version + 1\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54f90e3b8f73386df4a0b9fa6e117adb5f5d9acfd9d407a3ead9003eee37d671"
+}

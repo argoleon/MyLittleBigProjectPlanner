@@ -1,54 +1,179 @@
 :host {
-  display: block;
-  overflow-x: auto;
-  border-radius: var(--mat-sys-corner-small);
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+}
 
-  &:focus-visible {
-    outline: 2px solid var(--mat-sys-primary);
-    outline-offset: 2px;
-  }
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.space {
+  flex: 1;
+}
+
+.help {
+  margin: 0;
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-body-small);
+}
+
+.scroller {
+  overflow: auto;
+  max-height: 70vh;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-small);
+}
+
+.canvas {
+  position: relative;
+  min-width: 100%;
+
+  // A drag selects no text.
+  user-select: none;
 }
 
 svg {
-  display: block;
-  max-width: none;
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
 }
 
 .node {
-  rx: var(--mat-sys-corner-medium);
-  fill: var(--app-status-todo-container);
-  stroke: var(--mat-sys-outline-variant);
+  position: absolute;
+
+  &.dragged {
+    z-index: 1;
+  }
 }
 
-.node-label {
-  fill: var(--app-status-todo-on);
+.status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--app-space-1);
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0 var(--app-space-3);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+  background: var(--app-status-todo-container);
+  color: var(--app-status-todo-on);
   font: var(--mat-sys-body-medium);
-}
+  cursor: grab;
 
-[data-category='progress'] {
-  .node {
-    fill: var(--app-status-progress-container);
-  }
+  // The finger moves the status, not the page.
+  touch-action: none;
 
-  .node-label {
-    fill: var(--app-status-progress-on);
+  &:hover {
+    border-color: var(--mat-sys-outline);
   }
 }
 
-[data-category='done'] {
-  .node {
-    fill: var(--app-status-done-container);
-  }
+.label,
+.transition {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
-  .node-label {
-    fill: var(--app-status-done-on);
-  }
+.mark {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  font-size: 16px;
+}
+
+[data-category='progress'] .status {
+  background: var(--app-status-progress-container);
+  color: var(--app-status-progress-on);
+}
+
+[data-category='done'] .status {
+  background: var(--app-status-done-container);
+  color: var(--app-status-done-on);
 }
 
 // Reached only from any status, or not at all.
-.apart .node {
-  stroke: var(--mat-sys-outline);
-  stroke-dasharray: 6 4;
+.apart .status {
+  border: 1px dashed var(--mat-sys-outline);
+}
+
+.wrong .status {
+  border: 2px solid var(--mat-sys-error);
+}
+
+.target .status {
+  outline: 2px solid var(--mat-sys-primary);
+}
+
+.dragged .status {
+  box-shadow: var(--mat-sys-level3);
+  cursor: grabbing;
+}
+
+// Where a transition is drawn from.
+.handle {
+  position: absolute;
+  top: 50%;
+  right: -8px;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 2px solid var(--mat-sys-primary);
+  border-radius: var(--app-corner-round);
+  background: var(--mat-sys-surface);
+  opacity: 0;
+  cursor: crosshair;
+  touch-action: none;
+  transform: translateY(-50%);
+
+  // No hover with a finger.
+  @media (hover: none) {
+    opacity: 1;
+  }
+}
+
+.node:hover .handle,
+.node:focus-within .handle {
+  opacity: 1;
+}
+
+.transition {
+  position: absolute;
+  max-width: 116px;
+  height: 24px;
+  padding: 0 var(--app-space-1);
+  border: none;
+  border-radius: var(--mat-sys-corner-extra-small);
+  background: var(--mat-sys-surface);
+  color: var(--mat-sys-on-surface-variant);
+  font: var(--mat-sys-label-small);
+  cursor: pointer;
+  transform: translate(-50%, -50%);
+
+  &.any {
+    transform: translateY(-50%);
+  }
+
+  &:hover {
+    background: var(--mat-sys-surface-container-high);
+    color: var(--mat-sys-on-surface);
+  }
+
+  &.wrong {
+    color: var(--mat-sys-error);
+  }
+}
+
+.status:focus-visible,
+.transition:focus-visible {
+  outline: 2px solid var(--mat-sys-primary);
+  outline-offset: 2px;
 }
 
 .edge {
@@ -59,13 +184,17 @@ svg {
   &.any {
     stroke-dasharray: 4 3;
   }
+
+  &.wrong {
+    stroke: var(--mat-sys-error);
+  }
+
+  &.linking {
+    stroke: var(--mat-sys-primary);
+    stroke-width: 2;
+  }
 }
 
 .arrow-head {
   fill: var(--mat-sys-outline);
-}
-
-.edge-label {
-  fill: var(--mat-sys-on-surface-variant);
-  font: var(--mat-sys-label-small);
 }

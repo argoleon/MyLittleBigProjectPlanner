@@ -1,0 +1,213 @@
+<p class="hint">{{ (detail().import.previousId ? 'imports.mapping.introAgain' : 'imports.mapping.intro') | transloco }}</p>
+@if (configs.error() ?? members.error(); as error) {
+  <ui-error-state [error]="error" [headingLevel]="3" (retry)="configs.reload(); members.reload()" />
+} @else if (!configs.hasValue() || !members.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else {
+  <mat-form-field appearance="outline" class="config">
+    <mat-label>{{ 'imports.mapping.config' | transloco }}</mat-label>
+    <mat-select [value]="configId()" (selectionChange)="pickConfig($event.value)">
+      @for (choice of configs.value(); track choice.id) {
+        <mat-option [value]="choice.id">{{ choice.nameTranslations | translated }}</mat-option>
+      }
+    </mat-select>
+    <mat-hint>{{ 'imports.mapping.configHint' | transloco }}</mat-hint>
+  </mat-form-field>
+
+  @if (choices.error(); as error) {
+    <ui-error-state [error]="error" [headingLevel]="3" (retry)="choices.reload()" />
+  } @else {
+    @if (choices.value(); as choices) {
+      @if (form(); as form) {
+        <form [formGroup]="form" (ngSubmit)="save(form)" novalidate>
+          @if (detail().import.previousId) {
+            <section class="part" aria-labelledby="import-conflicts">
+              <h3 class="part-title" id="import-conflicts">{{ 'imports.conflicts.title' | transloco }}</h3>
+              <p class="hint" id="import-conflicts-hint">{{ 'imports.conflicts.hint' | transloco }}</p>
+              <mat-radio-group
+                class="rules"
+                aria-labelledby="import-conflicts"
+                aria-describedby="import-conflicts-hint"
+                [value]="rule()"
+                (change)="rule.set($event.value)"
+              >
+                @for (choice of rules; track choice) {
+                  <mat-radio-button [value]="choice">
+                    {{ 'imports.conflicts.rule.' + choice | transloco }}
+                    <span class="secondary">{{ 'imports.conflicts.ruleHint.' + choice | transloco }}</span>
+                  </mat-radio-button>
+                }
+              </mat-radio-group>
+            </section>
+          }
+
+          <section class="part" aria-labelledby="import-projects">
+            <h3 class="part-title" id="import-projects">{{ 'imports.mapping.projects' | transloco }}</h3>
+            <p class="hint">{{
+              (detail().import.previousId ? 'imports.mapping.projectsHintAgain' : 'imports.mapping.projectsHint') | transloco
+            }}</p>
+            @for (project of detail().import.projects; track project.id) {
+              @let target = form.controls.projects.controls[project.id];
+              <div class="group row" role="group" [attr.aria-label]="project.name" [formGroup]="target">
+                <span class="from">{{ project.name }} ({{ project.key }})</span>
+                <div class="target">
+                  @if (!project.since) {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'imports.mapping.target' | transloco }}</mat-label>
+                      <mat-select formControlName="mode" (selectionChange)="switchMode(target)">
+                        <mat-option value="new">{{ 'imports.mapping.newProject' | transloco }}</mat-option>
+                        <mat-option value="existing" [disabled]="choices.projects.length === 0">{{
+                          'imports.mapping.existingProject' | transloco
+                        }}</mat-option>
+                      </mat-select>
+                    </mat-form-field>
+                  }
+                  @if (target.controls.mode.value === 'new') {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'imports.mapping.projectKey' | transloco }}</mat-label>
+                      <input matInput formControlName="key" autocapitalize="characters" spellcheck="false" required />
+                      <mat-error>{{ (target.controls.key.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+                    </mat-form-field>
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'imports.mapping.projectName' | transloco }}</mat-label>
+                      <input matInput formControlName="name" required />
+                      <mat-error>{{ (target.controls.name.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+                    </mat-form-field>
+                  } @else {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'imports.mapping.project' | transloco }}</mat-label>
+                      <mat-select formControlName="projectId" required>
+                        @for (existing of projectsFor(project, choices.projects); track existing.id) {
+                          <mat-option [value]="existing.id">{{ existing.name }} ({{ existing.key }})</mat-option>
+                        }
+                      </mat-select>
+                      <mat-error>{{ (target.controls.projectId.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+                    </mat-form-field>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+
+          <section class="part" aria-labelledby="import-types">
+            <h3 class="part-title" id="import-types">{{ 'imports.mapping.types' | transloco }}</h3>
+            <p class="hint">{{ 'imports.mapping.typesHint' | transloco }}</p>
+            @for (from of detail().catalog.types; track from.id) {
+              @let group = form.controls.types.controls[from.id];
+              <div class="group" role="group" [attr.aria-label]="from.name" [formGroup]="group">
+                <div class="row">
+                  <span class="from">
+                    {{ from.name }}
+                    @if (from.isSubtask) {
+                      <span class="secondary">{{ 'imports.mapping.subtask' | transloco }}</span>
+                    }
+                  </span>
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ 'imports.mapping.typeOf' | transloco: { name: from.name } }}</mat-label>
+                    <mat-select formControlName="typeId" required (selectionChange)="changeType(form, from.id, $event.value)">
+                      @for (option of choices.proposal.types; track option.id) {
+                        <mat-option [value]="option.id">{{ option.labelTranslations | translated }}</mat-option>
+                      }
+                    </mat-select>
+                    <mat-error>{{ (group.controls.typeId.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+                  </mat-form-field>
+                </div>
+                <div class="rows" formGroupName="statuses">
+                  @for (status of from.statuses; track status.id) {
+                    @let control = group.controls.statuses.controls[status.id];
+                    <div class="row">
+                      <span class="from">{{ status.name }}</span>
+                      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                        <mat-label>{{ 'imports.mapping.statusOf' | transloco: { name: status.name } }}</mat-label>
+                        <mat-select [formControl]="control" required>
+                          @for (option of statusesOf(group.controls.typeId.value); track option.id) {
+                            <mat-option [value]="option.id">{{ option.labelTranslations | translated }}</mat-option>
+                          }
+                        </mat-select>
+                        <mat-error>{{ (control.getError('api') ?? 'errors.field.required') | transloco }}</mat-error>
+                      </mat-form-field>
+                    </div>
+                  }
+                </div>
+              </div>
+            }
+          </section>
+
+          @if (detail().catalog.fields.length > 0) {
+            <section class="part" aria-labelledby="import-fields">
+              <h3 class="part-title" id="import-fields">{{ 'imports.mapping.fields' | transloco }}</h3>
+              <p class="hint">{{ 'imports.mapping.fieldsHint' | transloco }}</p>
+              <div class="rows">
+                @for (field of detail().catalog.fields; track field.id) {
+                  @let control = form.controls.fields.controls[field.id];
+                  <div class="row">
+                    <span class="from">
+                      {{ field.name }}
+                      @if (!field.kind) {
+                        <span class="secondary">{{ 'imports.mapping.unsupported' | transloco }}</span>
+                      }
+                    </span>
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'imports.mapping.fieldOf' | transloco: { name: field.name } }}</mat-label>
+                      <mat-select [formControl]="control">
+                        <mat-option value="ignore">{{ 'imports.mapping.ignore' | transloco }}</mat-option>
+                        @if (field.canCreate) {
+                          <mat-option value="create">{{ 'imports.mapping.create' | transloco }}</mat-option>
+                        }
+                        @if (canBeStart(field)) {
+                          <mat-option value="start_date">{{ 'imports.mapping.startDate' | transloco }}</mat-option>
+                        }
+                        @for (option of targetsOf(field); track option.id) {
+                          <mat-option [value]="'map:' + option.id">{{ option.labelTranslations | translated }}</mat-option>
+                        }
+                      </mat-select>
+                      <mat-error>{{ (control.getError('api') ?? 'errors.field.invalid') | transloco }}</mat-error>
+                    </mat-form-field>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          @if (detail().catalog.priorities.length > 0) {
+            <section class="part" aria-labelledby="import-priorities">
+              <h3 class="part-title" id="import-priorities">{{ 'imports.mapping.priorities' | transloco }}</h3>
+              <div class="rows">
+                @for (name of detail().catalog.priorities; track name) {
+                  <div class="row">
+                    <span class="from">{{ name }}</span>
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'imports.mapping.priorityOf' | transloco: { name } }}</mat-label>
+                      <mat-select [formControl]="form.controls.priorities.controls[name]">
+                        @for (priority of priorities; track priority) {
+                          <mat-option [value]="priority">{{ 'priority.' + priority | transloco }}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          @if (detail().catalog.people.length > 0) {
+            <section class="part" aria-labelledby="import-people">
+              <h3 class="part-title" id="import-people">{{ 'imports.people.title' | transloco }}</h3>
+              <p class="hint">{{ 'imports.people.hint' | transloco }}</p>
+              <app-import-people [people]="detail().catalog.people" [members]="members.value()" [(mapping)]="people" />
+            </section>
+          }
+
+          <div class="actions">
+            <button matButton="filled" type="submit" [disabled]="saving()">{{ 'imports.mapping.check' | transloco }}</button>
+          </div>
+          @if (errorKey(); as key) {
+            <p class="message error" role="alert">{{ key | transloco }}</p>
+          }
+        </form>
+      }
+    } @else {
+      <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+    }
+  }
+}

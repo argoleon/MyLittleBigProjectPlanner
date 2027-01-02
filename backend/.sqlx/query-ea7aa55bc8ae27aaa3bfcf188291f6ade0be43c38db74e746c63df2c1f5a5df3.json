@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO data_import (id, tenant_id, connection_id, system, site, requested_by)\n        VALUES ($1, app_current_tenant(), $2, $3, $4, $5)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ea7aa55bc8ae27aaa3bfcf188291f6ade0be43c38db74e746c63df2c1f5a5df3"
+}

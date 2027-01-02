@@ -1,5 +1,5 @@
 import { CdkDrag, CdkDragDrop, CdkDragHandle, CdkDropList } from '@angular/cdk/drag-drop';
-import { Component, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, effect, inject, input, output, resource, signal, untracked, viewChild } from '@angular/core';
 import { FormArray, FormControl, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
 import { MatButtonModule } from '@angular/material/button';
 import { MatDialog } from '@angular/material/dialog';
@@ -19,14 +19,17 @@ import {
   FieldOptionsInput,
   FieldRule,
   FieldUnit,
+  FormulaPreviewRequest,
   IssueType,
   LANGUAGES,
   LANGUAGE_NAMES,
+  LocalNumberPipe,
   TranslatableInput,
   TranslatedPipe,
   Workflow,
   createField,
   deleteField,
+  listExternalSources,
   translationsForm,
   translationsValue,
   updateField,
@@ -39,12 +42,15 @@ import {
   MAX_DECIMALS,
   SHORT_TEXT_MAX,
   UNITS,
+  canBeSourced,
   hasValues,
   kindIcon,
   rulesFor,
 } from './fields';
 import { ValueForm, moveValue, removeValue, valueForm, valuesForm, valuesInput } from './field-values';
 import { placeApiErrors } from './form-errors';
+import { FormulaEditor } from './formula-editor';
+import { FORMULA_MAX, canCalculate } from './formulas';
 import { RulesGrid } from './rules-grid';
 
 /** A key: a lowercase letter, then lowercase letters, digits or underscores. */
@@ -63,6 +69,8 @@ const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
     CdkDrag,
     CdkDragHandle,
     CdkDropList,
+    FormulaEditor,
+    LocalNumberPipe,
     MatButtonModule,
     MatFormFieldModule,
     MatIconModule,
@@ -86,6 +94,8 @@ export class FieldEditor {
   readonly configId = input.required<string>();
   /** The field changed, or null for a new one. */
   readonly field = input.required<ConfigField | null>();
+  /** Every field of the configuration: a formula reads the others. */
+  readonly fields = input.required<readonly ConfigField[]>();
   /** Every type of the configuration, in their order. */
   readonly types = input.required<readonly IssueType[]>();
   readonly workflows = input.required<readonly Workflow[]>();
@@ -112,6 +122,10 @@ export class FieldEditor {
     unit: new FormControl<FieldUnit | null>(null),
     multiple: new FormControl(false, { nonNullable: true }),
     values: new FormArray<ValueForm>([]),
+    sourced: new FormControl(false, { nonNullable: true }),
+    sourceId: new FormControl<string | null>(null, [Validators.required]),
+    calculated: new FormControl(false, { nonNullable: true }),
+    formula: new FormControl('', { nonNullable: true, validators: [Validators.maxLength(FORMULA_MAX)] }),
     allTypes: new FormControl(false, { nonNullable: true }),
     issueTypeIds: new FormControl<string[]>([], { nonNullable: true }),
   });
@@ -122,6 +136,20 @@ export class FieldEditor {
   protected readonly isSystem = computed(() => this.field()?.isSystem ?? false);
   protected readonly withValues = computed(() => hasValues(this.kind()));
   protected readonly cascading = computed(() => this.kind() === 'cascading_select');
+  protected readonly sourceable = computed(() => canBeSourced(this.kind()) && !this.isSystem());
+  private readonly sourcedOn = signal(false);
+  /** An external source gives its values. */
+  protected readonly sourced = computed(() => this.sourceable() && this.sourcedOn());
+  protected readonly sources = resource({
+    params: () => this.sourced() || undefined,
+    loader: async () => (await this.api.invoke(listExternalSources)).items,
+  });
+  protected readonly calculable = computed(() => canCalculate(this.kind()) && !this.isSystem());
+  private readonly calculatedOn = signal(false);
+  protected readonly calculated = computed(() => this.calculable() && this.calculatedOn());
+  /** What a formula may read: every field but itself. */
+  protected readonly readable = computed(() => this.fields().filter((f) => f.id !== this.field()?.id));
+  private readonly formulaEditor = viewChild(FormulaEditor);
   protected readonly saving = signal(false);
   protected readonly errorKey = signal<string | null>(null);
   private idempotencyKey = crypto.randomUUID();
@@ -131,7 +159,13 @@ export class FieldEditor {
       this.kind.set(kind);
       // A list starts with one value to fill in.
       if (hasValues(kind) && this.form.controls.values.length === 0) this.addValue(this.form.controls.values);
+      this.adaptSource();
     });
+    this.form.controls.sourced.valueChanges.subscribe((sourced) => {
+      this.sourcedOn.set(sourced);
+      this.adaptSource();
+    });
+    this.form.controls.calculated.valueChanges.subscribe((calculated) => this.calculatedOn.set(calculated));
     const applicability = () =>
       this.applicability.set({
         allTypes: this.form.controls.allTypes.value,
@@ -144,6 +178,15 @@ export class FieldEditor {
       const field = this.field();
       untracked(() => this.reset(field));
     });
+  }
+
+  /** Values are entered here, or given by the source: the other is neither checked nor sent. */
+  private adaptSource(): void {
+    const { values, sourceId } = this.form.controls;
+    if (this.sourced() || this.isSystem()) values.disable({ emitEvent: false });
+    else values.enable({ emitEvent: false });
+    if (this.sourced() && !this.field()) sourceId.enable({ emitEvent: false });
+    else sourceId.disable({ emitEvent: false });
   }
 
   private reset(field: ConfigField | null): void {
@@ -161,6 +204,10 @@ export class FieldEditor {
         max: options?.max ?? null,
         unit: options?.unit ?? null,
         multiple: options?.multiple ?? false,
+        sourced: options?.sourceId != null,
+        sourceId: options?.sourceId ?? null,
+        calculated: options?.formula != null,
+        formula: options?.formula ?? '',
         allTypes: field?.allTypes ?? false,
         issueTypeIds: [...(field?.issueTypeIds ?? [])],
       },
@@ -168,10 +215,12 @@ export class FieldEditor {
     );
     this.form.setControl('values', valuesForm(options?.values), { emitEvent: false });
     this.kind.set(this.form.controls.kind.value);
+    this.sourcedOn.set(this.form.controls.sourced.value);
+    this.calculatedOn.set(this.form.controls.calculated.value);
     this.applicability.set({ allTypes: this.form.controls.allTypes.value, issueTypeIds: this.form.controls.issueTypeIds.value });
     this.rules.set([...(field?.rules ?? [])]);
-    // Set once: the identifier and the type; a system field keeps its labels and options too.
-    for (const name of ['key', 'kind'] as const) {
+    // Set once: the identifier, the type, whether it is calculated and its source; a system field keeps its labels and options too.
+    for (const name of ['key', 'kind', 'sourced', 'calculated'] as const) {
       if (field) this.form.controls[name].disable({ emitEvent: false });
       else this.form.controls[name].enable({ emitEvent: false });
     }
@@ -189,6 +238,7 @@ export class FieldEditor {
       if (fixed) control.disable({ emitEvent: false });
       else control.enable({ emitEvent: false });
     }
+    this.adaptSource();
   }
 
   protected addValue(values: FormArray<ValueForm>): void {
@@ -218,14 +268,17 @@ export class FieldEditor {
     const field = this.field();
     if (field?.isSystem) return this.systemOptions(field);
     const value = this.form.getRawValue();
+    const formula = this.calculated() ? { formula: value.formula } : {};
     switch (value.kind) {
       case 'short_text':
-        return value.maxLength !== null ? { maxLength: value.maxLength } : {};
+        return { ...formula, ...(value.maxLength !== null ? { maxLength: value.maxLength } : {}) };
       case 'number':
         return {
+          ...formula,
           decimals: value.decimals,
-          ...(value.min !== null ? { min: value.min } : {}),
-          ...(value.max !== null ? { max: value.max } : {}),
+          // Nothing to bound: a calculated value is what it is.
+          ...(value.min !== null && !this.calculated() ? { min: value.min } : {}),
+          ...(value.max !== null && !this.calculated() ? { max: value.max } : {}),
           ...(value.unit ? { unit: value.unit } : {}),
         };
       case 'user':
@@ -233,10 +286,18 @@ export class FieldEditor {
       case 'single_select':
       case 'multi_select':
       case 'cascading_select':
+        if (this.sourced()) return { sourceId: value.sourceId };
         return { values: valuesInput(this.form.controls.values, value.kind === 'cascading_select') };
       default:
-        return {};
+        return formula;
     }
+  }
+
+  /** The field as it is edited, to try its formula. */
+  protected preview(): FormulaPreviewRequest {
+    const { key, kind } = this.form.getRawValue();
+    const field = this.field();
+    return { ...(field ? { fieldId: field.id } : key ? { key } : {}), kind, options: this.options() };
   }
 
   /** A system field sends back its options as they are. */
@@ -250,6 +311,10 @@ export class FieldEditor {
       this.form.markAllAsTouched();
       return;
     }
+    if (this.calculated() && !this.form.controls.formula.value.trim()) {
+      await this.formulaEditor()?.run();
+      return;
+    }
     this.saving.set(true);
     this.errorKey.set(null);
     const value = this.form.getRawValue();
@@ -259,7 +324,8 @@ export class FieldEditor {
       labelTranslations: field?.isSystem ? field.labelTranslations : translationsValue(this.form.controls.label),
       options: this.options(),
       ...applicability,
-      rules: rulesFor(this.rules(), applicability),
+      // Never entered, so never required.
+      rules: rulesFor(this.rules(), applicability).filter((r) => !this.calculated() || r.mode !== 'required'),
     };
     try {
       const saved = field
@@ -276,7 +342,10 @@ export class FieldEditor {
           });
       this.saved.emit(saved);
     } catch (error) {
-      this.errorKey.set(placeApiErrors(error, this.form.controls));
+      const { formula, sourceId } = this.form.controls;
+      this.errorKey.set(placeApiErrors(error, { ...this.form.controls, 'options.formula': formula, 'options.sourceId': sourceId }));
+      // Why, and where.
+      if (formula.hasError('api')) await this.formulaEditor()?.run();
     } finally {
       this.saving.set(false);
     }

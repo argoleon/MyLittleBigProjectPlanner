@@ -3,7 +3,7 @@
 //! label, transitions from a status or from any, workflows added, copied,
 //! followed by types and removed, the problems listed as the draft is
 //! built and publishing refused while any, who may do it, and tenant
-//! isolation.
+//! isolation; the layout of the diagram (P02-US01).
 
 #![allow(clippy::unwrap_used)]
 
@@ -476,4 +476,98 @@ async fn only_configuration_admins_of_the_tenant_edit_workflows() {
         assert_problem(status, &hidden, 404, "not_found");
     }
     assert_eq!(status_keys(&workflows(&api, a, &id).await["items"][0]).len(), 5);
+}
+
+#[tokio::test]
+async fn the_layout_of_the_diagram_is_set_published_copied_and_reset() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let t = &db.tenant_a;
+    let id = config(&api, t, "Software").await;
+    let standard = workflows(&api, t, &id).await["items"][0].clone();
+    assert_eq!(standard["statuses"][0]["layout"], Value::Null);
+    let wid = standard["id"].as_str().unwrap();
+    let (todo, doing) = (&standard["statuses"][0]["id"], &standard["statuses"][1]["id"]);
+    let path = format!("{}/workflows/{wid}/layout", base(&id));
+    let put = |body: Value, etag: &str| {
+        admin(&api, t, Method::PUT, &path)
+            .header("if-match", etag)
+            .json(&body)
+    };
+
+    let body =
+        json!({"statuses": [{"statusId": todo, "x": 40, "y": 60}, {"statusId": doing, "x": 300, "y": 0}]});
+    let (status, placed) = send(put(body.clone(), "\"1\"")).await;
+    assert_eq!(status, 200, "{placed}");
+    assert_eq!(placed["statuses"][0]["layout"], json!({"x": 40, "y": 60}));
+    assert_eq!(placed["statuses"][1]["layout"], json!({"x": 300, "y": 0}));
+    assert_eq!(placed["statuses"][2]["layout"], Value::Null);
+    assert_eq!(placed["version"], 2);
+    // In the draft, as one change.
+    let (_, drafted) = send(admin(&api, t, Method::GET, &base(&id))).await;
+    assert_eq!(drafted["draft"]["changeCount"], 1, "{drafted}");
+
+    // Refused: stale, without an ETag, a status of elsewhere, out of bounds.
+    let (status, stale) = send(put(body.clone(), "\"1\"")).await;
+    assert_problem(status, &stale, 412, "precondition_failed");
+    let (status, missing) = send(admin(&api, t, Method::PUT, &path).json(&body)).await;
+    assert_eq!(status, 428, "{missing}");
+    let wrong = json!({"statuses": [
+        {"statusId": wid, "x": 0, "y": 0},
+        {"statusId": todo, "x": -1, "y": 5001},
+        {"statusId": todo, "x": 0, "y": 0},
+    ]});
+    let (status, refused) = send(put(wrong, "*")).await;
+    assert_problem(status, &refused, 400, "validation_failed");
+    assert_eq!(
+        refused["errors"],
+        json!([
+            {"field": "statuses[0].statusId", "code": "not_found"},
+            {"field": "statuses[1].x", "code": "out_of_range"},
+            {"field": "statuses[1].y", "code": "out_of_range"},
+            {"field": "statuses[2].statusId", "code": "duplicate"},
+        ])
+    );
+    // Another tenant sees no such configuration.
+    let (status, _) = send(
+        admin(&api, &db.tenant_b, Method::PUT, &path)
+            .header("if-match", "*")
+            .json(&body),
+    )
+    .await;
+    assert_eq!(status, 404);
+
+    // Publishing keeps it, and so does a duplicate of the configuration.
+    let (status, published) =
+        send(admin(&api, t, Method::POST, &format!("{}/publish", base(&id))).header("if-match", "*")).await;
+    assert_eq!(status, 200, "{published}");
+    let list = workflows(&api, t, &id).await;
+    assert_eq!(list["stage"], "published");
+    assert_eq!(
+        list["items"][0]["statuses"][0]["layout"],
+        json!({"x": 40, "y": 60})
+    );
+    let (status, copy) = send(
+        admin(&api, t, Method::POST, &format!("{}/duplicate", base(&id)))
+            .json(&json!({"nameTranslations": {"en": "Copy"}})),
+    )
+    .await;
+    assert_eq!(status, 201, "{copy}");
+    let copied = workflows(&api, t, copy["id"].as_str().unwrap()).await;
+    assert_eq!(
+        copied["items"][0]["statuses"][1]["layout"],
+        json!({"x": 300, "y": 0})
+    );
+
+    // None: the whole diagram is computed again.
+    let (status, reset) = send(put(json!({"statuses": []}), "*")).await;
+    assert_eq!(status, 200, "{reset}");
+    assert!(
+        reset["statuses"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|s| s["layout"].is_null()),
+        "{reset}"
+    );
 }

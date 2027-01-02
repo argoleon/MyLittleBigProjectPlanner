@@ -1,0 +1,138 @@
+<div class="bar">
+  <button matButton type="button" class="new-status" (click)="addStatus.emit()">
+    <mat-icon aria-hidden="true">add</mat-icon>{{ 'config.workflows.diagram.newStatus' | transloco }}
+  </button>
+  <button matButton type="button" class="new-transition" [disabled]="workflow().statuses.length === 0" (click)="link.emit({ fromId: null, toId: null })">
+    <mat-icon aria-hidden="true">arrow_forward</mat-icon>{{ 'config.workflows.diagram.newTransition' | transloco }}
+  </button>
+  <span class="space"></span>
+  <button matButton type="button" class="undo" [disabled]="!canUndo()" disabledInteractive (click)="undoLast()">
+    <mat-icon aria-hidden="true">undo</mat-icon>{{ 'config.workflows.diagram.undo' | transloco }}
+  </button>
+  <button matButton type="button" class="reset" [disabled]="!placed()" disabledInteractive (click)="resetPlaces()">
+    <mat-icon aria-hidden="true">account_tree</mat-icon>{{ 'config.workflows.diagram.automatic' | transloco }}
+  </button>
+</div>
+<p class="help" [id]="helpId">{{ 'config.workflows.diagram.help' | transloco }}</p>
+<div #scroller class="scroller">
+  <div
+    class="canvas"
+    role="group"
+    [attr.aria-label]="'config.workflows.graph' | transloco: { name: workflow().labelTranslations | translated }"
+    [style.width.px]="drawing().width"
+    [style.height.px]="drawing().height"
+  >
+    <svg aria-hidden="true" [attr.width]="drawing().width" [attr.height]="drawing().height">
+      <defs>
+        <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M 0 0 L 10 5 L 0 10 z" class="arrow-head" />
+        </marker>
+      </defs>
+      @for (edge of drawing().transitions; track edge.transition.id) {
+        <path [attr.d]="edge.path" class="edge" [class.any]="edge.fromAny" [class.wrong]="problemOf(edge.transition.id)" marker-end="url(#arrow)" />
+      }
+      @if (linking(); as line) {
+        <path [attr.d]="line.path" class="edge linking" marker-end="url(#arrow)" />
+      }
+    </svg>
+    @for (node of drawing().statuses; track node.status.id) {
+      @let name = node.status.labelTranslations | translated;
+      @let problem = problemOf(node.status.id);
+      <div
+        class="node"
+        [attr.data-category]="node.category"
+        [class.apart]="node.apart"
+        [class.wrong]="problem"
+        [class.target]="linking()?.toId === node.status.id"
+        [class.dragged]="dragged() === node.status.id"
+        [style.left.px]="node.x"
+        [style.top.px]="node.y"
+        [style.width.px]="width"
+        [style.height.px]="height"
+      >
+        <button
+          type="button"
+          class="status"
+          [title]="name"
+          [attr.aria-label]="
+            'config.workflows.diagram.status'
+              | transloco
+                : {
+                    name,
+                    category: 'config.workflows.categories.' + node.status.category | transloco,
+                    initial: node.status.isInitial ? ('config.workflows.diagram.initial' | transloco) : '',
+                    problem: problem ? ('config.workflows.diagram.problems.' + problem | transloco) : '',
+                  }
+          "
+          [attr.aria-describedby]="helpId"
+          [matMenuTriggerFor]="statusMenu"
+          [matMenuTriggerData]="{ status: node.status }"
+          (pointerdown)="startMove($event, node)"
+          (keydown)="moveWithKeys($event, node)"
+          (blur)="commit()"
+        >
+          @if (node.status.isInitial) {
+            <mat-icon class="mark" aria-hidden="true">play_arrow</mat-icon>
+          }
+          <span class="label">{{ name }}</span>
+          @if (problem) {
+            <mat-icon class="mark" aria-hidden="true">error</mat-icon>
+          }
+        </button>
+        <!-- With the keyboard: "Add a transition from here", in the menu of the status. -->
+        <span class="handle" aria-hidden="true" [title]="'config.workflows.diagram.drag' | transloco" (pointerdown)="startLink($event, node)"></span>
+      </div>
+    }
+    @for (edge of drawing().transitions; track edge.transition.id) {
+      @let name = edge.transition.nameTranslations | translated;
+      @let problem = problemOf(edge.transition.id);
+      <button
+        type="button"
+        class="transition"
+        [class.any]="edge.fromAny"
+        [class.wrong]="problem"
+        [style.left.px]="edge.labelX"
+        [style.top.px]="edge.labelY"
+        [title]="name"
+        [attr.aria-label]="
+          'config.workflows.diagram.transition'
+            | transloco
+              : {
+                  name,
+                  from: edge.transition.fromId ? labelOf(edge.transition.fromId) : ('config.workflows.transition.any' | transloco),
+                  to: labelOf(edge.transition.toId),
+                  problem: problem ? ('config.workflows.diagram.problems.' + problem | transloco) : '',
+                }
+        "
+        [matMenuTriggerFor]="transitionMenu"
+        [matMenuTriggerData]="{ transition: edge.transition }"
+      >
+        {{ name }}
+      </button>
+    }
+  </div>
+</div>
+
+<mat-menu #statusMenu="matMenu">
+  <ng-template matMenuContent let-status="status">
+    <button mat-menu-item type="button" class="menu-edit" (click)="editStatus.emit(status)">
+      <mat-icon aria-hidden="true">edit</mat-icon>{{ 'config.workflows.diagram.editStatus' | transloco }}
+    </button>
+    <button mat-menu-item type="button" class="menu-link" (click)="link.emit({ fromId: status.id, toId: null })">
+      <mat-icon aria-hidden="true">arrow_forward</mat-icon>{{ 'config.workflows.diagram.linkFrom' | transloco }}
+    </button>
+    <button mat-menu-item type="button" class="menu-remove" (click)="removeStatus.emit(status)">
+      <mat-icon aria-hidden="true">delete</mat-icon>{{ 'config.workflows.diagram.removeStatus' | transloco }}
+    </button>
+  </ng-template>
+</mat-menu>
+<mat-menu #transitionMenu="matMenu">
+  <ng-template matMenuContent let-transition="transition">
+    <button mat-menu-item type="button" class="menu-edit" (click)="editTransition.emit(transition)">
+      <mat-icon aria-hidden="true">edit</mat-icon>{{ 'config.workflows.diagram.editTransition' | transloco }}
+    </button>
+    <button mat-menu-item type="button" class="menu-remove" (click)="removeTransition.emit(transition)">
+      <mat-icon aria-hidden="true">delete</mat-icon>{{ 'config.workflows.diagram.removeTransition' | transloco }}
+    </button>
+  </ng-template>
+</mat-menu>

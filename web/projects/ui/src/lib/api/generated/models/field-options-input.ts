@@ -14,6 +14,13 @@ export interface FieldOptionsInput {
    * Number: decimals allowed, 0 to 4 (0 by default).
    */
   decimals?: (number | null);
+
+  /**
+   * Number, short text, date, checkbox: the formula that calculates the
+   * field, 1,000 characters at most. Given when the field is added, or
+   * never: afterwards it only changes.
+   */
+  formula?: (string | null);
   max?: (number | null);
 
   /**
@@ -26,6 +33,12 @@ export interface FieldOptionsInput {
    * User: several users.
    */
   multiple?: (boolean | null);
+
+  /**
+   * Single and multi select, instead of `values`: the source that gives
+   * them. Given when the field is added, or never: it stays the same.
+   */
+  sourceId?: (string | null);
   unit?: (FieldUnit | null);
 
   /**

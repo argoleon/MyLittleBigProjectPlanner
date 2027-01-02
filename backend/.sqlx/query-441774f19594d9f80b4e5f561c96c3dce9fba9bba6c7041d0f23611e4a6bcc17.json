@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (SELECT 1 FROM automation_run\n                       WHERE config_id = $1 AND item_id = $2 AND run_of = $3 AND issue_id = $4) AS \"ran!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ran!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "441774f19594d9f80b4e5f561c96c3dce9fba9bba6c7041d0f23611e4a6bcc17"
+}

@@ -123,6 +123,8 @@ services:
       TENANT_BASE_DOMAIN: ${TENANT_BASE_DOMAIN:-}
       # Encrypts the secrets stored in the database (TOTP, OIDC clients).
       DATA_ENCRYPTION_KEY_FILE: /run/secrets/data_encryption_key
+      # Sources of imports on the internal network: refused by default.
+      IMPORT_ALLOW_PRIVATE_ADDRESSES: ${IMPORT_ALLOW_PRIVATE_ADDRESSES:-false}
       # Sessions and rate limits use Valkey (VALKEY_URL_FILE above).
       # Links of emails and of attachments; multi-tenant mode needs
       # https://{tenant}.<domain>.
@@ -172,6 +174,7 @@ services:
     environment:
       <<: [*rust-logs, *shared-services]
       WORKER_POLL_INTERVAL_MS: ${WORKER_POLL_INTERVAL_MS:-1000}
+      AUTOMATION_RUNS_PER_HOUR: ${AUTOMATION_RUNS_PER_HOUR:-2000}
       DATABASE_URL_FILE: /run/secrets/database_url
       SMTP_URL_FILE: /run/secrets/smtp_url
       MAIL_FROM: ${MAIL_FROM:-My Little Big Project Planner <noreply@${MLBPP_DOMAIN}>}
@@ -183,7 +186,11 @@ services:
       CLAMAV_ADDR: clamav:3310
       # Links of notification emails, as the api has them.
       PUBLIC_URL: ${PUBLIC_URL:-https://${MLBPP_DOMAIN}${MLBPP_PUBLIC_PORT:-}}
-    secrets: [database_url, valkey_url, smtp_url, s3_access_key, s3_secret_key]
+      # Tokens of the sources of imports, encrypted by the api.
+      DATA_ENCRYPTION_KEY_FILE: /run/secrets/data_encryption_key
+      # Sources of imports on the internal network: refused by default.
+      IMPORT_ALLOW_PRIVATE_ADDRESSES: ${IMPORT_ALLOW_PRIVATE_ADDRESSES:-false}
+    secrets: [database_url, valkey_url, smtp_url, data_encryption_key, s3_access_key, s3_secret_key]
     # The observability profile's collector is on the edge network.
     networks: [backend, edge]
     depends_on:

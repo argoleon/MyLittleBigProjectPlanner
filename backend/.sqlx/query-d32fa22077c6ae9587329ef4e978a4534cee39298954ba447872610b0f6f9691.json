@@ -1,0 +1,203 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT c.id, c.issue_id, c.author_id, app_member_name(c.author_id) AS \"author_name?\",\n               c.external_author, c.anonymous_requester_id, r.email AS \"anonymous_requester_email?\", c.visibility, c.source, c.content,\n               c.content_html, c.mentions, c.edited_at, c.deleted_at, c.created_at, c.version\n        FROM comment c LEFT JOIN anonymous_requester r ON r.id = c.anonymous_requester_id\n        WHERE c.id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "issue_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "author_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "author_name?",
+        "type_info": "Text",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "external_author",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "external_author"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "anonymous_requester_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "anonymous_requester_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "anonymous_requester_email?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "anonymous_requester",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "visibility",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "visibility"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "source",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "content",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "content"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "content_html",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "content_html"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "mentions",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "mentions"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "edited_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "edited_at"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "deleted_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "deleted_at"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "comment",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      null,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "d32fa22077c6ae9587329ef4e978a4534cee39298954ba447872610b0f6f9691"
+}

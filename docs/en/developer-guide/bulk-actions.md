@@ -11,7 +11,7 @@ Several tickets modified, moved through their workflow or moved to another proje
 - A member has at most 5 background actions running at once: beyond, `429 too_many_requests` with `Retry-After`.
 - Both answers carry `Location: /api/v1/bulk-actions/{id}`.
 
-Each ticket is checked on its own, as its own edit, transition or move would be (sight, `edit` permission, archived project, version lock, workflow, field rules). A refused ticket is reported with a stable `reason` and never undoes the others. Each change is written to the ticket's history with the origin of the request: `interface` for a session, `api` for a token (`bulk_action.origin`).
+Each ticket is checked on its own, as its own edit, transition or move would be (sight, `edit` permission, archived project, version lock, workflow, field rules). A refused ticket is reported with a stable `reason` and never undoes the others. For a transition whose condition is not met, `conditions` names what is missing, kept in both languages (`bulk_action_item.conditions`). Each change is written to the ticket's history with the origin of the request: `interface` for a session, `api` for a token (`bulk_action.origin`).
 
 Tokens need the `tickets:write` scope; service accounts can run bulk actions too.
 

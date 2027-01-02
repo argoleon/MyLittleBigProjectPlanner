@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE data_import_item i SET depth = d.depth\n        FROM unnest($1::uuid[], $2::int[]) AS d (id, depth)\n        WHERE i.id = d.id AND i.depth <> d.depth\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int4Array"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54bbac1b301dd514493388bd6670fc32b97de6f218ab759273e579046911f7d0"
+}

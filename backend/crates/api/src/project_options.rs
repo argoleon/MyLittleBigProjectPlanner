@@ -9,10 +9,11 @@
 //! that writes queries and reads tickets needs the names the language and
 //! the tickets use.
 
+use std::collections::BTreeSet;
+
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use domain::permissions::Permission;
-use domain::transitions::allowed;
 use infra::fields::Field;
 use infra::uuid::Uuid;
 use infra::workflows::Workflow;
@@ -23,8 +24,7 @@ use crate::config_fields::{KindView, RuleView};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
 use crate::issue_transitions::actor;
 use crate::issues::{
-    Content, FormValueView, ProjectView, StatusView, TAG, TypeView, offered_values, project_of_key,
-    project_view,
+    Content, FormValueView, ProjectView, StatusView, TAG, TypeView, form_values, project_of_key, project_view,
 };
 use crate::nodes::ensure_changeable;
 use crate::permissions;
@@ -55,7 +55,8 @@ pub struct OptionTransitionView {
     from_status_id: Option<Uuid>,
     to_status_id: Uuid,
     /// The member may run it: they have `edit` on the project, which is not
-    /// archived, and meet its role or group condition.
+    /// archived, and their roles and groups meet its condition; what it asks
+    /// of the ticket may still refuse it.
     allowed: bool,
 }
 
@@ -94,9 +95,15 @@ pub struct OptionFieldView {
     unit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     multiple: Option<bool>,
+    /// Calculated from the other values of the ticket: read, never entered.
+    calculated: bool,
     /// The active values to pick from, for a list field.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<FormValueView>>,
+    /// `values` only holds the first ones: the others are found by searching
+    /// (`searchFieldValues`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    searchable: Option<bool>,
 }
 
 /// What the tickets of a project can be.
@@ -112,6 +119,7 @@ pub struct OptionsView {
 }
 
 fn field_view(language: &Language, field: &Field) -> OptionFieldView {
+    let (values, searchable) = form_values(language, &field.options, &BTreeSet::new());
     OptionFieldView {
         field_id: field.item_id,
         key: field.key.clone(),
@@ -122,11 +130,9 @@ fn field_view(language: &Language, field: &Field) -> OptionFieldView {
         rules: field.rules.iter().map(RuleView::of).collect(),
         unit: field.options.unit.map(|u| u.as_str().to_owned()),
         multiple: field.options.multiple,
-        values: field
-            .options
-            .values
-            .as_deref()
-            .map(|values| offered_values(language, values, |v| v.active)),
+        calculated: field.options.is_calculated(),
+        values,
+        searchable,
     }
 }
 
@@ -161,9 +167,9 @@ pub async fn read(
 ) -> Result<Response, Problem> {
     let project = project_of_key(&state, &mut tx, &key).await?;
     let content = Content::of(&mut tx, project.id).await?;
-    let (actor, admin) = actor(&state, &mut tx, project.id).await?;
+    let actor = actor(&state, &mut tx, project.id).await?;
     let may_edit = ensure_changeable(&project).is_ok()
-        && (admin
+        && (actor.admin
             || permissions::effective(&state, &mut tx, Some(project.id))
                 .await?
                 .contains(Permission::Edit));
@@ -195,7 +201,7 @@ pub async fn read(
                 name: language.label(&t.name_translations),
                 from_status_id: t.from_status_id,
                 to_status_id: t.to_status_id,
-                allowed: may_edit && (admin || allowed(&t.rules.condition, &actor)),
+                allowed: may_edit && t.rules.condition.possible(&actor),
             })
             .collect(),
     };

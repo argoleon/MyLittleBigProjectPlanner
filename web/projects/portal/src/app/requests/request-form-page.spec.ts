@@ -29,6 +29,7 @@ const INCIDENT: PortalRequestType = {
       field: {
         fieldId: 'f-app',
         key: 'application',
+        calculated: false,
         kind: 'single_select',
         mode: 'visible',
         label: 'Application',
@@ -40,8 +41,8 @@ const INCIDENT: PortalRequestType = {
       label: 'Application concerned',
       required: true,
     },
-    { field: { fieldId: 'f-room', key: 'room', kind: 'short_text', mode: 'required', label: 'Room' }, help: 'Building and floor.', required: false },
-    { field: { fieldId: 'f-blocked', key: 'blocked', kind: 'checkbox', mode: 'visible', label: 'I am blocked' }, required: false },
+    { field: { calculated: false, fieldId: 'f-room', key: 'room', kind: 'short_text', mode: 'required', label: 'Room' }, help: 'Building and floor.', required: false },
+    { field: { calculated: false, fieldId: 'f-blocked', key: 'blocked', kind: 'checkbox', mode: 'visible', label: 'I am blocked' }, required: false },
     { builtin: 'description', required: false },
   ],
 };
@@ -303,7 +304,7 @@ describe('RequestFormPage', () => {
 
 describe('formFieldOf', () => {
   it('lets the request type name the field and require it', () => {
-    const field = { fieldId: 'f', key: 'k', kind: 'short_text' as const, mode: 'required' as const, label: 'Room' };
+    const field = { calculated: false, fieldId: 'f', key: 'k', kind: 'short_text' as const, mode: 'required' as const, label: 'Room' };
     expect(formFieldOf({ field, required: false })).toEqual({ ...field, mode: 'visible' });
     expect(formFieldOf({ field: { ...field, mode: 'visible' }, label: 'Office', required: true })).toEqual({ ...field, label: 'Office', mode: 'required' });
     expect(formFieldOf({ builtin: 'summary', required: true })).toBeNull();

@@ -155,8 +155,11 @@ pub mod reason {
     pub const VALIDATION_FAILED: &str = "validation_failed";
     /// No transition of its workflow leads to the status.
     pub const NO_TRANSITION: &str = "transition.none";
-    /// The transitions leading there are not the member's to run.
+    /// The transitions leading there are not for the roles or groups of the
+    /// member.
     pub const RESTRICTED: &str = "transition.restricted";
+    /// The ticket does not meet the condition of the transition.
+    pub const CONDITION_NOT_MET: &str = "transition.condition_not_met";
     /// A sub-task moves with its parent only.
     pub const SUBTASK_ALONE: &str = "issue.subtask_moves";
     /// Already in the target project.

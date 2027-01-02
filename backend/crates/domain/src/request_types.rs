@@ -130,6 +130,8 @@ pub struct ConfigField<'a> {
     pub id: u128,
     pub kind: Kind,
     pub is_system: bool,
+    /// Nobody enters its value: it is on no form.
+    pub is_calculated: bool,
     pub rules: Rules<'a>,
 }
 
@@ -172,7 +174,7 @@ pub fn offers(fields: &[ConfigField<'_>], issue_type: u128) -> Result<Vec<Offer>
         .collect();
     for field in fields {
         let at_creation = mode(&field.rules, issue_type, Step::Creation);
-        if at_creation == Mode::Hidden {
+        if at_creation == Mode::Hidden || field.is_calculated {
             continue;
         }
         let required = at_creation == Mode::Required;
@@ -517,6 +519,7 @@ mod tests {
             id,
             kind,
             is_system: false,
+            is_calculated: false,
             rules,
         }
     }
@@ -531,6 +534,7 @@ mod tests {
                 id: POINTS,
                 kind: Kind::Number,
                 is_system: true,
+                is_calculated: false,
                 rules: every_type(&[]),
             },
             field(
@@ -635,6 +639,17 @@ mod tests {
                 FieldRef::Custom(REQUIRED_TEXT)
             ]
         );
+    }
+
+    #[test]
+    fn a_calculated_field_is_not_offered() {
+        let mut all = fields();
+        let before = offers(&all, REQUEST);
+        all.push(ConfigField {
+            is_calculated: true,
+            ..field(999, Kind::Number, every_type(&[]))
+        });
+        assert_eq!(offers(&all, REQUEST), before);
     }
 
     #[test]

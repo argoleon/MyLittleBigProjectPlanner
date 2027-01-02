@@ -2,6 +2,8 @@
 //! ([`jobs`]) and the exports of whole organizations ([`tenant_exports`]). Cancellation is checked between batches only, so a batch that
 //! has started always finishes.
 
+pub mod external_sources;
+pub mod imports;
 pub mod jobs;
 pub mod tenant_exports;
 
@@ -72,6 +74,12 @@ pub async fn keep_partitions(pool: infra::sqlx::PgPool, token: CancellationToken
                     Ok(0) => {}
                     Ok(queued) => tracing::info!(queued, "recurring occurrences queued"),
                     Err(err) => tracing::warn!(error = %err, "recurring occurrences not queued"),
+                }
+                // Daily too: the log of the automations keeps 30 days.
+                match infra::automations::purge_log(&mut conn).await {
+                    Ok(0) => {}
+                    Ok(removed) => tracing::info!(removed, "automation runs purged"),
+                    Err(err) => tracing::warn!(error = %err, "automation runs not purged"),
                 }
                 match infra::notifications::ensure_partitions(&mut conn).await {
                     Ok(0) => {}
@@ -198,6 +206,29 @@ pub async fn count_late_tickets(pool: infra::sqlx::PgPool, token: CancellationTo
             Ok(0) => {}
             Ok(tenants) => tracing::info!(tenants, "late tickets to count"),
             Err(err) => tracing::warn!(error = %err, "late tickets not looked for"),
+        }
+        tokio::select! {
+            () = token.cancelled() => {}
+            () = tokio::time::sleep(every) => {}
+        }
+    }
+}
+
+/// How often the scheduled automations are looked for.
+pub const AUTOMATIONS_EVERY: Duration = Duration::from_secs(60);
+
+/// Queues the automation rules whose time came (`infra::automation_runs`):
+/// at start, then every `every`, until `token` is cancelled.
+pub async fn schedule_automations(pool: infra::sqlx::PgPool, token: CancellationToken, every: Duration) {
+    while !token.is_cancelled() {
+        let round = match pool.acquire().await {
+            Ok(mut conn) => infra::automation_runs::queue_due(&mut conn).await,
+            Err(err) => Err(err),
+        };
+        match round {
+            Ok(0) => {}
+            Ok(rules) => tracing::info!(rules, "scheduled automations queued"),
+            Err(err) => tracing::warn!(error = %err, "scheduled automations not looked for"),
         }
         tokio::select! {
             () = token.cancelled() => {}

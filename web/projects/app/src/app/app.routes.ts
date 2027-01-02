@@ -312,6 +312,19 @@ export const routes: Routes = [
         loadComponent: () => import('./account/account-page').then((m) => m.AccountPage),
       },
       {
+        // The import assistant: its own screens, out of the admin tabs.
+        path: 'admin/import/new',
+        title: 'imports.new',
+        canActivate: [tenantAdminGuard],
+        loadComponent: () => import('./imports/import-new-page').then((m) => m.ImportNewPage),
+      },
+      {
+        path: 'admin/import/:id',
+        title: 'imports.page',
+        canActivate: [tenantAdminGuard],
+        loadComponent: () => import('./imports/import-page').then((m) => m.ImportPage),
+      },
+      {
         // A project configuration (mockup 11): its own screen, out of the admin tabs.
         path: 'admin/configurations/:id',
         loadComponent: () => import('./configuration/config-page').then((m) => m.ConfigPage),
@@ -341,6 +354,11 @@ export const routes: Routes = [
             path: 'notifications',
             title: 'config.sections.notifications.tab',
             loadComponent: () => import('./configuration/notifications-tab').then((m) => m.NotificationsTab),
+          },
+          {
+            path: 'automations',
+            title: 'config.sections.automations.tab',
+            loadComponent: () => import('./configuration/automations-tab').then((m) => m.AutomationsTab),
           },
           {
             path: 'projects',
@@ -399,6 +417,16 @@ export const routes: Routes = [
             path: 'quotas',
             title: 'admin.tabs.quotas',
             loadComponent: () => import('./admin/quotas-tab').then((m) => m.QuotasTab),
+          },
+          {
+            path: 'import',
+            title: 'admin.tabs.import',
+            loadComponent: () => import('./imports/imports-tab').then((m) => m.ImportsTab),
+          },
+          {
+            path: 'sources',
+            title: 'admin.tabs.sources',
+            loadComponent: () => import('./sources/sources-tab').then((m) => m.SourcesTab),
           },
           {
             path: 'export',

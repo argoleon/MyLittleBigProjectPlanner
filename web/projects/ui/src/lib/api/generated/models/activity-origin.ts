@@ -5,5 +5,5 @@
 /**
  * Where a change came from.
  */
-export type ActivityOrigin = 'interface' | 'api' | 'mcp' | 'import' | 'system' | 'portal';
+export type ActivityOrigin = 'interface' | 'api' | 'mcp' | 'import' | 'system' | 'portal' | 'automation';
 

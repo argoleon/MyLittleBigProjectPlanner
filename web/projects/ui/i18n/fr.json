@@ -205,7 +205,9 @@
       "forcedOverloads": "Surcharges forcées",
       "themes": "Thèmes",
       "quotas": "Quotas",
-      "export": "Export"
+      "export": "Export",
+      "import": "Import",
+      "sources": "Sources"
     },
     "auth": {
       "policyTitle": "Politique d’authentification",
@@ -709,7 +711,24 @@
       "insecure": "Uniquement https, ou http sur 127.0.0.1 ou localhost.",
       "low_contrast": "Le contraste est insuffisant.",
       "too_dark": "La couleur est trop foncée.",
-      "too_light": "La couleur est trop claire."
+      "too_light": "La couleur est trop claire.",
+      "unexpected": "Non attendu ici.",
+      "not_a_target": "N’existe plus dans cette configuration.",
+      "incompatible": "Ce champ ne peut pas contenir ces valeurs.",
+      "cannot_create": "Ce champ ne peut pas être créé.",
+      "archived": "Ce projet est archivé.",
+      "other_configuration": "Ce projet utilise une autre configuration.",
+      "current_user": "currentUser() n’a pas de sens ici : personne n’exécute une automatisation.",
+      "invalid_query": "La requête ne peut pas être lue.",
+      "calculated": "Ce champ est calculé : il ne se saisit pas.",
+      "formula_syntax": "La formule est mal écrite à cet endroit.",
+      "unknown_function": "Cette fonction n’existe pas.",
+      "formula_arguments": "Cette fonction n’attend pas ce nombre de valeurs.",
+      "formula_type": "Ce type de valeur ne convient pas ici.",
+      "formula_unsupported_field": "Un champ de ce type se lit seulement avec isEmpty.",
+      "formula_result": "La formule ne donne pas une valeur du type du champ.",
+      "formula_cycle": "La formule dépend de son propre champ.",
+      "used_in_formula": "Une formule lit ce champ."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -785,7 +804,8 @@
     },
     "config_field": {
       "key_taken": "Un autre champ de cette configuration a déjà cet identifiant.",
-      "system": "Un champ système garde son libellé et ses options et ne peut pas être retiré : seuls ses types de ticket et ses règles changent."
+      "system": "Un champ système garde son libellé et ses options et ne peut pas être retiré : seuls ses types de ticket et ses règles changent.",
+      "used_in_formula": "Un champ calculé lit ce champ : modifiez d’abord sa formule."
     },
     "screen": {
       "exists": "Ce type, ou la configuration, a déjà un écran de ce genre.",
@@ -911,6 +931,24 @@
     "theme": {
       "name_taken": "Un autre thème porte déjà ce nom.",
       "limit_reached": "Le nombre maximal de thèmes est atteint."
+    },
+    "import": {
+      "source_unreachable": "La source est injoignable ou a mal répondu.",
+      "wrong_state": "L’import a avancé entre-temps : rechargez la page.",
+      "already_running": "Ce site est déjà en cours de réimport : terminez cet import ou abandonnez-le d’abord."
+    },
+    "transition": {
+      "condition_not_met": "Le ticket ne remplit pas la condition de cette transition."
+    },
+    "automation": {
+      "invalid": "Les automatisations du brouillon ne peuvent pas être publiées en l’état : corrigez ce que signale l’onglet Automatisations.",
+      "limit_reached": "Une configuration a au plus 50 automatisations."
+    },
+    "external_source": {
+      "name_taken": "Une autre source porte déjà ce nom.",
+      "limit_reached": "L’organisation a atteint le nombre maximal de sources.",
+      "in_use": "Un champ prend ses valeurs dans cette source : supprimez d’abord ce champ, dans la version publiée et dans le brouillon de sa configuration.",
+      "unreadable": "La source n’a pas pu être lue."
     }
   },
   "dialog": {
@@ -1411,6 +1449,9 @@
       },
       "notifications": {
         "tab": "Notifications"
+      },
+      "automations": {
+        "tab": "Automatisations"
       }
     },
     "projects": {
@@ -1453,7 +1494,8 @@
         "unreachable": "rien ne mène à ce statut",
         "duplicate_transition": "une transition répétée"
       },
-      "migrate": "Faire correspondre et migrer"
+      "migrate": "Faire correspondre et migrer",
+      "automationProblems": "Automatisations du brouillon à corriger d’abord :"
     },
     "migration": {
       "title": "Migrer les tickets",
@@ -1629,7 +1671,8 @@
         "type": "Type",
         "creation": "Création",
         "cell": "{{type}}, {{step}} : {{mode}}",
-        "empty": "Choisissez les types de ticket du champ pour définir ses règles."
+        "empty": "Choisissez les types de ticket du champ pour définir ses règles.",
+        "calculatedHint": "Cliquez une case pour passer de Masqué à Visible. Un champ calculé n’est jamais obligatoire."
       },
       "modes": {
         "hidden": "Masqué",
@@ -1642,6 +1685,60 @@
         "title": "Retirer « {{name}} » ?",
         "message": "Il quitte le brouillon avec ses règles. Une fois publié, les tickets n’affichent plus ses valeurs.",
         "confirm": "Retirer"
+      },
+      "formula": {
+        "badge": "Calculé",
+        "toggle": "Champ calculé",
+        "toggleHint": "Une formule donne sa valeur ; personne ne la saisit. Ce choix se fait à l’ajout du champ et ne change plus.",
+        "toggleFixed": "Fixé à l’ajout du champ ; il ne change pas.",
+        "label": "Formule",
+        "hint": "Par exemple due - start, ou if(priority = \"highest\", 1, 0). Ctrl+Espace propose les champs et les fonctions, Entrée essaie.",
+        "at": "(caractère {{position}})",
+        "ticket": "Essayer sur le ticket",
+        "ticketHint": "Sa clé, par exemple PLAT-12. Vide : la formule est seulement vérifiée.",
+        "try": "Essayer",
+        "result": "Sur {{ticket}} :",
+        "valid": "La formule est valide.",
+        "empty": "Vide",
+        "functions": {
+          "if": "condition, si oui, si non",
+          "isEmpty": "vrai si vide",
+          "ifEmpty": "valeur, sinon autre valeur",
+          "min": "le plus petit",
+          "max": "le plus grand",
+          "round": "arrondi, décimales",
+          "floor": "arrondi inférieur",
+          "ceil": "arrondi supérieur",
+          "abs": "valeur absolue",
+          "date": "année, mois, jour",
+          "year": "année d’une date",
+          "month": "mois d’une date",
+          "day": "jour du mois",
+          "weekday": "jour de la semaine, lundi = 1",
+          "length": "nombre de caractères",
+          "upper": "en majuscules",
+          "lower": "en minuscules",
+          "left": "texte, premiers caractères",
+          "contains": "texte, texte cherché"
+        },
+        "words": {
+          "and": "et",
+          "or": "ou",
+          "not": "non",
+          "true": "vrai",
+          "false": "faux",
+          "empty": "vide"
+        }
+      },
+      "source": {
+        "toggle": "Valeurs données par une source externe",
+        "toggleHint": "La liste suit un fichier CSV ou une adresse gérés par les administrateurs de l’organisation. Ce choix ne change plus ensuite.",
+        "toggleFixed": "Fixé à l’ajout du champ ; ce choix ne change pas.",
+        "label": "Source",
+        "option": "{{ name }} ({{ n }} valeurs)",
+        "hint": "Une valeur disparue de la source reste sur les tickets qui l’ont, marquée obsolète.",
+        "none": "Aucune source : un administrateur de l’organisation en ajoute dans Administration › Sources.",
+        "failed": "Les sources n’ont pas pu être chargées."
       }
     },
     "workflows": {
@@ -1649,9 +1746,31 @@
       "noType": "Aucun type ne le suit",
       "toFix": "À corriger avant publication",
       "add": "Nouveau workflow",
-      "readOnlyGraph": "Vue graphique en lecture seule",
       "renameOf": "Renommer {{name}}",
-      "graph": "Graphe de {{name}} ; les tableaux des statuts et des transitions ci-dessous le décrivent.",
+      "graph": "Diagramme de {{name}}",
+      "diagram": {
+        "newStatus": "Nouveau statut",
+        "newTransition": "Nouvelle transition",
+        "undo": "Annuler",
+        "automatic": "Disposition automatique",
+        "help": "Faites glisser un statut pour le déplacer, ou utilisez les flèches du clavier (Maj pour de plus grands pas). Faites glisser le point à sa droite sur un autre statut pour les relier. Sélectionnez un statut ou une transition pour les modifier ou les retirer.",
+        "drag": "Faire glisser sur un autre statut pour ajouter une transition",
+        "status": "Statut {{name}}, {{category}}{{initial}}{{problem}}",
+        "initial": ", initial",
+        "transition": "Transition {{name}}, de {{from}} vers {{to}}{{problem}}",
+        "problems": {
+          "unreachable": ", rien n’y mène",
+          "duplicate_transition": ", répète une autre transition"
+        },
+        "editStatus": "Modifier le statut",
+        "linkFrom": "Ajouter une transition depuis ce statut",
+        "removeStatus": "Retirer le statut",
+        "editTransition": "Modifier la transition",
+        "removeTransition": "Retirer la transition",
+        "placed": "Disposition enregistrée dans le brouillon.",
+        "undone": "Dernière modification annulée.",
+        "undoStale": "Cette modification ne peut plus être annulée : le workflow a changé depuis."
+      },
       "problemsTitle": "Ce workflow ne peut pas encore être publié :",
       "problems": {
         "no_status": "il n’a aucun statut.",
@@ -1778,12 +1897,138 @@
           "set": "Renseigne {{field}}",
           "clear": "Vide {{field}}",
           "comment": "Ajoute un commentaire",
-          "screen": "Affiche {{name}}"
+          "screen": "Affiche {{name}}",
+          "onlyIf": "Seulement si {{condition}}"
         },
         "screen": "Écran de transition",
         "screenLabel": "Écran affiché avant qu’elle s’exécute",
         "noScreen": "Aucun",
-        "screenHint": "Ses champs suivent les règles du statut vers lequel elle mène."
+        "screenHint": "Ses champs suivent les règles du statut vers lequel elle mène.",
+        "advanced": {
+          "combine": "Combiner d’autres conditions",
+          "clear": "Retirer toutes les conditions",
+          "hint": "La transition est proposée quand le ticket et qui la prend remplissent ces conditions. Les administrateurs de l’organisation remplissent toujours ce qui est demandé aux personnes.",
+          "inShort": "Proposée quand",
+          "mode": "Comment les conditions se combinent",
+          "modeOf": "Comment les conditions du groupe {{place}} se combinent",
+          "modes": {
+            "all": "Toutes",
+            "any": "Une au moins"
+          },
+          "group": "Groupe",
+          "removeGroup": "Retirer le groupe {{place}}",
+          "condition": "Condition {{place}}",
+          "remove": "Retirer la condition {{place}}",
+          "removeRef": "Retirer {{name}}",
+          "add": "Ajouter une condition",
+          "addGroup": "Ajouter un groupe",
+          "kinds": {
+            "field": "Valeur d’un champ",
+            "assignee": "Responsable",
+            "reporter": "Rapporteur",
+            "roles": "Rôle de qui la prend",
+            "groups": "Groupe de qui la prend",
+            "subtasks": "Statut des sous-tâches",
+            "links": "Statut des tickets liés"
+          },
+          "persons": {
+            "current_user": "Qui prend la transition",
+            "not_current_user": "Quelqu’un d’autre, ou personne",
+            "member": "Un membre",
+            "somebody": "N’importe qui",
+            "nobody": "Personne"
+          },
+          "operator": "Comparaison",
+          "operators": {
+            "is_empty": "est vide",
+            "is_not_empty": "est rempli",
+            "equals": "vaut",
+            "not_equals": "ne vaut pas",
+            "contains": "contient",
+            "not_contains": "ne contient pas",
+            "less_than": "est inférieur à",
+            "at_most": "est au plus",
+            "greater_than": "est supérieur à",
+            "at_least": "est au moins",
+            "time": {
+              "less_than": "est avant le",
+              "at_most": "est au plus tard le",
+              "greater_than": "est après le",
+              "at_least": "est au plus tôt le"
+            }
+          },
+          "notChecked": "Non coché",
+          "groupValue": "Groupe d’utilisateurs",
+          "howMany": "Combien",
+          "quantifiers": {
+            "all": "Tous",
+            "any": "Au moins un",
+            "none": "Aucun"
+          },
+          "relation": "Ce ticket",
+          "statuses": "Leur statut",
+          "missing": {
+            "conditions": "Ajoutez une condition à ce groupe, ou retirez-le.",
+            "roles": "Choisissez un rôle.",
+            "groups": "Choisissez un groupe.",
+            "member": "Choisissez un membre.",
+            "field": "Choisissez un champ.",
+            "operator": "Choisissez une comparaison.",
+            "value": "Saisissez une valeur.",
+            "statuses": "Choisissez un statut."
+          },
+          "summary": {
+            "and": " et ",
+            "or": ", ou ",
+            "orName": " ou ",
+            "roles": "qui la prend a le rôle {{names}}",
+            "groups": "qui la prend est membre du groupe {{names}}",
+            "assignee": {
+              "current_user": "il est assigné à qui la prend",
+              "not_current_user": "il n’est pas assigné à qui la prend",
+              "member": "il est assigné à {{name}}",
+              "somebody": "il est assigné",
+              "nobody": "il n’est pas assigné"
+            },
+            "reporter": {
+              "current_user": "qui la prend en est le rapporteur",
+              "not_current_user": "qui la prend n’en est pas le rapporteur",
+              "member": "{{name}} en est le rapporteur",
+              "somebody": "il a un rapporteur",
+              "nobody": "il n’a pas de rapporteur"
+            },
+            "field": {
+              "ticked": "{{name}} est coché",
+              "not_ticked": "{{name}} n’est pas coché",
+              "is_empty": "{{name}} est vide",
+              "is_not_empty": "{{name}} est rempli",
+              "equals": "{{name}} vaut {{value}}",
+              "not_equals": "{{name}} ne vaut pas {{value}}",
+              "contains": "{{name}} contient {{value}}",
+              "not_contains": "{{name}} ne contient pas {{value}}",
+              "less_than": "{{name}} est inférieur à {{value}}",
+              "at_most": "{{name}} est au plus {{value}}",
+              "greater_than": "{{name}} est supérieur à {{value}}",
+              "at_least": "{{name}} est au moins {{value}}",
+              "time": {
+                "less_than": "{{name}} est avant le {{value}}",
+                "at_most": "{{name}} est au plus tard le {{value}}",
+                "greater_than": "{{name}} est après le {{value}}",
+                "at_least": "{{name}} est au plus tôt le {{value}}"
+              }
+            },
+            "subtasks": {
+              "all": "chaque sous-tâche est {{statuses}}",
+              "any": "au moins une sous-tâche est {{statuses}}",
+              "none": "aucune sous-tâche n’est {{statuses}}"
+            },
+            "links": {
+              "all": "chaque ticket lié par « {{relation}} » est {{statuses}}",
+              "any": "au moins un ticket lié par « {{relation}} » est {{statuses}}",
+              "none": "aucun ticket lié par « {{relation}} » n’est {{statuses}}"
+            }
+          }
+        }
       }
     },
     "screens": {
@@ -1875,6 +2120,213 @@
       "removeMember": "Retirer {{name}}",
       "save": "Enregistrer",
       "saved": "Notifications de « {{event}} » enregistrées dans le brouillon."
+    },
+    "automations": {
+      "intro": "Des règles qui agissent d’elles-mêmes sur les tickets, dans cet ordre. Une règle ajoutée ou modifiée s’exécute une fois le brouillon publié ; son interrupteur s’applique aussitôt, pour tous les projets de la configuration.",
+      "caption": "Automatisations, dans leur ordre d’exécution",
+      "create": "Nouvelle automatisation",
+      "empty": {
+        "title": "Aucune automatisation",
+        "message": "Créez une règle pour affecter, faire avancer, commenter ou créer des tickets sans le faire à la main."
+      },
+      "columns": {
+        "name": "Nom",
+        "lastRun": "Dernière exécution",
+        "enabled": "Active",
+        "buttons": "Actions"
+      },
+      "broken": "À corriger avant de publier : elle nomme un élément que la configuration n’a plus.",
+      "onlyIf": "Seulement si",
+      "neverRun": "Pas ces 30 derniers jours",
+      "enabledOf": "{{name}} est active",
+      "testOf": "Essayer {{name}} sur un ticket",
+      "editOf": "Modifier {{name}}",
+      "deleteOf": "Supprimer {{name}}",
+      "saved": "« {{name}} » enregistrée dans le brouillon.",
+      "deleted": "« {{name}} » retirée du brouillon.",
+      "switchedOn": "« {{name}} » est active.",
+      "switchedOff": "« {{name}} » est désactivée : elle ne s’exécute plus.",
+      "delete": {
+        "title": "Supprimer « {{name}} » ?",
+        "message": "La règle publiée continue de s’exécuter jusqu’à la publication du brouillon. Pour l’arrêter aussitôt, désactivez-la.",
+        "confirm": "Supprimer"
+      },
+      "createTitle": "Nouvelle automatisation",
+      "editTitle": "Modifier l’automatisation",
+      "name": "Nom",
+      "save": "Enregistrer",
+      "incomplete": "Une partie de la règle manque ou est incorrecte : voyez les champs signalés ci-dessous.",
+      "when": "Quand",
+      "if": "Si",
+      "then": "Alors",
+      "trigger": "Ce qui la déclenche",
+      "triggers": {
+        "created": "Un ticket est créé",
+        "field_changed": "Un champ change",
+        "transitioned": "Un statut est atteint",
+        "commented": "Un commentaire est ajouté",
+        "scheduled": "Selon une planification"
+      },
+      "watchedFields": "Champs",
+      "watchedFieldsHint": "Aucun choisi : n’importe quel champ.",
+      "reached": "Statuts",
+      "reachedHint": "Aucun choisi : n’importe quel statut.",
+      "frequency": "Fréquence",
+      "frequencies": {
+        "daily": "Chaque jour",
+        "weekly": "Jours de la semaine",
+        "monthly": "Jour du mois"
+      },
+      "weekdays": "Jours",
+      "day": "Jour",
+      "dayHint": "De 1 à 31 ; le dernier jour d’un mois plus court.",
+      "time": "Heure",
+      "timeHint": "Dans le fuseau horaire de l’organisation.",
+      "condition": "Condition sur le ticket",
+      "conditionHint": "La règle ne s’exécute que sur un ticket répondant à cette requête. Vide : sur tout ticket.",
+      "conditionScheduled": "La règle s’exécute sur les tickets répondant à cette requête, 500 au plus à chaque fois.",
+      "conditionSyntax": "Comme dans la recherche : status = in_progress. currentUser() est refusé.",
+      "thenHint": "Dans cet ordre. Si une action ne peut pas être faite, aucune ne l’est.",
+      "action": "Action {{position}}",
+      "actionKinds": {
+        "set_field": "Renseigner un champ",
+        "clear_field": "Vider un champ",
+        "transition": "Prendre une transition",
+        "assign": "Affecter le ticket",
+        "comment": "Commenter",
+        "create_ticket": "Créer un ticket",
+        "notify": "Notifier"
+      },
+      "moveUp": "Monter l’action {{position}}",
+      "moveDown": "Descendre l’action {{position}}",
+      "removeAction": "Retirer l’action {{position}}",
+      "addAction": "Ajouter une action",
+      "field": "Champ",
+      "fields": {
+        "summary": "Résumé",
+        "description": "Description",
+        "priority": "Priorité",
+        "assigneeId": "Assigné",
+        "startDate": "Date de début",
+        "dueDate": "Échéance"
+      },
+      "dateAs": {
+        "label": "Date",
+        "in_days": "Comptée depuis l’exécution",
+        "value": "Une date fixe"
+      },
+      "inDays": "Jours depuis l’exécution",
+      "inDaysHint": "0 : le jour de l’exécution ; négatif : avant.",
+      "value": "Valeur",
+      "apiValue": "Cette valeur vient de l’API ; elle est gardée telle quelle.",
+      "toStatus": "Statut à atteindre",
+      "toStatusHint": "La transition qui y mène depuis le statut du ticket est prise, s’il y en a une.",
+      "assignTo": "Affecter à",
+      "assignees": {
+        "author": "L’auteur de la modification",
+        "reporter": "Le rapporteur",
+        "member": "Un membre",
+        "nobody": "Personne (désaffecter)"
+      },
+      "member": "Membre",
+      "comment": "Commentaire",
+      "public": "Visible par le demandeur sur le portail",
+      "placeholders": "{ticket} est remplacé par la clé du ticket, {title} par son résumé.",
+      "type": "Type",
+      "place": "Où",
+      "places": {
+        "under": "Sous le ticket",
+        "linked": "Dans le même projet, lié au ticket",
+        "alone": "Dans le même projet, sans lien"
+      },
+      "summary": "Résumé",
+      "description": "Description",
+      "groups": "Groupes à notifier",
+      "members": "Membres à notifier",
+      "recipientsRequired": "Choisissez qui notifier.",
+      "message": "Message",
+      "statuses": {
+        "done": "Faite",
+        "failed": "Échouée",
+        "stopped": "Arrêtée",
+        "limited": "Limite atteinte"
+      },
+      "reasons": {
+        "condition_invalid": "La condition nomme un élément qui n’existe plus.",
+        "no_author": "Aucun membre actif n’est l’auteur de la modification.",
+        "no_transition": "Aucune transition ne mène à ce statut depuis celui du ticket.",
+        "condition_not_met": "La transition a des conditions qui ne sont pas remplies :",
+        "assigns_taker": "La transition affecte le ticket à la personne qui la prend, et une règle n’est personne.",
+        "validation_failed": "Le ticket ne serait pas valide :",
+        "workflow_invalid": "Le type du ticket à créer n’a pas de workflow utilisable.",
+        "unexpected": "Une erreur inattendue."
+      },
+      "test": {
+        "title": "Essayer « {{name}} » sur un ticket",
+        "intro": "Dit ce que ferait la règle. Rien n’est modifié et personne n’est notifié. Vous tenez la place de l’auteur de la modification.",
+        "ticket": "Clé du ticket",
+        "ticketHint": "Par exemple PLAT-12, dans un projet de cette configuration.",
+        "run": "Essayer",
+        "fails": "Elle échouerait sur {{ticket}}, sans rien changer.",
+        "notMet": "{{ticket}} ne remplit pas la condition : rien ne serait fait.",
+        "would": "Sur {{ticket}}, elle ferait :"
+      },
+      "log": {
+        "title": "Journal",
+        "intro": "Les exécutions des 30 derniers jours. Une règle dont la condition n’est pas remplie n’y figure pas.",
+        "rule": "Automatisation",
+        "allRules": "Toutes",
+        "status": "Résultat",
+        "allStatuses": "Tous",
+        "refresh": "Actualiser",
+        "empty": "Aucune exécution à afficher.",
+        "columns": {
+          "at": "Date",
+          "rule": "Automatisation",
+          "ticket": "Ticket",
+          "status": "Résultat",
+          "detail": "Détail"
+        },
+        "noTicket": "Non disponible",
+        "why": {
+          "stopped": "Des règles se déclenchaient les unes les autres : sans doute une boucle.",
+          "limited": "L’organisation avait utilisé toutes ses exécutions de l’heure."
+        },
+        "more": "Afficher plus"
+      },
+      "words": {
+        "missing": "(supprimé)",
+        "anyFieldChanged": "N’importe quel champ change",
+        "fieldsChanged": "L’un de ces champs change : {{fields}}",
+        "anyStatusReached": "N’importe quel statut est atteint",
+        "statusReached": "Statut atteint : {{statuses}}",
+        "daily": "Chaque jour à {{time}}",
+        "weekly": "Chaque semaine à {{time}} : {{days}}",
+        "monthly": "Chaque mois le {{day}} à {{time}}",
+        "sets": "Renseigne {{field}}",
+        "setsTo": "Renseigne {{field}} : {{value}}",
+        "dayOfRun": "le jour de l’exécution",
+        "daysAfter": "jour de l’exécution + {{count}} j",
+        "daysBefore": "jour de l’exécution − {{count}} j",
+        "ticked": "coché",
+        "notTicked": "non coché",
+        "clears": "Vide {{field}}",
+        "moves": "Passe à {{status}}",
+        "assigns": "Affecte à {{name}}",
+        "assignsTo": {
+          "author": "Affecte à l’auteur de la modification",
+          "reporter": "Affecte au rapporteur",
+          "nobody": "Désaffecte"
+        },
+        "comments": "Ajoute un commentaire",
+        "commentsPublicly": "Ajoute un commentaire visible par le demandeur",
+        "creates": "Crée un ticket : {{type}}",
+        "notifies": "Notifie : {{names}}",
+        "created": "{{action}} : {{ticket}}",
+        "alreadySo": "{{action}} : déjà ainsi",
+        "actionFailed": "Action {{position}}. {{reason}}",
+        "fieldError": "{{field}} : {{error}}"
+      }
     }
   },
   "richText": {
@@ -1903,6 +2355,7 @@
     "lowest": "La plus basse"
   },
   "issue": {
+    "externalAuthor": "{{ name }} (sans compte)",
     "people": {
       "remove": "Retirer {{ name }}",
       "search": "Rechercher un membre…",
@@ -1919,7 +2372,13 @@
         "days": "j",
         "percent": "%"
       },
-      "issueLinkHint": "La clé d’un ticket, par exemple PLAT-12"
+      "issueLinkHint": "La clé d’un ticket, par exemple PLAT-12",
+      "obsoleteValue": "{{ label }} (obsolète)",
+      "unnamedValue": "Valeur sans nom",
+      "removeValue": "Retirer {{ label }}",
+      "searchValue": "Rechercher une valeur…",
+      "noValue": "Aucune valeur ne correspond.",
+      "searchFailed": "La recherche a échoué. Modifiez le texte pour réessayer."
     },
     "dialog": {
       "title": "Nouveau ticket",
@@ -1934,7 +2393,9 @@
       "startDate": "Début",
       "dueDate": "Échéance",
       "fields": "Champs de ce type",
-      "create": "Créer"
+      "create": "Créer",
+      "calculated": "Champs calculés",
+      "calculatedHint": "Ils suivent les autres valeurs et sont recalculés à l’enregistrement."
     },
     "page": {
       "title": "Ticket",
@@ -1955,7 +2416,9 @@
       "project": "Projet",
       "created": "Créé le {{ at }}",
       "remoteChange": "Quelqu’un d’autre a modifié ce ticket pendant que votre formulaire était ouvert : votre saisie est conservée. Rechargez pour voir la modification.",
-      "reload": "Recharger"
+      "reload": "Recharger",
+      "importedFrom": "Importé de {{ system }} :",
+      "obsolete": "N’est plus dans la source : {{ values }}"
     },
     "list": {
       "create": "Nouveau ticket",
@@ -2041,7 +2504,8 @@
     },
     "transition": {
       "menu": "Statut : {{ status }}. Le changer",
-      "to": "Le ticket passe en « {{ status }} »."
+      "to": "Le ticket passe en « {{ status }} ».",
+      "takes": "Ce que la transition demande"
     },
     "comments": {
       "title": "Commentaires ({{ count }})",
@@ -2093,7 +2557,8 @@
         "mcp": "via MCP",
         "api": "via l’API",
         "import": "par import",
-        "portal": "via le portail"
+        "portal": "via le portail",
+        "automation": "par une automatisation"
       },
       "fields": {
         "type": "le type",
@@ -2128,7 +2593,8 @@
       "shiftUnits": {
         "calendar_days": "mêmes jours de la semaine",
         "working_days": "en jours ouvrés de chaque ressource"
-      }
+      },
+      "viaRule": "par l’automatisation « {{ rule }} »"
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -2200,7 +2666,8 @@
       "export_ready": "Exports",
       "bulk_done": "Actions groupées",
       "absence_conflict": "Conflits d’absence",
-      "occurrence_late": "Occurrences en retard"
+      "occurrence_late": "Occurrences en retard",
+      "automation": "Automatisations"
     },
     "empty": "Aucune notification.",
     "more": "Voir les notifications plus anciennes",
@@ -2221,7 +2688,8 @@
       "export_ready": "Votre export {{ file }} est prêt",
       "bulk_done": "Votre {{ action }} groupé est terminé",
       "absence_conflict": "{{ hours }} à replanifier sur {{ key }} (absence de {{ resource }})",
-      "occurrence_late": "{{ key }} est en retard : son jour est passé"
+      "occurrence_late": "{{ key }} est en retard : son jour est passé",
+      "automation": "Notification d’une automatisation · {{ key }}"
     },
     "preferences": {
       "title": "Préférences de notification",
@@ -2240,7 +2708,8 @@
         "export_ready": "Export prêt",
         "bulk_done": "Action groupée terminée",
         "absence_conflict": "Conflit d’absence",
-        "occurrence_late": "Occurrence récurrente en retard"
+        "occurrence_late": "Occurrence récurrente en retard",
+        "automation": "Notification d’une automatisation"
       },
       "digest": "Résumé quotidien par email",
       "digestHint": "Chaque jour ouvré à 8 h, au lieu d’un email par événement."
@@ -2811,7 +3280,8 @@
       "transition_restricted": "Vous ne pouvez pas lancer la transition",
       "issue_subtask_moves": "Une sous-tâche se déplace avec son parent seulement",
       "move_not_mapped": "Un type ou un statut n’est pas associé",
-      "unknown": "Non modifié"
+      "unknown": "Non modifié",
+      "transition_condition_not_met": "Le ticket ne remplit pas la condition de la transition"
     },
     "report": {
       "page": "Action groupée",
@@ -4882,6 +5352,378 @@
       "expired": "L’invitation de {{email}} a expiré le {{date}}.",
       "replaces": "Une nouvelle invitation remplace celle-ci : le lien précédent ne fonctionne plus. Vous pouvez aussi changer l’adresse.",
       "sent": "L’invitation a été envoyée à {{email}}."
+    }
+  },
+  "imports": {
+    "page": "Import",
+    "new": "Nouvel import",
+    "breadcrumb": "Fil d’Ariane",
+    "from": "{{ names }}, depuis {{ site }}",
+    "back": "Retour",
+    "resume": "Reprendre",
+    "start": "Lancer l’import",
+    "remap": "Modifier la correspondance",
+    "list": {
+      "intro": "Reprenez les projets et les tickets d’un site Jira Cloud ou d’une instance OpenProject. Rien n’est créé avant que vous ayez vérifié ce que fait l’import.",
+      "new": "Nouvel import",
+      "empty": "Aucun import",
+      "emptyHint": "Les imports de l’organisation apparaissent ici.",
+      "caption": "Imports de l’organisation, du plus récent au plus ancien",
+      "columns": {
+        "projects": "Projets",
+        "state": "État",
+        "tickets": "Tickets",
+        "when": "Demandé",
+        "result": "Résultat",
+        "actions": "Actions"
+      },
+      "stopped": "Arrêté : votre attention est requise",
+      "formerMember": "Un ancien membre",
+      "again": "Réimport",
+      "created": "Créés : {{ n }}",
+      "updated": "Mis à jour : {{ n }}",
+      "conflicts": "Conflits : {{ n }}",
+      "skipped": "Non repris : {{ n }}"
+    },
+    "state": {
+      "reading": "Lecture de la source",
+      "mapping": "Correspondance à faire",
+      "checking": "Vérification",
+      "checked": "Vérifié, à lancer",
+      "writing": "Import en cours",
+      "completed": "Terminé"
+    },
+    "steps": {
+      "label": "Étapes de l’import",
+      "source": "Source",
+      "projects": "Projets",
+      "mapping": "Correspondance",
+      "check": "Vérification",
+      "import": "Import",
+      "done": "(terminée)"
+    },
+    "source": {
+      "title": "Choisissez la source",
+      "intro": "L’import lit ce que voit le compte de la connexion. La connexion est testée avant de continuer.",
+      "connections": "Connexions",
+      "none": "Aucune connexion pour l’instant : ajoutez-en une.",
+      "use": "Utiliser",
+      "useOf": "Utiliser {{ name }}",
+      "editOf": "Modifier {{ name }}",
+      "deleteOf": "Supprimer {{ name }}",
+      "testing": "Test de la connexion"
+    },
+    "connection": {
+      "add": "Ajouter une connexion",
+      "edit": "Modifier la connexion",
+      "system": "Outil",
+      "name": "Nom",
+      "nameHint": "Pour la reconnaître ici",
+      "site": "Adresse du site",
+      "siteHint": "Par exemple https://exemple.atlassian.net",
+      "siteHintOpenProject": "Par exemple https://openproject.exemple.com",
+      "login": "Email du compte Atlassian",
+      "loginHint": "Un compte qui voit les projets à importer",
+      "token": "Jeton d’API",
+      "tokenHint": "Créé dans les paramètres de sécurité du compte Atlassian. Stocké chiffré, jamais réaffiché.",
+      "tokenHintOpenProject": "Créé dans OpenProject, dans les jetons d’accès d’un compte qui voit les projets à importer. Stocké chiffré, jamais réaffiché.",
+      "tokenKeep": "Laissez vide pour garder l’actuel. Obligatoire si le site ou le compte change.",
+      "save": "Enregistrer et tester",
+      "delete": {
+        "title": "Supprimer la connexion ?",
+        "message": "Le jeton de « {{ name }} » est oublié. Un import encore en lecture s’arrête ; ce qui a été importé reste.",
+        "confirm": "Supprimer"
+      }
+    },
+    "projects": {
+      "title": "Choisissez les projets",
+      "signedIn": "{{ name }} : connecté en tant que {{ account }}.",
+      "none": "Aucun projet",
+      "noneHint": "Ce compte ne voit aucun projet : utilisez un autre compte, ou donnez-lui accès dans la source.",
+      "filter": "Filtrer par nom ou par clé",
+      "noMatch": "Aucun projet ne correspond.",
+      "chosen": "Sélectionnés : {{ n }} sur {{ max }} au plus",
+      "readHint": "Les tickets sont d’abord lus ; rien n’est encore créé.",
+      "read": "Lire les tickets"
+    },
+    "title": {
+      "mapping": "Faites correspondre la source à votre organisation",
+      "stopped": "L’import s’est arrêté",
+      "checked": "Ce que fera l’import",
+      "completed": "L’import est terminé"
+    },
+    "progress": {
+      "reading": "Lecture des tickets…",
+      "checking": "Vérification de ce qui sera créé…",
+      "writing": "Création des projets et des tickets…",
+      "count": "Tickets : {{ done }} sur {{ total }}.",
+      "files": "Fichiers à copier : {{ left }}.",
+      "leave": "Vous pouvez quitter cette page : l’import continue."
+    },
+    "stopped": {
+      "hint": "Une fois la cause corrigée, reprenez l’import : il continue où il s’est arrêté et ne crée rien en double."
+    },
+    "checked": {
+      "hint": "Rien n’est encore créé. Vous pouvez encore modifier la correspondance."
+    },
+    "completed": {
+      "projects": "Projets importés"
+    },
+    "giveUp": {
+      "action": "Abandonner",
+      "title": "Abandonner cet import ?",
+      "message": "Ce qui a été lu et la correspondance sont oubliés. Rien n’a été créé.",
+      "messageWriting": "Ce qui a été lu et la correspondance sont oubliés. Les tickets déjà créés restent ; un autre import les ignorera.",
+      "confirm": "Abandonner"
+    },
+    "mapping": {
+      "intro": "Une correspondance est proposée d’après les noms. Relisez-la, puis lancez la vérification : rien n’est encore créé.",
+      "config": "Configuration de projet",
+      "configHint": "Utilisée par tous les projets de l’import",
+      "projects": "Projets",
+      "projectsHint": "Dans un nouveau projet, les tickets gardent leurs numéros. Dans un projet existant, ils sont numérotés à la suite des siens. Seuls les projets qui utilisent cette configuration sont proposés.",
+      "target": "Importer dans",
+      "newProject": "Un nouveau projet",
+      "existingProject": "Un projet existant",
+      "projectKey": "Clé",
+      "projectName": "Nom",
+      "project": "Projet",
+      "types": "Types et statuts",
+      "typesHint": "Chaque type et chaque statut a besoin d’un équivalent.",
+      "subtask": "Sous-tâche",
+      "typeOf": "Type pour « {{ name }} »",
+      "statusOf": "Statut pour « {{ name }} »",
+      "fields": "Champs",
+      "fieldsHint": "Un champ laissé de côté est signalé dans le rapport. Un champ à créer est ajouté à la configuration, qui est alors publiée : il apparaît dans tous ses projets.",
+      "unsupported": "Ses valeurs ne peuvent pas être importées",
+      "fieldOf": "Champ pour « {{ name }} »",
+      "ignore": "Ne pas importer",
+      "create": "Créer ce champ",
+      "startDate": "Date de début",
+      "priorities": "Priorités",
+      "priorityOf": "Priorité pour « {{ name }} »",
+      "check": "Enregistrer et vérifier",
+      "incomplete": "Des choix manquent ou sont invalides : voyez les champs en erreur.",
+      "introAgain": "Les choix de l’import précédent sont repris. Relisez ce qui est nouveau, puis lancez la vérification : rien n’est encore modifié.",
+      "projectsHintAgain": "Un projet déjà importé reste où il est."
+    },
+    "people": {
+      "title": "Personnes",
+      "hint": "Retrouvées par email, puis par nom. Une personne sans membre ici est signalée dans le rapport, et aucun compte n’est créé.",
+      "show": "Personnes à afficher",
+      "missing": "Sans membre ({{ n }})",
+      "all": "Toutes ({{ n }})",
+      "member": "Membre pour {{ name }}",
+      "nobody": "Personne",
+      "allFound": "Tout le monde a un membre.",
+      "more": "Afficher plus ({{ n }} restantes)",
+      "noMatch": "Aucun membre ne correspond."
+    },
+    "report": {
+      "foreseen": {
+        "created": "Tickets à créer",
+        "skipped": "Tickets non repris",
+        "linked": "Liens à créer",
+        "comments": "Commentaires à créer",
+        "timeEntries": "Temps saisis à créer",
+        "files": "Fichiers à copier",
+        "newFields": "Champs ajoutés à la configuration : {{ names }}",
+        "updated": "Tickets à mettre à jour",
+        "unchanged": "Tickets sans nouvelle valeur",
+        "conflicts": "Conflits"
+      },
+      "done": {
+        "created": "Tickets créés",
+        "skipped": "Tickets non repris",
+        "linked": "Liens créés",
+        "comments": "Commentaires créés",
+        "timeEntries": "Temps saisis créés",
+        "files": "Fichiers copiés",
+        "newFields": "Champs ajoutés à la configuration : {{ names }}",
+        "updated": "Tickets mis à jour",
+        "unchanged": "Tickets sans nouvelle valeur",
+        "conflicts": "Conflits"
+      },
+      "refused": "Tickets non repris",
+      "lost": "Ce que perdent les tickets",
+      "nothingLost": "Tout peut être représenté ici.",
+      "tickets": "Tickets : {{ n }} (par exemple {{ examples }})",
+      "conflicts": "Tickets modifiés des deux côtés",
+      "rule": {
+        "foreseen": {
+          "report": "Ils resteront tels quels ici.",
+          "keep": "Ils garderont leurs valeurs d’ici.",
+          "overwrite": "Ils prendront les valeurs de la source."
+        },
+        "done": {
+          "report": "Ils sont restés tels quels ici ; le prochain import les signalera à nouveau.",
+          "keep": "Ils ont gardé leurs valeurs d’ici.",
+          "overwrite": "Ils ont pris les valeurs de la source."
+        }
+      },
+      "here": "{{ ticket }} (ici {{ here }})",
+      "moreConflicts": "Et {{ n }} autres."
+    },
+    "loss": {
+      "unmapped": "Type ou statut sans équivalent :",
+      "subtask_without_parent": "Sous-tâche dont le parent n’est pas importé",
+      "already_imported": "Déjà importé",
+      "parent_missing": "Parent non importé : le ticket est au premier niveau",
+      "parent_not_allowed": "Parent d’un type non permis ici : le ticket est au premier niveau",
+      "field_ignored": "Champ non importé :",
+      "field_not_applicable": "Champ non utilisé par ce type de ticket :",
+      "value_unknown": "Valeur qui n’existe pas ici :",
+      "value_invalid": "Valeur que ce champ ne peut pas contenir :",
+      "person_unknown": "Personne sans membre ici :",
+      "date_dropped": "Date non reprise :",
+      "summary_cut": "Titre trop long, raccourci",
+      "text_simplified": "Mise en forme simplifiée :",
+      "link_kind_changed": "Lien d’un autre type, repris comme simple lien :",
+      "link_outside": "Lien vers un ticket non importé :",
+      "link_cycle": "Lien non repris, il formerait une boucle :",
+      "author_unknown": "Auteur sans membre ici, son nom est affiché :",
+      "comment_simplified": "Mise en forme d’un commentaire simplifiée",
+      "restriction_lost": "Commentaire ou temps réservé à certaines personnes à la source : tous ceux qui voient le ticket le verront",
+      "time_split": "Temps de plus de 24 heures, réparti en plusieurs saisies",
+      "time_comment_cut": "Commentaire d’un temps saisi trop long, raccourci",
+      "file_too_large": "Fichier trop volumineux, non repris :",
+      "file_over_quota": "Fichier non repris, le quota de stockage est atteint :",
+      "file_unavailable": "Fichier vide, ou que la source ne donne plus :",
+      "unknown": "Autre perte :",
+      "number_taken": "Son numéro est déjà pris ici : le ticket est numéroté à la suite",
+      "moved_here": "Déplacé ici dans un autre projet : non mis à jour",
+      "type_kept": "Ses sous-tickets ne peuvent pas rester sous son nouveau type : non mis à jour"
+    },
+    "reason": {
+      "unauthorized": "La source refuse le compte ou son jeton : modifiez la connexion.",
+      "not_found": "Rien n’a été trouvé à cette adresse, ou le compte ne voit plus le projet.",
+      "address_refused": "Cette adresse n’est pas autorisée : le site doit être public, en HTTPS, sauf si l’exploitant du service en autorise d’autres.",
+      "busy": "La source reçoit trop de requêtes : réessayez plus tard.",
+      "unavailable": "La source ne répond pas : réessayez plus tard.",
+      "unexpected_answer": "La source a répondu de façon inattendue : vérifiez l’adresse du site.",
+      "connection_missing": "La connexion a été supprimée : commencez un autre import.",
+      "connection_changed": "La connexion mène maintenant à un autre site : commencez un autre import.",
+      "secret_unreadable": "Le jeton stocké n’est plus lisible : saisissez-le à nouveau dans la connexion.",
+      "config_missing": "La configuration n’existe plus : modifiez la correspondance.",
+      "config_draft": "La configuration a un brouillon non publié : publiez-le ou abandonnez-le, puis reprenez.",
+      "mapping_outdated": "La configuration ou les membres ont changé : revoyez la correspondance.",
+      "projects_outdated": "Un projet cible a changé, ou sa clé a été prise : revoyez la correspondance.",
+      "storage_missing": "Le worker n’a pas de stockage pour les fichiers : voyez sa configuration (S3_ENDPOINT).",
+      "requester_missing": "La personne qui l’a demandé n’est plus membre : commencez un autre import.",
+      "interrupted": "Il a été interrompu plusieurs fois : reprenez-le, et consultez les journaux du worker s’il s’arrête encore.",
+      "unknown": "La cause est inconnue : consultez les journaux du worker."
+    },
+    "again": {
+      "action": "Importer à nouveau",
+      "actionOf": "Importer à nouveau {{ names }}",
+      "hint": "Si l’outil d’origine sert encore, importez à nouveau : seuls les tickets créés ou modifiés depuis sont repris.",
+      "since": "Seuls les tickets créés ou modifiés à la source depuis le {{ date }} sont repris.",
+      "previous": "Voir l’import précédent",
+      "noConnection": "Aucune connexion ne mène plus à ce site : ajoutez-en une, puis réessayez."
+    },
+    "conflicts": {
+      "title": "Tickets modifiés des deux côtés",
+      "hint": "Que faire d’un ticket modifié à la source et ici depuis le dernier import ? Le rapport les liste dans tous les cas. Commentaires, temps et fichiers ajoutés à la source sont toujours repris.",
+      "rule": {
+        "report": "Me les signaler",
+        "keep": "Garder les valeurs d’ici",
+        "overwrite": "Prendre les valeurs de la source"
+      },
+      "ruleHint": {
+        "report": "Rien ne change ici ; le prochain import les signalera à nouveau.",
+        "keep": "Ils ne seront plus signalés, sauf s’ils changent encore à la source.",
+        "overwrite": "Les modifications faites ici sont remplacées ; l’historique des tickets les garde."
+      }
+    }
+  },
+  "sources": {
+    "intro": "Les listes tenues dans d’autres outils (clients, sites, produits…) qui alimentent les champs des configurations. Elles viennent d’un fichier CSV ou d’une adresse qui répond en JSON, relue régulièrement.",
+    "add": "Ajouter une source",
+    "edit": "Modifier la source",
+    "empty": "Aucune source",
+    "emptyHint": "Ajoutez une source, puis choisissez-la en ajoutant un champ de type liste à une configuration.",
+    "caption": "Sources de valeurs de l’organisation, par nom",
+    "columns": {
+      "name": "Source",
+      "values": "Valeurs",
+      "state": "Dernière lecture",
+      "actions": "Actions"
+    },
+    "kinds": {
+      "json": "Adresse qui répond en JSON",
+      "csv": "Fichier CSV"
+    },
+    "frequencies": {
+      "hourly": "Toutes les heures",
+      "daily": "Tous les jours",
+      "weekly": "Toutes les semaines"
+    },
+    "obsolete": "Obsolètes : {{ n }}",
+    "skipped": "Lignes ignorées (clé ou libellé manquant, trop long ou en double) : {{ n }}",
+    "pending": "Lecture en cours…",
+    "waitingFile": "En attente de son fichier",
+    "neverRead": "Jamais lue",
+    "syncedAt": "Lue le {{ date }}",
+    "failingSince": "En échec depuis le {{ date }}",
+    "syncOf": "Lire « {{ name }} » maintenant",
+    "sendFileOf": "Envoyer un fichier à « {{ name }} »",
+    "editOf": "Modifier « {{ name }} »",
+    "deleteOf": "Supprimer « {{ name }} »",
+    "saved": "« {{ name }} » est enregistrée.",
+    "syncAsked": "« {{ name }} » va être lue dans quelques secondes.",
+    "fileRead": "Le fichier de « {{ name }} » est lu : ses valeurs sont à jour.",
+    "deleted": "« {{ name }} » est supprimée.",
+    "delete": {
+      "title": "Supprimer la source ?",
+      "message": "Les valeurs de « {{ name }} » sont supprimées avec elle. C’est impossible tant qu’un champ les utilise.",
+      "confirm": "Supprimer"
+    },
+    "form": {
+      "name": "Nom",
+      "nameHint": "Affiché quand on choisit la source d’un champ",
+      "kind": "Type de source",
+      "kindFixed": "Fixé à l’ajout de la source ; il ne change pas.",
+      "url": "Adresse",
+      "urlHint": "En HTTPS, lue par le serveur sans compte : ajoutez une autorisation plus bas si elle en demande une.",
+      "itemsPath": "Emplacement de la liste",
+      "itemsPathHint": "Par exemple data.items ; vide si la réponse est elle-même la liste.",
+      "chooseFile": "Choisir un fichier",
+      "noFile": "Aucun fichier choisi",
+      "fileHint": "1 Mo au plus. La première ligne nomme les colonnes, séparées par des virgules, des points-virgules ou des tabulations.",
+      "keyField": "Clé",
+      "keyFieldHint": "Colonne ou propriété qui identifie une valeur, même si son libellé change",
+      "labelField": "Libellé",
+      "labelFieldHint": "Colonne ou propriété affichée dans la liste",
+      "authorization": "En-tête Authorization",
+      "authorizationHint": "Facultatif, par exemple « Bearer … ». Stocké chiffré, jamais réaffiché.",
+      "authorizationKeep": "Laissez vide pour garder l’actuel. Obligatoire si le site change.",
+      "forget": "Oublier l’autorisation stockée",
+      "frequency": "Fréquence de lecture",
+      "save": "Enregistrer"
+    },
+    "test": {
+      "title": "Essai de la source",
+      "action": "Tester",
+      "running": "Lecture de la source…",
+      "count": "Valeurs lues : {{ n }}"
+    },
+    "reason": {
+      "unauthorized": "La source refuse l’accès : vérifiez l’autorisation.",
+      "not_found": "Rien n’a été trouvé à cette adresse.",
+      "address_refused": "Cette adresse n’est pas autorisée : elle doit être publique, en HTTPS, sauf si l’exploitant du service en autorise d’autres.",
+      "busy": "La source reçoit trop de requêtes : réessayez plus tard.",
+      "unavailable": "La source ne répond pas : vérifiez l’adresse, ou réessayez plus tard.",
+      "unexpected_answer": "La source n’a pas répondu en JSON, ou sa réponse est trop longue : vérifiez l’adresse.",
+      "secret_unreadable": "L’autorisation stockée n’est plus lisible : saisissez-la à nouveau.",
+      "not_a_list": "Aucune liste n’a été trouvée : vérifiez l’emplacement de la liste, ou le format du fichier.",
+      "no_key": "Aucune ligne n’a cette clé : vérifiez le nom de la colonne ou de la propriété.",
+      "no_label": "Aucune ligne n’a ce libellé : vérifiez le nom de la colonne ou de la propriété.",
+      "empty": "La source ne donne aucune valeur : les précédentes sont gardées.",
+      "too_many": "La source donne plus de 5 000 valeurs.",
+      "too_many_kept": "Trop de valeurs obsolètes sont gardées pour les tickets : commencez une nouvelle source.",
+      "too_long": "Le fichier dépasse 1 Mo.",
+      "required": "Choisissez un fichier.",
+      "unknown": "La cause est inconnue : consultez les journaux du serveur."
     }
   }
 }

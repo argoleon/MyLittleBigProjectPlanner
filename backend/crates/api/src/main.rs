@@ -332,7 +332,8 @@ async fn run(config: ApiConfig) -> ExitCode {
         .with_anonymous_limit(config.portal_anonymous_hourly_limit)
         .with_portal_quota(config.portal_quota)
         .with_api_limits(config.api_limits)
-        .with_help_url(&config.help_url);
+        .with_help_url(&config.help_url)
+        .with_import_sources(config.imports);
     if let Some(storage_config) = &config.storage {
         let storage = match infra::storage::Storage::new(storage_config) {
             Ok(storage) => storage,

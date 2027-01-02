@@ -10,7 +10,10 @@
 //! value is deactivated rather than removed, so that tickets keep it.
 //!
 //! Tickets (L05) and portal forms (L13) check their values with
-//! [`validate_value`] and their required fields with [`mode`].
+//! [`validate_entry`] and their required fields with [`mode`].
+//!
+//! A field with a formula is calculated ([`crate::formula`]): nobody enters
+//! its value, so that it is never required.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -112,6 +115,8 @@ impl Kind {
             }
             OptionName::Multiple => matches!(self, Self::User),
             OptionName::Values => self.has_values(),
+            OptionName::Source => matches!(self, Self::SingleSelect | Self::MultiSelect),
+            OptionName::Formula => crate::formula::can_calculate(self),
         }
     }
 }
@@ -150,6 +155,8 @@ pub enum OptionName {
     Unit,
     Multiple,
     Values,
+    Source,
+    Formula,
 }
 
 impl OptionName {
@@ -162,6 +169,8 @@ impl OptionName {
             Self::Unit => "unit",
             Self::Multiple => "multiple",
             Self::Values => "values",
+            Self::Source => "sourceId",
+            Self::Formula => "formula",
         }
     }
 }
@@ -192,9 +201,21 @@ pub struct Options {
     pub multiple: Option<bool>,
     /// Single, multi and cascading select: the values to pick from.
     pub values: Option<Vec<ListValue>>,
+    /// Single and multi select: the source that gives the values, set when
+    /// the field is added ([`crate::external_sources`]). `values` then holds
+    /// what it gave, read with the field and never kept with it.
+    pub source_id: Option<u128>,
+    /// Number, short text, date, checkbox: what calculates it, set when the
+    /// field is added ([`crate::formula`]).
+    pub formula: Option<String>,
 }
 
 impl Options {
+    /// Whether its value is calculated, never entered.
+    pub const fn is_calculated(&self) -> bool {
+        self.formula.is_some()
+    }
+
     fn set(&self) -> Vec<OptionName> {
         let mut set = Vec::new();
         let names = [
@@ -205,6 +226,8 @@ impl Options {
             (self.unit.is_some(), OptionName::Unit),
             (self.multiple.is_some(), OptionName::Multiple),
             (self.values.is_some(), OptionName::Values),
+            (self.source_id.is_some(), OptionName::Source),
+            (self.formula.is_some(), OptionName::Formula),
         ];
         for (is_set, name) in names {
             if is_set {
@@ -227,7 +250,11 @@ impl Options {
     /// The value `id`, active or not, wherever it sits: deactivated values
     /// stay readable on the tickets that hold them.
     pub fn value(&self, id: u128) -> Option<&ListValue> {
-        self.all_values().into_iter().find(|v| v.id == id)
+        let values = self.values.as_deref().unwrap_or_default();
+        values
+            .iter()
+            .find(|v| v.id == id)
+            .or_else(|| values.iter().flat_map(|v| &v.children).find(|v| v.id == id))
     }
 }
 
@@ -274,6 +301,15 @@ fn validate_options(v: &mut Violations, kind: Kind, options: &Options) {
             v.add(format!("options.{}", name.as_str()), "not_applicable");
         }
     }
+    // Bounds are for what people enter.
+    for (is_set, name) in [
+        (options.min.is_some(), OptionName::Min),
+        (options.max.is_some(), OptionName::Max),
+    ] {
+        if options.is_calculated() && is_set && kind.accepts(name) {
+            v.add(format!("options.{}", name.as_str()), "not_applicable");
+        }
+    }
     if let Some(max_length) = options.max_length
         && !(1..=SHORT_TEXT_MAX_CHARS).contains(&max_length)
     {
@@ -294,7 +330,11 @@ fn validate_options(v: &mut Violations, kind: Kind, options: &Options) {
     {
         v.add("options.max", "less_than_min");
     }
-    if kind.has_values() {
+    if options.source_id.is_some() && kind.accepts(OptionName::Source) {
+        if options.values.is_some() {
+            v.add("options.values", "not_applicable");
+        }
+    } else if kind.has_values() {
         validate_values(v, kind, options.values.as_deref().unwrap_or_default());
     }
 }
@@ -498,6 +538,17 @@ pub fn validate_rules(
     })
 }
 
+/// The cells of `requested` that make a calculated field required: nobody
+/// could fill it.
+pub fn required_calculated(requested: &[Rule]) -> Vec<FieldError> {
+    requested
+        .iter()
+        .enumerate()
+        .filter(|(_, rule)| rule.mode == Mode::Required)
+        .map(|(i, _)| FieldError::new(format!("rules[{i}].mode"), ValueError::Calculated.code()))
+        .collect()
+}
+
 /// A value of a field on a ticket, as the API receives it (JSON).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum Value {
@@ -559,6 +610,8 @@ pub enum ValueError {
     /// A second-level value that is not under the first one.
     NotAChild,
     Duplicate,
+    /// The field is calculated: nobody enters its value.
+    Calculated,
 }
 
 impl ValueError {
@@ -579,8 +632,23 @@ impl ValueError {
             Self::InactiveValue => "inactive_value",
             Self::NotAChild => "not_a_child",
             Self::Duplicate => "duplicate",
+            Self::Calculated => "calculated",
         }
     }
+}
+
+/// Whether `value` may be entered in a field of `kind` with `options`:
+/// [`validate_value`], and the field is not calculated, even to clear it.
+pub fn validate_entry(
+    kind: Kind,
+    options: &Options,
+    value: &Value,
+    previous: Option<&Value>,
+) -> Result<(), ValueError> {
+    if options.is_calculated() {
+        return Err(ValueError::Calculated);
+    }
+    validate_value(kind, options, value, previous)
 }
 
 /// Whether `value` fits a field of `kind` with `options`. `previous` is
@@ -862,6 +930,34 @@ pub fn is_date_time(text: &str) -> bool {
     two(hours, 23) && two(minutes, 59) && two(seconds, 60) && digits(fraction).is_some() && offset_ok
 }
 
+/// The instant an RFC 3339 date-time names, to order those of different
+/// offsets: its seconds since 1970 in UTC, then its nanoseconds. None: not
+/// a date-time.
+pub fn instant(text: &str) -> Option<(i64, u32)> {
+    if !is_date_time(text) {
+        return None;
+    }
+    let (date, time) = text.split_once(['T', 't'])?;
+    let days = crate::dates::Date::parse(date)?.days_since(crate::dates::Date::parse("1970-01-01")?);
+    let at = time.find(['Z', 'z', '+', '-'])?;
+    let (clock, offset) = time.split_at(at);
+    let (clock, fraction) = clock.split_once('.').unwrap_or((clock, ""));
+    let seconds = |clock: &str| {
+        clock
+            .split(':')
+            .chain(["0"])
+            .take(3)
+            .try_fold(0, |total: i64, part| Some(total * 60 + i64::from(digits(part)?)))
+    };
+    let shift = match offset.split_at(1) {
+        ("+", offset) => seconds(offset)?,
+        ("-", offset) => -seconds(offset)?,
+        _ => 0,
+    };
+    let nanos = digits(&format!("{fraction:0<9}")[..9])?;
+    Some((i64::from(days) * 86_400 + seconds(clock)? - shift, nanos))
+}
+
 /// The identifier `text` spells, in its hyphenated form
 /// (`01933b2e-7c4a-7b9e-8f3d-2a6c5e1f0b9a`).
 pub fn parse_uuid(text: &str) -> Option<u128> {
@@ -1044,6 +1140,20 @@ mod tests {
     }
 
     #[test]
+    fn instants_are_compared_across_offsets() {
+        assert_eq!(instant("1970-01-01T00:00:00Z"), Some((0, 0)));
+        assert_eq!(
+            instant("1970-01-02T01:00:00.5+01:00"),
+            Some((86_400, 500_000_000))
+        );
+        assert_eq!(
+            instant("2027-03-28T23:30:00-02:30"),
+            instant("2027-03-29T02:00:00Z")
+        );
+        assert_eq!(instant("2027-03-28"), None);
+    }
+
+    #[test]
     fn kinds_units_and_modes_round_trip() {
         for kind in Kind::ALL {
             assert_eq!(Kind::parse(kind.as_str()), Some(kind));
@@ -1110,6 +1220,8 @@ mod tests {
             unit: Some(Unit::Hours),
             multiple: Some(true),
             values: Some(vec![value(DIRECTORY, "Annuaire", "Directory")]),
+            source_id: None,
+            formula: None,
         };
         let accepted = |kind: Kind| -> Vec<&'static str> {
             let refused: Vec<String> = errors(validate_field(&input(None, &names, kind, &every)))
@@ -1153,6 +1265,79 @@ mod tests {
                 "{kind:?} needs no option"
             );
         }
+    }
+
+    #[test]
+    fn a_list_takes_its_values_or_a_source() {
+        let names = labels("Client", "Customer");
+        let fed = Options {
+            source_id: Some(7),
+            ..Options::default()
+        };
+        for kind in Kind::ALL {
+            let found = errors(validate_field(&input(None, &names, kind, &fed)));
+            let refused = found.contains(&("options.sourceId".to_owned(), "not_applicable"));
+            let takes_one = matches!(kind, Kind::SingleSelect | Kind::MultiSelect);
+            assert_eq!(refused, !takes_one, "{kind:?}");
+            assert_eq!(found.is_empty(), takes_one, "{kind:?}");
+        }
+        let both = Options {
+            values: Some(vec![value(DIRECTORY, "Annuaire", "Directory")]),
+            ..fed
+        };
+        assert_eq!(
+            errors(validate_field(&input(None, &names, Kind::MultiSelect, &both))),
+            [("options.values".to_owned(), "not_applicable")]
+        );
+    }
+
+    #[test]
+    fn a_calculated_field_takes_a_formula_and_no_entry() {
+        let names = labels("Champ", "Field");
+        let calculated = Options {
+            formula: Some("1".to_owned()),
+            ..Options::default()
+        };
+        for kind in Kind::ALL {
+            let found = errors(validate_field(&input(None, &names, kind, &calculated)));
+            let refused = found.contains(&("options.formula".to_owned(), "not_applicable"));
+            assert_eq!(refused, !crate::formula::can_calculate(kind), "{kind:?}");
+        }
+        let bounded = Options {
+            min: Some(0.0),
+            max: Some(1.0),
+            decimals: Some(2),
+            unit: Some(Unit::Hours),
+            ..calculated.clone()
+        };
+        assert_eq!(
+            errors(validate_field(&input(None, &names, Kind::Number, &bounded))),
+            [
+                ("options.min".to_owned(), "not_applicable"),
+                ("options.max".to_owned(), "not_applicable")
+            ]
+        );
+        // Nobody enters nor clears it, yet a condition may compare with it.
+        for value in [Value::Number(1.0), Value::Null] {
+            assert_eq!(
+                validate_entry(Kind::Number, &calculated, &value, None),
+                Err(ValueError::Calculated)
+            );
+            assert_eq!(validate_value(Kind::Number, &calculated, &value, None), Ok(()));
+            assert_eq!(
+                validate_entry(Kind::Number, &Options::default(), &value, None),
+                Ok(())
+            );
+        }
+        let cell = |mode| Rule {
+            issue_type: STORY,
+            step: Step::Creation,
+            mode,
+        };
+        assert_eq!(
+            required_calculated(&[cell(Mode::Hidden), cell(Mode::Required), cell(Mode::Visible)]),
+            [FieldError::new("rules[1].mode", "calculated")]
+        );
     }
 
     #[test]

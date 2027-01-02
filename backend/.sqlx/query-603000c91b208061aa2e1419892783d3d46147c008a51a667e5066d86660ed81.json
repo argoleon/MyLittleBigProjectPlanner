@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE external_ref r SET parts = r.parts || $3\n        FROM data_import d\n        WHERE d.id = $1 AND r.issue_id = $2 AND r.system = d.system AND r.site = d.site\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "603000c91b208061aa2e1419892783d3d46147c008a51a667e5066d86660ed81"
+}

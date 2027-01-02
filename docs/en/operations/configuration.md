@@ -37,7 +37,7 @@ There are two kinds of variables:
 | `TRACE_RETENTION` | `336h` (14 days) | Profile `observability`: retention of the traces in Tempo |
 | `LOG_MAX_SIZE`, `LOG_MAX_FILES` | `20m`, `5` | Container logs kept on the host, rotated by size: size of a file, files per container |
 
-`compose.yaml` also passes these service variables from `deploy/.env`: `PUBLIC_URL`, `MAIL_FROM`, `TENANCY_MODE`, `TENANT_DEFAULT_SLUG`, `TENANT_BASE_DOMAIN`, the `BOOTSTRAP_…` variables, `HELP_URL`, `S3_BUCKET`, `ATTACHMENT_MAX_BYTES`, the rate limits, `DATABASE_MAX_CONNECTIONS`, `WORKER_POLL_INTERVAL_MS`, `RUST_LOG`, `LOG_FORMAT`, `SHUTDOWN_GRACE_SECS` and `OTEL_EXPORTER_OTLP_ENDPOINT`.
+`compose.yaml` also passes these service variables from `deploy/.env`: `PUBLIC_URL`, `MAIL_FROM`, `TENANCY_MODE`, `TENANT_DEFAULT_SLUG`, `TENANT_BASE_DOMAIN`, the `BOOTSTRAP_…` variables, `HELP_URL`, `S3_BUCKET`, `ATTACHMENT_MAX_BYTES`, the rate limits, `DATABASE_MAX_CONNECTIONS`, `WORKER_POLL_INTERVAL_MS`, `AUTOMATION_RUNS_PER_HOUR`, `RUST_LOG`, `LOG_FORMAT`, `SHUTDOWN_GRACE_SECS` and `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 ## Service variables
 
@@ -97,9 +97,11 @@ There are two kinds of variables:
 | `SESSION_COOKIE_SECURE` † | `true` | Session cookies over HTTPS only. Turn off only for development over plain HTTP |
 | `SESSION_IDLE_MINUTES` † | `480` (8 h) | A session ends after this many minutes without a request |
 | `SESSION_MAX_AGE_HOURS` † | `72` (3 days) | A session ends this many hours after sign-in at the latest |
-| `DATA_ENCRYPTION_KEY` | (required, secret) | AES-256 key, 32 random bytes in base64, encrypting the two-step verification secrets and the identity providers' client secrets |
+| `DATA_ENCRYPTION_KEY` | (required, secret) | AES-256 key, 32 random bytes in base64, encrypting the two-step verification secrets and the identity providers' client secrets. It also encrypts the tokens of the sources of imports and the authorizations of the external sources of fields: the `worker` reads it too, and both wait without it |
 | `OIDC_ALLOW_HTTP` † | `false` | Accept identity providers over plain HTTP: development and tests only |
 | `OIDC_ALLOW_PRIVATE_ADDRESSES` † | `true` in `single` mode, `false` in `multi` | Accept identity providers on the addresses of a private network. In `multi` mode, turn it on only if you trust the administrators of every organization |
+| `IMPORT_ALLOW_HTTP` † | `false` | `api` and `worker`: accept sources of imports and external sources of fields over plain HTTP: development and tests only |
+| `IMPORT_ALLOW_PRIVATE_ADDRESSES` | `false` | `api` and `worker`: accept sources of imports and external sources of fields on the addresses of a private network, such as an OpenProject or an ERP of your own. Jira Cloud does not need it. In `multi` mode, turn it on only if you trust the administrators of every organization |
 | `PORTAL_ANONYMOUS_HOURLY_LIMIT` | `5` | Requests without an account on a portal, per hour, per address and per email (1 to 1,000) |
 | `PORTAL_RATE_LIMIT_PER_MINUTE` | `300` | Requests to a portal's API per minute, unless the portal sets its own limit |
 | `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` | `1000` | Requests to all the portals of an organization per minute |
@@ -118,6 +120,7 @@ Over a rate limit, the API answers 429 with `Retry-After`; every counted answer 
 | `SMTP_URL` | (required, secret) | SMTP server: `smtp://host:587?tls=required` (STARTTLS), `smtps://host:465` (TLS) or `smtp://host:25` (plain, local relay only), with the account in the URL if needed |
 | `MAIL_FROM` | `My Little Big Project Planner <noreply@MLBPP_DOMAIN>` | Sender of the emails |
 | `WORKER_POLL_INTERVAL_MS` | `1000` | Pause between two polls of an empty job queue |
+| `AUTOMATION_RUNS_PER_HOUR` | `2000` | Runs of the automations of an organization in an hour; beyond, they do not run and their log says so |
 | `WORKER_HEALTH_ADDR` † | `0.0.0.0:8081` | Address of the worker's health endpoints, its only HTTP endpoints |
 
 ### MCP server

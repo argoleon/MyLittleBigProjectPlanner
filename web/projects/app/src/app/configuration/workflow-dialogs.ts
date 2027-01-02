@@ -32,6 +32,7 @@ import {
 import { placeApiErrors } from './form-errors';
 import { TransitionRulesEditor } from './transition-rules-editor';
 import { placeRuleErrors, rulesForm, rulesValue } from './transition-rules';
+import { NewLink } from './workflow-graph';
 
 /** A key: a lowercase letter, then lowercase letters, digits or underscores. */
 export const KEY_PATTERN = /^[a-z][a-z0-9_]{0,39}$/;
@@ -251,6 +252,8 @@ export interface TransitionDialogData {
   readonly configId: string;
   readonly workflow: Workflow;
   readonly transition?: WorkflowTransition;
+  /** Where a new one starts filled in, drawn on the diagram. */
+  readonly link?: NewLink;
   /** The fields of the configuration, for the rules. */
   readonly fields: readonly ConfigField[];
   /** The names of the roles, groups and members the rules name. */
@@ -323,8 +326,8 @@ export class TransitionDialog {
 
   protected readonly form = new FormGroup({
     nameTranslations: translationsForm(this.data.transition?.nameTranslations ?? {}, { maxLength: 60 }),
-    fromId: new FormControl<string>(this.data.transition?.fromId ?? ANY_STATUS, { nonNullable: true }),
-    toId: new FormControl<string | null>(this.data.transition?.toId ?? null, { validators: Validators.required }),
+    fromId: new FormControl<string>(this.data.transition?.fromId ?? this.data.link?.fromId ?? ANY_STATUS, { nonNullable: true }),
+    toId: new FormControl<string | null>(this.data.transition?.toId ?? this.data.link?.toId ?? null, { validators: Validators.required }),
     rules: rulesForm(this.data.transition?.rules, this.data.references, this.data.fields),
   });
   private readonly roleList = resource({ loader: () => this.api.invoke(listTransitionRoles, {}) });

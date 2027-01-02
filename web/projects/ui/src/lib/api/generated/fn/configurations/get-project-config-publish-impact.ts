@@ -17,7 +17,7 @@ export interface GetProjectConfigPublishImpact$Params {
   id: string;
 
 /**
- * Comma-separated fields to return, e.g. `needsMigration,projects`. Default: every field. An unknown name: 400 `invalid_query`.
+ * Comma-separated fields to return, e.g. `automationProblems,needsMigration`. Default: every field. An unknown name: 400 `invalid_query`.
  */
   fields?: string;
 }

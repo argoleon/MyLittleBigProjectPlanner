@@ -1,0 +1,244 @@
+<div class="mode">
+  <mat-button-toggle-group
+    hideSingleSelectionIndicator
+    [value]="group().mode"
+    (change)="setMode($event.value)"
+    [attr.aria-label]="(place() ? 'config.workflows.rules.advanced.modeOf' : 'config.workflows.rules.advanced.mode') | transloco: { place: place() }"
+  >
+    <mat-button-toggle value="all">{{ 'config.workflows.rules.advanced.modes.all' | transloco }}</mat-button-toggle>
+    <mat-button-toggle value="any">{{ 'config.workflows.rules.advanced.modes.any' | transloco }}</mat-button-toggle>
+  </mat-button-toggle-group>
+</div>
+@if (group().items.length > 0) {
+  <ol class="items">
+    @for (item of group().items; track item.uid; let i = $index) {
+      @let place = placeOf(i);
+      @let problem = problemOf(item);
+      <li class="item" [attr.data-condition]="item.uid">
+        @if (item.kind === 'group') {
+          <div class="heading">
+            <span class="place">{{ place }}</span>
+            <span class="title">{{ 'config.workflows.rules.advanced.group' | transloco }}</span>
+            <button
+              matIconButton
+              type="button"
+              class="remove"
+              (click)="remove(item)"
+              [attr.aria-label]="'config.workflows.rules.advanced.removeGroup' | transloco: { place: place }"
+            >
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </div>
+          <app-condition-group
+            [group]="item"
+            [roles]="roles()"
+            [fields]="fields()"
+            [place]="place"
+            [showMissing]="showMissing()"
+            [full]="full()"
+            (changed)="replace(item, $event)"
+          />
+        } @else {
+          <div class="heading">
+            <span class="place">{{ place }}</span>
+            <mat-form-field appearance="outline" class="kind" subscriptSizing="dynamic">
+              <mat-label>{{ 'config.workflows.rules.advanced.condition' | transloco: { place: place } }}</mat-label>
+              <mat-select [value]="item.kind" (selectionChange)="setKind(item, $event.value)">
+                @for (kind of kinds; track kind) {
+                  <mat-option [value]="kind">{{ 'config.workflows.rules.advanced.kinds.' + kind | transloco }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            <button
+              matIconButton
+              type="button"
+              class="remove"
+              (click)="remove(item)"
+              [attr.aria-label]="'config.workflows.rules.advanced.remove' | transloco: { place: place }"
+            >
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </div>
+          <div class="parts">
+            @switch (item.kind) {
+              @case ('roles') {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'config.workflows.rules.roles' | transloco }}</mat-label>
+                  <mat-select class="roles" multiple [value]="item.roleIds" (selectionChange)="set(item, { roleIds: $event.value })">
+                    @for (role of roles(); track role.id) {
+                      <mat-option [value]="role.id">{{ role.labelTranslations | translated }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              }
+              @case ('groups') {
+                <app-candidates-field
+                  kind="group"
+                  [multiple]="true"
+                  [label]="'config.workflows.rules.addGroup' | transloco"
+                  [chosen]="item.groups"
+                  (changed)="set(item, { groups: $event })"
+                />
+              }
+              @case ('field') {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'config.workflows.rules.field' | transloco }}</mat-label>
+                  <mat-select class="field" [value]="item.fieldId" (selectionChange)="setField(item, $event.value)">
+                    @for (field of fields(); track field.id) {
+                      <mat-option [value]="field.id">{{ field.labelTranslations | translated }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                @let input = inputOf(item);
+                @if (operatorsOf(item).length > 1) {
+                  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                    <mat-label>{{ 'config.workflows.rules.advanced.operator' | transloco }}</mat-label>
+                    <mat-select class="operator" [value]="item.operator" (selectionChange)="set(item, { operator: $event.value })">
+                      @for (operator of operatorsOf(item); track operator) {
+                        <mat-option [value]="operator">{{ operatorKey(item, operator) | transloco }}</mat-option>
+                      }
+                    </mat-select>
+                  </mat-form-field>
+                }
+                @switch (input) {
+                  @case (null) {}
+                  @case ('checkbox') {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
+                      <mat-select class="ticked" [value]="item.value === true" (selectionChange)="set(item, { value: $event.value })">
+                        <mat-option [value]="true">{{ 'config.workflows.rules.checked' | transloco }}</mat-option>
+                        <mat-option [value]="false">{{ 'config.workflows.rules.advanced.notChecked' | transloco }}</mat-option>
+                      </mat-select>
+                    </mat-form-field>
+                  }
+                  @case ('select') {
+                    @if (fieldOf(item)?.options.sourceId; as sourceId) {
+                      <app-source-values-field
+                        [sourceId]="sourceId"
+                        [label]="'config.workflows.rules.value' | transloco"
+                        [value]="item.value"
+                        (changed)="set(item, { value: $event })"
+                      />
+                    } @else {
+                      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                        <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
+                        <mat-select class="choice" [value]="item.value" (selectionChange)="set(item, { value: $event.value })">
+                          @for (choice of choicesOf(item); track choice.value.id) {
+                            <mat-option [value]="choice.value.id"
+                              >{{ choice.parent ? (choice.parent.labelTranslations | translated) + ' › ' : '' }}{{ choice.value.labelTranslations | translated }}</mat-option
+                            >
+                          }
+                        </mat-select>
+                      </mat-form-field>
+                    }
+                  }
+                  @case ('member') {
+                    <app-candidates-field
+                      kind="member"
+                      [label]="'config.workflows.rules.member' | transloco"
+                      [chosen]="refs(item.value)"
+                      (changed)="set(item, { value: $event[0] ?? null })"
+                    />
+                  }
+                  @case ('group') {
+                    <app-candidates-field
+                      kind="group"
+                      [label]="'config.workflows.rules.advanced.groupValue' | transloco"
+                      [chosen]="refs(item.value)"
+                      (changed)="set(item, { value: $event[0] ?? null })"
+                    />
+                  }
+                  @default {
+                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                      <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
+                      <input
+                        #value
+                        matInput
+                        class="value"
+                        [type]="input === 'date_time' ? 'datetime-local' : input"
+                        [step]="input === 'number' ? 'any' : null"
+                        [value]="item.value ?? ''"
+                        (input)="set(item, { value: value.value })"
+                      />
+                    </mat-form-field>
+                  }
+                }
+              }
+              @case ('subtasks') {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'config.workflows.rules.advanced.howMany' | transloco }}</mat-label>
+                  <mat-select class="quantifier" [value]="item.quantifier" (selectionChange)="set(item, { quantifier: $event.value })">
+                    @for (quantifier of quantifiers; track quantifier) {
+                      <mat-option [value]="quantifier">{{ 'config.workflows.rules.advanced.quantifiers.' + quantifier | transloco }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              }
+              @case ('links') {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'config.workflows.rules.advanced.relation' | transloco }}</mat-label>
+                  <mat-select class="relation" [value]="item.relation" (selectionChange)="set(item, { relation: $event.value })">
+                    @for (relation of relations; track relation) {
+                      <mat-option [value]="relation">{{ 'issue.links.relations.' + relation | transloco }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'config.workflows.rules.advanced.howMany' | transloco }}</mat-label>
+                  <mat-select class="quantifier" [value]="item.quantifier" (selectionChange)="set(item, { quantifier: $event.value })">
+                    @for (quantifier of quantifiers; track quantifier) {
+                      <mat-option [value]="quantifier">{{ 'config.workflows.rules.advanced.quantifiers.' + quantifier | transloco }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+              }
+              @default {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'config.workflows.rules.advanced.kinds.' + item.kind | transloco }}</mat-label>
+                  <mat-select class="person" [value]="item.person" (selectionChange)="set(item, { person: $event.value })">
+                    @for (person of persons; track person) {
+                      <mat-option [value]="person">{{ 'config.workflows.rules.advanced.persons.' + person | transloco }}</mat-option>
+                    }
+                  </mat-select>
+                </mat-form-field>
+                @if (item.person === 'member') {
+                  <app-candidates-field
+                    kind="member"
+                    [label]="'config.workflows.rules.member' | transloco"
+                    [chosen]="refs(item.member)"
+                    (changed)="set(item, { member: $event[0] ?? null })"
+                  />
+                }
+              }
+            }
+            @if (item.kind === 'subtasks' || item.kind === 'links') {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ 'config.workflows.rules.advanced.statuses' | transloco }}</mat-label>
+                <mat-select class="statuses" multiple [value]="item.statusCategories" (selectionChange)="set(item, { statusCategories: $event.value })">
+                  @for (category of categories; track category) {
+                    <mat-option [value]="category">{{ 'config.workflows.categories.' + category | transloco }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
+          </div>
+        }
+        @if (problem) {
+          <p class="error-text" role="alert">{{ problem | transloco }}</p>
+        }
+      </li>
+    }
+  </ol>
+}
+<div class="add">
+  <button matButton type="button" class="add-condition" [disabled]="full()" (click)="add(false)">
+    <mat-icon aria-hidden="true">add</mat-icon>
+    {{ 'config.workflows.rules.advanced.add' | transloco }}
+  </button>
+  @if (canNest()) {
+    <button matButton type="button" class="add-group" [disabled]="full()" (click)="add(true)">
+      <mat-icon aria-hidden="true">account_tree</mat-icon>
+      {{ 'config.workflows.rules.advanced.addGroup' | transloco }}
+    </button>
+  }
+</div>

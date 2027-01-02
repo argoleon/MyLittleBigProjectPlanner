@@ -3,6 +3,7 @@
 
 import { BTreeMap } from '../models/b-tree-map';
 import { WorkflowCategory } from '../models/workflow-category';
+import { WorkflowStatusLayout } from '../models/workflow-status-layout';
 
 /**
  * A status of a workflow.
@@ -22,6 +23,7 @@ export interface WorkflowStatus {
   key: string;
   label?: (string | null);
   labelTranslations: BTreeMap;
+  layout: (WorkflowStatusLayout | null);
 
   /**
    * What requesters see on the portal; `null`: the label.

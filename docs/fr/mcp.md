@@ -83,9 +83,11 @@ Liste ce que peuvent être les tickets d'un projet : types, statuts, transitions
 | `project` | Clé du projet |
 | `type` | Seulement ce qui s'applique à ce type |
 | `field` | Seulement ce champ, avec toutes ses valeurs |
+| `value` | Avec `field`, quand il est marqué `searchable` : ses valeurs qui contiennent ce texte. Un tel champ est alimenté par une source externe dont la liste est longue, et ne montre sinon que ses premières valeurs |
 
 ```json
 {"project": "PLAT", "type": "story"}
+{"project": "PLAT", "field": "customer", "value": "acme"}
 ```
 
 ### `browse_hierarchy`
@@ -196,7 +198,7 @@ Change le statut d'un ticket en suivant son workflow. Scope `tickets:write`.
 {"key": "PLAT-142", "to": "in_review"}
 ```
 
-Le workflow et votre rôle décident. Une transition que vous ne pouvez pas exécuter est refusée avec la raison, et l'assistant reçoit celles que vous pouvez exécuter.
+Le workflow et votre rôle décident. Une transition que vous ne pouvez pas exécuter, ou dont le ticket ne remplit pas la condition, est refusée avec ce qui manque, et l'assistant reçoit celles que vous pouvez exécuter.
 
 ### `add_comment`
 

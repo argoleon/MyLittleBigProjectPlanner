@@ -1,0 +1,160 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT import_id, external_id, external_key, name, cursor, read_done, target_key, target_name, project_id,\n               creates_project, since, keeps_numbers\n        FROM data_import_project WHERE import_id = ANY($1)\n        ORDER BY import_id, position\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "import_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "import_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "external_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "external_key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "cursor",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "cursor"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "read_done",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "read_done"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "target_key",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "target_key"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "target_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "target_name"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "project_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "project_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "creates_project",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "creates_project"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "since"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "keeps_numbers",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "data_import_project",
+            "name": "keeps_numbers"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "9887d613f5892a1629f944e69ccc825e35b509c29e177dfab2b87143999b602e"
+}

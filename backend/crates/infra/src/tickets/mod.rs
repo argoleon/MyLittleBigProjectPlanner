@@ -5,8 +5,10 @@
 
 pub mod comments;
 pub mod content;
+pub mod create;
 pub mod edit;
 pub mod history;
+pub mod links;
 pub mod moves;
 pub mod transition;
 

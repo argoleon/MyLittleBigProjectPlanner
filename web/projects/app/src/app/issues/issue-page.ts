@@ -29,6 +29,7 @@ import {
   listMyNodePermissions,
 } from 'ui';
 
+import { systemName } from '../imports/imports';
 import type { EditOutcome } from './issue-edit-dialog';
 import { IssueActivity } from './issue-activity';
 import { IssueAssignments } from './issue-assignments';
@@ -94,6 +95,7 @@ export class IssuePage {
   private readonly router = inject(Router);
 
   protected readonly chipCategory = chipCategory;
+  protected readonly systemName = systemName;
   /** The number of comments, for their tab's label. */
   protected readonly commentCount = signal(0);
   /** The time spent on the ticket in minutes (L10-US01), for its tab's label and the details. */
@@ -224,6 +226,11 @@ export class IssuePage {
   /** The names of the versions the ticket is to be delivered in. */
   protected versionNames(issue: Issue): string {
     return issue.fixVersions.map((v) => v.name).join(', ');
+  }
+
+  /** The values gone from the source of their list, by name. */
+  protected obsoleteOf(value: IssueFieldValue): string {
+    return (value.obsolete ?? []).map((v) => v.label ?? v.id).join(', ');
   }
 
   protected textOf(value: IssueFieldValue): string {

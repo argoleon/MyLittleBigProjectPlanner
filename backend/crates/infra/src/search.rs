@@ -365,7 +365,7 @@ async fn custom_defs(
         "#,
         &keys
     )
-    .fetch_all(conn)
+    .fetch_all(&mut *conn)
     .await?;
     for row in rows {
         if let Some(kind) = Kind::parse(&row.kind) {
@@ -376,6 +376,8 @@ async fn custom_defs(
             });
         }
     }
+    let options = defs.values_mut().flatten().map(|def| &mut def.options);
+    crate::external_sources::fill(conn, options).await?;
     Ok(defs)
 }
 

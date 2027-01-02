@@ -1,4 +1,4 @@
-import { NamedRef, NotificationEvent, NotificationRecipientKind, NotificationRule, TransitionRuleReferences, Translations } from 'ui';
+import { NamedRef, NotificationEvent, NotificationRecipientKind, NotificationRecipients, TransitionRuleReferences, Translations } from 'ui';
 
 /** The events, in their order. */
 export const EVENTS: readonly NotificationEvent[] = [
@@ -32,7 +32,7 @@ export interface Recipient {
 
 /** The recipients of a rule, in the order the table shows them. */
 export function recipientsOf(
-  rule: NotificationRule,
+  rule: NotificationRecipients,
   references: TransitionRuleReferences | null,
   roleLabel: (labels: Translations) => string,
 ): Recipient[] {

@@ -13,6 +13,10 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { IssueFormField } from '../api/generated/models/issue-form-field';
 import { IssueFormValue } from '../api/generated/models/issue-form-value';
 import { FieldRaw, errorKeyOf } from './custom-fields';
+import { PickedValue, ValuePicker, ValueSearch } from './value-picker';
+
+/** Finds the values of the field `fieldId` whose name holds `text`, on the server. */
+export type FieldValueSearch = (fieldId: string, text: string) => Promise<readonly PickedValue[]>;
 
 /**
  * One custom field of a form, by its kind: text, number, checkbox, dates,
@@ -31,6 +35,7 @@ import { FieldRaw, errorKeyOf } from './custom-fields';
     MatSelectModule,
     ReactiveFormsModule,
     TranslocoPipe,
+    ValuePicker,
   ],
   templateUrl: './field-input.html',
   styleUrl: './field-input.scss',
@@ -41,10 +46,19 @@ export class FieldInput {
   /** Help shown under the field. */
   readonly hint = input<string | null | undefined>(null);
 
+  /** Searches the lists too long to be shown whole. */
+  readonly search = input<FieldValueSearch | null>(null);
+
   protected readonly separators = [ENTER, COMMA, SPACE] as const;
   protected readonly label = computed(() => this.field().label ?? this.field().key);
   protected readonly required = computed(() => this.field().mode === 'required');
   protected readonly values = computed<readonly IssueFormValue[]>(() => this.field().values ?? []);
+  /** The search of this field, if its list is too long for the form. */
+  protected readonly finder = computed<ValueSearch | null>(() => {
+    const search = this.search();
+    const { fieldId, searchable } = this.field();
+    return search && searchable ? (text) => search(fieldId, text) : null;
+  });
   protected readonly step = computed(() => {
     const decimals = this.field().decimals;
     return decimals == null ? 'any' : decimals === 0 ? '1' : `0.${'0'.repeat(decimals - 1)}1`;
@@ -71,6 +85,11 @@ export class FieldInput {
     this.control().setValue(value);
     this.control().markAsDirty();
     this.control().markAsTouched();
+  }
+
+  protected pick(value: string | readonly string[] | null): void {
+    this.control().setValue(value);
+    this.control().markAsDirty();
   }
 
   protected addLabel(event: MatChipInputEvent): void {

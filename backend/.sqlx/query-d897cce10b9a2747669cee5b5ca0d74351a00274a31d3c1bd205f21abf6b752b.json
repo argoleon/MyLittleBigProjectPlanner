@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE external_source\n        SET synced_at = now(), tried_at = now(), failure = NULL, failing_since = NULL, skipped_count = $2,\n            locked_until = NULL, next_sync_at = now() + make_interval(hours => $3)\n        WHERE id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d897cce10b9a2747669cee5b5ca0d74351a00274a31d3c1bd205f21abf6b752b"
+}

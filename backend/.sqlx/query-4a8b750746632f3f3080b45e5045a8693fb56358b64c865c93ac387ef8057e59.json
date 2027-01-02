@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE issue SET fields = c.fields\n        FROM unnest($1::uuid[], $2::jsonb[]) AS c(id, fields)\n        WHERE issue.id = c.id\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a8b750746632f3f3080b45e5045a8693fb56358b64c865c93ac387ef8057e59"
+}

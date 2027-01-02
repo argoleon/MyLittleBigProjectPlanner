@@ -4,6 +4,9 @@
 //! A ticket takes the next key number of its project under the row lock of
 //! the project's counter (`project_issue_counter`): two creations in one
 //! project never share a key, whatever their order.
+//!
+//! Every write of a value a formula may read calculates the ticket's
+//! calculated fields again ([`crate::calculated`]), in the same transaction.
 
 use sqlx::postgres::PgConnection;
 use time::{Date, OffsetDateTime};
@@ -119,8 +122,84 @@ pub async fn create(conn: &mut PgConnection, new: &NewIssue<'_>) -> Result<Issue
     )
     .execute(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[new.id]).await?;
     crate::aggregates::mark_tickets_stale(conn, &[new.project_id]).await?;
     find(conn, new.id).await?.ok_or_else(|| sqlx::Error::RowNotFound)
+}
+
+/// What an imported ticket keeps of its life at its source (P01-US01).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Imported {
+    /// Its number in its project, kept by [`reserve_numbers`]; the next one
+    /// if none.
+    pub number: Option<i32>,
+    pub created_by: Option<Uuid>,
+    pub created_at: OffsetDateTime,
+    pub updated_at: OffsetDateTime,
+}
+
+/// Keeps the numbers up to `last` of `project` for imported tickets: those
+/// created meanwhile come after.
+pub async fn reserve_numbers(conn: &mut PgConnection, project: Uuid, last: i32) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        INSERT INTO project_issue_counter (tenant_id, project_id, last_number)
+        VALUES (app_current_tenant(), $1, $2)
+        ON CONFLICT (tenant_id, project_id)
+        DO UPDATE SET last_number = greatest(project_issue_counter.last_number, EXCLUDED.last_number)
+        "#,
+        project,
+        last
+    )
+    .execute(conn)
+    .await?;
+    Ok(())
+}
+
+/// Creates a ticket read from another tool, in the status it has there; its
+/// id.
+pub async fn import(
+    conn: &mut PgConnection,
+    new: &NewIssue<'_>,
+    imported: &Imported,
+) -> Result<Uuid, sqlx::Error> {
+    let number = match imported.number {
+        None => next_number(conn, new.project_id).await?,
+        Some(number) => number,
+    };
+    let key = domain::issues::key(new.project_key, u32::try_from(number).unwrap_or(u32::MAX));
+    sqlx::query!(
+        r#"
+        INSERT INTO issue
+            (id, tenant_id, project_id, key_number, key, type_id, status_id, parent_id, summary, description,
+             priority, reporter_id, assignee_id, start_date, due_date, fields, created_by, created_at, updated_at)
+        VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
+                $18)
+        "#,
+        new.id,
+        new.project_id,
+        number,
+        key,
+        new.type_id,
+        new.status_id,
+        new.parent_id,
+        new.summary,
+        new.description,
+        new.priority,
+        new.reporter_id,
+        new.assignee_id,
+        new.start_date,
+        new.due_date,
+        new.fields,
+        imported.created_by,
+        imported.created_at,
+        imported.updated_at
+    )
+    .execute(&mut *conn)
+    .await?;
+    crate::calculated::refresh(conn, &[new.id]).await?;
+    crate::aggregates::mark_tickets_stale(conn, &[new.project_id]).await?;
+    Ok(new.id)
 }
 
 /// Locks the ticket `id` until the transaction ends; its version, if it
@@ -165,10 +244,42 @@ pub async fn update(conn: &mut PgConnection, id: Uuid, edited: &Edited<'_>) -> R
     .fetch_optional(&mut *conn)
     .await?
     .flatten();
+    crate::calculated::refresh(conn, &[id]).await?;
     if let Some(project) = rescheduled {
         crate::aggregates::mark_tickets_stale(conn, &[project]).await?;
     }
     find(conn, id).await?.ok_or(sqlx::Error::RowNotFound)
+}
+
+/// Replaces the values of a ticket by those of `after`, read again from
+/// another tool (P01-US04), and bumps its version.
+pub async fn replace(conn: &mut PgConnection, after: &Issue) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        r#"
+        UPDATE issue
+        SET type_id = $2, status_id = $3, parent_id = $4, summary = $5, description = $6, priority = $7,
+            reporter_id = $8, assignee_id = $9, start_date = $10, due_date = $11, fields = $12,
+            version = version + 1, updated_at = now()
+        WHERE id = $1
+        "#,
+        after.id,
+        after.type_id,
+        after.status_id,
+        after.parent_id,
+        after.summary,
+        after.description,
+        after.priority,
+        after.reporter_id,
+        after.assignee_id,
+        after.start_date,
+        after.due_date,
+        after.fields
+    )
+    .execute(&mut *conn)
+    .await?;
+    crate::calculated::refresh(conn, &[after.id]).await?;
+    crate::aggregates::mark_tickets_stale(conn, &[after.project_id]).await?;
+    Ok(())
 }
 
 /// The sub-tasks (direct children) of the ticket `id`, oldest first.
@@ -232,6 +343,7 @@ pub async fn transition(
     )
     .fetch_optional(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[id]).await?;
     if let Some(project) = project {
         crate::aggregates::mark_tickets_stale(conn, &[project]).await?;
     }
@@ -408,6 +520,7 @@ pub async fn move_to(conn: &mut PgConnection, moved: &Move<'_>) -> Result<Issue,
     )
     .fetch_one(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[moved.id]).await?;
     crate::aggregates::mark_tickets_stale(conn, &[left, moved.project_id]).await?;
     find(conn, moved.id).await?.ok_or(sqlx::Error::RowNotFound)
 }

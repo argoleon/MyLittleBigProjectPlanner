@@ -1,7 +1,7 @@
-import { Component, computed, input } from '@angular/core';
+import { Component, computed, inject, input } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
-import { FieldRaw, IssueFormField, errorKeyOf } from 'ui';
-import { FieldInput as SharedFieldInput } from 'ui/field-input';
+import { Api, FieldRaw, IssueFormField, errorKeyOf, searchFieldValues } from 'ui';
+import { FieldInput as SharedFieldInput, FieldValueSearch } from 'ui/field-input';
 
 import { PeoplePicker } from './people-picker';
 
@@ -41,18 +41,24 @@ export { errorKeyOf } from 'ui';
         />
       }
       @default {
-        <ui-field-input [field]="f" [control]="control()" />
+        <ui-field-input [field]="f" [control]="control()" [search]="search" />
       }
     }
   `,
 })
 export class FieldInput {
+  private readonly api = inject(Api);
+
   readonly field = input.required<IssueFormField>();
   readonly control = input.required<FormControl<FieldRaw>>();
   readonly projectKey = input.required<string>();
 
   protected readonly label = computed(() => this.field().label ?? this.field().key);
   protected readonly required = computed(() => this.field().mode === 'required');
+
+  /** The lists too long for a form are searched in the project. */
+  protected readonly search: FieldValueSearch = (fieldId, text) =>
+    this.api.invoke(searchFieldValues, { key: this.projectKey(), fieldId, search: text || undefined });
 
   protected errorKey(): string | null {
     return errorKeyOf(this.control());

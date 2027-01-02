@@ -1,0 +1,179 @@
+<h2 mat-dialog-title>{{ (data.rule ? 'config.automations.editTitle' : 'config.automations.createTitle') | transloco }}</h2>
+<form [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <mat-dialog-content class="fields">
+    @if (errorKey(); as key) {
+      <p class="message error" role="alert">{{ key | transloco }}</p>
+    }
+    <ui-translatable-input [group]="form.controls.name" [label]="'config.automations.name' | transloco" [maxLength]="nameMax" />
+
+    <fieldset class="section" formGroupName="trigger">
+      <legend class="section-title">{{ 'config.automations.when' | transloco }}</legend>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'config.automations.trigger' | transloco }}</mat-label>
+        <mat-select formControlName="kind" class="trigger-kind" (selectionChange)="triggerChanged()">
+          @for (kind of triggerKinds; track kind) {
+            <mat-option [value]="kind">{{ 'config.automations.triggers.' + kind | transloco }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      @switch (form.controls.trigger.controls.kind.value) {
+        @case ('field_changed') {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'config.automations.watchedFields' | transloco }}</mat-label>
+            <mat-select formControlName="fields" class="watched" multiple>
+              @for (choice of watched; track choice.id) {
+                <mat-option [value]="choice.id">{{ choice.key ? (choice.key | transloco) : (choice.labels | translated) }}</mat-option>
+              }
+            </mat-select>
+            @if (triggerProblem('fields'); as key) {
+              <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+            } @else {
+              <mat-hint>{{ 'config.automations.watchedFieldsHint' | transloco }}</mat-hint>
+            }
+          </mat-form-field>
+        }
+        @case ('transitioned') {
+          <mat-form-field appearance="outline" subscriptSizing="dynamic">
+            <mat-label>{{ 'config.automations.reached' | transloco }}</mat-label>
+            <mat-select formControlName="statusIds" class="reached" multiple>
+              @for (choice of statuses; track choice.id) {
+                <mat-option [value]="choice.id">{{ choice.labels | translated }}@if (choice.of) { · {{ choice.of | translated }}}</mat-option>
+              }
+            </mat-select>
+            @if (triggerProblem('statusIds'); as key) {
+              <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+            } @else {
+              <mat-hint>{{ 'config.automations.reachedHint' | transloco }}</mat-hint>
+            }
+          </mat-form-field>
+        }
+        @case ('scheduled') {
+          <div class="schedule">
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'config.automations.frequency' | transloco }}</mat-label>
+              <mat-select formControlName="frequency" class="frequency">
+                @for (frequency of frequencies; track frequency) {
+                  <mat-option [value]="frequency">{{ 'config.automations.frequencies.' + frequency | transloco }}</mat-option>
+                }
+              </mat-select>
+            </mat-form-field>
+            @switch (form.controls.trigger.controls.frequency.value) {
+              @case ('weekly') {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'config.automations.weekdays' | transloco }}</mat-label>
+                  <mat-select formControlName="weekdays" class="weekdays" multiple>
+                    @for (day of weekdays; track day) {
+                      <mat-option [value]="day">{{ weekdayNames()[day - 1] }}</mat-option>
+                    }
+                  </mat-select>
+                  @if (triggerProblem('weekdays'); as key) {
+                    <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+                  }
+                </mat-form-field>
+              }
+              @case ('monthly') {
+                <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                  <mat-label>{{ 'config.automations.day' | transloco }}</mat-label>
+                  <input matInput type="number" min="1" max="31" step="1" formControlName="day" class="day" />
+                  @if (triggerProblem('day'); as key) {
+                    <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+                  } @else {
+                    <mat-hint>{{ 'config.automations.dayHint' | transloco }}</mat-hint>
+                  }
+                </mat-form-field>
+              }
+            }
+            <mat-form-field appearance="outline" subscriptSizing="dynamic">
+              <mat-label>{{ 'config.automations.time' | transloco }}</mat-label>
+              <input matInput type="time" formControlName="time" class="time" />
+              @if (triggerProblem('time'); as key) {
+                <mat-hint class="error-hint">{{ key | transloco }}</mat-hint>
+              } @else {
+                <mat-hint>{{ 'config.automations.timeHint' | transloco }}</mat-hint>
+              }
+            </mat-form-field>
+          </div>
+        }
+      }
+    </fieldset>
+
+    <fieldset class="section">
+      <legend class="section-title">{{ 'config.automations.if' | transloco }}</legend>
+      <p class="hint" id="automation-condition-hint">
+        {{ (isScheduled() ? 'config.automations.conditionScheduled' : 'config.automations.conditionHint') | transloco }}
+      </p>
+      <app-query-editor
+        label="config.automations.condition"
+        hint="config.automations.conditionSyntax"
+        [value]="form.controls.condition.value"
+        (valueChange)="setCondition($event)"
+        [describedBy]="conditionProblem() ? 'automation-condition-hint automation-condition-error' : 'automation-condition-hint'"
+        [invalid]="conditionProblem() !== null"
+      />
+      @if (conditionProblem(); as key) {
+        <p class="error-text" id="automation-condition-error">{{ key | transloco }}</p>
+      }
+    </fieldset>
+
+    <fieldset class="section">
+      <legend class="section-title">{{ 'config.automations.then' | transloco }}</legend>
+      <p class="hint">{{ 'config.automations.thenHint' | transloco }}</p>
+      <ol class="actions-list">
+        @for (action of form.controls.actions.controls; track action; let i = $index; let count = $count) {
+          <li class="action-item" [formGroup]="action">
+            <div class="action-header">
+              <span class="number" aria-hidden="true">{{ i + 1 }}</span>
+              <mat-form-field appearance="outline" class="kind" subscriptSizing="dynamic">
+                <mat-label>{{ 'config.automations.action' | transloco: { position: i + 1 } }}</mat-label>
+                <mat-select formControlName="kind" class="action-kind">
+                  @for (kind of actionKinds; track kind) {
+                    <mat-option [value]="kind">{{ 'config.automations.actionKinds.' + kind | transloco }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+              <button
+                matIconButton
+                type="button"
+                class="up"
+                [disabled]="i === 0"
+                (click)="shift(action, -1)"
+                [attr.aria-label]="'config.automations.moveUp' | transloco: { position: i + 1 }"
+              >
+                <mat-icon aria-hidden="true">arrow_upward</mat-icon>
+              </button>
+              <button
+                matIconButton
+                type="button"
+                class="down"
+                [disabled]="i === count - 1"
+                (click)="shift(action, 1)"
+                [attr.aria-label]="'config.automations.moveDown' | transloco: { position: i + 1 }"
+              >
+                <mat-icon aria-hidden="true">arrow_downward</mat-icon>
+              </button>
+              <button
+                matIconButton
+                type="button"
+                class="remove-action"
+                [disabled]="count === 1"
+                (click)="remove(action)"
+                [attr.aria-label]="'config.automations.removeAction' | transloco: { position: i + 1 }"
+              >
+                <mat-icon aria-hidden="true">delete</mat-icon>
+              </button>
+            </div>
+            <app-automation-action [form]="action" [ground]="data.ground" [roles]="roles()" [scheduled]="isScheduled()" />
+          </li>
+        }
+      </ol>
+      <button matButton type="button" class="add-action" [disabled]="form.controls.actions.length >= maxActions" (click)="add()">
+        <mat-icon aria-hidden="true">add</mat-icon>
+        {{ 'config.automations.addAction' | transloco }}
+      </button>
+    </fieldset>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" class="confirm" [disabled]="saving()">{{ 'config.automations.save' | transloco }}</button>
+  </mat-dialog-actions>
+</form>

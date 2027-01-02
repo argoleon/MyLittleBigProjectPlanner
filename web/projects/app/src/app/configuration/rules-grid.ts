@@ -70,6 +70,8 @@ export class RulesGrid {
   /** The cells that are not Visible. */
   readonly rules = model.required<FieldRule[]>();
   readonly disabled = input(false);
+  /** Whether the field can be required: a calculated one cannot. */
+  readonly requirable = input(true);
 
   protected readonly grids = computed(() => rulesGrids(this.types(), this.workflows(), this.applicability()));
 
@@ -82,10 +84,11 @@ export class RulesGrid {
   }
 
   protected modeOf(typeId: string, statusId: string | null): FieldMode {
-    return modeOf(this.rules(), typeId, statusId);
+    const mode = modeOf(this.rules(), typeId, statusId);
+    return mode === 'required' && !this.requirable() ? 'visible' : mode;
   }
 
   protected cycle(typeId: string, statusId: string | null): void {
-    this.rules.set(cycled(this.rules(), typeId, statusId));
+    this.rules.set(cycled(this.rules(), typeId, statusId, this.requirable()));
   }
 }

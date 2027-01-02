@@ -26,6 +26,7 @@ const entry = (rest: Partial<ActivityEntry>): ActivityEntry => ({
   new: null,
   actor: { id: 'a1', name: 'Lucas Bernard' },
   origin: 'interface',
+  rule: null,
   createdAt: '2026-11-06T08:12:00Z',
   ...rest,
 });

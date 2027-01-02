@@ -27,10 +27,10 @@ Every release is tagged `vX.Y.Z` and publishes its images with the same version.
 
    ```sh
    git fetch --tags
-   git checkout v0.19.0
+   git checkout v0.20.0
    ```
 
-4. **Compare the variables**: `git diff v0.18.0 v0.19.0 -- deploy/.env.example` shows the new ones. Add those you need to `deploy/.env`, and set `MLBPP_VERSION=v0.19.0`.
+4. **Compare the variables**: `git diff v0.19.0 v0.20.0 -- deploy/.env.example` shows the new ones. Add those you need to `deploy/.env`, and set `MLBPP_VERSION=v0.20.0`.
 5. **Create the new secrets**, if the release adds some: `deploy/scripts/generate-secrets.sh` creates only the missing files.
 6. **Pull and start**, with the same profiles as before:
 

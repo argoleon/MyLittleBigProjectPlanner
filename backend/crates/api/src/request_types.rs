@@ -26,7 +26,7 @@ use utoipa::ToSchema;
 
 use crate::config_fields::KindView;
 use crate::etag::{if_none_match, require_if_match};
-use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
+use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::idempotency::{self, Start};
 use crate::issues::{FormFieldView, fields_shown};
 use crate::portals::{FORBIDDEN, open, require_tenant_admin, with_etag};
@@ -437,6 +437,7 @@ impl Config {
                 id: f.item_id.as_u128(),
                 kind: f.kind,
                 is_system: f.is_system,
+                is_calculated: f.options.is_calculated(),
                 rules: Rules {
                     all_types: f.all_types,
                     issue_types: types,
@@ -1219,6 +1220,52 @@ pub async fn portal_list(
         })
         .collect();
     Ok(localized(&language, ApiJson(PortalRequestTypeList { items })))
+}
+
+/// `GET /api/v1/portal/{slug}/fields/{fieldId}/values`.
+#[utoipa::path(
+    get,
+    path = "/portal/{slug}/fields/{fieldId}/values",
+    tag = TAG,
+    operation_id = "searchPortalFieldValues",
+    security((), ("session" = [])),
+    summary = "Search the values of a list field of a request form",
+    description = "Whoever gets into the portal (see `getPortalSite`), for a field of one of its request types \
+                   whose values come from a source: those offered whose label or key at the source holds \
+                   `search`, 50 at most.",
+    params(
+        ("slug" = String, Path, description = "Slug of the portal"),
+        ("fieldId" = Uuid, Path, description = "Id of the field"),
+        crate::external_sources::SearchParams,
+    ),
+    responses(
+        (status = 200, description = "The values", body = Vec<crate::external_sources::ValueView>),
+        (status = 401, description = "`portal.sign_in_required`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 403, description = "`portal.access_denied`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such portal, or field of its forms fed by a source", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn portal_field_values(
+    mut tx: PortalTx,
+    ApiPath((slug, field)): ApiPath<(String, Uuid)>,
+    ApiQuery(params): ApiQuery<crate::external_sources::SearchParams>,
+) -> Result<ApiJson<Vec<crate::external_sources::ValueView>>, Problem> {
+    let portal = open(&mut tx, &slug).await?;
+    let config = Config::of(&mut tx, &portal).await?;
+    let request_types = repo::list(&mut tx, portal.id).await?;
+    let fields = config.fields();
+    let empty = Labels::new();
+    let is_asked = request_types.iter().any(|r| {
+        effective(&r.items, config.type_info(r.issue_type_id), &fields, &empty)
+            .is_ok_and(|form| form.iter().any(|e| e.field == FieldRef::Custom(field.as_u128())))
+    });
+    if !is_asked {
+        return Err(Problem::new(ErrorCode::NotFound).with_detail("no such field on the forms"));
+    }
+    let source = crate::issues::source_of_field(&config.content, field)?;
+    let values = crate::external_sources::found(&mut tx, source, params.search.as_deref()).await?;
+    tx.commit().await?;
+    Ok(ApiJson(values))
 }
 
 #[cfg(test)]

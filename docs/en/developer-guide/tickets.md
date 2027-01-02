@@ -40,7 +40,7 @@ A ticket's key is its project key and a number (`PLAT-142`), unique in the tenan
 
 When a ticket changes key (a move to another project, L05-US02), its former key goes to `issue_key_alias`: `id_of_key` finds a ticket by its key or a former one, and `GET /issues/{idOrKey}` answers for both.
 
-`external_ref` holds identifiers of the ticket in another tool, for the imports after the MVP.
+`external_ref` holds the identifiers of the ticket in another tool, and what the last import brought of it: the version and a hash of its values at the source, the version of the ticket here at that time, and the comments, time entries, files and links already brought. An import run again compares them to tell what changed on which side (`domain::import::settle`).
 
 ## Validation at creation
 
@@ -93,10 +93,10 @@ The ticket gets the initial status of its type's workflow. The creation is idemp
 
 A ticket changes status only through a transition of its type's workflow (`api::issue_transitions`); `PATCH` never changes it.
 
-- `GET /issues/{idOrKey}/transitions` lists the transitions that leave the ticket's status (or any status, `fromId` null) and whose condition the member meets: one of its roles on the project (`GrantSource::roles_of`, inheritance included) or one of its groups. Tenant admins meet every condition. Each comes with the fields it takes, resolved at the **target** status: those of its transition screen, its validators (marked required), then those required at the target status. With none, the client runs it at once; otherwise it shows them first, so that a missing value is named next to its field.
+- `GET /issues/{idOrKey}/transitions` lists the transitions that leave the ticket's status (or any status, `fromId` null) and whose condition is met: by the member (roles on the project with `GrantSource::roles_of`, inheritance included, and groups) and by the ticket as stored (people, fields, sub-tasks, links). Tenant admins meet what is asked of whoever takes it, not what is asked of the ticket. Each comes with the fields it takes, resolved at the **target** status: those of its transition screen, its validators (marked required), then those required at the target status. With none, the client runs it at once; otherwise it shows them first, so that a missing value is named next to its field.
 - `POST /issues/{idOrKey}/transitions` (`edit` and `If-Match`) runs one, in this order:
   1. The values given: only fields the transition takes (`not_applicable` otherwise), checked with the rules of the target status (`validate_changes`).
-  2. `domain::transitions::evaluate`: the condition (403 if not met), the validators (`fields.{id}` `required`), then the post-functions in order.
+  2. `domain::transitions::evaluate`: the condition (403 `permission.denied` when only roles or groups are missing, else 409 `transition.condition_not_met`; both list what is not met in `conditions`), the validators (`fields.{id}` `required`), then the post-functions in order.
   3. `domain::issues::missing_required`: the fields required at the target status must hold a value once the screen and post-functions have applied.
   4. The status, assignee and values are written (`infra::issues::transition`), and `issue.transitioned` goes to the outbox with `fromStatusId`, `toStatusId`, the changes (`{field, old, new}`) and the comments of "add a comment" post-functions.
 - "Add a comment" post-functions write internal comments (`source = 'transition'`) in the same transaction, the member who ran the transition as their author (`issue_comments::write`).

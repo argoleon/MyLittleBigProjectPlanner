@@ -1,0 +1,121 @@
+<div class="toolbar">
+  <p class="intro">{{ 'sources.intro' | transloco }}</p>
+  <button matButton="filled" type="button" class="add" (click)="edit()">
+    <mat-icon aria-hidden="true">add</mat-icon>
+    {{ 'sources.add' | transloco }}
+  </button>
+</div>
+@if (notice(); as notice) {
+  <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+    {{ notice.key | transloco: notice.params }}
+  </p>
+}
+@if (sources.error()) {
+  <ui-error-state [error]="sources.error()" [headingLevel]="2" (retry)="sources.reload()" />
+} @else if (!sources.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else if (items().length === 0) {
+  <ui-empty-state icon="database" [title]="'sources.empty' | transloco" [message]="'sources.emptyHint' | transloco" />
+} @else {
+  <div class="table-card">
+    <table mat-table [dataSource]="items()" class="table">
+      <caption class="cdk-visually-hidden">{{ 'sources.caption' | transloco }}</caption>
+      <ng-container matColumnDef="name">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'sources.columns.name' | transloco }}</th>
+        <td mat-cell *matCellDef="let source">
+          <span class="name">{{ source.name }}</span>
+          <span class="secondary">{{ source.url ?? ('sources.kinds.' + source.kind | transloco) }}</span>
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="values">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'sources.columns.values' | transloco }}</th>
+        <td mat-cell *matCellDef="let source">
+          {{ source.valueCount | localNumber }}
+          @if (source.obsoleteCount > 0) {
+            <span class="secondary">{{ 'sources.obsolete' | transloco: { n: (source.obsoleteCount | localNumber) } }}</span>
+          }
+          @if (source.skippedCount > 0) {
+            <span class="secondary">{{ 'sources.skipped' | transloco: { n: (source.skippedCount | localNumber) } }}</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="state">
+        <th mat-header-cell *matHeaderCellDef scope="col">{{ 'sources.columns.state' | transloco }}</th>
+        <td mat-cell *matCellDef="let source" class="state">
+          @if (source.failure) {
+            <span class="failure">
+              <mat-icon aria-hidden="true">error</mat-icon>
+              {{ 'sources.failingSince' | transloco: { date: (source.failingSince | instant: { dateStyle: 'medium', timeStyle: 'short' }) } }}
+            </span>
+            <span class="secondary">{{ reasonKey(source.failure) | transloco }}</span>
+          }
+          @if (source.pending) {
+            <span>{{ 'sources.pending' | transloco }}</span>
+          } @else if (isWaiting(source)) {
+            <span>{{ (source.kind === 'csv' ? 'sources.waitingFile' : 'sources.neverRead') | transloco }}</span>
+          }
+          @if (source.syncedAt) {
+            <span [class.secondary]="source.failure || source.pending">
+              {{ 'sources.syncedAt' | transloco: { date: (source.syncedAt | instant: { dateStyle: 'medium', timeStyle: 'short' }) } }}
+            </span>
+          }
+          @if (source.frequency) {
+            <span class="secondary">{{ 'sources.frequencies.' + source.frequency | transloco }}</span>
+          }
+        </td>
+      </ng-container>
+      <ng-container matColumnDef="actions">
+        <th mat-header-cell *matHeaderCellDef scope="col">
+          <span class="cdk-visually-hidden">{{ 'sources.columns.actions' | transloco }}</span>
+        </th>
+        <td mat-cell *matCellDef="let source" class="actions">
+          @if (source.kind === 'csv') {
+            <input #file type="file" class="file" accept=".csv,.txt,text/csv,text/plain" tabindex="-1" aria-hidden="true" (change)="send(source, file)" />
+            <button
+              matIconButton
+              type="button"
+              class="send"
+              [disabled]="busy()"
+              [attr.aria-label]="'sources.sendFileOf' | transloco: { name: source.name }"
+              (click)="file.click()"
+            >
+              <mat-icon aria-hidden="true">upload_file</mat-icon>
+            </button>
+          } @else {
+            <button
+              matIconButton
+              type="button"
+              class="sync"
+              [disabled]="busy() || source.pending"
+              [attr.aria-label]="'sources.syncOf' | transloco: { name: source.name }"
+              (click)="sync(source)"
+            >
+              <mat-icon aria-hidden="true">sync</mat-icon>
+            </button>
+          }
+          <button
+            matIconButton
+            type="button"
+            class="edit"
+            [attr.aria-label]="'sources.editOf' | transloco: { name: source.name }"
+            (click)="edit(source)"
+          >
+            <mat-icon aria-hidden="true">edit</mat-icon>
+          </button>
+          <button
+            matIconButton
+            type="button"
+            class="delete"
+            [disabled]="busy()"
+            [attr.aria-label]="'sources.deleteOf' | transloco: { name: source.name }"
+            (click)="remove(source)"
+          >
+            <mat-icon aria-hidden="true">delete</mat-icon>
+          </button>
+        </td>
+      </ng-container>
+      <tr mat-header-row *matHeaderRowDef="columns"></tr>
+      <tr mat-row *matRowDef="let source; columns: columns"></tr>
+    </table>
+  </div>
+}

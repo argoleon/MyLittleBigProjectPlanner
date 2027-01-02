@@ -1,0 +1,52 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT catalog AS \"catalog: Json<CatalogDoc>\", mapping AS \"mapping: Json<MappingDoc>\",\n               report AS \"report: Json<ReportDoc>\"\n        FROM data_import WHERE id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "catalog: Json<CatalogDoc>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "catalog"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "mapping: Json<MappingDoc>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "mapping"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "report: Json<ReportDoc>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "data_import",
+            "name": "report"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "5c6c55c91f3ad741f70c58ee31a4384afa7136f851031915960cf4ffb7d59c66"
+}

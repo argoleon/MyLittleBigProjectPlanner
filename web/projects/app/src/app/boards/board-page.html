@@ -125,7 +125,16 @@
     @if (message(); as m) {
       <div class="message error" role="alert">
         <mat-icon aria-hidden="true">undo</mat-icon>
-        <span>{{ m.key | transloco: m.params }}</span>
+        <div>
+          <span>{{ m.key | transloco: m.params }}</span>
+          @if (m.conditions?.length) {
+            <ul class="conditions" [attr.aria-label]="'issue.transition.takes' | transloco">
+              @for (condition of m.conditions; track $index) {
+                <li>{{ condition }}</li>
+              }
+            </ul>
+          }
+        </div>
       </div>
     }
     @if (cards.hasValue() && cards.value().truncated) {

@@ -14,8 +14,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use axum::extract::State;
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
-use domain::fields::{Kind, ListValue, Mode, Rules, Step, Value};
-use domain::issues::{NewIssue, Parent, Priority, parse_key, validate_new};
+use domain::fields::{Kind, ListValue, Mode, Options, Rules, Step, Value};
+use domain::issues::{Parent, Priority, parse_key};
 use domain::permissions::Permission;
 use domain::screens::{FieldRules, Kind as ScreenKind, pick, resolve};
 use domain::validation::FieldError;
@@ -23,7 +23,8 @@ use infra::fields::Field;
 use infra::issue_types::IssueType;
 use infra::issues::{self as repo, Issue};
 use infra::nodes::Node;
-use infra::tickets::one_day;
+pub(crate) use infra::tickets::create::Creation;
+use infra::tickets::create::NotCreated;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
@@ -40,7 +41,7 @@ use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::roles::Language;
 use crate::tenant::{AppState, TenantTx};
 
-pub(crate) use infra::tickets::{Content, field_defs, ids_in, read_fields, type_ids_of, unknown_references};
+pub(crate) use infra::tickets::{Content, ids_in, type_ids_of};
 
 pub const TAG: &str = "issues";
 
@@ -173,6 +174,19 @@ pub struct FieldValueView {
     /// kinds. Those that no longer exist, or tickets of projects the
     /// member does not see, are left out.
     references: Vec<PersonView>,
+    /// The values of `value` gone from the source of the list (see
+    /// `options.sourceId` of a field): still shown, no longer offered.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    obsolete: Vec<ObsoleteValueView>,
+}
+
+/// A value a ticket holds that the source of the list no longer gives.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = IssueObsoleteValue)]
+pub struct ObsoleteValueView {
+    id: Uuid,
+    label: Option<String>,
 }
 
 /// Another ticket, in a few words.
@@ -254,6 +268,25 @@ pub struct IssueView {
     /// other tickets.
     #[serde(skip_serializing_if = "Option::is_none")]
     series: Option<IssueSeriesView>,
+    /// Where it was imported from (P01-US01); absent for other tickets.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    external_refs: Vec<ExternalRefView>,
+}
+
+/// The ticket of another tool a ticket was imported from.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = IssueExternalRef)]
+pub struct ExternalRefView {
+    #[schema(example = "jira")]
+    system: String,
+    /// Its key there.
+    #[schema(example = "SUP-42")]
+    key: String,
+    /// Its page there.
+    #[schema(required = true, example = "https://example.atlassian.net/browse/SUP-42")]
+    url: Option<String>,
 }
 
 /// The recurring series a ticket is an occurrence of.
@@ -421,6 +454,10 @@ pub struct FormValueView {
     label: Option<String>,
     #[schema(no_recursion)]
     children: Vec<FormValueView>,
+    /// Gone from the source of the list: held by the ticket, no longer
+    /// offered to others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    obsolete: Option<bool>,
 }
 
 /// A field of the creation screen.
@@ -447,9 +484,16 @@ pub struct FormFieldView {
     unit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     multiple: Option<bool>,
+    /// Calculated from the other values of the ticket: shown, never entered.
+    calculated: bool,
     /// The values to pick from, for a list field.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<FormValueView>>,
+    /// `values` only holds the first ones, and those the ticket holds: the
+    /// others are found by searching (`searchFieldValues`; on a portal,
+    /// `searchPortalFieldValues`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    searchable: Option<bool>,
 }
 
 /// What creating a ticket in a project offers.
@@ -587,8 +631,26 @@ pub(crate) fn field_values(
                 label: language.label(&field.label_translations),
                 kind: field.kind.into(),
                 display: language.display(field, &value, people),
+                obsolete: obsolete_in(language, field, &value),
                 value: json.clone(),
                 references,
+            })
+        })
+        .collect()
+}
+
+/// The values of `value` that the source of `field` no longer gives.
+fn obsolete_in(language: &Language, field: &Field, value: &Value) -> Vec<ObsoleteValueView> {
+    if field.options.source_id.is_none() {
+        return Vec::new();
+    }
+    ids_in(value)
+        .into_iter()
+        .filter_map(|id| {
+            let value = field.options.value(id.as_u128()).filter(|v| !v.active)?;
+            Some(ObsoleteValueView {
+                id,
+                label: language.label(&value.labels),
             })
         })
         .collect()
@@ -647,6 +709,10 @@ pub(crate) fn person(id: Option<Uuid>, name: Option<&String>) -> Option<PersonVi
 impl FormFieldView {
     pub(crate) const fn field_id(&self) -> Uuid {
         self.field_id
+    }
+
+    pub(crate) const fn is_calculated(&self) -> bool {
+        self.calculated
     }
 
     /// Marks it required (a transition's validator).
@@ -746,7 +812,22 @@ pub(crate) async fn issue_view(
         || !infra::memberships::external_among(tx, &reporter)
             .await?
             .is_empty();
+    let external_refs = infra::imports::refs_of(tx, issue.id)
+        .await?
+        .into_iter()
+        .map(|from| {
+            let key = from.external_key.unwrap_or(from.external_id);
+            ExternalRefView {
+                url: infra::imports::source::System::parse(&from.system)
+                    .filter(|_| !from.site.is_empty())
+                    .map(|system| system.ticket_url(&from.site, &key)),
+                system: from.system,
+                key,
+            }
+        })
+        .collect();
     Ok(IssueView {
+        external_refs,
         external_reporter,
         series,
         fix_versions,
@@ -823,146 +904,21 @@ pub(crate) async fn visible_issue(
     Ok((issue, project))
 }
 
-/// A new ticket, as its request gives it: what [`insert`] creates.
-pub(crate) struct Creation<'a> {
-    pub project_id: Uuid,
-    pub project_key: &'a str,
-    pub type_id: Uuid,
-    pub summary: &'a str,
-    /// The rich text document (Tiptap JSON), already read.
-    pub description: Option<&'a serde_json::Value>,
-    pub priority: Priority,
-    pub parent_id: Option<Uuid>,
-    /// The parent found for `parent_id`; None also when there is none.
-    pub parent: Option<Parent>,
-    /// None: a request sent without an account on a portal (L13-US05).
-    pub reporter_id: Option<Uuid>,
-    pub assignee_id: Option<Uuid>,
-    pub start_date: Option<Date>,
-    pub due_date: Option<Date>,
-    /// Custom field values, by field `item_id`, as the request gives them.
-    pub fields: &'a BTreeMap<Uuid, serde_json::Value>,
-}
-
-/// Creates the ticket `new` in its project, whose published configuration
-/// is `content`, on behalf of `author`, the field errors `errors` already
-/// found by the caller included: checks its type, summary, parent, dates
-/// and custom fields at creation, gives it the next key and the initial
-/// status of its type's workflow, writes `issue.created` to the event
-/// outbox, records it in its history and has its reporter and assignee
-/// follow it. The caller checks who may create it.
+/// Creates the ticket `new` ([`infra::tickets::create::insert`]), its
+/// refusal as a problem.
 pub(crate) async fn insert(
     conn: &mut sqlx::PgConnection,
     content: &Content,
     author: infra::audit::Author,
     new: &Creation<'_>,
-    mut errors: Vec<FieldError>,
+    errors: Vec<FieldError>,
 ) -> Result<Issue, Problem> {
-    let values = read_fields(new.fields).unwrap_or_else(|e| {
-        errors.extend(e);
-        BTreeMap::new()
-    });
-    let type_ids = type_ids_of(&content.fields);
-    let defs = field_defs(&content.fields, &type_ids);
-    errors.extend(infra::capacity::unplannable(new.start_date, new.due_date));
-    let dates_in_order = match (new.start_date, new.due_date) {
-        (Some(start), Some(due)) => start <= due,
-        _ => true,
-    };
-    let milestone = content
-        .types
-        .iter()
-        .any(|t| t.item_id == new.type_id && t.is_milestone);
-    let checked = NewIssue {
-        type_id: new.type_id.as_u128(),
-        summary: new.summary,
-        parent: new.parent,
-        dates_in_order,
-        milestone_on_one_day: !milestone || one_day(new.start_date, new.due_date),
-        fields: &values,
-    };
-    if let Err(e) = validate_new(&checked, &content.type_nodes(), &defs) {
-        // An unknown parent is already named; it is not missing too.
-        let parent_named = errors.iter().any(|e| e.field == "parentId");
-        errors.extend(e.into_iter().filter(|e| !(parent_named && e.field == "parentId")));
-    }
-    let unknown = unknown_references(conn, &content.fields, &values, &errors).await?;
-    errors.extend(unknown);
-    if !errors.is_empty() {
-        // A field the caller found missing may be missing for the ticket too.
-        let mut seen = BTreeSet::new();
-        errors.retain(|e| seen.insert((e.field.clone(), e.code)));
-        return Err(Problem::validation(errors));
-    }
-    let issue_type = content
-        .types
-        .iter()
-        .find(|t| t.item_id == new.type_id)
-        .ok_or_else(|| Problem::validation(vec![FieldError::new("typeId", "not_found")]))?;
-    let status = issue_type
-        .workflow_id
-        .and_then(|w| content.workflows.statuses_of(w).find(|s| s.is_initial))
-        .ok_or(Problem::new(ErrorCode::WorkflowInvalid))?
-        .item_id;
-    // Only the values given, by field id.
-    let stored: serde_json::Map<String, serde_json::Value> = new
-        .fields
-        .iter()
-        .filter(|(id, _)| values.get(&id.as_u128()).is_some_and(|v| !v.is_empty()))
-        .map(|(id, json)| (id.to_string(), json.clone()))
-        .collect();
-    let stored = serde_json::Value::Object(stored);
-    let issue = repo::create(
-        conn,
-        &repo::NewIssue {
-            id: infra::id::new_id(),
-            project_id: new.project_id,
-            project_key: new.project_key,
-            type_id: new.type_id,
-            status_id: status,
-            parent_id: new.parent_id,
-            summary: new.summary,
-            description: new.description,
-            priority: new.priority.as_str(),
-            reporter_id: new.reporter_id,
-            assignee_id: new.assignee_id,
-            start_date: new.start_date,
-            due_date: new.due_date,
-            fields: &stored,
-        },
-    )
-    .await?;
-    infra::outbox::record(
-        conn,
-        &infra::outbox::Event {
-            kind: "issue.created",
-            aggregate_type: "issue",
-            aggregate_id: issue.id,
-            payload: serde_json::json!({
-                "key": issue.key,
-                "projectId": new.project_id,
-                "typeId": issue.type_id,
-                "assigneeId": issue.assignee_id,
-            }),
-            actor_id: author.actor_id,
-        },
-    )
-    .await?;
-    infra::audit::record(
-        conn,
-        issue.id,
-        author,
-        &[infra::audit::Entry::action(domain::audit::Action::Created)],
-    )
-    .await?;
-    // Its reporter and its assignee follow it.
-    if let Some(reporter) = new.reporter_id {
-        infra::watchers::watch(conn, issue.id, reporter).await?;
-    }
-    if let Some(assignee) = issue.assignee_id {
-        infra::watchers::watch(conn, issue.id, assignee).await?;
-    }
-    Ok(issue)
+    infra::tickets::create::insert(conn, content, author, new, errors)
+        .await?
+        .map_err(|refused| match refused {
+            NotCreated::Invalid(errors) => Problem::validation(errors),
+            NotCreated::NoInitialStatus => Problem::new(ErrorCode::WorkflowInvalid),
+        })
 }
 
 /// `POST /api/v1/projects/{key}/issues`: idempotent with `Idempotency-Key`.
@@ -1240,7 +1196,8 @@ pub(crate) fn screen_fields(
 }
 
 /// The fields `on_screen` for a ticket of `type_id` at `step`, the rules
-/// applied (see [`screen_fields`]).
+/// applied (see [`screen_fields`]). A calculated field has no value yet at
+/// creation: it is left out.
 pub(crate) fn fields_shown(
     language: &Language,
     content: &Content,
@@ -1263,7 +1220,6 @@ pub(crate) fn fields_shown(
             },
         })
         .collect();
-    let offered = |v: &ListValue| v.active || held.contains(&v.id);
     resolve(on_screen, &rules, type_id, step)
         .into_iter()
         .filter_map(|shown| {
@@ -1272,6 +1228,10 @@ pub(crate) fn fields_shown(
                 .iter()
                 .find(|f| f.item_id.as_u128() == shown.field)?;
             let o = &field.options;
+            if o.is_calculated() && step == Step::Creation {
+                return None;
+            }
+            let (values, searchable) = form_values(language, o, held);
             Some(FormFieldView {
                 field_id: field.item_id,
                 key: field.key.clone(),
@@ -1288,17 +1248,50 @@ pub(crate) fn fields_shown(
                 max: o.max,
                 unit: o.unit.map(|u| u.as_str().to_owned()),
                 multiple: o.multiple,
-                values: o
-                    .values
-                    .as_deref()
-                    .map(|values| offered_values(language, values, offered)),
+                calculated: o.is_calculated(),
+                values,
+                searchable,
             })
         })
         .collect()
 }
 
+/// Values of a source that forms list at first.
+const LISTED: usize = 50;
+
+/// The values a list field with `options` offers, and those of `held` even
+/// if deactivated; whether the others must be searched, for a long list fed
+/// by a source.
+pub(crate) fn form_values(
+    language: &Language,
+    options: &Options,
+    held: &BTreeSet<u128>,
+) -> (Option<Vec<FormValueView>>, Option<bool>) {
+    let Some(values) = options.values.as_deref() else {
+        return (None, None);
+    };
+    if options.source_id.is_none() {
+        let offered = |v: &ListValue| v.active || held.contains(&v.id);
+        return (Some(offered_values(language, values, offered)), None);
+    }
+    // The active ones come first, in the order of the source.
+    let shown = values
+        .iter()
+        .enumerate()
+        .filter(|(i, v)| (v.active && *i < LISTED) || held.contains(&v.id))
+        .map(|(_, v)| FormValueView {
+            id: Uuid::from_u128(v.id),
+            label: language.label(&v.labels),
+            children: Vec::new(),
+            obsolete: (!v.active).then_some(true),
+        })
+        .collect();
+    let is_long = values.get(LISTED).is_some_and(|v| v.active);
+    (Some(shown), is_long.then_some(true))
+}
+
 /// The values of a list field that are `offered`, with their labels.
-pub(crate) fn offered_values(
+fn offered_values(
     language: &Language,
     values: &[ListValue],
     offered: impl Fn(&ListValue) -> bool + Copy,
@@ -1310,6 +1303,7 @@ pub(crate) fn offered_values(
             id: Uuid::from_u128(v.id),
             label: language.label(&v.labels),
             children: offered_values(language, &v.children, offered),
+            obsolete: None,
         })
         .collect()
 }
@@ -1432,9 +1426,57 @@ pub async fn people(
     ))
 }
 
+/// The source that feeds the field `field` of `content`, if one does.
+pub(crate) fn source_of_field(content: &Content, field: Uuid) -> Result<Uuid, Problem> {
+    content
+        .fields
+        .iter()
+        .find(|f| f.item_id == field)
+        .and_then(|f| f.options.source_id)
+        .map(Uuid::from_u128)
+        .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no such field fed by a source"))
+}
+
+/// `GET /api/v1/projects/{key}/fields/{fieldId}/values`.
+#[utoipa::path(
+    get,
+    path = "/projects/{key}/fields/{fieldId}/values",
+    tag = TAG,
+    security(("session" = []), ("bearer" = ["tickets:read"])),
+    operation_id = "searchFieldValues",
+    summary = "Search the values of a list field fed by a source",
+    description = "Whoever sees the project. Those offered whose label or key at the source holds `search`, 50 \
+                   at most: the labels that start with it first. For the fields marked `searchable`, whose \
+                   list is too long for a form.",
+    params(
+        ("key" = String, Path, description = "Key of the project"),
+        ("fieldId" = Uuid, Path, description = "Id of the field"),
+        crate::external_sources::SearchParams,
+    ),
+    responses(
+        (status = 200, description = "The values", body = Vec<crate::external_sources::ValueView>),
+        (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 404, description = "No such project visible to the member, or field fed by a source", body = ProblemBody, content_type = PROBLEM_JSON),
+    )
+)]
+pub async fn field_source_values(
+    State(state): State<AppState>,
+    mut tx: TenantTx,
+    ApiPath((key, field)): ApiPath<(String, Uuid)>,
+    ApiQuery(params): ApiQuery<crate::external_sources::SearchParams>,
+) -> Result<ApiJson<Vec<crate::external_sources::ValueView>>, Problem> {
+    let project = project_of_key(&state, &mut tx, &key).await?;
+    let content = Content::of(&mut tx, project.id).await?;
+    let source = source_of_field(&content, field)?;
+    let values = crate::external_sources::found(&mut tx, source, params.search.as_deref()).await?;
+    tx.commit().await?;
+    Ok(ApiJson(values))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use infra::tickets::read_fields;
 
     #[test]
     fn priorities_map_both_ways() {

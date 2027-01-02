@@ -18,6 +18,12 @@ export interface TimeEntry {
   canChange: boolean;
   comment: (string | null);
   createdAt: string;
+
+  /**
+   * Who logged it at the source of an import, without an account here: their name.
+   * Absent otherwise.
+   */
+  externalAuthor?: string;
   id: string;
   issue: TimeEntryIssue;
   minutes: number;

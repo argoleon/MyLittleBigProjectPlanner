@@ -1,0 +1,98 @@
+@use '../admin/admin-shared';
+
+// Shared by the two pages of the import assistant.
+
+.eyebrow {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+
+  a {
+    color: inherit;
+  }
+}
+
+.title {
+  margin: var(--app-space-1) 0 var(--app-space-4);
+  font: var(--mat-sys-headline-medium);
+}
+
+.block {
+  box-sizing: border-box;
+  max-width: 960px;
+  padding: var(--app-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.block-title {
+  margin: 0 0 var(--app-space-3);
+  font: var(--mat-sys-title-medium);
+}
+
+.hint {
+  max-width: 720px;
+  margin: var(--app-space-2) 0 var(--app-space-3);
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.filter {
+  width: min(480px, 100%);
+}
+
+.choices,
+.connections,
+.projects {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.choices {
+  max-height: 360px;
+  margin-top: var(--app-space-2);
+  overflow-y: auto;
+}
+
+.projects {
+  margin-bottom: var(--app-space-4);
+}
+
+.connection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-2);
+  padding: var(--app-space-2) 0;
+  border-bottom: 1px solid var(--mat-sys-outline-variant);
+}
+
+.connection-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.connection-name {
+  font: var(--mat-sys-title-small);
+}
+
+.secondary {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--app-space-2);
+  margin-top: var(--app-space-4);
+}
+
+.hint a,
+.projects a {
+  color: var(--mat-sys-primary);
+}

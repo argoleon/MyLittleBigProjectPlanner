@@ -26,6 +26,7 @@ use crate::api_quota;
 use crate::api_tokens;
 use crate::assignments;
 use crate::auth;
+use crate::automations;
 use crate::boards;
 use crate::bulk_actions;
 use crate::calendars;
@@ -35,12 +36,15 @@ use crate::configs;
 use crate::dashboards;
 use crate::day_capacity;
 use crate::events;
+use crate::external_sources;
 use crate::forced_overloads;
+use crate::formulas;
 use crate::gantt;
 use crate::gdpr;
 use crate::grants;
 use crate::groups;
 use crate::hierarchy;
+use crate::imports;
 use crate::invitations;
 use crate::issue_attachments;
 use crate::issue_changes;
@@ -255,6 +259,7 @@ fn hierarchy_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
             issue_types::delete
         ))
         .routes(routes!(config_fields::list, config_fields::create))
+        .routes(routes!(formulas::preview))
         .routes(routes!(
             config_fields::read,
             config_fields::update,
@@ -442,6 +447,7 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
             request_types::set_status_labels
         ))
         .routes(routes!(request_types::portal_list))
+        .routes(routes!(request_types::portal_field_values))
         .routes(routes!(portal_requests::list, portal_requests::submit))
         .routes(routes!(portal_requests::read))
         .routes(routes!(portal_requests::comment))
@@ -464,9 +470,15 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(query_assist::suggestions))
         .routes(routes!(query_assist::parse))
         .routes(routes!(issues::people))
+        .routes(routes!(issues::field_source_values))
         .routes(routes!(migrations::plan_of))
         .routes(routes!(migrations::start))
         .routes(routes!(migrations::progress))
+        .routes(routes!(automations::list, automations::create))
+        .routes(routes!(automations::update, automations::delete))
+        .routes(routes!(automations::switch))
+        .routes(routes!(automations::test))
+        .routes(routes!(automations::runs))
         .routes(routes!(notification_rules::list))
         .routes(routes!(notification_rules::update))
         .routes(routes!(screens::list, screens::create))
@@ -476,6 +488,7 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(transition_rules::candidates))
         .routes(routes!(workflows::list, workflows::create))
         .routes(routes!(workflows::update, workflows::delete))
+        .routes(routes!(workflows::update_layout))
         .routes(routes!(workflows::create_status))
         .routes(routes!(workflows::update_status, workflows::delete_status))
         .routes(routes!(workflows::create_transition))
@@ -539,6 +552,31 @@ fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     .routes(routes!(tenant_exports::list, tenant_exports::create))
     .routes(routes!(tenant_exports::read))
     .routes(routes!(tenant_exports::download))
+    .routes(routes!(external_sources::list, external_sources::create))
+    .routes(routes!(external_sources::test))
+    .routes(routes!(
+        external_sources::read,
+        external_sources::update,
+        external_sources::delete
+    ))
+    .routes(routes!(external_sources::send_file))
+    .routes(routes!(external_sources::sync))
+    .routes(routes!(external_sources::values))
+    .routes(routes!(imports::list_connections, imports::create_connection))
+    .routes(routes!(
+        imports::read_connection,
+        imports::update_connection,
+        imports::delete_connection
+    ))
+    .routes(routes!(imports::source_projects))
+    .routes(routes!(imports::list, imports::create))
+    .routes(routes!(imports::read, imports::delete))
+    .routes(routes!(imports::propose))
+    .routes(routes!(imports::save_mapping))
+    .routes(routes!(imports::check))
+    .routes(routes!(imports::start))
+    .routes(routes!(imports::resume))
+    .routes(routes!(imports::again))
     .routes(routes!(reference_items::list, reference_items::create))
     .routes(routes!(
         reference_items::read,

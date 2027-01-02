@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (\n            SELECT 1 FROM project_config_version v\n            JOIN field_def f ON f.version_id = v.id\n            WHERE v.config_id = $1 AND v.state = 'published' AND f.options ? 'formula'\n        ) AS \"calculates!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "calculates!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f0aa2e231bb66cf7cbdaf9dd7df04765d6f3d1b599f1f17e7e0f27bce13d0ff0"
+}

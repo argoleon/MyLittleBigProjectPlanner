@@ -29,6 +29,7 @@ import {
 import { RichTextDoc, RichTextEditor } from 'ui/rich-text';
 
 import { placeApiErrors } from '../configuration/form-errors';
+import { CalculatedValue } from './calculated-value';
 import { FieldInput, errorKeyOf } from './field-input';
 import { SUMMARY_MAX } from './issue-dialog';
 import { FieldRaw, apiValue, controlOf, rawOf } from './issue-fields';
@@ -46,6 +47,7 @@ export type EditOutcome = { readonly saved: Issue } | { readonly reload: true };
 @Component({
   selector: 'app-issue-edit-dialog',
   imports: [
+    CalculatedValue,
     ErrorState,
     FieldInput,
     MatButtonModule,
@@ -84,7 +86,7 @@ export class IssueEditDialog {
   protected readonly editForm = resource({
     loader: async () => {
       const form = await this.api.invoke(getIssueEditForm, { idOrKey: this.ticket.id });
-      for (const field of form.fields) {
+      for (const field of form.fields.filter((f) => !f.calculated)) {
         const control = controlOf(field);
         control.setValue(rawOf(field, this.ticket.fields.find((v) => v.fieldId === field.fieldId)));
         this.fieldControls.addControl(field.fieldId, control);
@@ -102,7 +104,16 @@ export class IssueEditDialog {
   }
 
   protected fields(): readonly IssueFormField[] {
-    return this.editForm.hasValue() ? this.editForm.value().fields : [];
+    return this.editForm.hasValue() ? this.editForm.value().fields.filter((f) => !f.calculated) : [];
+  }
+
+  /** The calculated fields: read, never entered (P02-US04). */
+  protected calculated(): readonly IssueFormField[] {
+    return this.editForm.hasValue() ? this.editForm.value().fields.filter((f) => f.calculated) : [];
+  }
+
+  protected heldBy(field: IssueFormField): unknown {
+    return this.ticket.fields.find((v) => v.fieldId === field.fieldId)?.value ?? null;
   }
 
   protected controlOf(field: IssueFormField): FormControl<FieldRaw> {

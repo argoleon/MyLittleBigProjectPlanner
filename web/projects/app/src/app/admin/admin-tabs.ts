@@ -22,8 +22,10 @@ export const ADMIN_TABS: readonly AdminTab[] = [
   { path: 'workload', labelKey: 'admin.tabs.workload', roles: ['tenant_admin'] },
   { path: 'forced-overloads', labelKey: 'admin.tabs.forcedOverloads', roles: ['tenant_admin'] },
   { path: 'configurations', labelKey: 'admin.tabs.configurations', roles: ['tenant_admin', 'configuration_admin'] },
+  { path: 'sources', labelKey: 'admin.tabs.sources', roles: ['tenant_admin'] },
   { path: 'themes', labelKey: 'admin.tabs.themes', roles: ['tenant_admin'] },
   { path: 'quotas', labelKey: 'admin.tabs.quotas', roles: ['tenant_admin'] },
+  { path: 'import', labelKey: 'admin.tabs.import', roles: ['tenant_admin'] },
   { path: 'export', labelKey: 'admin.tabs.export', roles: ['tenant_admin'] },
 ];
 

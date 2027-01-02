@@ -54,6 +54,8 @@ import { reasonKey } from './bulk-flow';
                   <span class="refused"
                     >{{ reasonKey(item.reason) | transloco }}@if (item.errors.length > 0) {
                       ({{ fields(item.errors) }})
+                    }@if (item.conditions?.length) {
+                      ({{ item.conditions!.join(', ') }})
                     }</span
                   >
                 }

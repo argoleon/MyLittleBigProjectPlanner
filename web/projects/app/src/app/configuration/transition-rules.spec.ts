@@ -206,6 +206,7 @@ const status = (id: string, en: string): WorkflowStatus => ({
   portalLabelTranslations: {},
   category: 'in_progress',
   isInitial: id === 's1',
+  layout: null,
   version: 1,
 });
 
@@ -421,5 +422,98 @@ describe('the transition dialog with its rules', () => {
     );
     expect(text(dialog().querySelector('li.post .error-hint'))).toBe('Not a member of the organization.');
     expect(dialog().querySelector('.message.error')).toBeNull();
+  });
+
+  it('adds, nests and removes conditions, and says them in words', async () => {
+    const { tab, dialog, root, reply, click, type, text, texts } = await openWorkflows();
+    await click(tab().querySelectorAll('button.edit-transition')[1]);
+    await reply((url) => url.endsWith('/transition-roles'), REFERENCES.roles);
+    const group = () => dialog().querySelector('app-condition-group')!;
+    const items = (within: Element = group()) => Array.from(within.querySelectorAll(':scope > ol > li'));
+    const button = (within: Element, name: string) => within.querySelector(`:scope > .add button.${name}`);
+    const pick = async (select: Element | null, label: string) => {
+      await click(select?.querySelector('.mat-mdc-select-trigger'));
+      const options = Array.from(root().querySelectorAll('.mat-mdc-select-panel mat-option')).filter((o) => text(o) === label);
+      await click(options.at(-1));
+    };
+    const summary = () => texts('.summary li', dialog());
+
+    // The roles and groups of before, either of which is enough.
+    await click(dialog().querySelector('button.combine'));
+    expect(items().length).toBe(1);
+    const who = items()[0].querySelector('app-condition-group')!;
+    expect(items(who).length).toBe(2);
+    expect(summary()).toEqual(['whoever takes it has the role Reviewer or deleted, or whoever takes it is in the group Quality']);
+
+    // A field, then a group: every sub-task done or assigned to whoever takes it.
+    await click(button(group(), 'add-condition'));
+    await pick(items()[1].querySelector('mat-select.field'), 'Remaining work');
+    await pick(items()[1].querySelector('mat-select.operator'), 'is at most');
+    // Incomplete: said where it is once saving is asked, and nothing is sent.
+    expect(items()[1].querySelector('.error-text')).toBeNull();
+    await click(dialog().querySelector('button.confirm'));
+    expect(text(items()[1].querySelector('.error-text'))).toBe('Enter a value.');
+    await type(items()[1].querySelector('input.value'), '0');
+    expect(items()[1].querySelector('.error-text')).toBeNull();
+
+    await click(button(group(), 'add-group'));
+    const nested = () => items()[2].querySelector('app-condition-group')!;
+    await pick(items(nested())[0].querySelector('.kind mat-select'), 'Status of the sub-tasks');
+    await click(button(nested(), 'add-condition'));
+    await pick(items(nested())[1].querySelector('.kind mat-select'), 'Assignee');
+    expect(summary()).toEqual([
+      'whoever takes it has the role Reviewer or deleted, or whoever takes it is in the group Quality',
+      'Remaining work is at most 0',
+      'every sub-task is Done, or it is assigned to whoever takes it',
+    ]);
+    expect(await axeViolations(dialog())).toEqual([]);
+
+    // The roles go, with their group; the focus stays in the dialog.
+    await click(items()[0].querySelector(':scope > .heading button.remove'));
+    expect(items().length).toBe(2);
+    expect(group().contains(document.activeElement)).toBe(true);
+
+    await click(dialog().querySelector('button.confirm'));
+    const isSave = (url: string, method: string) => url.endsWith('/workflow-transitions/x2') && method === 'PUT';
+    const refused = await reply(
+      isSave,
+      {
+        type: 'urn:mlbpp:problem:validation_failed',
+        title: 'invalid',
+        status: 400,
+        code: 'validation_failed',
+        errors: [{ field: 'rules.conditions.group.conditions[1].group.conditions[0].statusCategories', code: 'required' }],
+      },
+      400,
+    );
+    expect((refused.request.body as { rules: TransitionRules }).rules.conditions).toEqual({
+      roleIds: [],
+      groupIds: [],
+      group: {
+        mode: 'all',
+        conditions: [
+          { kind: 'field', fieldId: 'f-remaining', operator: 'at_most', value: 0 },
+          {
+            kind: 'group',
+            group: {
+              mode: 'any',
+              conditions: [
+                { kind: 'subtasks', quantifier: 'all', statusCategories: ['done'] },
+                { kind: 'assignee', person: 'current_user' },
+              ],
+            },
+          },
+        ],
+      },
+    });
+    // The error of the API is on the condition it names.
+    const inner = items()[1].querySelector('app-condition-group')!;
+    expect(text(items(inner)[0].querySelector('.error-text'))).toBe('This field is required.');
+
+    // All removed: open to everyone again.
+    await click(dialog().querySelector('button.clear-conditions'));
+    await click(dialog().querySelector('button.confirm'));
+    const saved = await reply(isSave, STANDARD);
+    expect((saved.request.body as { rules: TransitionRules }).rules.conditions).toEqual({ roleIds: [], groupIds: [] });
   });
 });

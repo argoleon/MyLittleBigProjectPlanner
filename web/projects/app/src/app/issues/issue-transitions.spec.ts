@@ -69,8 +69,8 @@ const REVIEW_IT: IssueTransition = {
   name: 'Send to review',
   toStatus: REVIEW,
   fields: [
-    { fieldId: 'f-points', key: 'points', label: 'Points', kind: 'number', mode: 'visible' },
-    { fieldId: 'f-remaining', key: 'remaining', label: 'Remaining work', kind: 'number', mode: 'required', unit: 'hours' },
+    { calculated: false, fieldId: 'f-points', key: 'points', label: 'Points', kind: 'number', mode: 'visible' },
+    { calculated: false, fieldId: 'f-remaining', key: 'remaining', label: 'Remaining work', kind: 'number', mode: 'required', unit: 'hours' },
   ],
 };
 
@@ -198,6 +198,22 @@ describe('status changes on the ticket page', () => {
     await fresh.click(fresh.status().querySelector('button.first-transition'));
     await fresh.reply(fresh.isRun, { type: 'about:blank', title: 'Forbidden', status: 403, code: 'permission.denied' }, 403);
     expect(fresh.status().querySelector('[role="alert"]')).not.toBeNull();
+    expect(fresh.status().querySelector('.conditions')).toBeNull();
+  });
+
+  it('names what a transition asks that is not met', async () => {
+    const { status, click, reply, isRun, texts } = await openTicket(['view', 'edit'], [START]);
+    await click(status().querySelector('button.first-transition'));
+    await reply(
+      isRun,
+      { type: 'about:blank', title: 'Not met', status: 409, code: 'transition.condition_not_met', conditions: ['every sub-task is Done', 'Risk is filled in'] },
+      409,
+    );
+    expect(texts('.message.error li', status())).toEqual(['every sub-task is Done', 'Risk is filled in']);
+    expect(await axeViolations(status())).toEqual([]);
+    // Forgotten as soon as it is tried again.
+    await click(status().querySelector('button.first-transition'));
+    expect(status().querySelector('.conditions')).toBeNull();
   });
 
   it('shows the status only to those who view, or when no transition is offered', async () => {

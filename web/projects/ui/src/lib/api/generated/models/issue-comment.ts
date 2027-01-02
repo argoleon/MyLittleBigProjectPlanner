@@ -46,6 +46,12 @@ export interface IssueComment {
    * the answers to a comment just written.
    */
   external?: boolean;
+
+  /**
+   * Who wrote it at the source of an import, without an account here: their name.
+   * Absent otherwise.
+   */
+  externalAuthor?: string;
   id: string;
   version: number;
   visibility: CommentVisibility;

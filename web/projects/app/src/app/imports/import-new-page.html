@@ -1,0 +1,92 @@
+<nav class="eyebrow" [attr.aria-label]="'imports.breadcrumb' | transloco">
+  <a routerLink="/admin/import">{{ 'admin.tabs.import' | transloco }}</a> › {{ 'imports.new' | transloco }}
+</nav>
+<h1 class="title">{{ 'imports.new' | transloco }}</h1>
+<app-import-steps [current]="source() ? 'projects' : 'source'" />
+
+<section class="block" aria-labelledby="import-step">
+  <h2 class="block-title" id="import-step" tabindex="-1" #heading>
+    {{ (source() ? 'imports.projects.title' : 'imports.source.title') | transloco }}
+  </h2>
+  @if (errorKey(); as key) {
+    <p class="message error" role="alert">{{ key | transloco }}</p>
+  }
+  @if (source(); as source) {
+    <p class="hint">{{ 'imports.projects.signedIn' | transloco: { account: source.account, name: connection()?.name ?? '' } }}</p>
+    @if (source.items.length === 0) {
+      <ui-empty-state icon="search_off" [title]="'imports.projects.none' | transloco" [message]="'imports.projects.noneHint' | transloco" />
+    } @else {
+      <mat-form-field appearance="outline" class="filter" subscriptSizing="dynamic">
+        <mat-label>{{ 'imports.projects.filter' | transloco }}</mat-label>
+        <input matInput #search [value]="filter()" (input)="filter.set(search.value)" />
+      </mat-form-field>
+      <ul class="choices" [attr.aria-label]="'imports.projects.title' | transloco">
+        @for (project of shown(); track project.id) {
+          <li>
+            <mat-checkbox
+              [checked]="chosen().has(project.id)"
+              [disabled]="chosen().size >= max && !chosen().has(project.id)"
+              (change)="toggle(project, $event.checked)"
+            >
+              {{ project.name }} ({{ project.key }})
+            </mat-checkbox>
+          </li>
+        } @empty {
+          <li class="hint">{{ 'imports.projects.noMatch' | transloco }}</li>
+        }
+      </ul>
+      <p class="hint" role="status">{{ 'imports.projects.chosen' | transloco: { n: chosen().size, max } }}</p>
+    }
+    <p class="hint">{{ 'imports.projects.readHint' | transloco }}</p>
+    <div class="actions">
+      <button matButton type="button" (click)="back()">{{ 'imports.back' | transloco }}</button>
+      <button matButton="filled" type="button" [disabled]="chosen().size === 0 || creating()" (click)="create()">
+        {{ 'imports.projects.read' | transloco }}
+      </button>
+    </div>
+  } @else {
+    <p class="hint">{{ 'imports.source.intro' | transloco }}</p>
+    @if (connections.error()) {
+      <ui-error-state [error]="connections.error()" [headingLevel]="3" (retry)="connections.reload()" />
+    } @else if (!connections.hasValue()) {
+      <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+    } @else {
+      <ul class="connections" [attr.aria-label]="'imports.source.connections' | transloco">
+        @for (item of connections.value().items; track item.id) {
+          <li class="connection">
+            <div class="connection-text">
+              <span class="connection-name">{{ item.name }}</span>
+              <span class="secondary">{{ systemName(item.system) }} · {{ item.site }}{{ item.login ? ' · ' + item.login : '' }}</span>
+            </div>
+            <button
+              matButton="tonal"
+              type="button"
+              [disabled]="testing() !== null"
+              [attr.aria-label]="'imports.source.useOf' | transloco: { name: item.name }"
+              (click)="connect(item)"
+            >
+              {{ 'imports.source.use' | transloco }}
+            </button>
+            <button matIconButton type="button" [attr.aria-label]="'imports.source.editOf' | transloco: { name: item.name }" (click)="edit(item)">
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+            <button matIconButton type="button" [attr.aria-label]="'imports.source.deleteOf' | transloco: { name: item.name }" (click)="remove(item)">
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </li>
+        } @empty {
+          <li class="hint">{{ 'imports.source.none' | transloco }}</li>
+        }
+      </ul>
+      @if (testing()) {
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'imports.source.testing' | transloco" />
+      }
+      <div class="actions">
+        <button matButton="outlined" type="button" (click)="edit()">
+          <mat-icon aria-hidden="true">add</mat-icon>
+          {{ 'imports.connection.add' | transloco }}
+        </button>
+      </div>
+    }
+  }
+</section>

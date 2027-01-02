@@ -437,7 +437,7 @@ pub async fn plan_of(
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such configuration in this tenant", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`config.no_draft`, `workflow.invalid`, or `config.migration_running`: one is under way", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`config.no_draft`, `workflow.invalid`, `automation.invalid`, or `config.migration_running`: one is under way", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The configuration changed since the plan", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -457,6 +457,10 @@ pub async fn start(
     let problems = crate::workflows::publish_errors(&infra::workflows::load(&mut tx, draft).await?);
     if !problems.is_empty() {
         return Err(Problem::new(ErrorCode::WorkflowInvalid).with_errors(problems));
+    }
+    let problems = crate::automations::publish_errors(&mut tx, id, draft).await?;
+    if !problems.is_empty() {
+        return Err(Problem::new(ErrorCode::AutomationInvalid).with_errors(problems));
     }
     let plan = plan(&mut tx, id, config.published.id, draft).await?;
     let required = |items: &[Removed]| items.iter().map(Removed::required).collect::<Vec<_>>();

@@ -52,6 +52,7 @@ const TYPES: IssueTypeRef[] = [
 
 const field = (fieldId: string, label: string, rest: Partial<IssueFormField> = {}): IssueFormField => ({
   fieldId,
+  calculated: false,
   key: label.toLowerCase(),
   label,
   kind: 'short_text',
@@ -93,6 +94,10 @@ const ISSUE: Issue = {
   dueDate: '2026-12-04',
   fields: [
     { fieldId: 'f-app', key: 'application', label: 'Application', kind: 'single_select', value: 'v-dir', display: 'Directory', references: [] },
+    {
+      fieldId: 'f-sites', key: 'sites', label: 'Sites', kind: 'multi_select', value: ['v-1', 'v-2'],
+      display: 'Lyon, Paris', references: [], obsolete: [{ id: 'v-1', label: 'Lyon' }],
+    },
     { fieldId: 'f-points', key: 'points', label: 'Estimate', kind: 'number', value: 8, display: null, references: [] },
     { fieldId: 'f-labels', key: 'labels', label: 'Labels', kind: 'labels', value: ['security', 'directory'], display: null, references: [] },
     { fieldId: 'f-ok', key: 'approved', label: 'Approved', kind: 'checkbox', value: true, display: null, references: [] },
@@ -491,6 +496,23 @@ describe('tickets in the application', () => {
     expect(await axeViolations(page as HTMLElement)).toEqual([]);
   });
 
+  it('shows where an imported ticket comes from (P01-US01)', async () => {
+    const { harness, reply, root, text } = await setUp();
+    await harness.navigateByUrl('/issues/PLAT-142');
+    await reply((url) => url.startsWith('/api/v1/issues/PLAT-142'), {
+      ...ISSUE,
+      externalRefs: [
+        { system: 'jira', key: 'SUP-7', url: 'https://acme.example/browse/SUP-7' },
+        { system: 'openproject', key: '42', url: 'https://op.example/work_packages/42' },
+      ],
+    });
+    await reply((url) => url === '/api/v1/nodes/p1/my-permissions', ['view']);
+    const link = root().querySelector('a[href="https://acme.example/browse/SUP-7"]')!;
+    expect(text(link.closest('p')!)).toBe('Imported from Jira: SUP-7');
+    expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(text(root().querySelector('a[href="https://op.example/work_packages/42"]')!.closest('p')!)).toBe('Imported from OpenProject: 42');
+  });
+
   it('links an occurrence to its recurring series (L11-US02)', async () => {
     const { harness, reply, root, text } = await setUp();
     await harness.navigateByUrl('/issues/PLAT-142');
@@ -539,6 +561,7 @@ describe('tickets in the application', () => {
     expect(details[7]).toEqual(['Fix versions', '—']);
     expect(details.slice(8)).toEqual([
       ['Application', 'Directory'],
+      ['Sites', 'Lyon, Paris No longer in the source: Lyon'],
       ['Estimate', '8'],
       ['Labels', 'security, directory'],
       ['Approved', 'Yes'],

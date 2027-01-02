@@ -203,6 +203,53 @@ async fn a_ticket_is_created_in_its_first_status_as_made_through_mcp() {
 }
 
 #[tokio::test]
+async fn a_value_of_a_long_list_fed_by_a_source_is_searched() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let t = &db.tenant_a;
+    project(&db, &api, t).await;
+    let source = json!({"name": "Sites", "kind": "csv", "keyField": "code", "labelField": "name"});
+    let source = admin_json(&api, t, Method::POST, "/api/v1/external-sources", source).await["id"].clone();
+    let lines: Vec<String> = (1..=120).map(|i| format!("S{i:03},Site {i:03}")).collect();
+    let file = format!("/api/v1/external-sources/{}/file", source.as_str().unwrap());
+    let content = json!({"content": format!("code,name\n{}", lines.join("\n"))});
+    admin_json(&api, t, Method::PUT, &file, content).await;
+    let configs = admin_json(&api, t, Method::GET, "/api/v1/project-configs", Value::Null).await;
+    let config = by(&configs["items"], "name", "Software")["id"].clone();
+    let base = format!("/api/v1/project-configs/{}", config.as_str().unwrap());
+    let body = json!({"key": "site", "labelTranslations": {"en": "Site"}, "kind": "single_select",
+                      "options": {"sourceId": source}, "allTypes": true});
+    admin_json(&api, t, Method::POST, &format!("{base}/fields"), body).await;
+    admin_json(&api, t, Method::POST, &format!("{base}/publish"), json!({})).await;
+    let granted = mcp_token(&api, t, WRITE).await;
+
+    let listed = json!({"project": "PLAT", "field": "site"});
+    let listed = done(&mcp, t, &granted.access, "list_options", listed).await;
+    let site = by(&listed["fields"], "key", "site");
+    assert_eq!(site["searchable"], true);
+    assert_eq!(site["values"].as_array().unwrap().len(), 50);
+    let found = json!({"project": "PLAT", "field": "site", "value": "site 12"});
+    let found = done(&mcp, t, &granted.access, "list_options", found).await;
+    let values = &by(&found["fields"], "key", "site")["values"];
+    assert_eq!(values.as_array().unwrap().len(), 1, "{values}");
+    assert_eq!(values[0]["label"], "Site 120");
+
+    let create = |site: &str| {
+        json!({"project": "PLAT", "type": "story", "summary": "Visit",
+               "fields": {"application": "Mail", "site": site}})
+    };
+    let created = done(&mcp, t, &granted.access, "create_ticket", create("site 120")).await;
+    let key = created["key"].as_str().unwrap();
+    assert_eq!(field(&ticket(&api, t, key).await, "site")["display"], "Site 120");
+    let error = refused(&mcp, t, &granted.access, "create_ticket", create("Site 999")).await;
+    assert!(
+        error["detail"].as_str().unwrap().contains("no value `Site 999`"),
+        "{error}"
+    );
+}
+
+#[tokio::test]
 async fn a_change_is_refused_when_the_ticket_changed_meanwhile() {
     let db = TestDb::new().await;
     let api = start(&db, multi()).await;
@@ -337,6 +384,8 @@ async fn a_transition_runs_through_the_workflow_or_is_refused_with_the_reason() 
             &json!("the transition is restricted")
         )
     );
+    // And says for whom it is.
+    assert_eq!(error["conditions"].as_array().unwrap().len(), 1, "{error}");
     // Nothing of the workflow leads there.
     let (failed, error) = run(json!({"key": key, "to": "archived"})).await;
     assert!(failed);
@@ -361,6 +410,40 @@ async fn a_transition_runs_through_the_workflow_or_is_refused_with_the_reason() 
     )
     .await;
     assert_eq!(cancelled["status_category"], "done");
+}
+
+#[tokio::test]
+async fn a_condition_the_ticket_does_not_meet_is_named() {
+    let db = TestDb::new().await;
+    let api = start(&db, multi()).await;
+    let mcp = start_mcp(&api).await;
+    let t = &db.tenant_a;
+    let plat = project(&db, &api, t).await;
+    let key = story(&api, t, "Migrate to OIDC").await;
+    let writer = member_token(&db, &api, t, &plat, "Contributor", WRITE).await;
+    // "Start" takes an assigned ticket.
+    let path = format!("/api/v1/nodes/{plat}/configuration");
+    let used = admin_json(&api, t, Method::GET, &path, Value::Null).await;
+    let base = format!("/api/v1/project-configs/{}", used["id"].as_str().unwrap());
+    let workflows = admin_json(&api, t, Method::GET, &format!("{base}/workflows"), Value::Null).await;
+    let start = by(&workflows["items"][0]["transitions"], "name", "Start").clone();
+    let body = json!({
+        "nameTranslations": start["nameTranslations"], "fromId": start["fromId"], "toId": start["toId"],
+        "rules": {"conditions": {"group": {"mode": "all", "conditions": [{"kind": "assignee", "person": "somebody"}]}}},
+    });
+    let path = format!("{base}/workflow-transitions/{}", start["id"].as_str().unwrap());
+    admin_json(&api, t, Method::PUT, &path, body).await;
+    admin_json(&api, t, Method::POST, &format!("{base}/publish"), json!({})).await;
+
+    let move_on = json!({"key": key, "to": "in_progress"});
+    let error = refused(&mcp, t, &writer.access, "transition_ticket", move_on).await;
+    assert_eq!(error["code"], "transition.condition_not_met", "{error}");
+    assert_eq!(
+        error["detail"],
+        "the transition takes that the ticket is assigned"
+    );
+    assert_eq!(error["conditions"].as_array().unwrap().len(), 1, "{error}");
+    assert!(error["available"].is_array(), "{error}");
 }
 
 #[tokio::test]

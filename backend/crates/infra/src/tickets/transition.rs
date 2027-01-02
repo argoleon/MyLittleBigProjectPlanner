@@ -6,12 +6,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use domain::comments::Visibility;
-use domain::fields::{Step, Value};
+use domain::condition_text::{FieldName, Names, describe};
+use domain::conditions::{PersonIs, Test};
+use domain::fields::{Kind, Step, Value};
 use domain::issues::{Current, IssueChanges, missing_required, validate_changes};
+use domain::links::{LinkType, Relation};
 use domain::rich_text::{Block, Doc, Inline};
 use domain::screens::{FieldRules, resolve};
-use domain::transitions::{Actor, Change, Condition, Refusal, Rules, Ticket, allowed, apply, evaluate};
+use domain::transitions::{Actor, Change, Condition, Refusal, Rules, Ticket, apply, evaluate};
 use domain::validation::FieldError;
+use domain::workflows::Category;
 use sqlx::postgres::PgConnection;
 use uuid::Uuid;
 
@@ -22,28 +26,177 @@ use crate::issues::{self as repo, Issue};
 use crate::workflows::Transition;
 
 /// Who runs transitions on a ticket of `project`: their account, roles
-/// reaching the project, groups.
-pub async fn actor_of(conn: &mut PgConnection, account: Uuid, project: Uuid) -> Result<Actor, sqlx::Error> {
+/// reaching the project, groups; `admin`: a tenant admin.
+pub async fn actor_of(
+    conn: &mut PgConnection,
+    account: Uuid,
+    project: Uuid,
+    admin: bool,
+) -> Result<Actor, sqlx::Error> {
     let roles = crate::grants::roles_reaching(conn, account, project).await?;
     let groups = crate::groups::of_members(conn, &[account]).await?;
     Ok(Actor {
         account: account.as_u128(),
         roles: roles.iter().map(Uuid::as_u128).collect(),
         groups: groups.iter().map(|(_, g)| g.id.as_u128()).collect(),
+        admin,
     })
 }
 
-/// The rules of `transition` as the actor meets them: a tenant admin meets
-/// every condition.
-pub fn rules_for(transition: &Transition, admin: bool) -> Rules {
-    if admin {
-        Rules {
-            condition: Condition::default(),
-            ..transition.rules.clone()
+/// What the conditions of `transitions` read of `issue`: its people and
+/// fields, and the status categories of its sub-tasks and linked tickets
+/// if one of them asks.
+pub async fn ticket_of(
+    conn: &mut PgConnection,
+    issue: &Issue,
+    transitions: &[&Transition],
+) -> Result<Ticket, sqlx::Error> {
+    let mut ticket = Ticket {
+        reporter: issue.reporter_id.map(|id| id.as_u128()),
+        assignee: issue.assignee_id.map(|id| id.as_u128()),
+        fields: stored_values(&issue.fields),
+        ..Ticket::default()
+    };
+    if transitions.iter().any(|t| t.rules.condition.reads_related()) {
+        for related in related(conn, issue.id).await? {
+            match related {
+                (None, category) => ticket.subtasks.push(category),
+                (Some(relation), category) => ticket.links.push((relation, category)),
+            }
         }
-    } else {
-        transition.rules.clone()
     }
+    Ok(ticket)
+}
+
+/// The tickets under the ticket `issue` (no relation) and those linked to
+/// it, each with its status category in the published configuration of its
+/// project, whoever may see them.
+async fn related(
+    conn: &mut PgConnection,
+    issue: Uuid,
+) -> Result<Vec<(Option<Relation>, Category)>, sqlx::Error> {
+    let rows = sqlx::query!(
+        r#"
+        WITH related AS (
+            SELECT status_id, NULL::text AS link_type, true AS from_source
+            FROM issue WHERE parent_id = $1
+            UNION ALL
+            SELECT i.status_id, l.link_type, l.source_id = $1
+            FROM issue_link l
+            JOIN issue i ON i.id = CASE WHEN l.source_id = $1 THEN l.target_id ELSE l.source_id END
+            WHERE l.source_id = $1 OR l.target_id = $1
+        )
+        SELECT r.link_type, r.from_source AS "from_source!",
+               coalesce((
+                   SELECT ws.category FROM workflow_status ws
+                   JOIN project_config_version v ON v.id = ws.version_id AND v.state = 'published'
+                   WHERE ws.item_id = r.status_id
+                   LIMIT 1
+               ), 'todo') AS "category!"
+        FROM related r
+        "#,
+        issue
+    )
+    .fetch_all(conn)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter_map(|r| {
+            let relation = match r.link_type {
+                Some(link_type) => Some(Relation::of(LinkType::parse(&link_type)?, r.from_source)),
+                None => None,
+            };
+            Some((relation, Category::parse(&r.category)?))
+        })
+        .collect())
+}
+
+/// What `unmet`, a part of the condition of a transition of `content`,
+/// asks, in each language of the product (`{"fr": […], "en": […]}`).
+pub async fn unmet_texts(
+    conn: &mut PgConnection,
+    content: &Content,
+    unmet: &Condition,
+) -> Result<BTreeMap<String, Vec<String>>, sqlx::Error> {
+    let named = named_by(unmet, &content.fields);
+    let names = Names {
+        roles: crate::rule_references::roles(conn, &named.roles)
+            .await?
+            .into_iter()
+            .map(|(id, labels)| (id.as_u128(), labels))
+            .collect(),
+        groups: crate::rule_references::groups(conn, &named.groups)
+            .await?
+            .into_iter()
+            .map(|(id, name)| (id.as_u128(), name))
+            .collect(),
+        members: crate::rule_references::members(conn, &named.members)
+            .await?
+            .into_iter()
+            .map(|(id, name)| (id.as_u128(), name))
+            .collect(),
+        fields: content
+            .fields
+            .iter()
+            .map(|f| {
+                (
+                    f.item_id.as_u128(),
+                    FieldName {
+                        labels: &f.label_translations,
+                        kind: f.kind,
+                        options: &f.options,
+                    },
+                )
+            })
+            .collect(),
+    };
+    Ok(domain::i18n::SUPPORTED_LOCALES
+        .into_iter()
+        .map(|locale| (locale.to_owned(), describe(unmet, &names, locale == "fr")))
+        .collect())
+}
+
+/// The roles, groups and members a condition names.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Named {
+    pub roles: Vec<Uuid>,
+    pub groups: Vec<Uuid>,
+    pub members: Vec<Uuid>,
+}
+
+/// What `condition` names, the values of the user and group fields among
+/// `fields` included.
+pub fn named_by(condition: &Condition, fields: &[crate::fields::Field]) -> Named {
+    let mut named = Named::default();
+    let uuids = |ids: &[u128]| ids.iter().map(|id| Uuid::from_u128(*id)).collect::<Vec<_>>();
+    for test in condition.tests() {
+        match test {
+            Test::Roles(ids) => named.roles.extend(uuids(ids)),
+            Test::Groups(ids) => named.groups.extend(uuids(ids)),
+            Test::Person {
+                is: PersonIs::Member(member),
+                ..
+            } => named.members.push(Uuid::from_u128(*member)),
+            Test::Field {
+                field,
+                value: Value::Text(text),
+                ..
+            } => {
+                let kind = fields
+                    .iter()
+                    .find(|f| f.item_id.as_u128() == *field)
+                    .map(|f| f.kind);
+                let id = domain::fields::parse_uuid(text).map(Uuid::from_u128);
+                match kind {
+                    Some(Kind::User) => named.members.extend(id),
+                    Some(Kind::Group) => named.groups.extend(id),
+                    _ => {}
+                }
+            }
+            Test::Person { .. } | Test::Field { .. } | Test::Subtasks { .. } | Test::Links { .. } => {}
+        }
+    }
+    named
 }
 
 /// The transitions of the workflow of `issue`'s type that leave its status
@@ -109,10 +262,10 @@ pub fn screen_ids(content: &Content, transition: &Transition, issue: &Issue) -> 
 }
 
 /// Why a transition did not run.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Refused {
-    /// Its condition is not met.
-    Restricted,
+    /// This part of its condition is not met.
+    NotMet(Condition),
     /// Field errors: a value refused, a validator's field empty, a field
     /// required at the target status missing.
     Invalid(Vec<FieldError>),
@@ -125,8 +278,6 @@ pub struct Run<'a> {
     pub content: &'a Content,
     pub transition: &'a Transition,
     pub actor: &'a Actor,
-    /// A tenant admin: every condition met.
-    pub admin: bool,
 }
 
 /// Runs `run.transition` on `issue` (locked) as `account`, with the values
@@ -145,12 +296,16 @@ pub async fn perform(
         content,
         transition,
         actor,
-        admin,
     } = *run;
-    let rules = rules_for(transition, admin);
-    if !allowed(&rules.condition, actor) {
-        return Ok(Err(Refused::Restricted));
+    // On the ticket as it is, not as its transition screen leaves it.
+    let before = ticket_of(conn, &issue, &[transition]).await?;
+    if let Some(unmet) = transition.rules.condition.unmet(&before, actor) {
+        return Ok(Err(Refused::NotMet(unmet)));
     }
+    let rules = Rules {
+        condition: Condition::default(),
+        ..transition.rules.clone()
+    };
     let type_id = issue.type_id.as_u128();
     let to = transition.to_status_id;
 
@@ -166,7 +321,7 @@ pub async fn perform(
             errors.push(FieldError::new(format!("fields.{id}"), "not_applicable"));
         }
     }
-    let current_values = stored_values(&issue.fields);
+    let current_values = before.fields.clone();
     let type_ids = type_ids_of(&content.fields);
     let defs = field_defs(&content.fields, &type_ids);
     let changes = IssueChanges {
@@ -201,16 +356,12 @@ pub async fn perform(
         }
     }
     let ticket = Ticket {
-        reporter: issue.reporter_id.map(|id| id.as_u128()),
-        assignee: issue.assignee_id.map(|id| id.as_u128()),
         fields: with_screen,
+        ..before
     };
     let post = match evaluate(&rules, &ticket, actor) {
         Ok(post) => post,
         Err(refusals) => {
-            if refusals.contains(&Refusal::NotAllowed) {
-                return Ok(Err(Refused::Restricted));
-            }
             return Ok(Err(Refused::Invalid(
                 refusals
                     .iter()
@@ -219,7 +370,7 @@ pub async fn perform(
                             format!("fields.{}", Uuid::from_u128(*field)),
                             "required",
                         )),
-                        Refusal::NotAllowed => None,
+                        Refusal::NotMet(_) => None,
                     })
                     .collect(),
             )));

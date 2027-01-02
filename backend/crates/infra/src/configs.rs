@@ -390,7 +390,8 @@ pub async fn discard_draft(
 
 /// Publishes the draft of the configuration, if its version is expected:
 /// the draft becomes the published version, the former one is retired.
-/// Its projects use it from the end of the caller's transaction.
+/// Its projects use it from the end of the caller's transaction; their
+/// calculated fields follow its formulas, in the background.
 pub async fn publish(
     conn: &mut PgConnection,
     id: Uuid,
@@ -420,6 +421,7 @@ pub async fn publish(
         .fetch_all(&mut *conn)
         .await?;
     crate::aggregates::mark_tickets_stale(conn, &projects).await?;
+    crate::calculated::queue(conn, id).await?;
     bump(conn, id).await?;
     found(conn, id).await
 }
@@ -443,6 +445,7 @@ pub async fn duplicate(
         Err(conflict) => return Ok(Err(conflict)),
     };
     copy_content(conn, original.published.id, copy.published.id).await?;
+    crate::automations::copy_switches(conn, source, id).await?;
     if let Some(project) = project {
         assign(conn, project, id).await?;
     }
@@ -461,7 +464,8 @@ pub async fn of_project(conn: &mut PgConnection, project: Uuid) -> Result<Option
 
 /// Moves `project` to the configuration `config`; false if it is no
 /// project of the tenant. Its tickets keep their types and statuses until
-/// the migration wizard (L04-US08) maps them.
+/// the migration wizard (L04-US08) maps them; their calculated fields follow
+/// the formulas of `config`, in the background.
 pub async fn assign(conn: &mut PgConnection, project: Uuid, config: Uuid) -> Result<bool, sqlx::Error> {
     let updated = sqlx::query!(
         "UPDATE node SET config_id = $2 WHERE id = $1 AND node_type = 'project'",
@@ -471,6 +475,7 @@ pub async fn assign(conn: &mut PgConnection, project: Uuid, config: Uuid) -> Res
     .execute(&mut *conn)
     .await?;
     crate::aggregates::mark_tickets_stale(conn, &[project]).await?;
+    crate::calculated::queue(conn, config).await?;
     Ok(updated.rows_affected() == 1)
 }
 
@@ -509,6 +514,7 @@ async fn copy_content(conn: &mut PgConnection, from: Uuid, to: Uuid) -> Result<(
     crate::issue_types::copy(conn, from, to).await?;
     crate::fields::copy(conn, from, to).await?;
     crate::notification_rules::copy(conn, from, to).await?;
+    crate::automations::copy(conn, from, to).await?;
     // The transition screens are checked at commit: copied last.
     crate::screens::copy(conn, from, to).await
 }

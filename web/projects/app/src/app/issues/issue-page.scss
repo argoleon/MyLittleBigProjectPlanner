@@ -140,6 +140,12 @@
   }
 }
 
+.obsolete {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
 .fix-versions dd {
   display: flex;
   align-items: center;

@@ -88,6 +88,7 @@ impl ToolError {
             ("errors", "errors"),
             ("query", "query"),
             ("overload", "overload"),
+            ("conditions", "conditions"),
         ] {
             if let Some(value) = problem.get(from) {
                 error.insert(to.to_owned(), value.clone());

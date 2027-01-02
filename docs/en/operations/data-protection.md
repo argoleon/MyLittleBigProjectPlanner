@@ -15,6 +15,8 @@ What the application keeps, for how long, and what the operator must know to ans
 | Sessions (Valkey) | Until they end: 8 hours idle, 3 days at most | `SESSION_IDLE_MINUTES`, `SESSION_MAX_AGE_HOURS` |
 | Personal data exports | 15 minutes | |
 | List exports (CSV, Excel) | 24 hours | |
+| Tickets read by an import, before they are created | Until the import completes or is given up; 30 days after its last change at most | |
+| Names and emails of the people of an import | With the import, in its mapping and its report | |
 | Archive of a whole organization | 7 days, the last one only | |
 | Database backups | `BACKUP_RETENTION_FULL` weeks (4), plus up to a week | `BACKUP_RETENTION_FULL` |
 | Deleted files, in the file backup | `FILES_BACKUP_RETENTION_DAYS` days (35) | `FILES_BACKUP_RETENTION_DAYS` |
@@ -38,6 +40,8 @@ Erasure anonymizes the account: its name, email, password, preferences and perso
 - **By the platform super admin**, for a global account: **Platform** › **Accounts**, find it by its email, then **Erase the account** (`POST /api/v1/platform/accounts/{id}/erasure`). Looking an account up is logged with the `audit` log target.
 
 Every erasure is logged with the `audit` log target.
+
+An import keeps the names of the authors who have no account here, on their comments, time entries and files. There is no account to erase for them: delete what bears their name. Mapping them to a member before the import avoids it.
 
 ## What stays in backups
 

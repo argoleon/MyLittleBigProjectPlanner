@@ -27,10 +27,10 @@ use domain::boards::{
     Swimlanes, Wip, default_columns, default_quick_filters, effective_query, lanes, pick_transition,
     validate, wip,
 };
+use domain::conditions::Condition;
 use domain::issues::Priority;
 use domain::permissions::Permission;
 use domain::rank::sort_by_rank;
-use domain::transitions::allowed;
 use domain::validation::FieldError;
 use domain::workflows::Category;
 use infra::boards::{self as repo, Board, BoardInput, ColumnInput, QuickFilter, WriteConflict};
@@ -44,7 +44,9 @@ use crate::etag::{etag, if_none_match, require_if_match};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath, ApiQuery};
 use crate::idempotency::{self, Start};
 use crate::issue_changes::{locked, require_edit};
-use crate::issue_transitions::{Run, TransitionView, actor, leaving, perform, transition_view};
+use crate::issue_transitions::{
+    Run, TransitionView, actor, leaving, not_met, perform, ticket_of, transition_view,
+};
 use crate::issues::{
     Content, IssueRefView, IssueView, PersonView, PriorityView, StatusView, TypeView, issue_view, person,
     visible_issue,
@@ -1455,17 +1457,23 @@ pub async fn move_card(
     ensure_changeable(&project)?;
     let issue = locked(&mut tx, issue.id, if_match.versions()).await?;
     let content = Content::of(&mut tx, project.id).await?;
-    let (actor, admin) = actor(&state, &mut tx, project.id).await?;
+    let actor = actor(&state, &mut tx, project.id).await?;
     let language = Language::of(&tx, &accept);
     let leaving: Vec<_> = leaving(&content, &issue)
         .into_iter()
         .filter(|t| body.transition_id.is_none_or(|picked| picked == t.item_id))
         .collect();
+    let ticket = ticket_of(&mut tx, &issue, &leaving).await?;
+    let unmet: Vec<Option<Condition>> = leaving
+        .iter()
+        .map(|t| t.rules.condition.unmet(&ticket, &actor))
+        .collect();
     let candidates: Vec<Candidate> = leaving
         .iter()
-        .map(|t| Candidate {
+        .zip(&unmet)
+        .map(|(t, unmet)| Candidate {
             to_status: language.status_view(&content, t.to_status_id).key().to_owned(),
-            allowed: admin || allowed(&t.rules.condition, &actor),
+            allowed: unmet.is_none(),
         })
         .collect();
     let current = language.status_view(&content, issue.status_id);
@@ -1489,7 +1497,12 @@ pub async fn move_card(
             )));
         }
         Drop::Restricted => {
-            return Err(Problem::new(ErrorCode::PermissionDenied).with_detail("the transition is restricted"));
+            // The first of those leading there says why.
+            let first = candidates
+                .iter()
+                .zip(unmet)
+                .find_map(|(c, unmet)| unmet.filter(|_| column.statuses.contains(&c.to_status)));
+            return Err(not_met(&mut tx, &language, &content, &first.unwrap_or_default()).await?);
         }
         Drop::Choose(picks) => {
             let views = picks
@@ -1511,7 +1524,6 @@ pub async fn move_card(
                     content: &content,
                     transition,
                     actor: &actor,
-                    admin,
                 };
                 let moved = perform(
                     &state,

@@ -29,6 +29,7 @@ argon2 = "0.6.0"
 rand = "0.10.3"
 fred = { version = "10.1.0", default-features = false, features = ["i-keys", "i-scripts", "i-sets", "i-streams"] }
 base64 = "0.23.1"
+utoipa = { version = "6.0.0", features = ["uuid"] }
 sha2 = "0.11.1"
 aes-gcm = "0.11.1"
 totp-rs = { version = "6.0.0", default-features = false, features = ["std", "otpauth"] }
@@ -54,7 +55,9 @@ rust_xlsxwriter = { version = "0.103.0", default-features = false }
 # Archives of an organization (L18-US01), written as a stream; the version
 # rust_xlsxwriter brings.
 zip = { version = "9.5.0", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-futures-util = { version = "0.3", default-features = false }
+futures-util = { version = "0.3", default-features = false, features = ["alloc"] }
+# The Markdown of OpenProject, read by the imports (P01-US03).
+pulldown-cmark = { version = "0.13.6", default-features = false }
 
 [dev-dependencies]
 reqwest = { version = "0.13.5", default-features = false }

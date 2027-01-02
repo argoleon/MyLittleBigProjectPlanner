@@ -37,7 +37,7 @@ Il y a deux sortes de variables :
 | `TRACE_RETENTION` | `336h` (14 jours) | Profil `observability` : conservation des traces dans Tempo |
 | `LOG_MAX_SIZE`, `LOG_MAX_FILES` | `20m`, `5` | Journaux des conteneurs gardés sur l’hôte, avec rotation par taille : taille d’un fichier, fichiers par conteneur |
 
-`compose.yaml` transmet aussi ces variables de service depuis `deploy/.env` : `PUBLIC_URL`, `MAIL_FROM`, `TENANCY_MODE`, `TENANT_DEFAULT_SLUG`, `TENANT_BASE_DOMAIN`, les variables `BOOTSTRAP_…`, `HELP_URL`, `S3_BUCKET`, `ATTACHMENT_MAX_BYTES`, les limites de débit, `DATABASE_MAX_CONNECTIONS`, `WORKER_POLL_INTERVAL_MS`, `RUST_LOG`, `LOG_FORMAT`, `SHUTDOWN_GRACE_SECS` et `OTEL_EXPORTER_OTLP_ENDPOINT`.
+`compose.yaml` transmet aussi ces variables de service depuis `deploy/.env` : `PUBLIC_URL`, `MAIL_FROM`, `TENANCY_MODE`, `TENANT_DEFAULT_SLUG`, `TENANT_BASE_DOMAIN`, les variables `BOOTSTRAP_…`, `HELP_URL`, `S3_BUCKET`, `ATTACHMENT_MAX_BYTES`, les limites de débit, `DATABASE_MAX_CONNECTIONS`, `WORKER_POLL_INTERVAL_MS`, `AUTOMATION_RUNS_PER_HOUR`, `RUST_LOG`, `LOG_FORMAT`, `SHUTDOWN_GRACE_SECS` et `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 ## Variables des services
 
@@ -97,9 +97,11 @@ Il y a deux sortes de variables :
 | `SESSION_COOKIE_SECURE` † | `true` | Cookies de session en HTTPS seulement. À désactiver uniquement pour le développement en HTTP simple |
 | `SESSION_IDLE_MINUTES` † | `480` (8 h) | Une session se termine après autant de minutes sans requête |
 | `SESSION_MAX_AGE_HOURS` † | `72` (3 jours) | Une session se termine au plus tard autant d’heures après la connexion |
-| `DATA_ENCRYPTION_KEY` | (obligatoire, secret) | Clé AES-256, 32 octets aléatoires en base64, qui chiffre les secrets de la vérification en deux étapes et ceux des fournisseurs d’identité |
+| `DATA_ENCRYPTION_KEY` | (obligatoire, secret) | Clé AES-256, 32 octets aléatoires en base64, qui chiffre les secrets de la vérification en deux étapes et ceux des fournisseurs d’identité. Elle chiffre aussi les jetons des sources d’imports et les autorisations des sources externes des champs : le `worker` la lit également, et les deux attendent sans elle |
 | `OIDC_ALLOW_HTTP` † | `false` | Accepter des fournisseurs d’identité en HTTP simple : développement et tests seulement |
 | `OIDC_ALLOW_PRIVATE_ADDRESSES` † | `true` en mode `single`, `false` en `multi` | Accepter des fournisseurs d’identité aux adresses d’un réseau privé. En mode `multi`, ne l’activez que si vous faites confiance aux administrateurs de toutes les organisations |
+| `IMPORT_ALLOW_HTTP` † | `false` | `api` et `worker` : accepter des sources d’imports et des sources externes de champs en HTTP simple : développement et tests seulement |
+| `IMPORT_ALLOW_PRIVATE_ADDRESSES` | `false` | `api` et `worker` : accepter des sources d’imports et des sources externes de champs aux adresses d’un réseau privé, comme un OpenProject ou un ERP installé chez vous. Jira Cloud n’en a pas besoin. En mode `multi`, ne l’activez que si vous faites confiance aux administrateurs de toutes les organisations |
 | `PORTAL_ANONYMOUS_HOURLY_LIMIT` | `5` | Demandes sans compte sur un portail, par heure, par adresse et par email (1 à 1 000) |
 | `PORTAL_RATE_LIMIT_PER_MINUTE` | `300` | Requêtes par minute à l’API d’un portail, sauf si le portail fixe sa propre limite |
 | `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` | `1000` | Requêtes par minute à tous les portails d’une organisation |
@@ -118,6 +120,7 @@ Au-delà d’une limite, l’API répond 429 avec `Retry-After` ; chaque répons
 | `SMTP_URL` | (obligatoire, secret) | Serveur SMTP : `smtp://hôte:587?tls=required` (STARTTLS), `smtps://hôte:465` (TLS) ou `smtp://hôte:25` (en clair, relais local seulement), avec le compte dans l’URL au besoin |
 | `MAIL_FROM` | `My Little Big Project Planner <noreply@MLBPP_DOMAIN>` | Expéditeur des emails |
 | `WORKER_POLL_INTERVAL_MS` | `1000` | Pause entre deux lectures d’une file de tâches vide |
+| `AUTOMATION_RUNS_PER_HOUR` | `2000` | Exécutions des automatisations d’une organisation en une heure ; au-delà, elles ne s’exécutent pas et leur journal le dit |
 | `WORKER_HEALTH_ADDR` † | `0.0.0.0:8081` | Adresse des points de santé du worker, ses seuls points HTTP |
 
 ### Serveur MCP

@@ -491,6 +491,17 @@ async fn seed_more(s: &mut Seeder<'_>, db: &TestDb, marker: &str, key: &str, nam
     s.keep("status", &workflows["items"][0]["statuses"][0]["id"]);
     s.keep("statusKey", &workflows["items"][0]["statuses"][0]["key"]);
     s.keep("transition", &workflows["items"][0]["transitions"][0]["id"]);
+    let automation = s
+        .post(
+            &format!("/api/v1/project-configs/{config_id}/automations"),
+            json!({
+                "nameTranslations": {"en": format!("{marker} automation")},
+                "trigger": {"kind": "created"},
+                "actions": [{"kind": "comment", "text": "Hello"}],
+            }),
+        )
+        .await;
+    s.keep("automation", &automation["id"]);
     let screens = s
         .get(&format!("/api/v1/project-configs/{config_id}/screens"))
         .await;
@@ -514,6 +525,39 @@ async fn seed_more(s: &mut Seeder<'_>, db: &TestDb, marker: &str, key: &str, nam
         .await;
     s.keep("migration", &migration["id"]);
 
+    // A source of list values, and a field of the project that it feeds.
+    let source = s
+        .post(
+            "/api/v1/external-sources",
+            json!({"name": format!("{marker} sites"), "kind": "csv", "keyField": "code", "labelField": "name"}),
+        )
+        .await;
+    let source_id = s.keep("externalSource", &source["id"]);
+    s.send_with(
+        Method::PUT,
+        &format!("/api/v1/external-sources/{source_id}/file"),
+        Some(json!({"content": format!("code,name\nS1,{marker} site\n")})),
+        200,
+    )
+    .await;
+    let followed = s.get(&format!("/api/v1/nodes/{project_id}/configuration")).await;
+    let followed = followed["id"].as_str().unwrap().to_owned();
+    let fed = s
+        .post(
+            &format!("/api/v1/project-configs/{followed}/fields"),
+            json!({"key": "site", "labelTranslations": {"en": format!("{marker} sites")}, "kind": "single_select",
+                   "options": {"sourceId": source_id}, "allTypes": true}),
+        )
+        .await;
+    s.keep("sourceField", &fed["id"]);
+    s.send_with(
+        Method::POST,
+        &format!("/api/v1/project-configs/{followed}/publish"),
+        Some(json!({})),
+        200,
+    )
+    .await;
+
     // A portal, published, with a request type, an invitation, a logo and a
     // request (made by the administrator, who reaches every portal).
     let slug = format!("iso-{name}");
@@ -530,7 +574,7 @@ async fn seed_more(s: &mut Seeder<'_>, db: &TestDb, marker: &str, key: &str, nam
         .post(
             &format!("/api/v1/portals/{portal_id}/request-types"),
             json!({"nameTranslations": {"en": format!("{marker} question"), "fr": format!("{marker} question")}, "icon": "help",
-                   "issueTypeId": story, "fields": [{"builtin": "summary", "required": true}, {"builtin": "description"}]}),
+                   "issueTypeId": story, "fields": [{"builtin": "summary", "required": true}, {"builtin": "description"}, {"fieldId": fed["id"]}]}),
         )
         .await;
     let request_type_id = s.keep("requestType", &request_type["id"]);
@@ -621,6 +665,22 @@ async fn seed_more(s: &mut Seeder<'_>, db: &TestDb, marker: &str, key: &str, nam
     s.keep("personalExport", &personal["id"]);
     let whole = s.send(Method::POST, "/api/v1/tenant/exports", None, 202).await;
     s.keep("tenantExport", &whole["id"]);
+    let connection = s
+        .post(
+            "/api/v1/import-connections",
+            json!({"system": "jira", "name": format!("{marker} source"), "site": "https://jira.invalid",
+                   "login": "source@example.test", "token": "isolation"}),
+        )
+        .await;
+    let connection_id = s.keep("importConnection", &connection["id"]);
+    let import = s
+        .post(
+            "/api/v1/imports",
+            json!({"connectionId": connection_id,
+                   "projects": [{"id": "1", "key": "SRC", "name": format!("{marker} source project")}]}),
+        )
+        .await;
+    s.keep("import", &import["import"]["id"]);
     let issue = s.fixture["issue"].clone();
     let bulk = s
         .send(

@@ -47,6 +47,7 @@
     { "path": "admin/configurations/:id/workflows", "url": "/admin/configurations/{configurationId}/workflows", "as": "admin" },
     { "path": "admin/configurations/:id/screens", "url": "/admin/configurations/{configurationId}/screens", "as": "admin" },
     { "path": "admin/configurations/:id/notifications", "url": "/admin/configurations/{configurationId}/notifications", "as": "admin" },
+    { "path": "admin/configurations/:id/automations", "url": "/admin/configurations/{configurationId}/automations", "as": "admin" },
     { "path": "admin/configurations/:id/projects", "url": "/admin/configurations/{configurationId}/projects", "as": "admin" },
     { "path": "admin/members", "url": "/admin/members", "as": "admin" },
     { "path": "admin/groups", "url": "/admin/groups", "as": "admin" },
@@ -57,6 +58,10 @@
     { "path": "admin/forced-overloads", "url": "/admin/forced-overloads", "as": "admin" },
     { "path": "admin/themes", "url": "/admin/themes", "as": "admin" },
     { "path": "admin/quotas", "url": "/admin/quotas", "as": "admin" },
+    { "path": "admin/import", "url": "/admin/import", "as": "admin" },
+    { "path": "admin/import/new", "url": "/admin/import/new", "as": "admin", "reflow": true },
+    { "path": "admin/import/:id", "url": "/admin/import/{importId}", "as": "admin", "reflow": true },
+    { "path": "admin/sources", "url": "/admin/sources", "as": "admin", "reflow": true },
     { "path": "admin/export", "url": "/admin/export", "as": "admin" },
     { "path": "admin/configurations", "url": "/admin/configurations", "as": "admin" }
   ],

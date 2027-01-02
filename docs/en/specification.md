@@ -159,6 +159,25 @@ Permissions are not part of the configuration: they go through roles (section 14
 
 Custom field values are stored in a JSONB column of the ticket, with a GIN index. This makes filtering on several fields at once fast.
 
+**Calculated fields (package P02)**
+
+- A number, short text, date or checkbox field can be calculated by a formula. This is chosen when the field is added, like its type.
+- A formula reads the fields of its own ticket only: its summary, priority and dates, and the fields of the configuration, other calculated fields included. It reads neither today's date nor other tickets. Operators (arithmetic, text, comparison, logic) and 19 functions (condition, rounding, dates, texts); 1,000 characters at most.
+- A field of another type (list, user, rich text…) can only be tested for being empty. An empty value, or a division by zero, makes the result empty.
+- A formula that refers to itself, even through another field, or to an unknown field is refused, saying why and where. It can be tried on a ticket before it is saved.
+- The value is stored with the ticket and follows each change at once. When the formula changes, the values are calculated again in the background once the configuration is published.
+- A calculated field is never entered, required, imported nor shown on a portal form. It is searched and sorted like a field of its type. Calculating it is not an edit: neither the history nor the date of the last change of the ticket shows it.
+
+**External reference lists (package P02)**
+
+- Organization admins declare **sources** of values for the whole organization: a CSV file they send, or an address that answers JSON, read by the server every hour, day or week, or on request. 50 sources per organization, 5,000 values per source. A source can be tried before it is saved.
+- A single select or multi-select field can take its values from a source instead of a list entered in the configuration. This is chosen when the field is added, like its type; one source can feed several fields and configurations.
+- Each value has a key in its source, which identifies it whatever its label becomes. At each reading the new values are added, the renamed ones renamed, and the ones gone become **obsolete**: offered no more, they stay on the tickets that have them, marked as such. A key that comes back finds its value again.
+- A source that cannot be read, or that suddenly gives nothing, keeps its last values; the organization admins are told once by email, and the administration shows why and since when.
+- A long list is searched on the server, in the application and on the portals. On a portal form, the values of the source can be searched by whoever enters the portal.
+- The address must be public, over HTTPS, unless whoever runs the service allows others. The authorization it may need is stored encrypted, never shown again, and never sent to another site.
+- A source that a field uses, in a published version or a draft, cannot be deleted.
+
 **Workflows (MVP)**
 
 - Statuses fall into three categories: To do, In progress, Done. These categories feed aggregates, boards and burndown, whatever the labels.
@@ -169,6 +188,34 @@ Custom field values are stored in a JSONB column of the ticket, with a GIN index
 - Optional transition screen.
 
 After the MVP: drag-and-drop graphical editor, advanced conditions, automations.
+
+**Graphical workflow editor (package P02)**
+
+- The diagram and the tables edit the same draft, with the same dialogs and the same checks at publication.
+- Statuses are moved by drag and drop, and linked by drawing a transition from one to another. Every action has a keyboard equivalent.
+- The place of each status belongs to the version of the configuration: it is published and copied with it. Without one, it is computed.
+- A problem that prevents publishing is shown on the status or the transition it concerns.
+- The last changes can be undone, except removals, which are confirmed.
+
+**Advanced conditions on transitions (package P02)**
+
+- A condition bears on whoever takes the transition (role, group), on the assignee or the reporter, on the value of a field, or on the status category of the sub-tasks or linked tickets.
+- Conditions combine in nested groups: all of them, or at least one. 50 at most, on 5 levels. The roles and groups of earlier transitions keep their meaning: one of them is enough.
+- Only the transitions whose condition is met are offered. A refusal, in the interface, the API, a bulk action or the MCP server, names what is not met.
+- Organization administrators meet what is asked of people, not what is asked of the ticket.
+- The ticket is judged as it is before the transition, without the values given on its screen.
+
+**Automations (package P02)**
+
+- A rule belongs to the configuration: drafted, published, copied and shared with it. It can also be switched off at once, without publishing. 50 rules per configuration, 10 actions per rule.
+- Triggers: ticket created, field changed, status reached, comment added, or a schedule (daily, weekly, monthly, at a time of the organization's time zone).
+- An optional condition in the query language, required for a schedule, which runs on at most 500 tickets each time.
+- Actions: set or clear a field, take a transition, assign, comment, create a ticket (sub-ticket, linked or alone), notify. Never a script of the user.
+- A rule runs as the "Automation" identity of the organization, which nobody signs in with and which holds no role. It obeys the conditions of the transitions and the required fields. The history of the ticket names the rule.
+- The actions of a rule are all done, or none of them.
+- A rule can start others, 5 in a row at most: beyond, the chain is stopped and reported, as it is likely a loop.
+- 2,000 runs per hour and organization by default. Each run, its result and its errors are logged for 30 days.
+- A rule can be tried on a ticket, without any effect.
 
 **Tickets**
 
@@ -878,7 +925,7 @@ Everyone pairs on Rust during the first two months, so the skill does not rest o
 
 ## 21. After the MVP and out of scope
 
-Everything discussed that is not in the MVP makes up the roadmap, in no fixed order at this stage. The MVP data model already anticipates these evolutions.
+Everything discussed that is not in the MVP makes up the roadmap, in no fixed order at this stage. The MVP data model already anticipates these evolutions. Import from Jira and OpenProject comes first (package P01).
 
 | Area | Planned evolutions |
 | --- | --- |
@@ -894,6 +941,39 @@ Everything discussed that is not in the MVP makes up the roadmap, in no fixed or
 | Reporting | Cumulative flow, SLA, planned vs. actual, per-tenant reporting views |
 | Organization | Project templates, wiki |
 | Operations | Helm chart, PostgreSQL high availability |
+
+**Import from Jira and OpenProject (package P01)**
+
+An assistant, in the administration, brings the projects of another tool in. It is reserved for tenant admins, with a session: no API token starts an import.
+
+- **Source**: Jira Cloud (address of the site, email and API token) or OpenProject (address and API token). The reader of each source fills the same neutral model. The import reads what the account of the connection sees.
+  - The token is stored encrypted, never shown again, and never sent to another site than the one it was given for.
+  - Sources must be public HTTPS addresses, unless the operator allows others.
+- **Steps**: connection tested by listing its projects; 1 to 20 projects chosen; tickets read by a worker; mapping; dry run; import; report. An import lives on the server: the page can be left.
+- **Destination of a project**: a new project, with the key of the source or another one, where the tickets keep their numbers; or an existing project that uses the chosen configuration, where they are numbered after its own.
+- **Mapping** onto one published configuration, proposed from the names:
+  - every type and every status needs an equivalent;
+  - a field without one is left out and reported; the import can create it: it is then added to the configuration, which is published again;
+  - people are found by email, then by name. No account is created; someone unknown is listed in the report.
+- **Dry run**: creates nothing. It counts the tickets and links to create, and lists what cannot be represented, with examples.
+- **Tickets**: current state, rich text, parent and links, without their past history. The history holds their creation, with the `import` origin; nobody is notified. Their key at the source is kept as an external reference, and shown on the ticket.
+- **Comments, time and files** follow their ticket, with their original author and date. Nobody is notified.
+  - An author without an account is shown by name, and no account is created.
+  - A comment is public only if the requester saw it at the source (service projects of Jira); all others are internal. One kept for a group or a role at the source, or internal in OpenProject, is listed in the report: here, everyone who sees the ticket sees it.
+  - Time logged at once for more than 24 hours is split into several entries of the same day.
+  - Files are copied one by one once the tickets exist, go through the antivirus and count in the storage quota. Those that are too large, beyond the quota or no longer available are listed in the report.
+- **OpenProject**:
+  - A work package keeps its number. Those of subprojects are not read with their parent: each is a project to choose.
+  - The hierarchy follows the parent types the configuration allows. Under another type, the ticket is created without its parent, and the report lists it.
+  - "Follows" and "precedes" become a dependency, with its lag; "requires" a dependency. "Includes" and "part of" have no equivalent: they become a simple link, listed in the report.
+- **Resuming**: an import that stops (source unavailable, token refused, configuration changed) says why and resumes where it stopped. A ticket already imported from the same site is never created twice.
+- **Importing again**: a completed import can be run again, so that both tools live side by side during the transition. It is a new import, linked to the previous one: same projects, same destination, the last mapping proposed again, and the same steps, dry run included. One at a time per site.
+  - Only the tickets created or changed at the source since the previous import are read, with those it left pending. A new ticket keeps its number when the import created the project and the number is free; else it is numbered after the last one, and the report says so.
+  - A ticket changed only at the source is updated, with the `import` origin in its history and without notification; one changed only here stays as it is.
+  - A ticket changed on both sides is a **conflict**, always listed in the report. The admin chooses the rule: **report** (nothing changes here, and the next import reports it again; by default), **keep** the values here, or **overwrite** them with those of the source. The same change made on both sides is no conflict.
+  - Comments, time and files added at the source come whatever the rule. A comment or a time entry changed at the source is refreshed, unless it was changed here. What was deleted here does not come back, and what is deleted at the source stays here.
+  - A ticket moved here to another project, or whose new type could not keep its sub-tickets, is not updated; the report lists it.
+  - A ticket a previous import left out comes once it changes at the source; to bring it earlier, start a new import of the project.
 
 **Assets module (after the MVP)**
 

@@ -14,6 +14,13 @@ export interface Problem {
   code: ErrorCode;
 
   /**
+   * For a transition refused by its condition (`permission.denied`,
+   * `transition.condition_not_met`): each thing that should hold and does
+   * not, in the language of the request.
+   */
+  conditions?: Array<string>;
+
+  /**
    * Explanation of this occurrence, in English.
    */
   detail?: (string | null);

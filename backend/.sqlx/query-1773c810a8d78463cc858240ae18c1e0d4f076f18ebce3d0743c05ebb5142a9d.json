@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT r.trigger AS \"trigger: Json<TriggerDoc>\"\n        FROM issue i\n        JOIN node n ON n.id = i.project_id AND n.archived_at IS NULL\n        JOIN project_config_version v ON v.config_id = n.config_id AND v.state = 'published'\n        JOIN automation_rule r ON r.version_id = v.id AND r.trigger_kind <> 'scheduled'\n        WHERE i.id = $1\n          AND NOT EXISTS (SELECT 1 FROM automation_off o\n                          WHERE o.config_id = v.config_id AND o.item_id = r.item_id)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "trigger: Json<TriggerDoc>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "automation_rule",
+            "name": "trigger"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "1773c810a8d78463cc858240ae18c1e0d4f076f18ebce3d0743c05ebb5142a9d"
+}

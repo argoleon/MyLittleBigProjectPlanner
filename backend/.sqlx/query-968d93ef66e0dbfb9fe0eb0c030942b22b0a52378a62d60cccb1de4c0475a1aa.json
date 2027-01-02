@@ -1,0 +1,251 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH next AS (\n            SELECT i.* FROM data_import_item i\n            WHERE i.import_id = $1 AND NOT (i.written AND $4) AND (i.depth, i.number, i.id) > ($5, $6, $7)\n            ORDER BY i.depth, i.number, i.id\n            LIMIT $8\n        )\n        SELECT i.id AS \"id!\", i.external_id AS \"external_id!\", i.external_key AS \"external_key!\",\n               i.project_external_id AS \"project_external_id!\", i.type_external_id AS \"type_external_id!\",\n               i.number AS \"number!\", i.depth AS \"depth!\", i.payload AS \"payload!: Json<TicketDoc>\",\n               i.parent_external_id, own.issue_id AS \"existing?\",\n               own.source_updated_at AS \"source_updated_at?\", own.source_hash AS \"source_hash?\",\n               own.issue_version AS \"issue_version?\", own.parts AS \"parts?\",\n               p.type_external_id AS \"parent_type?\", p.project_external_id AS \"parent_project?\",\n               h.id AS \"here_id?\", h.type_id AS \"here_type?\", h.project_id AS \"here_project?\"\n        FROM next i\n        LEFT JOIN external_ref own ON own.system = $2 AND own.site = $3 AND own.external_id = i.external_id\n        LEFT JOIN data_import_item p ON p.import_id = $1 AND p.external_id = i.parent_external_id\n        LEFT JOIN external_ref pr ON pr.system = $2 AND pr.site = $3 AND pr.external_id = i.parent_external_id\n        LEFT JOIN issue h ON h.id = pr.issue_id\n        WHERE i.depth = (SELECT min(depth) FROM next)\n        ORDER BY i.number, i.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "external_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "external_key!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "external_key"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "project_external_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "project_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "type_external_id!",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "type_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "number!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "number"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "depth!",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "depth"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "payload!: Json<TicketDoc>",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "payload"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "parent_external_id",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "parent_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "existing?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "external_ref",
+            "name": "issue_id"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "source_updated_at?",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "external_ref",
+            "name": "source_updated_at"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "source_hash?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_ref",
+            "name": "source_hash"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "issue_version?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "external_ref",
+            "name": "issue_version"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "parts?",
+        "type_info": "TextArray",
+        "origin": {
+          "Table": {
+            "table": "external_ref",
+            "name": "parts"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "parent_type?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "type_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "parent_project?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "data_import_item",
+            "name": "project_external_id"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "here_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "here_type?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "type_id"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "here_project?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "issue",
+            "name": "project_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Int4",
+        "Int4",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "968d93ef66e0dbfb9fe0eb0c030942b22b0a52378a62d60cccb1de4c0475a1aa"
+}

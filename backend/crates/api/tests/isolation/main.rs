@@ -147,6 +147,12 @@ fn adjust(operation: &str, body: &mut Value) {
             body["accentColor"] = Value::Null;
             body["colors"] = Value::Null;
         }
+        // A CSV source is tried with its file.
+        "POST /api/v1/external-sources/test" => {
+            body["keyField"] = Value::from("code");
+            body["labelField"] = Value::from("name");
+            body["content"] = Value::from("code,name\nS1,Paris\n");
+        }
         // The kind that goes with the theme named.
         "PUT /api/v1/theme-default" | "PUT /api/v1/me/theme-choice" => {
             body["kind"] = Value::from("organization");

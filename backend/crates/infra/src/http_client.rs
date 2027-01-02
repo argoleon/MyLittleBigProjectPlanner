@@ -1,7 +1,8 @@
-//! Outgoing HTTPS for the server (OIDC discovery, keys and tokens).
+//! Outgoing HTTPS for the server (OIDC discovery, keys and tokens; the
+//! sources of imports).
 //!
 //! rustls with ring and the system's certificates. Redirects are never
-//! followed, answers are bounded in time and size, and plain HTTP is refused
+//! followed, but to the storage of a file and without credentials; answers are bounded in time and size, and plain HTTP is refused
 //! unless the configuration allows it (development and tests only): the URLs
 //! come from tenant admins. For the same reason, the addresses of the internal
 //! network are refused unless allowed, at the moment of the connection: what
@@ -14,9 +15,9 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use http_body_util::{BodyExt, Full, Limited};
-use hyper::body::Bytes;
-use hyper::header::{ACCEPT, CONTENT_TYPE};
-use hyper::{Method, Request, StatusCode, Uri};
+use hyper::body::{Bytes, Incoming};
+use hyper::header::{ACCEPT, AUTHORIZATION, CONTENT_TYPE, HeaderValue, LOCATION, RETRY_AFTER};
+use hyper::{Method, Request, Response, StatusCode, Uri};
 use hyper_rustls::HttpsConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
@@ -27,6 +28,8 @@ use tower_service::Service;
 
 /// Longest wait for an answer.
 const TIMEOUT: Duration = Duration::from_secs(10);
+/// Longest wait for a page of a source of imports.
+const PAGE_TIMEOUT: Duration = Duration::from_secs(60);
 /// Largest answer read.
 const MAX_BODY_BYTES: usize = 1024 * 1024;
 
@@ -42,10 +45,15 @@ pub enum HttpError {
     PrivateAddress(String),
     #[error("request failed: {0}")]
     Request(String),
-    #[error("no answer within {} seconds", TIMEOUT.as_secs())]
+    #[error("no answer in time")]
     Timeout,
     #[error("HTTP {status}: {body}")]
-    Status { status: u16, body: String },
+    Status {
+        status: u16,
+        body: String,
+        /// How long the server asks to wait (`Retry-After`, in seconds).
+        retry_after: Option<Duration>,
+    },
     #[error("unexpected answer: {0}")]
     Body(String),
 }
@@ -147,6 +155,17 @@ impl Service<Name> for Resolver {
     }
 }
 
+/// Where `response`, to a request of `url`, redirects, when it is another
+/// site: on the same one, it would be a page to sign in.
+fn elsewhere<B>(url: &str, response: &Response<B>) -> Option<url::Url> {
+    if !response.status().is_redirection() {
+        return None;
+    }
+    let from = url::Url::parse(url).ok()?;
+    let to = from.join(response.headers().get(LOCATION)?.to_str().ok()?).ok()?;
+    (to.origin() != from.origin()).then_some(to)
+}
+
 /// A client of external HTTPS services.
 #[derive(Clone)]
 pub struct HttpClient {
@@ -210,7 +229,123 @@ impl HttpClient {
             .header(ACCEPT, "application/json")
             .body(Full::new(Bytes::new()))
             .map_err(|e| HttpError::Request(e.to_string()))?;
-        self.send(request).await
+        self.send(request, TIMEOUT, MAX_BODY_BYTES).await
+    }
+
+    /// `GET url` with the `Authorization` header `authorization`, its JSON
+    /// answer of `max_bytes` at most: a page of a source of imports, larger
+    /// and slower than an identity provider's answers.
+    pub async fn get_page<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        authorization: &str,
+        max_bytes: usize,
+    ) -> Result<T, HttpError> {
+        let request = self
+            .page_request(Method::GET, url, authorization, "application/json")?
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        self.send(request, PAGE_TIMEOUT, max_bytes).await
+    }
+
+    /// `GET url`, with the `Authorization` header when there is one, its JSON
+    /// answer of `max_bytes` at most: a source of list values.
+    pub async fn get_list<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        authorization: Option<&str>,
+        max_bytes: usize,
+    ) -> Result<T, HttpError> {
+        if let Some(authorization) = authorization {
+            return self.get_page(url, authorization, max_bytes).await;
+        }
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(self.uri(url)?)
+            .header(ACCEPT, "application/json")
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        self.send(request, PAGE_TIMEOUT, max_bytes).await
+    }
+
+    /// [`Self::get_page`], as a `POST` of the JSON `body`.
+    pub async fn post_page<T: DeserializeOwned>(
+        &self,
+        url: &str,
+        authorization: &str,
+        body: &serde_json::Value,
+        max_bytes: usize,
+    ) -> Result<T, HttpError> {
+        let request = self
+            .page_request(Method::POST, url, authorization, "application/json")?
+            .header(CONTENT_TYPE, "application/json")
+            .body(Full::new(Bytes::from(body.to_string())))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        self.send(request, PAGE_TIMEOUT, max_bytes).await
+    }
+
+    fn page_request(
+        &self,
+        method: Method,
+        url: &str,
+        authorization: &str,
+        accept: &'static str,
+    ) -> Result<hyper::http::request::Builder, HttpError> {
+        let mut secret =
+            HeaderValue::from_str(authorization).map_err(|e| HttpError::Request(e.to_string()))?;
+        secret.set_sensitive(true);
+        Ok(Request::builder()
+            .method(method)
+            .uri(self.uri(url)?)
+            .header(ACCEPT, accept)
+            .header(AUTHORIZATION, secret))
+    }
+
+    /// `GET url` with the `Authorization` header `authorization`: the body
+    /// of its answer, to read as it comes. Its size and its pace are the
+    /// reader's to bound.
+    pub async fn get_file(&self, url: &str, authorization: &str) -> Result<Incoming, HttpError> {
+        let request = self
+            .page_request(Method::GET, url, authorization, "*/*")?
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        Self::file_of(self.open(request).await?).await
+    }
+
+    /// [`Self::get_file`], from a source that may keep its files in a
+    /// storage of its own: one redirect to another site is followed, without
+    /// the credentials, under the same rules on addresses.
+    pub async fn get_stored_file(&self, url: &str, authorization: &str) -> Result<Incoming, HttpError> {
+        let request = self
+            .page_request(Method::GET, url, authorization, "*/*")?
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        let response = self.open(request).await?;
+        let Some(storage) = elsewhere(url, &response) else {
+            return Self::file_of(response).await;
+        };
+        let request = Request::builder()
+            .method(Method::GET)
+            .uri(self.uri(storage.as_str())?)
+            .header(ACCEPT, "*/*")
+            .body(Full::new(Bytes::new()))
+            .map_err(|e| HttpError::Request(e.to_string()))?;
+        Self::file_of(self.open(request).await?).await
+    }
+
+    async fn open(&self, request: Request<Full<Bytes>>) -> Result<Response<Incoming>, HttpError> {
+        tokio::time::timeout(PAGE_TIMEOUT, self.client.request(request))
+            .await
+            .map_err(|_| HttpError::Timeout)?
+            .map_err(|e| HttpError::Request(e.to_string()))
+    }
+
+    async fn file_of(response: Response<Incoming>) -> Result<Incoming, HttpError> {
+        if response.status() == StatusCode::OK {
+            Ok(response.into_body())
+        } else {
+            Err(Self::refusal(response, PAGE_TIMEOUT, MAX_BODY_BYTES).await?)
+        }
     }
 
     /// `POST url` with a form body, its JSON answer.
@@ -229,31 +364,52 @@ impl HttpClient {
             .header(CONTENT_TYPE, "application/x-www-form-urlencoded")
             .body(Full::new(Bytes::from(body)))
             .map_err(|e| HttpError::Request(e.to_string()))?;
-        self.send(request).await
+        self.send(request, TIMEOUT, MAX_BODY_BYTES).await
     }
 
-    async fn send<T: DeserializeOwned>(&self, request: Request<Full<Bytes>>) -> Result<T, HttpError> {
-        let response = tokio::time::timeout(TIMEOUT, self.client.request(request))
+    async fn send<T: DeserializeOwned>(
+        &self,
+        request: Request<Full<Bytes>>,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<T, HttpError> {
+        let response = tokio::time::timeout(timeout, self.client.request(request))
             .await
             .map_err(|_| HttpError::Timeout)?
             .map_err(|e| HttpError::Request(e.to_string()))?;
-        let status = response.status();
-        let body = tokio::time::timeout(
-            TIMEOUT,
-            Limited::new(response.into_body(), MAX_BODY_BYTES).collect(),
-        )
-        .await
-        .map_err(|_| HttpError::Timeout)?
-        .map_err(|e| HttpError::Body(e.to_string()))?
-        .to_bytes();
-        if status != StatusCode::OK {
-            let text = String::from_utf8_lossy(&body).chars().take(300).collect();
-            return Err(HttpError::Status {
-                status: status.as_u16(),
-                body: text,
-            });
+        if response.status() != StatusCode::OK {
+            return Err(Self::refusal(response, timeout, max_bytes).await?);
         }
+        let body = Self::read(response.into_body(), timeout, max_bytes).await?;
         serde_json::from_slice(&body).map_err(|e| HttpError::Body(e.to_string()))
+    }
+
+    async fn read(body: Incoming, timeout: Duration, max_bytes: usize) -> Result<Bytes, HttpError> {
+        let read = tokio::time::timeout(timeout, Limited::new(body, max_bytes).collect())
+            .await
+            .map_err(|_| HttpError::Timeout)?
+            .map_err(|e| HttpError::Body(e.to_string()))?;
+        Ok(read.to_bytes())
+    }
+
+    /// The error an answer other than 200 is.
+    async fn refusal(
+        response: Response<Incoming>,
+        timeout: Duration,
+        max_bytes: usize,
+    ) -> Result<HttpError, HttpError> {
+        let status = response.status().as_u16();
+        let retry_after = response
+            .headers()
+            .get(RETRY_AFTER)
+            .and_then(|value| value.to_str().ok()?.trim().parse().ok())
+            .map(Duration::from_secs);
+        let body = Self::read(response.into_body(), timeout, max_bytes).await?;
+        Ok(HttpError::Status {
+            status,
+            body: String::from_utf8_lossy(&body).chars().take(300).collect(),
+            retry_after,
+        })
     }
 }
 
@@ -314,6 +470,30 @@ mod tests {
         assert!(!LOCAL.refuses("127.0.0.1".parse().unwrap()));
     }
 
+    #[test]
+    fn a_file_is_only_looked_for_on_another_site() {
+        let url = "https://source.test/api/file/1";
+        let to = |status: u16, location: &str| {
+            let answer = Response::builder()
+                .status(status)
+                .header(LOCATION, location)
+                .body(())
+                .unwrap();
+            elsewhere(url, &answer).map(String::from)
+        };
+        let stored = "https://storage.test/a?signature=b";
+        assert_eq!(to(302, stored).as_deref(), Some(stored));
+        assert_eq!(to(200, stored), None);
+        for here in [
+            "/login",
+            "https://source.test/login",
+            "https://source.test:443/a",
+            "https://",
+        ] {
+            assert_eq!(to(302, here), None, "{here}");
+        }
+    }
+
     #[tokio::test]
     async fn the_internal_network_needs_to_be_allowed() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -361,6 +541,44 @@ mod tests {
         assert!(
             matches!(err, HttpError::Request(_)),
             "allowed, then refused by the network: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn pages_are_asked_with_their_credentials_within_their_size() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        tokio::spawn(async move {
+            while let Ok((mut socket, _)) = listener.accept().await {
+                let mut buffer = [0_u8; 1024];
+                let read = tokio::io::AsyncReadExt::read(&mut socket, &mut buffer)
+                    .await
+                    .unwrap_or(0);
+                let request = String::from_utf8_lossy(&buffer[..read]).to_lowercase();
+                let answer = if request.contains("authorization: basic abc") {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}"
+                } else {
+                    "HTTP/1.1 429 Too Many Requests\r\nRetry-After: 7\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                };
+                let _ = tokio::io::AsyncWriteExt::write_all(&mut socket, answer.as_bytes()).await;
+            }
+        });
+        let client = HttpClient::new(LOCAL).unwrap();
+        let url = format!("http://{addr}/page");
+        let page: serde_json::Value = client.get_page(&url, "Basic abc", 100).await.unwrap();
+        assert_eq!(page, serde_json::json!({"ok": true}));
+        let err = client
+            .get_page::<serde_json::Value>(&url, "Basic abc", 5)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, HttpError::Body(_)), "too large: {err}");
+        let err = client
+            .get_page::<serde_json::Value>(&url, "Basic other", 100)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, HttpError::Status { status: 429, retry_after: Some(wait), .. } if wait.as_secs() == 7),
+            "{err}"
         );
     }
 

@@ -1,0 +1,61 @@
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  margin-bottom: var(--app-space-4);
+}
+
+.intro {
+  max-width: 720px;
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.table-card {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.table {
+  min-width: 960px;
+  background: transparent;
+}
+
+.secondary,
+.stopped {
+  display: block;
+  font: var(--mat-sys-body-small);
+}
+
+.secondary {
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.stopped {
+  color: var(--mat-sys-error);
+}
+
+.result {
+  margin: 0;
+  padding: var(--app-space-2) 0;
+  list-style: none;
+  font: var(--mat-sys-body-small);
+}
+
+.attention {
+  font-weight: var(--mat-sys-label-large-weight);
+}
+
+.error {
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-error);
+}
+
+.table a {
+  color: var(--mat-sys-primary);
+}

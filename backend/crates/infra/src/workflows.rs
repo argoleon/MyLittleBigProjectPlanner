@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use domain::transitions::Rules;
-use domain::workflows::{StatusNode, TransitionEdge};
+use domain::workflows::{Placement, StatusNode, TransitionEdge};
 use sqlx::postgres::PgConnection;
 use sqlx::types::Json;
 use uuid::Uuid;
@@ -37,6 +37,8 @@ pub struct Status {
     pub portal_label_translations: Labels,
     pub category: String,
     pub is_initial: bool,
+    /// Its place on the diagram (P02-US01), across and down; none: computed.
+    pub layout: Option<(i32, i32)>,
     pub position: i32,
     pub version: i64,
 }
@@ -110,6 +112,8 @@ struct StatusRow {
     portal_label: Json<Labels>,
     category: String,
     is_initial: bool,
+    layout_x: Option<i32>,
+    layout_y: Option<i32>,
     position: i32,
     version: i64,
 }
@@ -209,7 +213,8 @@ pub async fn load(conn: &mut PgConnection, version: Uuid) -> Result<Workflows, s
         StatusRow,
         r#"
         SELECT item_id, workflow_id, key, label AS "label: Json<Labels>",
-               portal_label AS "portal_label: Json<Labels>", category, is_initial, position, version
+               portal_label AS "portal_label: Json<Labels>", category, is_initial, layout_x, layout_y,
+               position, version
         FROM workflow_status WHERE version_id = $1 ORDER BY position, key
         "#,
         version
@@ -225,6 +230,7 @@ pub async fn load(conn: &mut PgConnection, version: Uuid) -> Result<Workflows, s
         portal_label_translations: r.portal_label.0,
         category: r.category,
         is_initial: r.is_initial,
+        layout: r.layout_x.zip(r.layout_y),
         position: r.position,
         version: r.version,
     })
@@ -308,8 +314,9 @@ pub async fn duplicate_workflow(
         sqlx::query!(
             r#"
             INSERT INTO workflow_status
-                (id, tenant_id, version_id, item_id, workflow_id, key, label, portal_label, category, is_initial, position)
-            VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, $10)
+                (id, tenant_id, version_id, item_id, workflow_id, key, label, portal_label, category, is_initial,
+                 layout_x, layout_y, position)
+            VALUES ($1, app_current_tenant(), $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
             "#,
             crate::id::new_id(),
             version,
@@ -320,6 +327,8 @@ pub async fn duplicate_workflow(
             Json(&status.portal_label_translations) as _,
             status.category,
             status.is_initial,
+            status.layout.map(|(x, _)| x),
+            status.layout.map(|(_, y)| y),
             status.position
         )
         .execute(&mut *conn)
@@ -378,6 +387,54 @@ pub async fn update_workflow(
     .execute(&mut *conn)
     .await?;
     written(conn, Table::Workflow, version, item, updated.rows_affected()).await
+}
+
+/// Places the statuses of the workflow `item` on its diagram, if its version
+/// is expected; those `placements` leaves out get a computed place again. The
+/// caller checks them first (`domain::workflows::validate_layout`). The
+/// statuses keep their version: their place is part of the workflow.
+pub async fn update_layout(
+    conn: &mut PgConnection,
+    version: Uuid,
+    item: Uuid,
+    expected_versions: Option<&[i64]>,
+    placements: &[Placement],
+) -> WriteResult<()> {
+    let updated = sqlx::query!(
+        r#"
+        UPDATE workflow SET version = version + 1
+        WHERE version_id = $1 AND item_id = $2 AND ($3::bigint[] IS NULL OR version = ANY($3))
+        "#,
+        version,
+        item,
+        expected_versions
+    )
+    .execute(&mut *conn)
+    .await?;
+    if let Err(conflict) = written(conn, Table::Workflow, version, item, updated.rows_affected()).await? {
+        return Ok(Err(conflict));
+    }
+    let ids: Vec<Uuid> = placements.iter().map(|p| Uuid::from_u128(p.status)).collect();
+    let xs: Vec<i32> = placements.iter().map(|p| p.x).collect();
+    let ys: Vec<i32> = placements.iter().map(|p| p.y).collect();
+    sqlx::query!(
+        r#"
+        UPDATE workflow_status s
+        SET layout_x = placed.x, layout_y = placed.y
+        FROM workflow_status kept
+        LEFT JOIN unnest($3::uuid[], $4::integer[], $5::integer[]) AS placed (item_id, x, y)
+               ON placed.item_id = kept.item_id
+        WHERE s.id = kept.id AND kept.version_id = $1 AND kept.workflow_id = $2
+        "#,
+        version,
+        item,
+        &ids,
+        &xs,
+        &ys
+    )
+    .execute(conn)
+    .await?;
+    Ok(Ok(()))
 }
 
 /// Removes the workflow `item` with its statuses and transitions, if its
@@ -657,8 +714,10 @@ pub async fn copy(conn: &mut PgConnection, from: Uuid, to: Uuid) -> Result<(), s
     sqlx::query!(
         r#"
         INSERT INTO workflow_status
-            (id, tenant_id, version_id, item_id, workflow_id, key, label, portal_label, category, is_initial, position)
-        SELECT uuidv7(), tenant_id, $2, item_id, workflow_id, key, label, portal_label, category, is_initial, position
+            (id, tenant_id, version_id, item_id, workflow_id, key, label, portal_label, category, is_initial,
+             layout_x, layout_y, position)
+        SELECT uuidv7(), tenant_id, $2, item_id, workflow_id, key, label, portal_label, category, is_initial,
+               layout_x, layout_y, position
         FROM workflow_status WHERE version_id = $1
         "#,
         from,

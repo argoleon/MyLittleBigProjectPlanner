@@ -261,9 +261,15 @@ pub struct ItemView {
     outcome: Option<OutcomeView>,
     /// Why it was refused: `not_found`, `permission.denied`,
     /// `node.archived`, `validation_failed`, `transition.none`,
-    /// `transition.restricted`, `issue.subtask_moves`, `move.not_mapped`.
+    /// `transition.restricted`, `transition.condition_not_met`,
+    /// `issue.subtask_moves`, `move.not_mapped`.
     reason: Option<String>,
     errors: Vec<ItemErrorView>,
+    /// What is not met of the condition of the transition, in the language
+    /// of the request; one text per thing that must hold.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false, example = json!(["every sub-task is “Done”"]))]
+    conditions: Vec<String>,
 }
 
 /// The counts of a bulk action's outcomes: in detail, and as processed,
@@ -326,13 +332,13 @@ pub struct BulkView {
     expires_at: OffsetDateTime,
 }
 
-fn bulk_view(bulk: &BulkAction, items: Vec<Item>) -> BulkView {
-    bulk_view_of(bulk, items, None)
+fn bulk_view(language: &Language, bulk: &BulkAction, items: Vec<Item>) -> BulkView {
+    bulk_view_of(language, bulk, items, None)
 }
 
 /// `bulk`'s view, its items only those whose outcome is `only` (if given);
 /// the counts always of all of them.
-fn bulk_view_of(bulk: &BulkAction, items: Vec<Item>, only: Option<Outcome>) -> BulkView {
+fn bulk_view_of(language: &Language, bulk: &BulkAction, items: Vec<Item>, only: Option<Outcome>) -> BulkView {
     let counts = Counts::of(items.iter().map(|i| i.outcome)).into();
     let items: Vec<Item> = match only {
         Some(only) => items.into_iter().filter(|i| i.outcome == Some(only)).collect(),
@@ -362,6 +368,7 @@ fn bulk_view_of(bulk: &BulkAction, items: Vec<Item>, only: Option<Outcome>) -> B
                     .into_iter()
                     .map(|(field, code)| ItemErrorView { field, code })
                     .collect(),
+                conditions: language.texts(i.conditions),
             })
             .collect(),
         created_at: bulk.created_at,
@@ -493,6 +500,7 @@ pub async fn options(
             let ordered: Vec<u128> = content
                 .fields
                 .iter()
+                .filter(|f| !f.options.is_calculated())
                 .map(|f| f.item_id.as_u128())
                 .filter(|id| shared_ids.contains(id))
                 .collect();
@@ -950,7 +958,8 @@ pub async fn create(
     tracing::info!(target: "audit", actor = %account, bulk = %bulk.id, kind = bulk.action.kind().as_str(), total = bulk.total, background, origin = origin.as_str(), "bulk action asked");
     tx.commit().await?;
     if background {
-        let mut response = (StatusCode::ACCEPTED, ApiJson(bulk_view(&bulk, items))).into_response();
+        let mut response =
+            (StatusCode::ACCEPTED, ApiJson(bulk_view(&language, &bulk, items))).into_response();
         language.headers(&mut response);
         with_location(&mut response, &location);
         return Ok(response);
@@ -971,7 +980,7 @@ pub async fn create(
         .ok_or_else(|| Problem::new(ErrorCode::Internal))?;
     let items = repo::items_of(&mut read, bulk.id).await?;
     read.commit().await?;
-    let mut response = ApiJson(bulk_view(&bulk, items)).into_response();
+    let mut response = ApiJson(bulk_view(&language, &bulk, items)).into_response();
     language.headers(&mut response);
     with_location(&mut response, &location);
     Ok(response)
@@ -1018,7 +1027,7 @@ async fn replay(
     let language = Language::of(&tx, accept);
     tx.commit().await?;
     let status = StatusCode::from_u16(stored.status).unwrap_or(StatusCode::OK);
-    let mut response = (status, ApiJson(bulk_view(&bulk, items))).into_response();
+    let mut response = (status, ApiJson(bulk_view(&language, &bulk, items))).into_response();
     language.headers(&mut response);
     with_location(&mut response, &format!("{PATH}/{}", bulk.id));
     response
@@ -1048,7 +1057,11 @@ pub struct ReadParams {
     description = "Its requester only, for 7 days: what became of each ticket, so far, and the \
                    counts (processed, succeeded, failed). Poll it until `status` is `done`; a \
                    browser is also told on `/api/v1/events` (`bulk`) as it moves on.",
-    params(("id" = Uuid, Path, description = "Id of the bulk action"), ReadParams),
+    params(
+        ("id" = Uuid, Path, description = "Id of the bulk action"),
+        ("Accept-Language" = Option<String>, Header, description = "Language of the conditions not met"),
+        ReadParams,
+    ),
     responses(
         (status = 200, description = "The bulk action", body = BulkView),
         (status = 400, description = "`invalid_query`: unknown `outcome`", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -1058,20 +1071,21 @@ pub struct ReadParams {
 )]
 pub async fn read(
     mut tx: TenantTx,
+    accept: AcceptLanguage,
     ApiPath(id): ApiPath<Uuid>,
     ApiQuery(params): ApiQuery<ReadParams>,
-) -> Result<ApiJson<BulkView>, Problem> {
+) -> Result<Response, Problem> {
     let account = tx.account_id();
     let bulk = repo::find_of(&mut tx, account, id)
         .await?
         .ok_or_else(|| Problem::new(ErrorCode::NotFound).with_detail("no such bulk action"))?;
     let items = repo::items_of(&mut tx, id).await?;
+    let language = Language::of(&tx, &accept);
     tx.commit().await?;
-    Ok(ApiJson(bulk_view_of(
-        &bulk,
-        items,
-        params.outcome.map(Into::into),
-    )))
+    let view = bulk_view_of(&language, &bulk, items, params.outcome.map(Into::into));
+    let mut response = ApiJson(view).into_response();
+    language.headers(&mut response);
+    Ok(response)
 }
 
 #[cfg(test)]

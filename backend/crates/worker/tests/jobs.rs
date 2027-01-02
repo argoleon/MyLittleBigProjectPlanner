@@ -242,6 +242,7 @@ async fn jobs() -> Jobs {
         clamav: Some(testkit::clamav_addr()),
         public_url: None,
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     }
 }
 

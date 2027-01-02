@@ -111,6 +111,7 @@ pub enum ErrorCode {
     CalendarNameTaken,
     BoardNameTaken,
     BoardNoTransition,
+    TransitionConditionNotMet,
     BoardNotScrum,
     SprintClosed,
     SprintNotFuture,
@@ -125,6 +126,10 @@ pub enum ErrorCode {
     ExportTooLarge,
     ExportNotReady,
     TenantExportInProgress,
+    ImportSourceUnreachable,
+    ImportWrongState,
+    /// Another import run again from this site is not over.
+    ImportAlreadyRunning,
     BulkTooMany,
     PermissionDenied,
     RoleLabelTaken,
@@ -156,8 +161,15 @@ pub enum ErrorCode {
     WorkflowInUse,
     WorkflowLast,
     WorkflowInvalid,
+    AutomationInvalid,
+    AutomationLimitReached,
     FieldKeyTaken,
+    FieldUsedInFormula,
     FieldSystem,
+    ExternalSourceNameTaken,
+    ExternalSourceLimitReached,
+    ExternalSourceInUse,
+    ExternalSourceUnreadable,
     ScreenExists,
     ScreenGeneral,
     ScreenInUse,
@@ -216,7 +228,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 158] = [
+    pub const ALL: [Self; 169] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -284,6 +296,7 @@ impl ErrorCode {
         Self::CalendarNameTaken,
         Self::BoardNameTaken,
         Self::BoardNoTransition,
+        Self::TransitionConditionNotMet,
         Self::BoardNotScrum,
         Self::SprintClosed,
         Self::SprintNotFuture,
@@ -298,6 +311,9 @@ impl ErrorCode {
         Self::ExportTooLarge,
         Self::ExportNotReady,
         Self::TenantExportInProgress,
+        Self::ImportSourceUnreachable,
+        Self::ImportWrongState,
+        Self::ImportAlreadyRunning,
         Self::BulkTooMany,
         Self::PermissionDenied,
         Self::RoleLabelTaken,
@@ -329,7 +345,14 @@ impl ErrorCode {
         Self::WorkflowInUse,
         Self::WorkflowLast,
         Self::WorkflowInvalid,
+        Self::AutomationInvalid,
+        Self::AutomationLimitReached,
         Self::FieldKeyTaken,
+        Self::FieldUsedInFormula,
+        Self::ExternalSourceNameTaken,
+        Self::ExternalSourceLimitReached,
+        Self::ExternalSourceInUse,
+        Self::ExternalSourceUnreadable,
         Self::FieldSystem,
         Self::ScreenExists,
         Self::ScreenGeneral,
@@ -446,6 +469,7 @@ impl ErrorCode {
             Self::CalendarNameTaken => "calendar.name_taken",
             Self::BoardNameTaken => "board.name_taken",
             Self::BoardNoTransition => "board.no_transition",
+            Self::TransitionConditionNotMet => "transition.condition_not_met",
             Self::BoardNotScrum => "board.not_scrum",
             Self::SprintClosed => "sprint.closed",
             Self::SprintNotFuture => "sprint.not_future",
@@ -460,6 +484,9 @@ impl ErrorCode {
             Self::ExportTooLarge => "export.too_large",
             Self::ExportNotReady => "export.not_ready",
             Self::TenantExportInProgress => "tenant_export.in_progress",
+            Self::ImportSourceUnreachable => "import.source_unreachable",
+            Self::ImportWrongState => "import.wrong_state",
+            Self::ImportAlreadyRunning => "import.already_running",
             Self::BulkTooMany => "bulk.too_many",
             Self::PermissionDenied => "permission.denied",
             Self::RoleLabelTaken => "role.label_taken",
@@ -491,7 +518,14 @@ impl ErrorCode {
             Self::WorkflowInUse => "workflow.in_use",
             Self::WorkflowLast => "workflow.last",
             Self::WorkflowInvalid => "workflow.invalid",
+            Self::AutomationInvalid => "automation.invalid",
+            Self::AutomationLimitReached => "automation.limit_reached",
             Self::FieldKeyTaken => "config_field.key_taken",
+            Self::FieldUsedInFormula => "config_field.used_in_formula",
+            Self::ExternalSourceNameTaken => "external_source.name_taken",
+            Self::ExternalSourceLimitReached => "external_source.limit_reached",
+            Self::ExternalSourceInUse => "external_source.in_use",
+            Self::ExternalSourceUnreadable => "external_source.unreadable",
             Self::FieldSystem => "config_field.system",
             Self::ScreenExists => "screen.exists",
             Self::ScreenGeneral => "screen.general",
@@ -583,7 +617,9 @@ impl ErrorCode {
             | Self::PortalAnonymousDisabled
             | Self::PortalTrackingLinkInvalid
             | Self::ServiceAccountNotAllowed => StatusCode::FORBIDDEN,
-            Self::OidcProviderUnreachable => StatusCode::BAD_GATEWAY,
+            Self::OidcProviderUnreachable
+            | Self::ImportSourceUnreachable
+            | Self::ExternalSourceUnreadable => StatusCode::BAD_GATEWAY,
             Self::TooManyRequests => StatusCode::TOO_MANY_REQUESTS,
             Self::NotFound | Self::TenantNotFound => StatusCode::NOT_FOUND,
             Self::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
@@ -620,6 +656,7 @@ impl ErrorCode {
             | Self::CalendarNameTaken
             | Self::BoardNameTaken
             | Self::BoardNoTransition
+            | Self::TransitionConditionNotMet
             | Self::BoardNotScrum
             | Self::SprintClosed
             | Self::SprintNotFuture
@@ -633,6 +670,8 @@ impl ErrorCode {
             | Self::VersionNotReleased
             | Self::ExportNotReady
             | Self::TenantExportInProgress
+            | Self::ImportWrongState
+            | Self::ImportAlreadyRunning
             | Self::RoleLabelTaken
             | Self::RoleInUse
             | Self::AccountNoPassword
@@ -660,7 +699,13 @@ impl ErrorCode {
             | Self::WorkflowInUse
             | Self::WorkflowLast
             | Self::WorkflowInvalid
+            | Self::AutomationInvalid
+            | Self::AutomationLimitReached
             | Self::FieldKeyTaken
+            | Self::FieldUsedInFormula
+            | Self::ExternalSourceNameTaken
+            | Self::ExternalSourceLimitReached
+            | Self::ExternalSourceInUse
             | Self::FieldSystem
             | Self::ScreenExists
             | Self::ScreenGeneral
@@ -776,6 +821,7 @@ impl ErrorCode {
             Self::CalendarNameTaken => "Another calendar already has this name",
             Self::BoardNameTaken => "This node already has a board with this name",
             Self::BoardNoTransition => "No transition of the workflow leads to this column",
+            Self::TransitionConditionNotMet => "The ticket does not meet the condition of the transition",
             Self::BoardNotScrum => "Only a Scrum board has a backlog and sprints",
             Self::SprintClosed => "The sprint is closed",
             Self::SprintNotFuture => "Only a sprint not started yet can be deleted",
@@ -790,6 +836,9 @@ impl ErrorCode {
             Self::ExportTooLarge => "The query finds more tickets than an export holds",
             Self::ExportNotReady => "The export is not ready",
             Self::TenantExportInProgress => "An export of the organization is already under way",
+            Self::ImportSourceUnreachable => "The source of the import cannot be reached or answered badly",
+            Self::ImportWrongState => "The import is at another step",
+            Self::ImportAlreadyRunning => "An import of this site is already being run again",
             Self::BulkTooMany => "More tickets than a bulk action takes",
             Self::PermissionDenied => "You do not have the permission this needs",
             Self::RoleLabelTaken => "Another role already has this label",
@@ -833,7 +882,14 @@ impl ErrorCode {
             Self::WorkflowInUse => "Issue types follow this workflow: move them to another one first",
             Self::WorkflowLast => "A configuration keeps at least one workflow",
             Self::WorkflowInvalid => "Workflows of the draft cannot be published as they are: see errors",
+            Self::AutomationInvalid => "Automations of the draft name what it no longer has: see errors",
+            Self::AutomationLimitReached => "A configuration has 50 automations at most",
             Self::FieldKeyTaken => "Another field of this configuration already has this identifier",
+            Self::FieldUsedInFormula => "The formulas of other fields read this one: see errors",
+            Self::ExternalSourceNameTaken => "Another source already has this name",
+            Self::ExternalSourceLimitReached => "The organization has as many sources as it can: 50",
+            Self::ExternalSourceInUse => "Fields take their values from this source: see errors",
+            Self::ExternalSourceUnreadable => "The source cannot be reached or gives no list of values",
             Self::FieldSystem => {
                 "A system field keeps its label and options and cannot be removed; only its types and rules change"
             }
@@ -928,6 +984,8 @@ pub struct Problem {
     pub overload: Option<Box<OverloadProblem>>,
     /// The slots overlapping, for `time_slot.conflict`.
     pub slots: Option<Box<SlotProblem>>,
+    /// What is not met of the condition of a transition.
+    pub conditions: Vec<String>,
 }
 
 /// A fixed time slot of a series overlapping another booking of its
@@ -1068,6 +1126,7 @@ impl Problem {
             query: None,
             overload: None,
             slots: None,
+            conditions: Vec::new(),
         }
     }
 
@@ -1093,6 +1152,13 @@ impl Problem {
             slots: Some(Box::new(slots)),
             ..Self::new(ErrorCode::TimeSlotConflict).with_detail(detail)
         }
+    }
+
+    /// Lists what is not met of the condition of a transition, in the
+    /// language of the request.
+    pub fn with_conditions(mut self, conditions: Vec<String>) -> Self {
+        self.conditions = conditions;
+        self
     }
 
     /// Adds a `Retry-After` header (at least one second).
@@ -1240,6 +1306,12 @@ pub struct ProblemBody<'a> {
     /// For `time_slot.conflict`: the slots overlapping.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub slots: Option<&'a SlotProblem>,
+    /// For a transition refused by its condition (`permission.denied`,
+    /// `transition.condition_not_met`): each thing that should hold and does
+    /// not, in the language of the request.
+    #[serde(skip_serializing_if = "<[_]>::is_empty")]
+    #[schema(required = false)]
+    pub conditions: &'a [String],
 }
 
 /// One invalid field of a request.
@@ -1276,6 +1348,7 @@ impl IntoResponse for Problem {
             query: self.query.as_deref(),
             overload: self.overload.as_deref(),
             slots: self.slots.as_deref(),
+            conditions: &self.conditions,
         };
         let mut response = (code.status(), axum::Json(body)).into_response();
         response
@@ -1325,7 +1398,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 151] = [
+        let expected: [(ErrorCode, u16); 162] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1381,6 +1454,7 @@ mod tests {
             (ErrorCode::ThemeLimitReached, 409),
             (ErrorCode::BoardNameTaken, 409),
             (ErrorCode::BoardNoTransition, 409),
+            (ErrorCode::TransitionConditionNotMet, 409),
             (ErrorCode::BoardNotScrum, 409),
             (ErrorCode::SprintClosed, 409),
             (ErrorCode::SprintNotFuture, 409),
@@ -1395,6 +1469,9 @@ mod tests {
             (ErrorCode::ExportTooLarge, 422),
             (ErrorCode::ExportNotReady, 409),
             (ErrorCode::TenantExportInProgress, 409),
+            (ErrorCode::ImportSourceUnreachable, 502),
+            (ErrorCode::ImportWrongState, 409),
+            (ErrorCode::ImportAlreadyRunning, 409),
             (ErrorCode::BulkTooMany, 422),
             (ErrorCode::PermissionDenied, 403),
             (ErrorCode::RoleLabelTaken, 409),
@@ -1426,7 +1503,14 @@ mod tests {
             (ErrorCode::WorkflowInUse, 409),
             (ErrorCode::WorkflowLast, 409),
             (ErrorCode::WorkflowInvalid, 409),
+            (ErrorCode::AutomationInvalid, 409),
+            (ErrorCode::AutomationLimitReached, 409),
             (ErrorCode::FieldKeyTaken, 409),
+            (ErrorCode::FieldUsedInFormula, 409),
+            (ErrorCode::ExternalSourceNameTaken, 409),
+            (ErrorCode::ExternalSourceLimitReached, 409),
+            (ErrorCode::ExternalSourceInUse, 409),
+            (ErrorCode::ExternalSourceUnreadable, 502),
             (ErrorCode::FieldSystem, 409),
             (ErrorCode::ScreenExists, 409),
             (ErrorCode::ScreenGeneral, 409),

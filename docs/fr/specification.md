@@ -159,6 +159,25 @@ Les permissions ne font pas partie de la configuration : elles passent par les r
 
 Les valeurs des champs personnalisés sont stockées dans une colonne JSONB du ticket, indexée en GIN. Ça permet de filtrer rapidement sur plusieurs champs à la fois.
 
+**Champs calculés (lot P02)**
+
+- Un champ nombre, texte court, date ou case à cocher peut être calculé par une formule. Ce choix se fait à l'ajout du champ, comme son type.
+- Une formule lit seulement les champs de son propre ticket : son résumé, sa priorité et ses dates, et les champs de la configuration, autres champs calculés compris. Elle ne lit ni la date du jour ni d'autres tickets. Opérateurs (calcul, texte, comparaison, logique) et 19 fonctions (condition, arrondi, dates, textes) ; 1 000 caractères au plus.
+- D'un champ d'un autre type (liste, utilisateur, texte riche…), une formule peut seulement savoir s'il est vide. Une valeur vide ou une division par zéro donne un résultat vide.
+- Une formule qui se réfère à elle-même, même à travers un autre champ, ou à un champ inconnu est refusée, en disant pourquoi et où. Elle peut être essayée sur un ticket avant d'être enregistrée.
+- La valeur est stockée avec le ticket et suit aussitôt chaque modification. Quand la formule change, les valeurs sont recalculées en arrière-plan une fois la configuration publiée.
+- Un champ calculé n'est jamais saisi, obligatoire, importé ni affiché dans un formulaire de portail. Il se recherche et se trie comme un champ de son type. Son calcul n'est pas une modification : ni l'historique ni la date de dernière modification du ticket ne le montrent.
+
+**Référentiels externes (lot P02)**
+
+- Les administrateurs de l'organisation déclarent des **sources** de valeurs pour toute l'organisation : un fichier CSV qu'ils envoient, ou une adresse qui répond en JSON, lue par le serveur toutes les heures, tous les jours ou toutes les semaines, ou à la demande. 50 sources par organisation, 5 000 valeurs par source. Une source peut être essayée avant d'être enregistrée.
+- Un champ liste simple ou liste multiple peut prendre ses valeurs dans une source plutôt que dans une liste saisie dans la configuration. Ce choix se fait à l'ajout du champ, comme son type ; une même source peut alimenter plusieurs champs et configurations.
+- Chaque valeur a une clé dans sa source, qui l'identifie quel que soit son libellé. À chaque lecture, les nouvelles valeurs sont ajoutées, celles qui changent de libellé sont renommées, et les disparues deviennent **obsolètes** : elles ne sont plus proposées, mais restent sur les tickets qui les ont, marquées comme telles. Une clé qui revient retrouve sa valeur.
+- Une source illisible, ou qui ne donne soudain plus rien, garde ses dernières valeurs ; les administrateurs de l'organisation sont prévenus une fois par email, et l'administration montre la cause et le début de l'échec.
+- Une longue liste est recherchée sur le serveur, dans l'application et sur les portails. Dans un formulaire de portail, les valeurs de la source peuvent être recherchées par quiconque entre sur le portail.
+- L'adresse doit être publique, en HTTPS, sauf si l'exploitant du service en autorise d'autres. L'autorisation qu'elle demande éventuellement est stockée chiffrée, jamais réaffichée, et jamais envoyée à un autre site.
+- Une source utilisée par un champ, dans une version publiée ou un brouillon, ne peut pas être supprimée.
+
 **Workflows (MVP)**
 
 - Statuts classés en trois catégories : À faire, En cours, Terminé. Ces catégories alimentent les agrégats, boards et burndown, quels que soient les libellés.
@@ -169,6 +188,34 @@ Les valeurs des champs personnalisés sont stockées dans une colonne JSONB du t
 - Écran de transition optionnel.
 
 Après le MVP : éditeur graphique par glisser-déposer, conditions avancées, automatisations.
+
+**Éditeur graphique de workflows (lot P02)**
+
+- Le diagramme et les tableaux modifient le même brouillon, avec les mêmes dialogues et les mêmes contrôles à la publication.
+- Les statuts se déplacent par glisser-déposer, et se relient en traçant une transition de l'un à l'autre. Chaque action a un équivalent au clavier.
+- La position de chaque statut appartient à la version de la configuration : elle est publiée et copiée avec elle. Sans position, elle est calculée.
+- Un problème qui empêche la publication s'affiche sur le statut ou la transition concernés.
+- Les dernières modifications peuvent être annulées, sauf les retraits, qui demandent une confirmation.
+
+**Conditions avancées des transitions (lot P02)**
+
+- Une condition porte sur la personne qui prend la transition (rôle, groupe), sur le responsable ou le rapporteur, sur la valeur d'un champ, ou sur la catégorie de statut des sous-tâches ou des tickets liés.
+- Les conditions se combinent en groupes imbriqués : toutes, ou au moins une. 50 au plus, sur 5 niveaux. Les rôles et groupes des transitions existantes gardent leur sens : l'un d'eux suffit.
+- Seules les transitions dont la condition est remplie sont proposées. Un refus, dans l'interface, l'API, une action en masse ou le serveur MCP, nomme ce qui n'est pas rempli.
+- Les administrateurs de l'organisation remplissent ce qui est demandé aux personnes, pas ce qui est demandé au ticket.
+- Le ticket est jugé tel qu'il est avant la transition, sans les valeurs saisies dans son écran.
+
+**Automatisations (lot P02)**
+
+- Une règle appartient à la configuration : elle suit son brouillon, sa publication, ses copies et son partage. Elle peut aussi être désactivée aussitôt, sans publier. 50 règles par configuration, 10 actions par règle.
+- Déclencheurs : ticket créé, champ modifié, statut atteint, commentaire ajouté, ou planification (quotidienne, hebdomadaire, mensuelle, à une heure du fuseau de l'organisation).
+- Une condition facultative dans le langage de requête, obligatoire pour une planification, qui s'exécute sur 500 tickets au plus à chaque fois.
+- Actions : renseigner ou vider un champ, prendre une transition, affecter, commenter, créer un ticket (sous-ticket, lié ou seul), notifier. Jamais de script de l'utilisateur.
+- Une règle s'exécute sous l'identité « Automation » de l'organisation, avec laquelle personne ne se connecte et qui n'a aucun rôle. Elle respecte les conditions des transitions et les champs obligatoires. L'historique du ticket nomme la règle.
+- Les actions d'une règle sont toutes faites, ou aucune.
+- Une règle peut en déclencher d'autres, 5 à la suite au plus : au-delà, la chaîne est arrêtée et signalée, car c'est sans doute une boucle.
+- 2 000 exécutions par heure et par organisation par défaut. Chaque exécution, son résultat et ses erreurs sont journalisés pendant 30 jours.
+- Une règle peut être essayée sur un ticket, sans aucun effet.
 
 **Tickets**
 
@@ -878,7 +925,7 @@ Chacun passe du temps en binôme sur Rust pendant les deux premiers mois, pour q
 
 ## 21. Après le MVP et hors périmètre
 
-Tout ce qui a été évoqué et n'entre pas dans le MVP constitue la feuille de route, sans ordre arrêté à ce stade. Le modèle de données du MVP prévoit déjà ces évolutions.
+Tout ce qui a été évoqué et n'entre pas dans le MVP constitue la feuille de route, sans ordre arrêté à ce stade. Le modèle de données du MVP prévoit déjà ces évolutions. L'import depuis Jira et OpenProject vient en premier (lot P01).
 
 | Domaine | Évolutions prévues |
 | --- | --- |
@@ -894,6 +941,39 @@ Tout ce qui a été évoqué et n'entre pas dans le MVP constitue la feuille de 
 | Reporting | Flux cumulé, SLA, prévu / réel, vues de reporting par tenant |
 | Organisation | Templates de projet, wiki |
 | Exploitation | Chart Helm, haute disponibilité PostgreSQL |
+
+**Import depuis Jira et OpenProject (lot P01)**
+
+Un assistant, dans l'administration, reprend les projets d'un autre outil. Il est réservé aux administrateurs du tenant, avec une session : aucun jeton d'API ne lance d'import.
+
+- **Source** : Jira Cloud (adresse du site, email et jeton d'API) ou OpenProject (adresse et jeton d'API). Le lecteur de chaque source remplit le même modèle neutre. L'import lit ce que voit le compte de la connexion.
+  - Le jeton est stocké chiffré, jamais réaffiché, et jamais envoyé à un autre site que celui pour lequel il a été donné.
+  - Les sources doivent être des adresses HTTPS publiques, sauf si l'exploitant en autorise d'autres.
+- **Étapes** : connexion testée en listant ses projets ; 1 à 20 projets choisis ; tickets lus par un worker ; correspondance ; essai à blanc ; import ; rapport. Un import vit sur le serveur : on peut quitter la page.
+- **Destination d'un projet** : un nouveau projet, avec la clé de la source ou une autre, où les tickets gardent leurs numéros ; ou un projet existant qui utilise la configuration choisie, où ils sont numérotés à la suite des siens.
+- **Correspondance** avec une configuration publiée, proposée d'après les noms :
+  - chaque type et chaque statut a besoin d'un équivalent ;
+  - un champ sans équivalent est laissé de côté et signalé ; l'import peut le créer : il est alors ajouté à la configuration, qui est publiée à nouveau ;
+  - les personnes sont retrouvées par email, puis par nom. Aucun compte n'est créé ; une personne inconnue est signalée dans le rapport.
+- **Essai à blanc** : ne crée rien. Il compte les tickets et les liens à créer, et liste ce qui ne peut pas être représenté, avec des exemples.
+- **Tickets** : état actuel, texte riche, parent et liens, sans leur historique passé. L'historique contient leur création, avec l'origine `import` ; personne n'est notifié. Leur clé à la source est gardée comme référence externe, et affichée sur le ticket.
+- **Commentaires, temps et fichiers** suivent leur ticket, avec leur auteur et leur date d'origine. Personne n'est notifié.
+  - Un auteur sans compte est affiché par son nom, et aucun compte n'est créé.
+  - Un commentaire n'est public que si le demandeur le voyait à la source (projets de service de Jira) ; tous les autres sont internes. Un commentaire réservé à un groupe ou à un rôle à la source est signalé dans le rapport : ici, tous ceux qui voient le ticket le voient.
+  - Un temps de plus de 24 heures saisi en une fois est réparti en plusieurs saisies du même jour.
+  - Les fichiers sont copiés un par un une fois les tickets créés, passent par l'antivirus et comptent dans le quota de stockage. Ceux qui sont trop volumineux, au-delà du quota ou plus disponibles sont signalés dans le rapport.
+- **OpenProject** :
+  - Un lot de travaux garde son numéro. Ceux des sous-projets ne sont pas lus avec leur parent : chacun est un projet à choisir.
+  - La hiérarchie suit les types parents que la configuration autorise. Sous un autre type, le ticket est créé sans son parent, et le rapport le signale.
+  - « Suit » et « précède » deviennent une dépendance, avec son délai ; « requiert » une dépendance. « Inclut » et « fait partie de » n'ont pas d'équivalent : ils deviennent un simple lien, signalé au rapport.
+- **Reprise** : un import qui s'arrête (source indisponible, jeton refusé, configuration modifiée) dit pourquoi et reprend où il s'est arrêté. Un ticket déjà importé du même site n'est jamais créé deux fois.
+- **Importer à nouveau** : un import terminé peut être relancé, pour que les deux outils cohabitent pendant la transition. C'est un nouvel import, lié au précédent : mêmes projets, même destination, dernière correspondance proposée à nouveau, et mêmes étapes, essai à blanc compris. Un seul à la fois par site.
+  - Seuls les tickets créés ou modifiés à la source depuis l'import précédent sont lus, avec ceux qu'il a laissés en suspens. Un nouveau ticket garde son numéro quand l'import a créé le projet et que le numéro est libre ; sinon il est numéroté à la suite, et le rapport le signale.
+  - Un ticket modifié seulement à la source est mis à jour, avec l'origine `import` dans son historique et sans notification ; un ticket modifié seulement ici reste tel quel.
+  - Un ticket modifié des deux côtés est un **conflit**, toujours listé dans le rapport. L'administrateur choisit la règle : **signaler** (rien ne change ici, et le prochain import le signale à nouveau ; par défaut), **garder** les valeurs d'ici, ou les **remplacer** par celles de la source. La même modification faite des deux côtés n'est pas un conflit.
+  - Les commentaires, temps et fichiers ajoutés à la source sont repris quelle que soit la règle. Un commentaire ou un temps modifié à la source est mis à jour, sauf s'il a été modifié ici. Ce qui a été supprimé ici ne revient pas, et ce qui est supprimé à la source reste ici.
+  - Un ticket déplacé ici dans un autre projet, ou dont le nouveau type ne pourrait pas garder ses sous-tickets, n'est pas mis à jour ; le rapport le signale.
+  - Un ticket laissé de côté par un import précédent est repris quand il change à la source ; pour le reprendre plus tôt, lancer un nouvel import du projet.
 
 **Module Assets (après le MVP)**
 

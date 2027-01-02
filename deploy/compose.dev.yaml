@@ -218,6 +218,8 @@ services:
       OIDC_ALLOW_HTTP: "true"
       # Encrypts the stored secrets (TOTP, OIDC); development only (32 bytes in base64).
       DATA_ENCRYPTION_KEY: ZGV2ZWxvcG1lbnQga2V5IG9ubHksIDMyIGJ5dGVzISE= # gitleaks:allow
+      IMPORT_ALLOW_HTTP: "true"
+      IMPORT_ALLOW_PRIVATE_ADDRESSES: "true"
       # Readable logs in the terminal; production writes JSON lines.
       LOG_FORMAT: text
     command:
@@ -251,6 +253,10 @@ services:
       CLAMAV_ADDR: clamav:3310
       # Links of notification emails.
       PUBLIC_URL: http://127.0.0.1:4200
+      # Tokens of the sources of imports, as the api encrypts them.
+      DATA_ENCRYPTION_KEY: ZGV2ZWxvcG1lbnQga2V5IG9ubHksIDMyIGJ5dGVzISE= # gitleaks:allow
+      IMPORT_ALLOW_HTTP: "true"
+      IMPORT_ALLOW_PRIVATE_ADDRESSES: "true"
       SMTP_URL: smtp://mailpit:1025
       MAIL_FROM: My Little Big Project Planner <noreply@mlbpp.localhost>
       LOG_FORMAT: text

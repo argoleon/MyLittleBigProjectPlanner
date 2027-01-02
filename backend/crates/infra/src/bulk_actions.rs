@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use domain::audit::Origin;
 use domain::bulk::{Kind, Leaving, Outcome, Pick, follows_parent, pick_transition, reason};
+use domain::conditions::Condition;
 use domain::issues::Priority;
 use domain::permissions::{Permission, PermissionSet};
 use domain::validation::FieldError;
@@ -143,6 +144,9 @@ pub struct Item {
     pub reason: Option<String>,
     /// The field errors, when refused for its values: `(field, code)`.
     pub errors: Vec<(String, String)>,
+    /// What it does not meet of the condition of the transition, in each
+    /// language.
+    pub conditions: BTreeMap<String, Vec<String>>,
     pub new_key: Option<String>,
 }
 
@@ -303,7 +307,7 @@ pub async fn find_of(
 pub async fn items_of(conn: &mut PgConnection, bulk: Uuid) -> Result<Vec<Item>, sqlx::Error> {
     let rows = sqlx::query!(
         r#"
-        SELECT id, position, issue_id, issue_key, outcome, reason, errors, new_key
+        SELECT id, position, issue_id, issue_key, outcome, reason, errors, conditions, new_key
         FROM bulk_action_item WHERE bulk_id = $1 ORDER BY position
         "#,
         bulk
@@ -322,6 +326,10 @@ pub async fn items_of(conn: &mut PgConnection, bulk: Uuid) -> Result<Vec<Item>, 
             errors: r
                 .errors
                 .and_then(|e| serde_json::from_value::<Vec<(String, String)>>(e).ok())
+                .unwrap_or_default(),
+            conditions: r
+                .conditions
+                .and_then(|c| serde_json::from_value(c).ok())
                 .unwrap_or_default(),
             new_key: r.new_key,
         })
@@ -371,6 +379,8 @@ pub struct Done {
     pub outcome: Outcome,
     pub reason: Option<&'static str>,
     pub errors: Vec<FieldError>,
+    /// What is not met of the condition of the transition, in each language.
+    pub conditions: BTreeMap<String, Vec<String>>,
     pub new_key: Option<String>,
 }
 
@@ -380,6 +390,7 @@ impl Done {
             outcome,
             reason: None,
             errors: Vec::new(),
+            conditions: BTreeMap::new(),
             new_key: None,
         }
     }
@@ -389,6 +400,7 @@ impl Done {
             outcome: Outcome::Refused,
             reason: Some(reason),
             errors: Vec::new(),
+            conditions: BTreeMap::new(),
             new_key: None,
         }
     }
@@ -418,16 +430,19 @@ pub async fn record(
                 .collect(),
         )
     });
+    let conditions = (!done.conditions.is_empty()).then(|| serde_json::json!(done.conditions));
     let recorded = sqlx::query!(
         r#"
-        UPDATE bulk_action_item SET outcome = $2, reason = $3, errors = $4, new_key = $5, done_at = now()
+        UPDATE bulk_action_item
+        SET outcome = $2, reason = $3, errors = $4, new_key = $5, conditions = $6, done_at = now()
         WHERE id = $1 AND outcome IS NULL
         "#,
         item,
         done.outcome.as_str(),
         done.reason,
         errors,
-        done.new_key
+        done.new_key,
+        conditions
     )
     .execute(&mut *conn)
     .await?;
@@ -634,6 +649,23 @@ impl Context {
     }
 }
 
+/// A ticket left where it is by `unmet`, a part of the condition of the
+/// transition.
+async fn not_met(
+    conn: &mut PgConnection,
+    content: &crate::tickets::Content,
+    unmet: &Condition,
+) -> Result<Done, sqlx::Error> {
+    Ok(Done {
+        conditions: crate::tickets::transition::unmet_texts(conn, content, unmet).await?,
+        ..Done::refused(if unmet.only_taker() {
+            reason::RESTRICTED
+        } else {
+            reason::CONDITION_NOT_MET
+        })
+    })
+}
+
 /// Changes the ticket of `item` as `bulk` says, as the member of `ctx`, in
 /// the transaction `conn`; what became of it. Records nothing: see
 /// [`run_item`].
@@ -711,26 +743,39 @@ pub async fn change(
                     .map(|s| s.key.clone())
                     .unwrap_or_default()
             };
-            let actor = crate::tickets::transition::actor_of(conn, ctx.account, project.id).await?;
+            let actor =
+                crate::tickets::transition::actor_of(conn, ctx.account, project.id, ctx.admin).await?;
             let leaving = crate::tickets::transition::leaving(&content, &issue);
+            let ticket = crate::tickets::transition::ticket_of(conn, &issue, &leaving).await?;
+            let unmet: Vec<Option<Condition>> = leaving
+                .iter()
+                .map(|t| t.rules.condition.unmet(&ticket, &actor))
+                .collect();
             let candidates: Vec<Leaving> = leaving
                 .iter()
-                .map(|t| Leaving {
+                .zip(&unmet)
+                .map(|(t, unmet)| Leaving {
                     to_status: key_of(t.to_status_id),
-                    allowed: ctx.admin || domain::transitions::allowed(&t.rules.condition, &actor),
+                    allowed: unmet.is_none(),
                 })
                 .collect();
             match pick_transition(&key_of(issue.status_id), status_key, &candidates) {
                 Pick::AlreadyThere => Ok(Done::plain(Outcome::Unchanged)),
                 Pick::NoTransition => Ok(Done::refused(reason::NO_TRANSITION)),
-                Pick::Restricted => Ok(Done::refused(reason::RESTRICTED)),
+                Pick::Restricted => {
+                    // The first of those leading there says why.
+                    let first = candidates
+                        .iter()
+                        .zip(unmet)
+                        .find_map(|(c, unmet)| unmet.filter(|_| c.to_status == *status_key));
+                    not_met(conn, &content, &first.unwrap_or_default()).await
+                }
                 Pick::Run(i) => {
                     let run = crate::tickets::transition::Run {
                         project: project.id,
                         content: &content,
                         transition: leaving[i],
                         actor: &actor,
-                        admin: ctx.admin,
                     };
                     Ok(
                         match crate::tickets::transition::perform(
@@ -744,8 +789,8 @@ pub async fn change(
                         .await?
                         {
                             Ok(_) => Done::plain(Outcome::Changed),
-                            Err(crate::tickets::transition::Refused::Restricted) => {
-                                Done::refused(reason::RESTRICTED)
+                            Err(crate::tickets::transition::Refused::NotMet(unmet)) => {
+                                not_met(conn, &content, &unmet).await?
                             }
                             Err(crate::tickets::transition::Refused::Invalid(errors)) => {
                                 Done::invalid(reason::VALIDATION_FAILED, errors)

@@ -65,7 +65,11 @@
             }
             <span class="meta">
               {{ size(attachment.size) }} ·
-              {{ attachment.uploadedBy?.name ?? ('issue.comments.formerMember' | transloco) }} ·
+              @if (attachment.externalAuthor; as name) {
+                {{ 'issue.externalAuthor' | transloco: { name } }} ·
+              } @else {
+                {{ attachment.uploadedBy?.name ?? ('issue.comments.formerMember' | transloco) }} ·
+              }
               {{ attachment.createdAt | instant: { dateStyle: 'medium', timeStyle: 'short' } }}
             </span>
             @if (attachment.status === 'infected') {
