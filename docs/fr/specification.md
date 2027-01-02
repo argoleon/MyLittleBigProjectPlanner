@@ -168,6 +168,16 @@ Les valeurs des champs personnalisés sont stockées dans une colonne JSONB du t
 - La valeur est stockée avec le ticket et suit aussitôt chaque modification. Quand la formule change, les valeurs sont recalculées en arrière-plan une fois la configuration publiée.
 - Un champ calculé n'est jamais saisi, obligatoire, importé ni affiché dans un formulaire de portail. Il se recherche et se trie comme un champ de son type. Son calcul n'est pas une modification : ni l'historique ni la date de dernière modification du ticket ne le montrent.
 
+**Référentiels externes (lot P02)**
+
+- Les administrateurs de l'organisation déclarent des **sources** de valeurs pour toute l'organisation : un fichier CSV qu'ils envoient, ou une adresse qui répond en JSON, lue par le serveur toutes les heures, tous les jours ou toutes les semaines, ou à la demande. 50 sources par organisation, 5 000 valeurs par source. Une source peut être essayée avant d'être enregistrée.
+- Un champ liste simple ou liste multiple peut prendre ses valeurs dans une source plutôt que dans une liste saisie dans la configuration. Ce choix se fait à l'ajout du champ, comme son type ; une même source peut alimenter plusieurs champs et configurations.
+- Chaque valeur a une clé dans sa source, qui l'identifie quel que soit son libellé. À chaque lecture, les nouvelles valeurs sont ajoutées, celles qui changent de libellé sont renommées, et les disparues deviennent **obsolètes** : elles ne sont plus proposées, mais restent sur les tickets qui les ont, marquées comme telles. Une clé qui revient retrouve sa valeur.
+- Une source illisible, ou qui ne donne soudain plus rien, garde ses dernières valeurs ; les administrateurs de l'organisation sont prévenus une fois par email, et l'administration montre la cause et le début de l'échec.
+- Une longue liste est recherchée sur le serveur, dans l'application et sur les portails. Dans un formulaire de portail, les valeurs de la source peuvent être recherchées par quiconque entre sur le portail.
+- L'adresse doit être publique, en HTTPS, sauf si l'exploitant du service en autorise d'autres. L'autorisation qu'elle demande éventuellement est stockée chiffrée, jamais réaffichée, et jamais envoyée à un autre site.
+- Une source utilisée par un champ, dans une version publiée ou un brouillon, ne peut pas être supprimée.
+
 **Workflows (MVP)**
 
 - Statuts classés en trois catégories : À faire, En cours, Terminé. Ces catégories alimentent les agrégats, boards et burndown, quels que soient les libellés.

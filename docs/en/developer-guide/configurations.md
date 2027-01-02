@@ -80,6 +80,16 @@ A field with a `formula` in its options is calculated (P02-US04: `domain::formul
 - **Trying a formula** (`POST /project-configs/{id}/formula-preview`) reads the draft with the field as it is being edited, and writes nothing.
 - **Removing a field a formula reads** answers 409 `config_field.used_in_formula`, each reader in `errors`.
 
+### Values from an external source
+
+A list field with a `sourceId` in its options takes its values from a source of the organization (P02-US05: `domain::external_sources`, `infra::external_sources`, `worker::external_sources`, `api::external_sources`):
+
+- **Out of the versions**: the configuration holds `sourceId` only, set when the field is added. `infra::fields::list` puts the values of `external_value` into `Options.values` when it reads the fields (`fill`), so what checks, shows and searches values needs to know nothing of sources. Never write them back into a configuration.
+- **Identity**: a value is matched by its key in the source and keeps its id for good; tickets hold that id. Gone, it is `active = false` and nothing else: *obsolete*. Values are never deleted one by one.
+- **Reading**: the worker claims one due source at a time (`app_claim_external_source`, a lease, across tenants), reads it without a transaction through the SSRF-safe client, then stores everything or nothing. A failure changes no value; `failing_since` makes the admins receive one email per streak. An empty list is a failure.
+- **Secret**: `Authorization` is encrypted with the id of the source as associated data, returned as `hasAuthorization` only, and must be given again when the origin of the address changes. Configuration admins read sources without their address.
+- **Long lists**: a form holds the first 50 values, those the ticket holds, and `searchable: true`; the others come from `GET /projects/{key}/fields/{fieldId}/values` or, on a portal, `GET /portal/{slug}/fields/{fieldId}/values`. In the front end, `ui-field-input` takes the search to use, and `app-source-values-field` picks values in a configuration.
+
 ## Notification rules
 
 Notification rules (L04-US07: `domain::notifications`, `infra::notification_rules`, `api::notification_rules`) say whom each ticket event notifies:

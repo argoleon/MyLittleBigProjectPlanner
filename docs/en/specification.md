@@ -168,6 +168,16 @@ Custom field values are stored in a JSONB column of the ticket, with a GIN index
 - The value is stored with the ticket and follows each change at once. When the formula changes, the values are calculated again in the background once the configuration is published.
 - A calculated field is never entered, required, imported nor shown on a portal form. It is searched and sorted like a field of its type. Calculating it is not an edit: neither the history nor the date of the last change of the ticket shows it.
 
+**External reference lists (package P02)**
+
+- Organization admins declare **sources** of values for the whole organization: a CSV file they send, or an address that answers JSON, read by the server every hour, day or week, or on request. 50 sources per organization, 5,000 values per source. A source can be tried before it is saved.
+- A single select or multi-select field can take its values from a source instead of a list entered in the configuration. This is chosen when the field is added, like its type; one source can feed several fields and configurations.
+- Each value has a key in its source, which identifies it whatever its label becomes. At each reading the new values are added, the renamed ones renamed, and the ones gone become **obsolete**: offered no more, they stay on the tickets that have them, marked as such. A key that comes back finds its value again.
+- A source that cannot be read, or that suddenly gives nothing, keeps its last values; the organization admins are told once by email, and the administration shows why and since when.
+- A long list is searched on the server, in the application and on the portals. On a portal form, the values of the source can be searched by whoever enters the portal.
+- The address must be public, over HTTPS, unless whoever runs the service allows others. The authorization it may need is stored encrypted, never shown again, and never sent to another site.
+- A source that a field uses, in a published version or a draft, cannot be deleted.
+
 **Workflows (MVP)**
 
 - Statuses fall into three categories: To do, In progress, Done. These categories feed aggregates, boards and burndown, whatever the labels.

@@ -156,6 +156,10 @@ Un champ nombre, texte court, date ou case à cocher peut être calculé : activ
 
 Avant d'enregistrer, **Essayer** vérifie la formule ; avec la clé d'un ticket, il montre aussi la valeur que le ticket aurait. Une erreur est expliquée et sélectionnée dans la formule. Les tickets sont recalculés en arrière-plan une fois la configuration publiée. Un champ lu par une formule ne peut pas être retiré tant que cette formule n'a pas changé.
 
+#### Valeurs d’une source externe
+
+Les valeurs d’une liste simple ou multiple peuvent venir d’un autre outil : activez **Valeurs données par une source externe** à l’ajout du champ, puis choisissez la **Source**. Les administrateurs de l’organisation gèrent les sources (voir [Sources](#sources)). La liste suit alors sa source, sans nouvelle version de la configuration. Ce choix ne change plus ensuite.
+
 ### Workflows
 
 L’onglet **Workflows** montre, pour chaque workflow, les types de ticket qui le suivent, son diagramme, et les tableaux de ses statuts et de ses transitions. Le diagramme et les tableaux montrent le même brouillon : modifiez l’un ou l’autre.
@@ -257,6 +261,22 @@ Une modification est visible à la prochaine ouverture de l’application. Quand
 ## Quotas
 
 L’onglet **Quotas** affiche les limites en vigueur : les requêtes à l’API par minute (pour tous les jetons et applications de l’organisation ensemble, pour chaque jeton ou application, pour chaque personne dans l’interface web, et pour les requêtes sans connexion) et le stockage des pièces jointes utilisé. Au-delà d’une limite, les requêtes sont refusées un moment. L’administrateur de la plateforme fixe les quotas : adressez-vous à lui pour en modifier un.
+
+## Sources
+
+L’onglet **Sources** contient les listes tenues dans d’autres outils, comme les clients, les sites ou les produits, qui alimentent les champs des configurations de projet. Seuls les administrateurs de l’organisation le voient.
+
+1. Choisissez **Ajouter une source** et son **Type de source** : une **Adresse qui répond en JSON** ou un **Fichier CSV**.
+2. Pour une adresse, saisissez-la, puis l’**Emplacement de la liste** dans la réponse : `data.items` pour `{"data": {"items": […]}}`, rien si la réponse est elle-même la liste. Si elle demande une autorisation, saisissez l’**En-tête Authorization** complet, comme `Bearer …`. Pour un fichier, choisissez-le : sa première ligne nomme les colonnes.
+3. Nommez la **Clé**, la colonne ou la propriété qui identifie une valeur pour de bon, et le **Libellé**, celle que l’on voit.
+4. Choisissez **Tester** : les premières valeurs s’affichent, ou la raison pour laquelle la source est illisible.
+5. Choisissez la fréquence de lecture d’une adresse, puis **Enregistrer**.
+
+- Un nouveau libellé renomme la valeur partout. Une valeur disparue de la source n’est plus proposée ; les tickets qui l’ont la gardent, marquée **obsolète**. Tout repose sur la clé : prenez un code, pas un nom qui peut changer.
+- La liste montre la dernière lecture de chaque source et les lignes ignorées. Depuis sa ligne, vous pouvez lire une adresse tout de suite ou envoyer un nouveau fichier.
+- Quand une source est illisible, ses dernières valeurs restent et les administrateurs de l’organisation reçoivent un email. L’onglet dit pourquoi et depuis quand ; une adresse est réessayée dans l’heure.
+- Une source qui ne donne plus aucune valeur est considérée en échec : rien ne devient obsolète par accident.
+- Une source ne peut pas être supprimée tant qu’un champ l’utilise, dans la version publiée ou le brouillon d’une configuration.
 
 ## Import
 
