@@ -9,4 +9,10 @@ export interface IssueFormValue {
   children: Array<IssueFormValue>;
   id: string;
   label?: (string | null);
+
+  /**
+   * Gone from the source of the list: held by the ticket, no longer
+   * offered to others.
+   */
+  obsolete?: (boolean | null);
 }

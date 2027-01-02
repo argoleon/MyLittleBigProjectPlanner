@@ -9,6 +9,7 @@ import { TranslocoPipe } from '@jsverse/transloco';
 import { AccessRole, ConditionMode, ConditionOperator, ConfigField, NamedRef, TranslatedPipe } from 'ui';
 
 import { CandidatesField } from './candidates-field';
+import { SourceValuesField } from './source-values-field';
 import {
   CATEGORIES,
   CONDITION_KINDS,
@@ -42,6 +43,7 @@ import {
     MatIconModule,
     MatInputModule,
     MatSelectModule,
+    SourceValuesField,
     TranslatedPipe,
     TranslocoPipe,
   ],

@@ -27,6 +27,8 @@ import {
 import { ConditionGroupEditor } from './condition-group';
 import { GroupDraft, MAX_CONDITIONS, countOf, groupOfWho, groupTexts } from './conditions';
 import { isCalculated } from './formulas';
+import { SourceNames } from './source-names';
+import { SourceValuesField } from './source-values-field';
 import {
   ASSIGN_TARGETS,
   COMMENT_MAX,
@@ -56,6 +58,7 @@ import {
     MatSelectModule,
     MatSlideToggleModule,
     ReactiveFormsModule,
+    SourceValuesField,
     TranslatedPipe,
     TranslocoPipe,
   ],
@@ -65,6 +68,7 @@ import {
 export class TransitionRulesEditor {
   private readonly api = inject(Api);
   private readonly transloco = inject(TranslocoService);
+  private readonly sourceNames = inject(SourceNames);
   private readonly locale = inject(LocaleService);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly injector = inject(Injector);
@@ -126,6 +130,7 @@ export class TransitionRulesEditor {
       t: (name, params) => this.transloco.translate(name, params),
       label,
       fields: this.fields(),
+      sourceValue: (source, id) => this.sourceNames.nameOf(source, id),
       role: (id) => {
         const role = this.roles().find((r) => r.id === id);
         return role && label(role.labelTranslations);
@@ -151,10 +156,23 @@ export class TransitionRulesEditor {
     return valueInput(this.fields().find((f) => f.id === post.controls.fieldId.value)?.kind);
   }
 
+  private fieldOf(post: PostFunctionForm): ConfigField | undefined {
+    return this.fields().find((f) => f.id === post.controls.fieldId.value);
+  }
+
+  /** The source that gives the values of the list field of `post`, if one does. */
+  protected sourceOf(post: PostFunctionForm): string | null {
+    return this.fieldOf(post)?.options.sourceId ?? null;
+  }
+
+  protected setValue(post: PostFunctionForm, value: unknown): void {
+    post.controls.value.setValue(value);
+    post.controls.value.markAsDirty();
+  }
+
   /** The active values of the list field of `post`. */
   protected valuesOf(post: PostFunctionForm) {
-    const field = this.fields().find((f) => f.id === post.controls.fieldId.value);
-    return (field?.options.values ?? []).filter((v) => v.active);
+    return (this.fieldOf(post)?.options.values ?? []).filter((v) => v.active);
   }
 
   /** The groups or members whose name holds `text`. */

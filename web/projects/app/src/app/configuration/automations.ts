@@ -485,6 +485,11 @@ export interface Words extends Ground {
   readonly date: (date: string) => string;
   /** From Monday to Sunday. */
   readonly weekdays: readonly string[];
+  /**
+   * The name of a value of an external source: null while it is read, empty
+   * once it is gone for good.
+   */
+  readonly sourceValue?: (sourceId: string, id: string) => string | null;
 }
 
 const W = 'config.automations.words.';
@@ -543,8 +548,12 @@ function valueWord(action: AutomationAction, words: Words): string | null {
       return t(value === true ? W + 'ticked' : W + 'notTicked');
     case 'select':
     case 'multi': {
-      const values = customField(action.field, words.fields)?.options.values ?? [];
-      const labels = (Array.isArray(value) ? value : [value]).map((id) => values.find((v) => v.id === id));
+      const options = customField(action.field, words.fields)?.options;
+      const ids: unknown[] = Array.isArray(value) ? value : [value];
+      const source = options?.sourceId;
+      if (source) return ids.map((id) => (words.sourceValue?.(source, String(id)) ?? '…') || t(W + 'missing')).join(', ');
+      const values = options?.values ?? [];
+      const labels = ids.map((id) => values.find((v) => v.id === id));
       return labels.map((v) => (v ? words.label(v.labelTranslations) : t(W + 'missing'))).join(', ');
     }
     case 'labels':

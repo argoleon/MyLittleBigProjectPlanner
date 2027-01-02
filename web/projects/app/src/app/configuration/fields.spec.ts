@@ -477,6 +477,52 @@ describe('FieldsTab', () => {
     expect(text(panel().querySelector('mat-error'))).toBe('This value is already used.');
   });
 
+  it('adds a list fed by an external source, whose choice is then fixed', async () => {
+    const { tab, panel, text, click, fill, option, reply } = await openFields();
+    await click(tab().querySelector('button.add'));
+    await fill(panel().querySelector('ui-translatable-input input[lang="fr"]'), 'Client');
+    await fill(panel().querySelector('ui-translatable-input input[lang="en"]'), 'Customer');
+    await fill(panel().querySelector('input[formcontrolname="key"]'), 'customer');
+    await click(panel().querySelector('mat-select[formcontrolname="kind"] .mat-mdc-select-trigger'));
+    await click(option('Single select'));
+    expect(panel().querySelector('.value-list')).not.toBeNull();
+    await click(panel().querySelector('mat-slide-toggle[formcontrolname="sourced"] button'));
+    const source = { id: 's1', name: 'Customers', valueCount: 1280 };
+    await reply((url) => url === '/api/v1/external-sources', { items: [source] });
+    // The values are no longer entered here: the empty one holds nothing back.
+    expect(panel().querySelector('.value-list')).toBeNull();
+    await click(panel().querySelector('button.save'));
+    expect(text(panel().querySelector('mat-error'))).toBe('This field is required.');
+    await click(panel().querySelector('mat-select.source .mat-mdc-select-trigger'));
+    await click(option('Customers (1,280 values)'));
+    expect(await axeViolations(panel())).toEqual([]);
+    await click(panel().querySelector('button.save'));
+    const created = await reply((url, method) => url.endsWith('/fields') && method === 'POST', { ...APPLICATION, id: 'f9', label: 'Customer' }, 201);
+    expect(created.request.body).toMatchObject({ kind: 'single_select', options: { sourceId: 's1' } });
+    expect(created.request.body.options).not.toHaveProperty('values');
+  });
+
+  it('keeps the source of a field, and offers none for a cascading list', async () => {
+    const fed: ConfigField = { ...APPLICATION, options: { sourceId: 's1' } };
+    const { tab, panel, text, click, option, reply } = await openFields([fed]);
+    await click(tab().querySelector('button.edit'));
+    await reply((url) => url === '/api/v1/external-sources', { items: [{ id: 's1', name: 'Customers', valueCount: 2 }] });
+    expect(text(panel().querySelector('mat-select.source'))).toContain('Customers (2 values)');
+    expect(panel().querySelector('mat-select.source')?.getAttribute('aria-disabled')).toBe('true');
+    expect(panel().querySelector('.value-list')).toBeNull();
+    await click(panel().querySelector('button.save'));
+    const saved = await reply((url, method) => url.endsWith('/fields/f1') && method === 'PUT', fed);
+    expect(saved.request.body.options).toEqual({ sourceId: 's1' });
+    await reply((url, method) => url.endsWith('/fields') && method === 'GET', { stage: 'draft', items: [fed] });
+    await reply((url) => url === `/api/v1/project-configs/${CONFIG.id}`, CONFIG);
+
+    await click(tab().querySelector('button.add'));
+    await click(panel().querySelector('mat-select[formcontrolname="kind"] .mat-mdc-select-trigger'));
+    await click(option('Cascading select'));
+    expect(panel().querySelector('mat-slide-toggle[formcontrolname="sourced"]')).toBeNull();
+    expect(panel().querySelector('.value-list')).not.toBeNull();
+  });
+
   it('keeps the label and options of a system field, and changes its types and rules', async () => {
     const { tab, panel, text, click, cell, reply } = await openFields();
     await click(tab().querySelectorAll('button.edit')[1]);

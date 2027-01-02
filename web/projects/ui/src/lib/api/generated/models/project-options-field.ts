@@ -36,6 +36,12 @@ export interface ProjectOptionsField {
   rules: Array<FieldRule>;
 
   /**
+   * `values` only holds the first ones: the others are found by searching
+   * (`searchFieldValues`).
+   */
+  searchable?: (boolean | null);
+
+  /**
    * The types it applies to, when not all.
    */
   typeIds: Array<string>;

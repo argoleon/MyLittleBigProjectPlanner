@@ -48,24 +48,45 @@
             </mat-form-field>
           }
           @case ('select') {
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
-              <mat-select formControlName="value" class="value">
-                @for (value of valuesOf(); track value.id) {
-                  <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
+            @if (sourceOf(); as sourceId) {
+              <app-source-values-field
+                [sourceId]="sourceId"
+                [label]="'config.automations.value' | transloco"
+                [value]="form().controls.value.value"
+                (changed)="form().controls.value.setValue($event)"
+                (touched)="form().controls.value.markAsTouched()"
+              />
+            } @else {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
+                <mat-select formControlName="value" class="value">
+                  @for (value of valuesOf(); track value.id) {
+                    <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
           }
           @case ('multi') {
-            <mat-form-field appearance="outline" subscriptSizing="dynamic">
-              <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
-              <mat-select formControlName="value" class="value" multiple>
-                @for (value of valuesOf(); track value.id) {
-                  <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
-                }
-              </mat-select>
-            </mat-form-field>
+            @if (sourceOf(); as sourceId) {
+              <app-source-values-field
+                [sourceId]="sourceId"
+                [label]="'config.automations.value' | transloco"
+                [value]="form().controls.value.value"
+                [multiple]="true"
+                (changed)="form().controls.value.setValue($event)"
+                (touched)="form().controls.value.markAsTouched()"
+              />
+            } @else {
+              <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                <mat-label>{{ 'config.automations.value' | transloco }}</mat-label>
+                <mat-select formControlName="value" class="value" multiple>
+                  @for (value of valuesOf(); track value.id) {
+                    <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
+                  }
+                </mat-select>
+              </mat-form-field>
+            }
           }
           @case ('long_text') {
             <mat-form-field appearance="outline" subscriptSizing="dynamic">

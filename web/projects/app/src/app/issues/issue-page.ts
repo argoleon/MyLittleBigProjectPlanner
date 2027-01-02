@@ -228,6 +228,11 @@ export class IssuePage {
     return issue.fixVersions.map((v) => v.name).join(', ');
   }
 
+  /** The values gone from the source of their list, by name. */
+  protected obsoleteOf(value: IssueFieldValue): string {
+    return (value.obsolete ?? []).map((v) => v.label ?? v.id).join(', ');
+  }
+
   protected textOf(value: IssueFieldValue): string {
     if (value.display != null) return value.display;
     return Array.isArray(value.value) ? (value.value as unknown[]).join(', ') : String(value.value);

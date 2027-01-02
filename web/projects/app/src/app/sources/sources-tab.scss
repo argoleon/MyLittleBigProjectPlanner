@@ -1,0 +1,60 @@
+@use '../admin/admin-shared';
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+  margin-bottom: var(--app-space-4);
+}
+
+.intro {
+  max-width: 720px;
+  margin: 0;
+  font: var(--mat-sys-body-medium);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.table-card {
+  overflow-x: auto;
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-large);
+  background: var(--mat-sys-surface);
+}
+
+.table {
+  min-width: 800px;
+  background: transparent;
+}
+
+.name {
+  font: var(--mat-sys-title-small);
+}
+
+.state > span {
+  display: block;
+}
+
+.secondary {
+  display: block;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+  overflow-wrap: anywhere;
+}
+
+.state > .failure {
+  display: flex;
+  align-items: center;
+  gap: var(--app-space-1);
+  color: var(--mat-sys-error);
+}
+
+.actions {
+  text-align: right;
+  white-space: nowrap;
+}
+
+.file {
+  display: none;
+}

@@ -26,6 +26,7 @@ import {
   statusChoices,
 } from './automations';
 import { CandidatesField } from './candidates-field';
+import { SourceValuesField } from './source-values-field';
 
 /** What an action of an automation needs, by its kind (P02-US03). */
 @Component({
@@ -37,6 +38,7 @@ import { CandidatesField } from './candidates-field';
     MatSelectModule,
     MatSlideToggleModule,
     ReactiveFormsModule,
+    SourceValuesField,
     TranslatedPipe,
     TranslocoPipe,
   ],
@@ -79,10 +81,18 @@ export class AutomationActionEditor {
     return setInput(this.form().controls.field.value, this.ground().fields);
   }
 
+  private fieldOf() {
+    return this.ground().fields.find((f) => `fields.${f.id}` === this.form().controls.field.value);
+  }
+
+  /** The source that gives the values of the list field chosen, if one does. */
+  protected sourceOf(): string | null {
+    return this.fieldOf()?.options.sourceId ?? null;
+  }
+
   /** The active values of the list field chosen. */
   protected valuesOf() {
-    const field = this.ground().fields.find((f) => `fields.${f.id}` === this.form().controls.field.value);
-    return (field?.options.values ?? []).filter((v) => v.active);
+    return (this.fieldOf()?.options.values ?? []).filter((v) => v.active);
   }
 
   /** Another field: its value starts again. */

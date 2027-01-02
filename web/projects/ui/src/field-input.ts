@@ -4,3 +4,4 @@
  * forms that hold custom fields only, never with the initial bundle.
  */
 export * from './lib/forms/field-input';
+export * from './lib/forms/value-picker';

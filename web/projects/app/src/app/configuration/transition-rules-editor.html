@@ -194,24 +194,45 @@
                   <mat-slide-toggle formControlName="value">{{ 'config.workflows.rules.checked' | transloco }}</mat-slide-toggle>
                 }
                 @case ('select') {
-                  <mat-form-field appearance="outline">
-                    <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
-                    <mat-select formControlName="value">
-                      @for (value of valuesOf(post); track value.id) {
-                        <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
-                      }
-                    </mat-select>
-                  </mat-form-field>
+                  @if (sourceOf(post); as sourceId) {
+                    <app-source-values-field
+                      [sourceId]="sourceId"
+                      [label]="'config.workflows.rules.value' | transloco"
+                      [value]="post.controls.value.value"
+                      (changed)="setValue(post, $event)"
+                      (touched)="post.controls.value.markAsTouched()"
+                    />
+                  } @else {
+                    <mat-form-field appearance="outline">
+                      <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
+                      <mat-select formControlName="value">
+                        @for (value of valuesOf(post); track value.id) {
+                          <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  }
                 }
                 @case ('multi') {
-                  <mat-form-field appearance="outline">
-                    <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
-                    <mat-select formControlName="value" multiple>
-                      @for (value of valuesOf(post); track value.id) {
-                        <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
-                      }
-                    </mat-select>
-                  </mat-form-field>
+                  @if (sourceOf(post); as sourceId) {
+                    <app-source-values-field
+                      [sourceId]="sourceId"
+                      [label]="'config.workflows.rules.value' | transloco"
+                      [value]="post.controls.value.value"
+                      [multiple]="true"
+                      (changed)="setValue(post, $event)"
+                      (touched)="post.controls.value.markAsTouched()"
+                    />
+                  } @else {
+                    <mat-form-field appearance="outline">
+                      <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
+                      <mat-select formControlName="value" multiple>
+                        @for (value of valuesOf(post); track value.id) {
+                          <mat-option [value]="value.id">{{ value.labelTranslations | translated }}</mat-option>
+                        }
+                      </mat-select>
+                    </mat-form-field>
+                  }
                 }
                 @case ('long_text') {
                   <mat-form-field appearance="outline">

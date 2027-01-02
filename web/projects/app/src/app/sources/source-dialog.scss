@@ -1,0 +1,79 @@
+@use '../admin/admin-shared';
+
+.fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-3);
+}
+
+.pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+
+  mat-form-field {
+    flex: 1 1 200px;
+  }
+}
+
+.file {
+  display: none;
+}
+
+.file-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--app-space-3);
+}
+
+.file-name {
+  font: var(--mat-sys-body-medium);
+  overflow-wrap: anywhere;
+}
+
+.hint {
+  margin: 0;
+  font: var(--mat-sys-body-small);
+  color: var(--mat-sys-on-surface-variant);
+}
+
+.count {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+}
+
+.test {
+  padding: var(--app-space-3) var(--app-space-4);
+  border: 1px solid var(--mat-sys-outline-variant);
+  border-radius: var(--mat-sys-corner-medium);
+}
+
+.test-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--app-space-3);
+}
+
+.test-title {
+  margin: 0;
+  font: var(--mat-sys-title-small);
+}
+
+.reading {
+  margin: var(--app-space-2) 0 0;
+}
+
+.sample {
+  margin: var(--app-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font: var(--mat-sys-body-medium);
+}
+
+.code {
+  margin-right: var(--app-space-2);
+  color: var(--mat-sys-on-surface-variant);
+}

@@ -1,0 +1,44 @@
+<mat-form-field appearance="outline" class="field" subscriptSizing="dynamic">
+  <mat-label>{{ label() }}</mat-label>
+  <mat-chip-grid #grid [attr.aria-label]="label()" [required]="required()">
+    @for (item of chosen(); track item.id) {
+      @let name = item.label || ('issue.fields.unnamedValue' | transloco);
+      <mat-chip-row (removed)="remove(item)">
+        {{ item.obsolete ? ('issue.fields.obsoleteValue' | transloco: { label: name }) : name }}
+        <button matChipRemove type="button" [attr.aria-label]="'issue.fields.removeValue' | transloco: { label: name }">
+          <mat-icon aria-hidden="true">cancel</mat-icon>
+        </button>
+      </mat-chip-row>
+    }
+  </mat-chip-grid>
+  <!-- Out of the grid, which holds only its rows (axe); linked by matChipInputFor. -->
+  @if (!full()) {
+    <input
+      #text
+      class="value-search"
+      autocomplete="off"
+      [placeholder]="'issue.fields.searchValue' | transloco"
+      [matChipInputFor]="grid"
+      [matAutocomplete]="auto"
+      (input)="query.set(text.value)"
+      (focus)="active.set(true)"
+      (blur)="touched.emit()"
+    />
+  }
+  <mat-autocomplete #auto="matAutocomplete" (optionSelected)="add($event)">
+    @for (item of suggestions(); track item.id) {
+      <mat-option [value]="item">{{ item.label || ('issue.fields.unnamedValue' | transloco) }}</mat-option>
+    } @empty {
+      @if (found.error()) {
+        <mat-option disabled>{{ 'issue.fields.searchFailed' | transloco }}</mat-option>
+      } @else if (found.hasValue()) {
+        <mat-option disabled>{{ 'issue.fields.noValue' | transloco }}</mat-option>
+      }
+    }
+  </mat-autocomplete>
+  @if (error(); as key) {
+    <mat-hint class="error" role="alert">{{ key | transloco }}</mat-hint>
+  } @else if (hint(); as help) {
+    <mat-hint>{{ help }}</mat-hint>
+  }
+</mat-form-field>

@@ -34,6 +34,7 @@ import { AutomationLog } from './automation-log';
 import { AutomationTestData, AutomationTestDialog } from './automation-test-dialog';
 import { MAX_RULES, Words, actionWords, triggerWords } from './automations';
 import { ConfigContext } from './config-page';
+import { SourceNames } from './source-names';
 
 /**
  * "Automations" tab of a configuration (P02-US03): its rules in the order
@@ -63,6 +64,7 @@ export class AutomationsTab {
   private readonly dialog = inject(MatDialog);
   private readonly locale = inject(LocaleService);
   private readonly transloco = inject(TranslocoService);
+  private readonly sourceNames = inject(SourceNames);
   protected readonly context = inject(ConfigContext);
 
   protected readonly columns = ['name', 'trigger', 'actions', 'lastRun', 'enabled', 'buttons'];
@@ -99,6 +101,7 @@ export class AutomationsTab {
       label: (labels) => resolveLabel(labels, language),
       date: (date) => formatLocalDate(date, locale),
       weekdays: weekdayNames(locale),
+      sourceValue: (source, id) => this.sourceNames.nameOf(source, id),
     };
   });
 

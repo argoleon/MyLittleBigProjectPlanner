@@ -32,6 +32,12 @@ export interface FieldOptions {
    * User: several users.
    */
   multiple?: (boolean | null);
+
+  /**
+   * Single and multi select: the source that gives the values, then not
+   * listed here (`listExternalSourceValues`).
+   */
+  sourceId?: (string | null);
   unit?: (FieldUnit | null);
 
   /**
