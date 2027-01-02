@@ -2761,6 +2761,8 @@
       "unknown_field": "Le champ « {{ field }} » n’existe pas.",
       "unknown_function": "Caractère {{ position }} : cette fonction n’existe pas.",
       "wrong_arguments": "Caractère {{ position }} : cette fonction ne prend pas ces arguments.",
+      "unknown_link_type": "Caractère {{ position }} : ce type de lien n’existe pas (blocks, blocked_by, depends_on, required_by, duplicates, duplicated_by, relates_to).",
+      "no_history": "L’historique n’enregistre pas les changements de « {{ field }} » : WAS et CHANGED ne s’y appliquent pas.",
       "operator_not_allowed": "Le champ « {{ field }} » n’accepte pas cet opérateur ; il accepte : {{ allowed }}.",
       "value_not_allowed": "Le champ « {{ field }} » n’accepte pas cette valeur.",
       "invalid_date": "Caractère {{ position }} : ce n’est pas une date (AAAA-MM-JJ ou AAAA-MM-JJ HH:MM).",
@@ -2801,6 +2803,9 @@
       "dueTo": "Échéance au",
       "createdFrom": "Créé du",
       "createdTo": "Créé au",
+      "link": "Lien",
+      "anyLink": "N’importe quel lien",
+      "linkedTicket": "Ticket lié",
       "text": "Texte contenu"
     },
     "suggestion": {

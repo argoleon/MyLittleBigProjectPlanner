@@ -118,6 +118,44 @@ describe('the query builder', () => {
     expect(await axeViolations(host)).toEqual([]);
   });
 
+  it('chooses a kind of link, then the ticket at its other end', async () => {
+    const { fixture, host, settle, click, option, typeIn } = await setUp();
+    const http = TestBed.inject(HttpTestingController);
+    const picker = () => host.querySelector('app-issue-picker input') as HTMLInputElement;
+    expect(picker()).toBeNull();
+    await click(host.querySelector('mat-select.link'));
+    await click(option('Any link'));
+    expect(fixture.componentInstance.criteria().link).toEqual({ relation: null, key: '' });
+    await click(host.querySelector('mat-select.link'));
+    await click(option('Blocked by'));
+    // Not settled before its answer: the page is not stable while it waits.
+    picker().focus();
+    picker().value = 'login';
+    picker().dispatchEvent(new Event('input'));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    const asked = http.expectOne((r) => r.url === '/api/v1/issues' && r.params.get('search') === 'login');
+    asked.flush([{ id: 'i12', key: 'PLAT-12', summary: 'Login outage', project: { name: 'Identity platform' } }]);
+    await settle();
+    expect(picker().value).toBe('login');
+    await click(Array.from(document.querySelectorAll('mat-option')).find((o) => o.textContent?.includes('PLAT-12')));
+    expect(fixture.componentInstance.criteria().link).toEqual({ relation: 'blocked_by', key: 'PLAT-12' });
+    expect(picker().value).toBe('PLAT-12 Login outage');
+    expect(await axeViolations(host)).toEqual([]);
+    // Typed again: no ticket until one is chosen, the text left alone.
+    await typeIn(picker(), 'PLAT');
+    expect(fixture.componentInstance.criteria().link).toEqual({ relation: 'blocked_by', key: '' });
+    expect(picker().value).toBe('PLAT');
+    // A query opened in the builder shows its ticket.
+    fixture.componentInstance.criteria.set({ ...NO_CRITERIA, link: { relation: null, key: 'WEB-3' } });
+    await settle();
+    expect(picker().value).toBe('WEB-3');
+    await click(host.querySelector('mat-select.link'));
+    await click(option('Any'));
+    expect(fixture.componentInstance.criteria()).toEqual(NO_CRITERIA);
+  });
+
   it('writes the text after a pause in typing', async () => {
     const { fixture, host, typeIn } = await setUp();
     await typeIn(host.querySelector('input.text') as HTMLInputElement, 'outage', 450);

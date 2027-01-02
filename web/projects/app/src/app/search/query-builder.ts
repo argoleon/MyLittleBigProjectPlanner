@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, model, signal, untracked } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, linkedSignal, model, signal, untracked } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { MatChipsModule } from '@angular/material/chips';
@@ -9,8 +9,20 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Api, ISSUE_PRIORITY, LocaleService, Suggestion, fromLocalDate, suggestQuery, toLocalDate } from 'ui';
+import {
+  Api,
+  ISSUE_PRIORITY,
+  ISSUE_RELATION,
+  IssueRelated,
+  IssueRelation,
+  LocaleService,
+  Suggestion,
+  fromLocalDate,
+  suggestQuery,
+  toLocalDate,
+} from 'ui';
 
+import { IssuePicker } from '../issues/issue-picker';
 import { CURRENT_USER, CreatedPreset, Criteria, DateRange, DuePreset, NO_CRITERIA } from './criteria';
 
 /** Wait after a keystroke in the text criterion, in milliseconds. */
@@ -23,6 +35,8 @@ interface Choice {
 }
 
 type ListCriterion = 'projects' | 'types' | 'statuses' | 'assignees' | 'priorities';
+/** `none`: no criterion; `any`: a link of any kind. */
+type LinkChoice = IssueRelation | 'any' | 'none';
 type DateChoice<P extends string> = P | 'any' | 'custom';
 
 /** The values of `field` the API suggests for `typed`. */
@@ -36,7 +50,7 @@ async function choicesOf(api: Api, field: string, typed = ''): Promise<Choice[]>
 
 /**
  * The visual query builder (L06-US02): a row of criteria (projects, types,
- * statuses, assignees, priorities, due and creation dates, text) the
+ * statuses, assignees, priorities, due and creation dates, links, text) the
  * search screen turns into a query (`queryOf`). Values come from the
  * suggestions of the API: the projects the member sees, the members of
  * the organization, the keys of types and statuses with their labels.
@@ -44,6 +58,7 @@ async function choicesOf(api: Api, field: string, typed = ''): Promise<Choice[]>
 @Component({
   selector: 'app-query-builder',
   imports: [
+    IssuePicker,
     MatAutocompleteModule,
     MatChipsModule,
     MatDatepickerModule,
@@ -66,6 +81,7 @@ export class QueryBuilder {
   protected readonly currentUser = CURRENT_USER;
   protected readonly priorities = ISSUE_PRIORITY;
   protected readonly duePresets: readonly DuePreset[] = ['overdue', 'this_week', 'this_month', 'none'];
+  protected readonly relations = ISSUE_RELATION;
   protected readonly createdPresets: readonly CreatedPreset[] = ['last_7_days', 'last_30_days'];
 
   protected readonly types = signal<readonly Choice[]>([]);
@@ -77,10 +93,25 @@ export class QueryBuilder {
 
   protected readonly dueChoice = computed<DateChoice<DuePreset>>(() => this.choiceOf(this.criteria().due));
   protected readonly createdChoice = computed<DateChoice<CreatedPreset>>(() => this.choiceOf(this.criteria().created));
+  protected readonly linkChoice = computed<LinkChoice>(() => {
+    const link = this.criteria().link;
+    return link ? (link.relation ?? 'any') : 'none';
+  });
   protected readonly dueRange = computed(() => this.rangeOf(this.criteria().due));
   protected readonly createdRange = computed(() => this.rangeOf(this.criteria().created));
   protected readonly text = new FormControl('', { nonNullable: true });
 
+  /** The key last set by the picker of the linked ticket. */
+  private linkedHere: string | null = null;
+  /**
+   * What the picker of the linked ticket shows at first: the key of the
+   * query. Its own choices leave it as it is, so as not to replace the text
+   * being typed.
+   */
+  protected readonly linkedShown = linkedSignal<string, string>({
+    source: () => this.criteria().link?.key ?? '',
+    computation: (key, previous) => (previous && key === this.linkedHere ? previous.value : key),
+  });
   private textTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor() {
@@ -143,6 +174,19 @@ export class QueryBuilder {
     const current = this.criteria()[criterion];
     const range: DateRange = typeof current === 'object' && current !== null ? current : { from: null, to: null };
     this.set({ [criterion]: { ...range, [bound]: date ? toLocalDate(date) : null } });
+  }
+
+  protected setLink(choice: LinkChoice): void {
+    const key = this.criteria().link?.key ?? '';
+    this.set({ link: choice === 'none' ? null : { relation: choice === 'any' ? null : choice, key } });
+  }
+
+  /** The ticket at the other end of the link; none while another is typed. */
+  protected setLinked(ticket: IssueRelated | null): void {
+    const link = this.criteria().link;
+    if (!link) return;
+    this.linkedHere = ticket?.key ?? '';
+    this.set({ link: { ...link, key: this.linkedHere } });
   }
 
   /** Projects or members matching what is typed in their chips' input. */

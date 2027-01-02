@@ -23,6 +23,7 @@ import { Api, IssueRelated, searchIssues } from 'ui';
         matInput
         [matAutocomplete]="auto"
         [placeholder]="'issue.picker.placeholder' | transloco"
+        [value]="initial()"
         (input)="query.set(search.value); selected.set(null)"
       />
       <mat-autocomplete #auto="matAutocomplete" [displayWith]="display" (optionSelected)="choose($event)">
@@ -59,6 +60,8 @@ export class IssuePicker {
   readonly accept = input<(issue: IssueRelated) => boolean>(() => true);
   /** Translation key of the error to show, if any. */
   readonly error = input<string | null>(null);
+  /** What the field shows before anything is typed: the key of a ticket chosen earlier. */
+  readonly initial = input('');
   /** The ticket chosen. */
   readonly selected = model<IssueRelated | null>(null);
 

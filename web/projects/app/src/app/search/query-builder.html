@@ -140,6 +140,26 @@
     }
   </div>
 
+  <div class="links">
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'search.builder.link' | transloco }}</mat-label>
+      <mat-select class="link" [value]="linkChoice()" (valueChange)="setLink($event)">
+        <mat-option value="none">{{ 'search.builder.any' | transloco }}</mat-option>
+        <mat-option value="any">{{ 'search.builder.anyLink' | transloco }}</mat-option>
+        @for (relation of relations; track relation) {
+          <mat-option [value]="relation">{{ 'issue.links.relations.' + relation | transloco }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    @if (current.link) {
+      <app-issue-picker
+        [label]="'search.builder.linkedTicket' | transloco"
+        [initial]="linkedShown()"
+        (selectedChange)="setLinked($event)"
+      />
+    }
+  </div>
+
   <mat-form-field appearance="outline" class="wide">
     <mat-label>{{ 'search.builder.text' | transloco }}</mat-label>
     <input matInput class="text" [formControl]="text" />

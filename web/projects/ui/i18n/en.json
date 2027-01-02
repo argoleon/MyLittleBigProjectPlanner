@@ -2761,6 +2761,8 @@
       "unknown_field": "There is no field “{{ field }}”.",
       "unknown_function": "Character {{ position }}: there is no such function.",
       "wrong_arguments": "Character {{ position }}: this function does not take these arguments.",
+      "unknown_link_type": "Character {{ position }}: there is no such kind of link (blocks, blocked_by, depends_on, required_by, duplicates, duplicated_by, relates_to).",
+      "no_history": "The history does not record the changes of “{{ field }}”: WAS and CHANGED cannot use it.",
       "operator_not_allowed": "The field “{{ field }}” does not take this operator; it takes: {{ allowed }}.",
       "value_not_allowed": "The field “{{ field }}” does not take this value.",
       "invalid_date": "Character {{ position }}: this is not a date (YYYY-MM-DD or YYYY-MM-DD HH:MM).",
@@ -2801,6 +2803,9 @@
       "dueTo": "Due to",
       "createdFrom": "Created from",
       "createdTo": "Created to",
+      "link": "Link",
+      "anyLink": "Any link",
+      "linkedTicket": "Linked ticket",
       "text": "Text contains"
     },
     "suggestion": {

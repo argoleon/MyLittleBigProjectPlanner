@@ -115,6 +115,26 @@ describe('the criteria of the builder', () => {
     ).toEqual(criteria);
   });
 
+  it('write and read back the links, with or without a kind and a ticket', () => {
+    const call = (name: string, ...values: string[]): QueryNode => ({
+      kind: 'function',
+      function: name,
+      ...(values.length > 0 ? { values: values.map((value) => ({ kind: 'text', value })) } : {}),
+    });
+    const cases: [Criteria['link'], string, QueryNode][] = [
+      [{ relation: null, key: '' }, 'hasLink()', call('hasLink')],
+      [{ relation: 'blocked_by', key: '' }, 'hasLink(blocked_by)', call('hasLink', 'blocked_by')],
+      [{ relation: null, key: 'PLAT-12' }, 'linkedTo("PLAT-12")', call('linkedTo', 'PLAT-12')],
+      [{ relation: 'blocks', key: 'PLAT-12' }, 'linkedTo("PLAT-12", blocks)', call('linkedTo', 'PLAT-12', 'blocks')],
+    ];
+    for (const [link, query, node] of cases) {
+      expect(queryOf({ ...NO_CRITERIA, link })).toBe(query);
+      expect(criteriaOf(parsed([node]))).toEqual({ ...NO_CRITERIA, link });
+    }
+    expect(criteriaOf(parsed([call('hasLink'), call('hasLink', 'blocks')]))).toBeNull();
+    expect(criteriaOf(parsed([call('somethingElse')]))).toBeNull();
+  });
+
   it('leave what they cannot show to the editor', () => {
     const cannot: ParsedQuery[] = [
       { query: '', filter: { kind: 'or', operands: [clause('status', '=', text('todo')), clause('status', '=', text('done'))] }, orderBy: [] },
@@ -122,6 +142,8 @@ describe('the criteria of the builder', () => {
       parsed([clause('status', '!=', text('done'))]),
       parsed([clause('status', '=', text('todo')), clause('status', '=', text('done'))]),
       parsed([clause('summary', '~', text('x'))]),
+      parsed([clause('status', 'WAS', text('done'))]),
+      parsed([clause('status', 'CHANGED')]),
       parsed([clause('story_points', '>', ['number', '3'])]),
       parsed([clause('project', 'IN', fn('descendantsOf("PORTF-HR")'))]),
       parsed([clause('due', '<', fn('endOfWeek()'))]),

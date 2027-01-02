@@ -1,4 +1,4 @@
-import { ParsedQuery, QueryNode, QueryValue } from 'ui';
+import { ISSUE_RELATION, IssueRelation, ParsedQuery, QueryNode, QueryValue } from 'ui';
 
 /**
  * The criteria of the visual builder (L06-US02) and the queries they write:
@@ -18,6 +18,14 @@ export interface DateRange {
   readonly to: string | null;
 }
 
+/** The links a ticket has (P03-US02). */
+export interface LinkCriterion {
+  /** How the link reads from the tickets found; `null`: any kind. */
+  readonly relation: IssueRelation | null;
+  /** The key of the ticket at the other end; empty: whichever it is. */
+  readonly key: string;
+}
+
 export interface Criteria {
   /** Keys. */
   readonly projects: readonly string[];
@@ -28,6 +36,7 @@ export interface Criteria {
   readonly priorities: readonly string[];
   readonly due: DuePreset | DateRange | null;
   readonly created: CreatedPreset | DateRange | null;
+  readonly link: LinkCriterion | null;
   /** Text the tickets hold (`text ~`). */
   readonly text: string;
 }
@@ -40,6 +49,7 @@ export const NO_CRITERIA: Criteria = {
   priorities: [],
   due: null,
   created: null,
+  link: null,
   text: '',
 };
 
@@ -112,6 +122,23 @@ function createdClauses(created: Criteria['created']): string[] {
   }
 }
 
+/** `linkedTo("PLAT-1", blocks)`, `hasLink(blocks)`, `hasLink()`. */
+function linkClause(link: LinkCriterion): string {
+  const key = link.key.trim();
+  const given = [key && quoted(key), link.relation].filter(Boolean).join(', ');
+  return `${key ? 'linkedTo' : 'hasLink'}(${given})`;
+}
+
+/** The criterion of a `linkedTo` or `hasLink` function; `null` for any other. */
+function linkOf(node: QueryNode): LinkCriterion | null {
+  const values = (node.values ?? []).map((v) => v.value);
+  const named = node.function === 'linkedTo';
+  if (!named && node.function !== 'hasLink') return null;
+  const key = named ? values[0] : '';
+  const kind = values[named ? 1 : 0];
+  return { relation: ISSUE_RELATION.find((r) => r === kind) ?? null, key };
+}
+
 /** The query of `criteria`, sorted by `orderBy` (an `ORDER BY …` clause, or empty). */
 export function queryOf(criteria: Criteria, orderBy = ''): string {
   const clauses = [
@@ -122,6 +149,7 @@ export function queryOf(criteria: Criteria, orderBy = ''): string {
     list('priority', criteria.priorities),
     ...dueClauses(criteria.due),
     ...createdClauses(criteria.created),
+    criteria.link && linkClause(criteria.link),
     criteria.text.trim() ? `text ~ ${quoted(criteria.text.trim())}` : null,
   ].filter((c): c is string => !!c);
   return [clauses.join(' AND '), orderBy.trim()].filter(Boolean).join(' ');
@@ -147,6 +175,12 @@ export function criteriaOf(parsed: ParsedQuery): Criteria | null {
   const created: Record<string, string> = {};
   const seen = new Set<string>();
   for (const clause of clauses) {
+    if (clause.kind === 'function') {
+      const link = linkOf(clause);
+      if (!link || criteria.link) return null;
+      criteria.link = link;
+      continue;
+    }
     if (clause.kind !== 'clause' || !clause.field || !clause.operator) return null;
     const { field, operator } = clause;
     const values = clause.values ?? [];

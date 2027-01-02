@@ -62,6 +62,11 @@ function tree(query: string) {
   if (!filter) return { query, filter: null, orderBy: [] };
   if (/\sOR\s/i.test(filter)) return { query, filter: { kind: 'or', operands: [] }, orderBy: [] };
   const clauses = filter.split(/\s+AND\s+/i).map((clause) => {
+    const call = /^(linkedTo|hasLink)\((.*)\)$/.exec(clause);
+    if (call) {
+      const values = call[2].split(',').map((v) => v.trim().replace(/"/g, ''));
+      return { kind: 'function', function: call[1], values: values.filter(Boolean).map((v) => ({ kind: 'text', value: v })) };
+    }
     const [, field, operator, values] = /^(\w+)\s*(IN|=)\s*\(?([^)]*)\)?$/i.exec(clause) ?? [];
     return {
       kind: 'clause',
@@ -281,6 +286,22 @@ test('the builder writes the query: project PLAT and status In progress', async 
   await page.getByRole('radio', { name: 'Query' }).click();
   await expect(page.getByRole('combobox', { name: 'Query' })).toHaveValue('project IN (PLAT) AND status IN (in_progress)');
   await expect.poll(() => queries.at(-1)).toBe('project IN (PLAT) AND status IN (in_progress)');
+});
+
+test('the builder writes a condition on the links: any link, then a kind and a ticket', async ({ page }) => {
+  await mockSearch(page, null);
+  await page.route('**/api/v1/issues?*', (route) =>
+    route.fulfill({ json: [{ ...result(12), summary: 'Login outage' }] }),
+  );
+  await page.goto('/search');
+  await page.getByRole('combobox', { name: 'Link', exact: true }).click();
+  await page.getByRole('option', { name: 'Blocked by' }).click();
+  await expect(page).toHaveURL(/q=hasLink\(blocked_by\)$/);
+  await page.getByRole('combobox', { name: 'Linked ticket' }).fill('login');
+  await page.getByRole('option', { name: /PLAT-12 Login outage/ }).click();
+  await expect(page).toHaveURL(/q=linkedTo\(%22PLAT-12%22,%20blocked_by\)$/);
+  await page.getByRole('radio', { name: 'Query' }).click();
+  await expect(page.getByRole('combobox', { name: 'Query' })).toHaveValue('linkedTo("PLAT-12", blocked_by)');
 });
 
 test('typing stat suggests status, then its keys with their labels, with the keyboard alone', async ({ page }) => {
