@@ -536,7 +536,10 @@ async fn custom_fields_full_text_and_empty_fields() {
                 "IN",
                 "NOT IN",
                 "IS EMPTY",
-                "IS NOT EMPTY"
+                "IS NOT EMPTY",
+                "WAS",
+                "WAS IN",
+                "CHANGED"
             ]
             .map(str::to_owned)
             .to_vec(),

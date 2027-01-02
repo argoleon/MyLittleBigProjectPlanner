@@ -687,7 +687,7 @@ mod tests {
         assert_eq!(
             query_problem(&error).detail.as_deref(),
             Some(
-                "Expected = or != or < or <= or > or >= or ~ or !~ or IN or NOT IN or IS at position 7, found `todo`."
+                "Expected = or != or < or <= or > or >= or ~ or !~ or IN or NOT IN or IS or WAS or CHANGED at position 7, found `todo`."
             )
         );
     }
