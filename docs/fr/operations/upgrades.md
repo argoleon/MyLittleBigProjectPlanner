@@ -27,10 +27,10 @@ Chaque version est étiquetée `vX.Y.Z` et publie ses images avec le même numé
 
    ```sh
    git fetch --tags
-   git checkout v0.18.0
+   git checkout v0.19.0
    ```
 
-4. **Comparez les variables** : `git diff v0.17.0 v0.18.0 -- deploy/.env.example` montre les nouvelles. Ajoutez celles qui vous servent dans `deploy/.env`, et renseignez `MLBPP_VERSION=v0.18.0`.
+4. **Comparez les variables** : `git diff v0.18.0 v0.19.0 -- deploy/.env.example` montre les nouvelles. Ajoutez celles qui vous servent dans `deploy/.env`, et renseignez `MLBPP_VERSION=v0.19.0`.
 5. **Créez les nouveaux secrets**, si la version en ajoute : `deploy/scripts/generate-secrets.sh` ne crée que les fichiers manquants.
 6. **Téléchargez et démarrez**, avec les mêmes profils qu’avant :
 
