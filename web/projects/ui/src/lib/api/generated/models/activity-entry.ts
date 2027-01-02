@@ -32,4 +32,10 @@ export interface ActivityEntry {
   old: (ActivityValue | null);
   origin: ActivityOrigin;
   relation: (IssueRelation | null);
+
+  /**
+   * The automation that made the change (`origin` `automation`), as it
+   * was named.
+   */
+  rule: (string | null);
 }

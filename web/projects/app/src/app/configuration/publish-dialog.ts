@@ -43,13 +43,20 @@ export class PublishDialog {
   protected readonly introKey = computed(() =>
     countKey('config.publishDialog.intro.', this.impact.hasValue() ? this.impact.value().projects.length : 0),
   );
-  /** Read, nothing to migrate first, and every workflow ready. */
+  /** Nothing in the workflows nor in the automations keeps it from being published. */
+  private readonly sound = computed(
+    () =>
+      this.impact.hasValue() &&
+      this.impact.value().workflowProblems.length === 0 &&
+      this.impact.value().automationProblems.length === 0,
+  );
+  /** Read, nothing to migrate first, and every workflow and automation ready. */
   protected readonly ready = computed(
-    () => this.impact.hasValue() && !this.impact.value().needsMigration && this.impact.value().workflowProblems.length === 0,
+    () => this.sound() && this.impact.hasValue() && !this.impact.value().needsMigration,
   );
   /** Tickets use what the draft removes: they are mapped and migrated first (L04-US08). */
   protected readonly toMigrate = computed(
-    () => this.impact.hasValue() && this.impact.value().needsMigration && this.impact.value().workflowProblems.length === 0,
+    () => this.sound() && this.impact.hasValue() && this.impact.value().needsMigration,
   );
   protected readonly publishing = signal(false);
   protected readonly errorKey = signal<string | null>(null);

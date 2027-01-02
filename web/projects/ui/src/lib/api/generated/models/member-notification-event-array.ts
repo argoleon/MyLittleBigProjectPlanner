@@ -15,5 +15,6 @@ export const MEMBER_NOTIFICATION_EVENT: MemberNotificationEvent[] = [
   'absence_conflict',
   'occurrence_late',
   'export_ready',
-  'bulk_done'
+  'bulk_done',
+  'automation'
 ];

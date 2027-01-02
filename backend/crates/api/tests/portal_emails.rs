@@ -426,6 +426,7 @@ async fn deliver(api: &TestApi, db: &TestDb, tenant: &SeedTenant, to: &str) -> i
         clamav: None,
         public_url: Some("https://{tenant}.example.test".to_owned()),
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     };
     let runner = worker::jobs::JobRunner::new(db.app_pool.clone());
     while runner.next_batch(&jobs).await == worker::Batch::Processed {}

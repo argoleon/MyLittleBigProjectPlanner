@@ -372,55 +372,10 @@ pub async fn create(
     }
     let actor = tx.account_id();
     refuse_cycle(&mut tx, &link).await?;
-    let stored = link_repo::insert(&mut tx, infra::id::new_id(), &link, lag_days, actor)
+    let author = tx.author();
+    let stored = infra::tickets::links::add(&mut tx, author, actor, &link, lag_days, &issue, &other)
         .await?
         .map_err(|_| Problem::new(ErrorCode::IssueLinkExists))?;
-    let (source_key, target_key) = if stored.source_id == issue.id {
-        (&issue.key, &other.key)
-    } else {
-        (&other.key, &issue.key)
-    };
-    infra::outbox::record(
-        &mut tx,
-        &infra::outbox::Event {
-            kind: "issue.linked",
-            aggregate_type: "issue",
-            aggregate_id: stored.source_id,
-            payload: serde_json::json!({
-                "linkId": stored.id,
-                "linkType": stored.link_type.as_str(),
-                "sourceId": stored.source_id,
-                "targetId": stored.target_id,
-                "lagDays": stored.lag_days,
-                "sourceKey": source_key,
-                "targetKey": target_key,
-            }),
-            actor_id: Some(actor),
-        },
-    )
-    .await?;
-    let from_source = stored.source_id == issue.id;
-    crate::issue_history::record(
-        &mut tx,
-        issue.id,
-        &[crate::issue_history::link(
-            true,
-            Relation::of(stored.link_type, from_source),
-            other.id,
-        )],
-    )
-    .await?;
-    crate::issue_history::record(
-        &mut tx,
-        other.id,
-        &[crate::issue_history::link(
-            true,
-            Relation::of(stored.link_type, !from_source),
-            issue.id,
-        )],
-    )
-    .await?;
-    tracing::info!(target: "audit", actor = %actor, link = %stored.id, source = %source_key, target = %target_key, "tickets linked");
     let language = Language::of(&tx, &accept);
     let view = link_view(&state, &mut tx, &language, issue.id, &stored, other).await?;
     tx.commit().await?;

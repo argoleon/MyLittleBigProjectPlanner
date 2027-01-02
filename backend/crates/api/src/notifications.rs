@@ -43,6 +43,8 @@ pub enum EventView {
     OccurrenceLate,
     ExportReady,
     BulkDone,
+    /// An automation rule of the project tells something of the ticket.
+    Automation,
 }
 
 impl From<Notice> for EventView {
@@ -57,6 +59,7 @@ impl From<Notice> for EventView {
             Notice::Ticket(Event::OccurrenceLate) => Self::OccurrenceLate,
             Notice::ExportReady => Self::ExportReady,
             Notice::BulkDone => Self::BulkDone,
+            Notice::Automation => Self::Automation,
         }
     }
 }
@@ -73,6 +76,7 @@ impl From<EventView> for Notice {
             EventView::OccurrenceLate => Self::Ticket(Event::OccurrenceLate),
             EventView::ExportReady => Self::ExportReady,
             EventView::BulkDone => Self::BulkDone,
+            EventView::Automation => Self::Automation,
         }
     }
 }

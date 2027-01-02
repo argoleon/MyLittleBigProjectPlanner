@@ -114,7 +114,7 @@ La carte **Applications OAuth** liste les applications autorisées à demander u
 
 ## Configurations de projet
 
-Une configuration de projet regroupe les types de ticket, champs, workflows, écrans et notifications des projets qui la partagent. Les administrateurs de l’organisation et les administrateurs de configuration les gèrent dans **Administration** › **Configurations de projet**. Chaque organisation a une configuration **Par défaut**, que reçoivent les nouveaux projets.
+Une configuration de projet regroupe les types de ticket, champs, workflows, écrans, notifications et automatisations des projets qui la partagent. Les administrateurs de l’organisation et les administrateurs de configuration les gèrent dans **Administration** › **Configurations de projet**. Chaque organisation a une configuration **Par défaut**, que reçoivent les nouveaux projets.
 
 La liste affiche chaque configuration avec sa version publiée, le nombre de projets qui l’utilisent, et une puce comme **Brouillon non publié · 2 modifications** quand des modifications attendent. **Nouvelle configuration** en crée une ; une configuration peut être supprimée quand aucun projet ne l’utilise et qu’elle n’est pas celle par défaut.
 
@@ -180,6 +180,33 @@ L’onglet **Écrans** définit les champs affichés, dans leur ordre, à la cr�
 ### Notifications
 
 L’onglet **Notifications** indique qui chaque événement d’un ticket notifie sur les projets qui utilisent la configuration : les personnes du ticket (rapporteur, assigné, observateurs, personnes mentionnées), des rôles de nœud sur le projet, des groupes et des membres. Les événements sont **Ticket créé**, **Ticket assigné**, **Statut modifié**, **Commentaire ajouté**, **Mention d’une personne**, **Conflit d’absence** et **Occurrence récurrente en retard**. L’auteur d’une modification n’en est jamais notifié, et chaque membre peut couper des événements dans ses propres préférences.
+
+### Automatisations
+
+L’onglet **Automatisations** liste les règles qui agissent d’elles-mêmes sur les tickets. Chaque règle dit ce qui la déclenche, la condition que le ticket doit remplir, et ce qui est fait alors.
+
+| Partie | Ce que vous choisissez |
+| --- | --- |
+| **Quand** | Un ticket est créé, un champ change, un statut est atteint, un commentaire est ajouté, ou une planification : chaque jour, certains jours de la semaine ou un jour du mois, à une heure du fuseau de l’organisation. |
+| **Si** | Une requête, comme dans la recherche, à laquelle le ticket doit répondre. Facultative, sauf pour une planification : elle choisit les tickets, 500 au plus à chaque fois. `currentUser()` est refusé, car personne n’exécute la règle. |
+| **Alors** | 1 à 10 actions, dans l’ordre : renseigner ou vider un champ, prendre une transition, affecter, commenter, créer un ticket, notifier. Dans les textes, `{ticket}` est la clé du ticket et `{title}` son résumé. |
+
+Les règles suivent le brouillon de la configuration : une règle ajoutée ou modifiée s’exécute une fois publiée. L’interrupteur de la liste fait exception : il désactive ou réactive une règle aussitôt, pour tous les projets de la configuration. Une planification dont l’heure est déjà passée au moment de publier commence au jour suivant où elle tombe.
+
+Les règles agissent sous le nom **Automation**, qui n’a aucun rôle. Une transition réservée à certains rôles ou groupes la refuse donc, de même qu’une transition qui affecte le ticket à la personne qui la prend. Les champs obligatoires d’une transition doivent être renseignés, au besoin par une action précédente de la règle. Si une action ne peut pas être faite, aucune ne l’est.
+
+**Essayer sur un ticket** dit ce que ferait une règle sur un ticket, et pourquoi elle échouerait, sans rien modifier ni notifier personne. Vous tenez la place de l’auteur de la modification.
+
+Le **journal**, sous la liste, garde les exécutions pendant 30 jours :
+
+| Résultat | Signification |
+| --- | --- |
+| **Faite** | Les actions ont été faites, ou le ticket était déjà ainsi. |
+| **Échouée** | Une action n’a pas pu être faite ; le journal dit laquelle et pourquoi. Rien n’a changé. |
+| **Arrêtée** | Plus de 5 règles à la suite se déclenchaient les unes les autres : sans doute une boucle. |
+| **Limite atteinte** | L’organisation avait utilisé toutes ses exécutions de l’heure, 2 000 sauf réglage de votre exploitant. |
+
+Une règle dont la condition n’est pas remplie ne s’exécute pas et n’est pas au journal. L’historique d’un ticket nomme la règle à l’origine de chaque modification.
 
 ### Attribuer une configuration à un projet
 

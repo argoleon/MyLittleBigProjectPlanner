@@ -195,6 +195,8 @@ pub fn notification_sentence(line: &NotificationLine, locale: &str) -> String {
         ("status_changed", false) => format!("{actor} a passé {key} à {status}"),
         ("commented", true) => format!("{actor} commented on {key}"),
         ("commented", false) => format!("{actor} a commenté {key}"),
+        ("automation", true) => format!("An automation notifies you about {key}"),
+        ("automation", false) => format!("Une automatisation vous prévient pour {key}"),
         ("occurrence_late", true) => format!("{key} is late: its day has passed"),
         ("occurrence_late", false) => format!("{key} est en retard : son jour est passé"),
         (_, true) => format!("{actor} created {key}"),

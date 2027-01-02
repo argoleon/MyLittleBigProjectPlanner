@@ -11,6 +11,7 @@ pub mod api_quota;
 pub mod api_tokens;
 pub mod assignments;
 pub mod auth;
+pub mod automations;
 pub mod boards;
 pub mod bulk_actions;
 pub mod calendars;

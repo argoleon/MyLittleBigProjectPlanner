@@ -716,7 +716,9 @@
       "incompatible": "Ce champ ne peut pas contenir ces valeurs.",
       "cannot_create": "Ce champ ne peut pas être créé.",
       "archived": "Ce projet est archivé.",
-      "other_configuration": "Ce projet utilise une autre configuration."
+      "other_configuration": "Ce projet utilise une autre configuration.",
+      "current_user": "currentUser() n’a pas de sens ici : personne n’exécute une automatisation.",
+      "invalid_query": "La requête ne peut pas être lue."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -926,6 +928,10 @@
     },
     "transition": {
       "condition_not_met": "Le ticket ne remplit pas la condition de cette transition."
+    },
+    "automation": {
+      "invalid": "Les automatisations du brouillon ne peuvent pas être publiées en l’état : corrigez ce que signale l’onglet Automatisations.",
+      "limit_reached": "Une configuration a au plus 50 automatisations."
     }
   },
   "dialog": {
@@ -1468,7 +1474,8 @@
         "unreachable": "rien ne mène à ce statut",
         "duplicate_transition": "une transition répétée"
       },
-      "migrate": "Faire correspondre et migrer"
+      "migrate": "Faire correspondre et migrer",
+      "automationProblems": "Automatisations du brouillon à corriger d’abord :"
     },
     "migration": {
       "title": "Migrer les tickets",
@@ -2259,7 +2266,8 @@
         "mcp": "via MCP",
         "api": "via l’API",
         "import": "par import",
-        "portal": "via le portail"
+        "portal": "via le portail",
+        "automation": "par une automatisation"
       },
       "fields": {
         "type": "le type",
@@ -2294,7 +2302,8 @@
       "shiftUnits": {
         "calendar_days": "mêmes jours de la semaine",
         "working_days": "en jours ouvrés de chaque ressource"
-      }
+      },
+      "viaRule": "par l’automatisation « {{ rule }} »"
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -2366,7 +2375,8 @@
       "export_ready": "Exports",
       "bulk_done": "Actions groupées",
       "absence_conflict": "Conflits d’absence",
-      "occurrence_late": "Occurrences en retard"
+      "occurrence_late": "Occurrences en retard",
+      "automation": "Automatisations"
     },
     "empty": "Aucune notification.",
     "more": "Voir les notifications plus anciennes",
@@ -2387,7 +2397,8 @@
       "export_ready": "Votre export {{ file }} est prêt",
       "bulk_done": "Votre {{ action }} groupé est terminé",
       "absence_conflict": "{{ hours }} à replanifier sur {{ key }} (absence de {{ resource }})",
-      "occurrence_late": "{{ key }} est en retard : son jour est passé"
+      "occurrence_late": "{{ key }} est en retard : son jour est passé",
+      "automation": "Notification d’une automatisation · {{ key }}"
     },
     "preferences": {
       "title": "Préférences de notification",
@@ -2406,7 +2417,8 @@
         "export_ready": "Export prêt",
         "bulk_done": "Action groupée terminée",
         "absence_conflict": "Conflit d’absence",
-        "occurrence_late": "Occurrence récurrente en retard"
+        "occurrence_late": "Occurrence récurrente en retard",
+        "automation": "Notification d’une automatisation"
       },
       "digest": "Résumé quotidien par email",
       "digestHint": "Chaque jour ouvré à 8 h, au lieu d’un email par événement."

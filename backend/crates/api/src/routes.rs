@@ -26,6 +26,7 @@ use crate::api_quota;
 use crate::api_tokens;
 use crate::assignments;
 use crate::auth;
+use crate::automations;
 use crate::boards;
 use crate::bulk_actions;
 use crate::calendars;
@@ -468,6 +469,11 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(migrations::plan_of))
         .routes(routes!(migrations::start))
         .routes(routes!(migrations::progress))
+        .routes(routes!(automations::list, automations::create))
+        .routes(routes!(automations::update, automations::delete))
+        .routes(routes!(automations::switch))
+        .routes(routes!(automations::test))
+        .routes(routes!(automations::runs))
         .routes(routes!(notification_rules::list))
         .routes(routes!(notification_rules::update))
         .routes(routes!(screens::list, screens::create))

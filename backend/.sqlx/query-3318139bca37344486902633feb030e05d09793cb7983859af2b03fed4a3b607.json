@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO automation_rule (id, tenant_id, version_id, item_id, position, name, trigger_kind, trigger,\n                                     condition, actions)\n        VALUES ($1, app_current_tenant(), $2, $3,\n                (SELECT coalesce(max(position), 0) + 1 FROM automation_rule WHERE version_id = $2),\n                $4, $5, $6, $7, $8)\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Jsonb",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3318139bca37344486902633feb030e05d09793cb7983859af2b03fed4a3b607"
+}

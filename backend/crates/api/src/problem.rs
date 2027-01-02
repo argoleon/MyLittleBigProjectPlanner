@@ -161,6 +161,8 @@ pub enum ErrorCode {
     WorkflowInUse,
     WorkflowLast,
     WorkflowInvalid,
+    AutomationInvalid,
+    AutomationLimitReached,
     FieldKeyTaken,
     FieldSystem,
     ScreenExists,
@@ -221,7 +223,7 @@ pub enum ErrorCode {
 
 impl ErrorCode {
     /// Every code, for documentation and the OpenAPI contract.
-    pub const ALL: [Self; 162] = [
+    pub const ALL: [Self; 164] = [
         Self::BadRequest,
         Self::ValidationFailed,
         Self::InvalidJson,
@@ -338,6 +340,8 @@ impl ErrorCode {
         Self::WorkflowInUse,
         Self::WorkflowLast,
         Self::WorkflowInvalid,
+        Self::AutomationInvalid,
+        Self::AutomationLimitReached,
         Self::FieldKeyTaken,
         Self::FieldSystem,
         Self::ScreenExists,
@@ -504,6 +508,8 @@ impl ErrorCode {
             Self::WorkflowInUse => "workflow.in_use",
             Self::WorkflowLast => "workflow.last",
             Self::WorkflowInvalid => "workflow.invalid",
+            Self::AutomationInvalid => "automation.invalid",
+            Self::AutomationLimitReached => "automation.limit_reached",
             Self::FieldKeyTaken => "config_field.key_taken",
             Self::FieldSystem => "config_field.system",
             Self::ScreenExists => "screen.exists",
@@ -676,6 +682,8 @@ impl ErrorCode {
             | Self::WorkflowInUse
             | Self::WorkflowLast
             | Self::WorkflowInvalid
+            | Self::AutomationInvalid
+            | Self::AutomationLimitReached
             | Self::FieldKeyTaken
             | Self::FieldSystem
             | Self::ScreenExists
@@ -853,6 +861,8 @@ impl ErrorCode {
             Self::WorkflowInUse => "Issue types follow this workflow: move them to another one first",
             Self::WorkflowLast => "A configuration keeps at least one workflow",
             Self::WorkflowInvalid => "Workflows of the draft cannot be published as they are: see errors",
+            Self::AutomationInvalid => "Automations of the draft name what it no longer has: see errors",
+            Self::AutomationLimitReached => "A configuration has 50 automations at most",
             Self::FieldKeyTaken => "Another field of this configuration already has this identifier",
             Self::FieldSystem => {
                 "A system field keeps its label and options and cannot be removed; only its types and rules change"
@@ -1362,7 +1372,7 @@ mod tests {
 
     #[test]
     fn every_code_maps_to_the_expected_status() {
-        let expected: [(ErrorCode, u16); 155] = [
+        let expected: [(ErrorCode, u16); 157] = [
             (ErrorCode::BadRequest, 400),
             (ErrorCode::ValidationFailed, 400),
             (ErrorCode::InvalidJson, 400),
@@ -1467,6 +1477,8 @@ mod tests {
             (ErrorCode::WorkflowInUse, 409),
             (ErrorCode::WorkflowLast, 409),
             (ErrorCode::WorkflowInvalid, 409),
+            (ErrorCode::AutomationInvalid, 409),
+            (ErrorCode::AutomationLimitReached, 409),
             (ErrorCode::FieldKeyTaken, 409),
             (ErrorCode::FieldSystem, 409),
             (ErrorCode::ScreenExists, 409),

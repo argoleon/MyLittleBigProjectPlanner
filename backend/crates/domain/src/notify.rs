@@ -109,11 +109,13 @@ pub enum Notice {
     ExportReady,
     /// A bulk action run in the background is done (L06-US08).
     BulkDone,
+    /// An automation rule of a project tells it, about a ticket (P02-US03).
+    Automation,
 }
 
 impl Notice {
     /// Every notice, in display order: the ticket events, then the others.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Ticket(Event::Created),
         Self::Ticket(Event::Assigned),
         Self::Ticket(Event::StatusChanged),
@@ -123,6 +125,7 @@ impl Notice {
         Self::Ticket(Event::OccurrenceLate),
         Self::ExportReady,
         Self::BulkDone,
+        Self::Automation,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -130,6 +133,7 @@ impl Notice {
             Self::Ticket(event) => event.as_str(),
             Self::ExportReady => "export_ready",
             Self::BulkDone => "bulk_done",
+            Self::Automation => "automation",
         }
     }
 
@@ -137,10 +141,10 @@ impl Notice {
         Self::ALL.into_iter().find(|notice| notice.as_str() == raw)
     }
 
-    /// The digest gathers ticket events only: an export expires before the
+    /// The digest gathers what concerns tickets only: an export expires before the
     /// next one, so it is emailed at once.
     pub const fn in_digest(self) -> bool {
-        matches!(self, Self::Ticket(_))
+        matches!(self, Self::Ticket(_) | Self::Automation)
     }
 }
 
@@ -461,7 +465,8 @@ mod tests {
                 "absence_conflict",
                 "occurrence_late",
                 "export_ready",
-                "bulk_done"
+                "bulk_done",
+                "automation"
             ]
         );
         for notice in Notice::ALL {

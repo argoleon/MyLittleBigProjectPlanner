@@ -343,6 +343,7 @@ async fn deleting_a_tenant_needs_its_slug_and_purges_it_in_the_background() {
         clamav: None,
         public_url: None,
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     };
     while runner.next_batch(&jobs).await == worker::Batch::Processed {}
     let (status, _) = send(&api, &db.tenant_a, Method::GET, &beta, None).await;

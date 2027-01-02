@@ -6,11 +6,13 @@ use sqlx::postgres::PgConnection;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
-/// Who wrote a comment: a member, or a transition's "add a comment".
+/// Who wrote a comment: a member, a transition's "add a comment", or an
+/// automation rule (P02-US03).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
     Member,
     Transition,
+    Automation,
 }
 
 impl Source {
@@ -18,6 +20,7 @@ impl Source {
         match self {
             Self::Member => "member",
             Self::Transition => "transition",
+            Self::Automation => "automation",
         }
     }
 }
@@ -87,10 +90,10 @@ impl From<Row> for Comment {
             anonymous_requester_id: r.anonymous_requester_id,
             anonymous_requester_email: r.anonymous_requester_email,
             visibility: Visibility::parse(&r.visibility).unwrap_or_default(),
-            source: if r.source == "transition" {
-                Source::Transition
-            } else {
-                Source::Member
+            source: match r.source.as_str() {
+                "transition" => Source::Transition,
+                "automation" => Source::Automation,
+                _ => Source::Member,
             },
             content: r.content,
             content_html: r.content_html,

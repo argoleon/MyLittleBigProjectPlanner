@@ -56,6 +56,7 @@ pub async fn jobs() -> Jobs {
         clamav: Some(testkit::clamav_addr()),
         public_url: None,
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     }
 }
 
@@ -156,6 +157,16 @@ pub async fn jobs_of_one_tenant_leave_the_other_alone(
             "DISPATCH_JOB",
             infra::notifications::DISPATCH_JOB,
             json!({"eventId": event}),
+        ),
+        (
+            "automation_runs::EVENT_JOB",
+            infra::automation_runs::EVENT_JOB,
+            json!({"eventId": event}),
+        ),
+        (
+            "automation_runs::SCHEDULE_JOB",
+            infra::automation_runs::SCHEDULE_JOB,
+            json!({"configId": id(a, "config"), "ruleId": id(a, "automation"), "day": "2027-01-01"}),
         ),
         (
             "PUBLISH_JOB",

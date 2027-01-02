@@ -39,6 +39,7 @@ async fn drain(db: &TestDb) {
         clamav: None,
         public_url: None,
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     };
     let runner = JobRunner::new(db.app_pool.clone());
     for _ in 0..3 {

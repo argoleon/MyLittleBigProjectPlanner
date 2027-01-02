@@ -186,6 +186,18 @@ After the MVP: drag-and-drop graphical editor, advanced conditions, automations.
 - Organization administrators meet what is asked of people, not what is asked of the ticket.
 - The ticket is judged as it is before the transition, without the values given on its screen.
 
+**Automations (package P02)**
+
+- A rule belongs to the configuration: drafted, published, copied and shared with it. It can also be switched off at once, without publishing. 50 rules per configuration, 10 actions per rule.
+- Triggers: ticket created, field changed, status reached, comment added, or a schedule (daily, weekly, monthly, at a time of the organization's time zone).
+- An optional condition in the query language, required for a schedule, which runs on at most 500 tickets each time.
+- Actions: set or clear a field, take a transition, assign, comment, create a ticket (sub-ticket, linked or alone), notify. Never a script of the user.
+- A rule runs as the "Automation" identity of the organization, which nobody signs in with and which holds no role. It obeys the conditions of the transitions and the required fields. The history of the ticket names the rule.
+- The actions of a rule are all done, or none of them.
+- A rule can start others, 5 in a row at most: beyond, the chain is stopped and reported, as it is likely a loop.
+- 2,000 runs per hour and organization by default. Each run, its result and its errors are logged for 30 days.
+- A rule can be tried on a ticket, without any effect.
+
 **Tickets**
 
 - Readable key `PROJ-123`, unique per tenant. It is kept as an alias if the ticket moves to another project.

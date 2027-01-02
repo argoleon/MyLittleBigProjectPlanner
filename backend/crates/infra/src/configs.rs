@@ -443,6 +443,7 @@ pub async fn duplicate(
         Err(conflict) => return Ok(Err(conflict)),
     };
     copy_content(conn, original.published.id, copy.published.id).await?;
+    crate::automations::copy_switches(conn, source, id).await?;
     if let Some(project) = project {
         assign(conn, project, id).await?;
     }
@@ -509,6 +510,7 @@ async fn copy_content(conn: &mut PgConnection, from: Uuid, to: Uuid) -> Result<(
     crate::issue_types::copy(conn, from, to).await?;
     crate::fields::copy(conn, from, to).await?;
     crate::notification_rules::copy(conn, from, to).await?;
+    crate::automations::copy(conn, from, to).await?;
     // The transition screens are checked at commit: copied last.
     crate::screens::copy(conn, from, to).await
 }

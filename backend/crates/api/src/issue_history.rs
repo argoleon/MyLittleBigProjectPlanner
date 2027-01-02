@@ -117,6 +117,8 @@ pub enum OriginView {
     Import,
     System,
     Portal,
+    /// A rule of the project's configuration (`rule`).
+    Automation,
 }
 
 impl From<Origin> for OriginView {
@@ -128,6 +130,7 @@ impl From<Origin> for OriginView {
             Origin::Import => Self::Import,
             Origin::System => Self::System,
             Origin::Portal => Self::Portal,
+            Origin::Automation => Self::Automation,
         }
     }
 }
@@ -259,6 +262,10 @@ pub struct EntryView {
     #[schema(required = true)]
     actor: Option<PersonView>,
     origin: OriginView,
+    /// The automation that made the change (`origin` `automation`), as it
+    /// was named.
+    #[schema(required = true)]
+    rule: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     created_at: OffsetDateTime,
 }
@@ -483,6 +490,10 @@ impl Reading<'_> {
                 .as_ref()
                 .and_then(|name| person(entry.actor_id, Some(name))),
             origin: entry.origin.into(),
+            rule: entry
+                .rule_name
+                .as_ref()
+                .and_then(|name| self.language.label(name)),
             action: entry.action.into(),
             id: entry.id,
             change_id: entry.change_id,

@@ -186,6 +186,18 @@ Après le MVP : éditeur graphique par glisser-déposer, conditions avancées, a
 - Les administrateurs de l'organisation remplissent ce qui est demandé aux personnes, pas ce qui est demandé au ticket.
 - Le ticket est jugé tel qu'il est avant la transition, sans les valeurs saisies dans son écran.
 
+**Automatisations (lot P02)**
+
+- Une règle appartient à la configuration : elle suit son brouillon, sa publication, ses copies et son partage. Elle peut aussi être désactivée aussitôt, sans publier. 50 règles par configuration, 10 actions par règle.
+- Déclencheurs : ticket créé, champ modifié, statut atteint, commentaire ajouté, ou planification (quotidienne, hebdomadaire, mensuelle, à une heure du fuseau de l'organisation).
+- Une condition facultative dans le langage de requête, obligatoire pour une planification, qui s'exécute sur 500 tickets au plus à chaque fois.
+- Actions : renseigner ou vider un champ, prendre une transition, affecter, commenter, créer un ticket (sous-ticket, lié ou seul), notifier. Jamais de script de l'utilisateur.
+- Une règle s'exécute sous l'identité « Automation » de l'organisation, avec laquelle personne ne se connecte et qui n'a aucun rôle. Elle respecte les conditions des transitions et les champs obligatoires. L'historique du ticket nomme la règle.
+- Les actions d'une règle sont toutes faites, ou aucune.
+- Une règle peut en déclencher d'autres, 5 à la suite au plus : au-delà, la chaîne est arrêtée et signalée, car c'est sans doute une boucle.
+- 2 000 exécutions par heure et par organisation par défaut. Chaque exécution, son résultat et ses erreurs sont journalisés pendant 30 jours.
+- Une règle peut être essayée sur un ticket, sans aucun effet.
+
 **Tickets**
 
 - Clé lisible `PROJ-123`, unique par tenant. Elle est conservée comme alias si le ticket change de projet.

@@ -347,7 +347,7 @@ async function mockConfigurations(page: Page) {
     return route.fulfill({ json: { stage: 'draft', items: ids.map((id) => TYPES.find((t) => t.id === id)) } });
   });
   await page.route(`**/api/v1/project-configs/${SOFTWARE.id}/publish-impact`, (route) =>
-    route.fulfill({ json: { projects: PROJECTS, removedTypes: [], removedStatuses: [], workflowProblems: [], needsMigration: false, version: 5 } }),
+    route.fulfill({ json: { projects: PROJECTS, removedTypes: [], removedStatuses: [], workflowProblems: [], automationProblems: [], needsMigration: false, version: 5 } }),
   );
   await page.route(`**/api/v1/project-configs/${SOFTWARE.id}/publish`, (route) => {
     sent.published.push(route.request().headers()['if-match'] ?? null);
@@ -624,7 +624,7 @@ test('tickets using a removed status are mapped, migrated in the background, the
   // Mockup 13: "In test" goes, 38 tickets use it; "In acceptance" comes.
   await page.route(`**/api/v1/project-configs/${SOFTWARE.id}/publish-impact`, (route) =>
     route.fulfill({
-      json: { projects: PROJECTS, removedTypes: [], removedStatuses: [], workflowProblems: [], needsMigration: true, version: 5 },
+      json: { projects: PROJECTS, removedTypes: [], removedStatuses: [], workflowProblems: [], automationProblems: [], needsMigration: true, version: 5 },
     }),
   );
   await page.route(`**/api/v1/project-configs/${SOFTWARE.id}/migration-plan`, (route) =>

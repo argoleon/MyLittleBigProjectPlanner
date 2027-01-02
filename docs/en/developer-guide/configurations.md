@@ -77,6 +77,19 @@ Notification rules (L04-US07: `domain::notifications`, `infra::notification_rule
 - **Recipients**: people of the ticket (reporter, assignee, watchers, the people mentioned, the last for comments and mentions only), roles of the tenant, groups and members. The list names them in `references`, like the workflows.
 - **`domain::notifications::resolve`** is what the L05 dispatcher calls: from the rule, the people of the ticket, the holders of each role on the ticket's project (granted there or above) and the members of each group, it returns the accounts to notify, never the author of the change. Each member's own preferences filter them further (L05).
 
+## Automations
+
+Automations (P02-US03: `domain::automation`, `infra::automations`, `infra::automation_runs`, `api::automations`) are rules of a version that act on its tickets:
+
+- **Versioned, but for the switch**: `automation_rule` is copied like the rest of the content and keeps its item id from one version to the next. `automation_off` is by configuration and item, outside the versions, so switching off needs no publication.
+- **From an event to a run**: the dispatcher of an outbox event (`infra::notifications::dispatch`) queues one `automation.run` job when a published rule of the configuration may start from it. The job reads the enabled rules, judges every condition on the ticket as the change left it, then runs those that hold, in order. What a rule does writes outbox events of its own, one step deeper (`outbox_event.automation_depth`, from the transaction setting `app.automation_depth`); past `MAX_DEPTH` (5) the run is logged `stopped`.
+- **Once each**: `automation_run` is unique per rule, cause (`run_of`) and ticket, so a job run again does nothing twice. A failed rule is undone to its savepoint and logged; the others go on.
+- **The identity**: one principal of kind `automation` per tenant, created at its first run. It has no account, session, token nor role. `app.automation_rule` gives the name of the rule to `audit_log.rule_name`.
+- **Schedules**: the worker looks every minute for what is due (`app_scheduled_automations`), takes the day's slot (`automation_slot`) and queues `automation.schedule`. It catches up one day at most, never a time before the publication, and a day passed while switched off stays passed.
+- **Checks**: `domain::automation::validate` checks a rule against its version. A later change of the draft can break one (a field removed): the list gives its `problems`, the publish impact `automationProblems`, and publishing answers 409 `automation.invalid`.
+- **Trying a rule** runs the same code in a transaction that is never committed.
+- **The log** is purged after 30 days by the worker. `AUTOMATION_RUNS_PER_HOUR` bounds the runs of a tenant; one `limited` row per rule and hour says it was reached.
+
 ## Migrating tickets
 
 When a draft removes statuses or types that tickets use, publishing goes through the mapping wizard (L04-US08: `domain::migration`, `infra::config_migrations`, `api::migrations`):

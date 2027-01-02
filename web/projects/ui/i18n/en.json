@@ -716,7 +716,9 @@
       "incompatible": "This field cannot hold these values.",
       "cannot_create": "This field cannot be created.",
       "archived": "This project is archived.",
-      "other_configuration": "This project uses another configuration."
+      "other_configuration": "This project uses another configuration.",
+      "current_user": "currentUser() has no meaning here: nobody runs an automation.",
+      "invalid_query": "The query cannot be read."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -926,6 +928,10 @@
     },
     "transition": {
       "condition_not_met": "The ticket does not meet the condition of this transition."
+    },
+    "automation": {
+      "invalid": "Automations of the draft cannot be published as they are: fix what the Automations tab lists.",
+      "limit_reached": "A configuration has at most 50 automations."
     }
   },
   "dialog": {
@@ -1468,7 +1474,8 @@
         "unreachable": "nothing leads to this status",
         "duplicate_transition": "a transition repeated"
       },
-      "migrate": "Map and migrate"
+      "migrate": "Map and migrate",
+      "automationProblems": "Automations of the draft to fix first:"
     },
     "migration": {
       "title": "Migrate the tickets",
@@ -2259,7 +2266,8 @@
         "mcp": "via MCP",
         "api": "via the API",
         "import": "by import",
-        "portal": "via the portal"
+        "portal": "via the portal",
+        "automation": "by an automation"
       },
       "fields": {
         "type": "the type",
@@ -2294,7 +2302,8 @@
       "shiftUnits": {
         "calendar_days": "same weekdays",
         "working_days": "in each resource's working days"
-      }
+      },
+      "viaRule": "by the automation “{{ rule }}”"
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -2366,7 +2375,8 @@
       "export_ready": "Exports",
       "bulk_done": "Bulk actions",
       "absence_conflict": "Absence conflicts",
-      "occurrence_late": "Late occurrences"
+      "occurrence_late": "Late occurrences",
+      "automation": "Automations"
     },
     "empty": "No notification.",
     "more": "Show older notifications",
@@ -2387,7 +2397,8 @@
       "export_ready": "Your export {{ file }} is ready",
       "bulk_done": "Your bulk {{ action }} is done",
       "absence_conflict": "{{ hours }} to reschedule on {{ key }} (absence of {{ resource }})",
-      "occurrence_late": "{{ key }} is late: its day has passed"
+      "occurrence_late": "{{ key }} is late: its day has passed",
+      "automation": "Notification of an automation · {{ key }}"
     },
     "preferences": {
       "title": "Notification preferences",
@@ -2406,7 +2417,8 @@
         "export_ready": "Export ready",
         "bulk_done": "Bulk action done",
         "absence_conflict": "Absence conflict",
-        "occurrence_late": "Late recurring occurrence"
+        "occurrence_late": "Late recurring occurrence",
+        "automation": "Notification of an automation"
       },
       "digest": "Daily email digest",
       "digestHint": "Each working day at 8:00, instead of one email per event."

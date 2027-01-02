@@ -503,6 +503,7 @@ async fn run_jobs(db: &TestDb) {
         clamav: None,
         public_url: None,
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     };
     while runner.next_batch(&jobs).await == worker::Batch::Processed {}
 }

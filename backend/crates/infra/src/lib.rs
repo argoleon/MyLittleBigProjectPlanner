@@ -11,6 +11,8 @@ pub mod assignments;
 pub mod attachments;
 pub mod audit;
 pub mod auth_policy;
+pub mod automation_runs;
+pub mod automations;
 pub mod availability;
 pub mod boards;
 pub mod bootstrap;

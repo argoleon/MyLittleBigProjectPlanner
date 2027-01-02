@@ -61,6 +61,7 @@ const entry = (id: string, rest: Partial<ActivityEntry>): ActivityEntry => ({
   new: null,
   actor: { id: 'a1', name: 'Lucas Bernard' },
   origin: 'interface',
+  rule: null,
   createdAt: '2026-11-06T08:12:00Z',
   ...rest,
 });
@@ -168,6 +169,17 @@ describe('the Activity tab of the ticket page', () => {
   }
 
   afterEach(() => TestBed.inject(MatDialog).closeAll());
+
+  it('names the automation behind a change', async () => {
+    const { root } = await openTicket(
+      page([
+        entry('e2', { actor: { id: 'p1', name: 'Automation' }, origin: 'automation', rule: 'Close old tickets' }),
+        entry('e1', { actor: { id: 'p1', name: 'Automation' }, origin: 'automation' }),
+      ]),
+    );
+    const origins = Array.from(root().querySelectorAll('.origin')).map((o) => o.textContent?.replace(/\s+/g, ' ').trim());
+    expect(origins).toEqual(['by the automation “Close old tickets”', 'by an automation']);
+  });
 
   it('shows the activity first, newest first, as sentences with their date, MCP and the portal marked', async () => {
     const { tabs, texts, panel, text } = await openTicket();

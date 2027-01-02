@@ -123,6 +123,8 @@ export const ERROR_CODE: ErrorCode[] = [
   'workflow.in_use',
   'workflow.last',
   'workflow.invalid',
+  'automation.invalid',
+  'automation.limit_reached',
   'config_field.key_taken',
   'config_field.system',
   'screen.exists',

@@ -45,6 +45,7 @@ async fn jobs() -> Jobs {
         clamav: None,
         public_url: None,
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     }
 }
 
