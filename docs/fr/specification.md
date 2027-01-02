@@ -247,7 +247,8 @@ Un langage de requête unique, inspiré de JQL, sert à la recherche, aux filtre
 - L'interface propose un constructeur visuel qui génère la requête, et un éditeur avec autocomplétion.
 - Les filtres sont sauvegardables, personnels ou partagés.
 - Recherche plein texte : PostgreSQL (`tsvector`, racinisation française et anglaise, sans accents) sur le titre, la description et les commentaires (publics seulement pour le portail), derrière une abstraction qui permettra un moteur dédié plus tard. Les fautes de frappe sont corrigées d'après les mots déjà écrits dans le tenant, par distance d'édition (une inversion de deux lettres compte pour une modification) : rien sous 4 lettres, une modification jusqu'à 7, deux au-delà.
-- Après le MVP : opérateurs d'historique (`status WAS`, `CHANGED`) et fonctions de liens (`linkedTo()`).
+- **Historique** (après le MVP) : `status WAS in_review` (ou `WAS IN (…)`) trouve les tickets qui ont la valeur ou l'ont eue ; `CHANGED` accepte `FROM`, `TO`, `BY`, `BEFORE`, `AFTER` et `DURING (début, fin)`, chacun facultatif et donné une fois, qu'un même changement doit tous respecter. Ils lisent l'historique des tickets. Un champ sans valeurs enregistrées (champs calculés, date de création, projet…) les refuse et le dit ; les textes n'acceptent que `CHANGED`, sans valeur.
+- **Liens** (après le MVP) : `linkedTo("PROJ-12", blocks)` et `hasLink(blocked_by)` sont des conditions à elles seules ; le type est facultatif et se lit depuis le ticket trouvé. L'ancienne clé d'un ticket déplacé fonctionne aussi. Un ticket lié que le lecteur ne peut pas voir est traité comme s'il n'existait pas.
 
 **Boards (MVP)**
 

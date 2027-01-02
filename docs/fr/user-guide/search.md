@@ -49,6 +49,8 @@ project = SITE AND statusCategory != done ORDER BY due ASC
 | `IN (…)` `NOT IN (…)` | L’une des valeurs, aucune d’elles | `status IN (todo, in_progress)` |
 | `~` `!~` | Contient les mots, ne les contient pas | `text ~ "page accueil"` |
 | `IS EMPTY` `IS NOT EMPTY` | N’a pas de valeur, en a une (`NULL` vaut `EMPTY`) | `assignee IS EMPTY` |
+| `WAS` `WAS IN (…)` | A la valeur maintenant, ou l’a eue avant | `status WAS in_review` |
+| `CHANGED` | A changé au moins une fois (voir [Rechercher dans l’historique](#rechercher-dans-lhistorique)) | `status CHANGED AFTER -7d` |
 
 ### Champs
 
@@ -96,6 +98,34 @@ Les champs personnalisés se désignent par leur clé, comme `story_points`, et 
 
 Jours, semaines, mois et années suivent votre fuseau horaire. `descendantsOf` prend la clé d’un portefeuille, d’un programme ou d’un projet (voir [Portefeuilles, programmes et projets](projects.md)).
 
+### Rechercher dans l’historique
+
+`WAS` et `CHANGED` lisent l’historique des tickets.
+
+- `status WAS in_review` trouve les tickets en revue, et ceux qui l’ont été un jour, même s’ils l’ont quittée depuis. `status WAS IN (in_review, done)` accepte plusieurs valeurs. Pour les tickets qui n’ont jamais été en revue, écrivez `NOT status WAS in_review`.
+- `status CHANGED` trouve les tickets dont le statut a changé au moins une fois. Ajoutez une ou plusieurs précisions, dans n’importe quel ordre, chacune une fois : la requête trouve alors les tickets dont **un même** changement les respecte toutes.
+
+| Précision | Garde les changements | Exemple |
+| --- | --- | --- |
+| `FROM` | Qui ont remplacé cette valeur, ou l’une d’une liste | `status CHANGED FROM in_review` |
+| `TO` | Qui ont mis cette valeur, ou l’une d’une liste | `priority CHANGED TO (high, highest)` |
+| `BY` | Faits par cette personne | `assignee CHANGED BY currentUser()` |
+| `BEFORE`, `AFTER` | Faits avant ou après une date | `status CHANGED TO done AFTER startOfWeek()` |
+| `DURING (…, …)` | Faits entre deux dates, dernier jour compris | `status CHANGED DURING (2026-11-01, 2026-11-30)` |
+
+L’historique se recherche pour `type`, `status`, `priority`, `assignee`, `reporter`, `parent`, `due`, `start`, `fixVersion` et les champs personnalisés. Pour `summary`, `description` et les champs de texte mis en forme, seul `CHANGED` est disponible, sans `FROM` ni `TO`. Les autres champs, et les champs calculés, n’ont pas d’historique : la page le signale.
+
+### Rechercher par les liens
+
+Deux fonctions sont des conditions à elles seules, sans champ ni opérateur :
+
+- `linkedTo("SITE-12")` trouve les tickets liés à SITE-12. Ajoutez un type de lien pour ne garder que ceux-là : `linkedTo("SITE-12", blocks)` trouve les tickets qui bloquent SITE-12.
+- `hasLink()` trouve les tickets qui ont au moins un lien, `hasLink(blocked_by)` ceux qu’un autre ticket bloque.
+
+Les types sont `blocks` (bloque), `blocked_by` (bloqué par), `depends_on` (dépend de), `required_by` (requis par), `duplicates` (duplique), `duplicated_by` (dupliqué par) et `relates_to` (lié à) ; ils se lisent depuis les tickets trouvés. Un ticket déplacé dans un autre projet se trouve aussi par son ancienne clé. Les liens vers des tickets que vous ne pouvez pas voir sont écartés, comme s’ils n’existaient pas.
+
+Le critère **Lien** du constructeur écrit ces conditions pour vous.
+
 ### Trier les résultats
 
 Terminez la requête par `ORDER BY`, puis un à cinq champs, chacun `ASC` (croissant, par défaut) ou `DESC` : `ORDER BY priority DESC, due ASC`. Les tickets sans valeur viennent en dernier.
@@ -120,6 +150,9 @@ Vous pouvez trier par `key`, `project`, `type`, `status`, `statusCategory`, `pri
 | Les bugs signalés cette semaine | `type = bug AND created >= startOfWeek()` |
 | Les tickets ouverts à échéance avant la fin de la semaine | `due <= endOfWeek() AND statusCategory != done` |
 | Les tickets de la version 2.1 pas encore terminés | `fixVersion = "2.1" AND statusCategory != done` |
+| Les tickets que vous avez terminés ces 7 derniers jours | `status CHANGED TO done AFTER -7d BY currentUser()` |
+| Les tickets renvoyés après la revue | `status CHANGED FROM in_review TO in_progress` |
+| Les tickets ouverts bloqués par un autre | `hasLink(blocked_by) AND statusCategory != done` |
 | Les tickets qui parlent de paiement | `text ~ paiement ORDER BY updated DESC` |
 
 ### Quand une requête est refusée

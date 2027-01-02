@@ -49,6 +49,8 @@ project = WEB AND statusCategory != done ORDER BY due ASC
 | `IN (…)` `NOT IN (…)` | One of the values, none of them | `status IN (todo, in_progress)` |
 | `~` `!~` | Contains the words, does not | `text ~ "home page"` |
 | `IS EMPTY` `IS NOT EMPTY` | Has no value, has one (`NULL` works as `EMPTY`) | `assignee IS EMPTY` |
+| `WAS` `WAS IN (…)` | Has the value now, or had it before | `status WAS in_review` |
+| `CHANGED` | Changed at least once (see [Search the history](#search-the-history)) | `status CHANGED AFTER -7d` |
 
 ### Fields
 
@@ -96,6 +98,34 @@ Custom fields are named by their key, such as `story_points`, and take the opera
 
 Days, weeks, months and years follow your time zone. `descendantsOf` takes the key of a portfolio, program or project (see [Portfolios, programs and projects](projects.md)).
 
+### Search the history
+
+`WAS` and `CHANGED` read the history of the tickets.
+
+- `status WAS in_review` finds the tickets in review, and those that were at some point, even if they left it since. `status WAS IN (in_review, done)` accepts several values. For the tickets that were never in review, write `NOT status WAS in_review`.
+- `status CHANGED` finds the tickets whose status changed at least once. Add one or more details, in any order, each once: the query then finds the tickets with **one** change that matches them all.
+
+| Detail | Keeps the changes | Example |
+| --- | --- | --- |
+| `FROM` | That replaced this value, or one of a list | `status CHANGED FROM in_review` |
+| `TO` | That set this value, or one of a list | `priority CHANGED TO (high, highest)` |
+| `BY` | Made by this person | `assignee CHANGED BY currentUser()` |
+| `BEFORE`, `AFTER` | Made before or after a date | `status CHANGED TO done AFTER startOfWeek()` |
+| `DURING (…, …)` | Made between two dates, the last day included | `status CHANGED DURING (2026-11-01, 2026-11-30)` |
+
+The history can be searched for `type`, `status`, `priority`, `assignee`, `reporter`, `parent`, `due`, `start`, `fixVersion` and the custom fields. For `summary`, `description` and the formatted text fields, only `CHANGED` is available, without `FROM` nor `TO`. The other fields, and the calculated ones, keep no history: the page says so.
+
+### Search the links
+
+Two functions are conditions of their own, without a field or an operator:
+
+- `linkedTo("WEB-12")` finds the tickets linked to WEB-12. Add a kind of link to keep only those: `linkedTo("WEB-12", blocks)` finds the tickets that block WEB-12.
+- `hasLink()` finds the tickets with at least one link, `hasLink(blocked_by)` those blocked by another ticket.
+
+The kinds are `blocks`, `blocked_by`, `depends_on`, `required_by`, `duplicates`, `duplicated_by` and `relates_to`; they read from the tickets found. A ticket moved to another project is also found by its former key. Links to tickets you may not see are left out, as if they did not exist.
+
+The **Link** criterion of the builder writes these conditions for you.
+
 ### Sort the results
 
 End the query with `ORDER BY`, then one to five fields, each `ASC` (ascending, the default) or `DESC`: `ORDER BY priority DESC, due ASC`. Tickets without a value come last.
@@ -120,6 +150,9 @@ You can sort by `key`, `project`, `type`, `status`, `statusCategory`, `priority`
 | Bugs reported this week | `type = bug AND created >= startOfWeek()` |
 | Open tickets due before the end of the week | `due <= endOfWeek() AND statusCategory != done` |
 | Tickets of version 2.1 not done yet | `fixVersion = "2.1" AND statusCategory != done` |
+| Tickets you finished in the last 7 days | `status CHANGED TO done AFTER -7d BY currentUser()` |
+| Tickets sent back from review | `status CHANGED FROM in_review TO in_progress` |
+| Open tickets blocked by another | `hasLink(blocked_by) AND statusCategory != done` |
 | Tickets about payment | `text ~ payment ORDER BY updated DESC` |
 
 ### When a query is refused

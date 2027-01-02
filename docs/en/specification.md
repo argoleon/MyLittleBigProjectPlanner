@@ -247,7 +247,8 @@ A single query language, inspired by JQL, powers search, filters, boards, the Ga
 - The interface offers a visual builder that generates the query, and an editor with autocompletion.
 - Filters can be saved, personal or shared.
 - Full-text search: PostgreSQL (`tsvector`, French and English stemming, accents ignored) over the title, the description and the comments (public ones only for the portal), behind an abstraction that will allow a dedicated engine later. Typos are corrected against the words already written in the tenant, by edit distance (swapping two letters counts as one edit): none under 4 letters, one edit up to 7, two beyond.
-- After the MVP: history operators (`status WAS`, `CHANGED`) and link functions (`linkedTo()`).
+- **History** (after the MVP): `status WAS in_review` (or `WAS IN (…)`) finds the tickets that have the value or had it; `CHANGED` takes `FROM`, `TO`, `BY`, `BEFORE`, `AFTER` and `DURING (start, end)`, each optional and given once, which one and the same change must all match. They read the history of the tickets. A field without recorded values (calculated fields, creation date, project…) refuses them and says so; texts only accept `CHANGED`, without values.
+- **Links** (after the MVP): `linkedTo("PROJ-12", blocks)` and `hasLink(blocked_by)` are conditions of their own; the kind is optional and reads from the ticket found. The former key of a moved ticket works too. A linked ticket the reader may not see is treated as if it did not exist.
 
 **Boards (MVP)**
 
