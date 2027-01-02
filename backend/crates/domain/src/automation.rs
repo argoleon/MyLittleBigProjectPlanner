@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::dates::Date;
-use crate::fields::{Kind, Options, Value, validate_value};
+use crate::fields::{Kind, Options, Value, ValueError, validate_value};
 use crate::i18n::validate_translations;
 use crate::issues::{Priority, SUMMARY_MAX_CHARS};
 use crate::notifications::{RecipientKind, Rule as Recipients};
@@ -359,8 +359,16 @@ fn trigger_errors(v: &mut Violations, trigger: &Trigger, refs: &References<'_>) 
         Trigger::Created | Trigger::Commented => {}
         Trigger::FieldChanged(fields) => {
             for (i, field) in fields.iter().enumerate() {
-                if matches!(field, TicketField::Custom(id) if !refs.fields.contains_key(id)) {
-                    v.add(format!("trigger.fields[{i}]"), "not_found");
+                let TicketField::Custom(id) = field else {
+                    continue;
+                };
+                match refs.fields.get(id) {
+                    None => v.add(format!("trigger.fields[{i}]"), "not_found"),
+                    // Nobody changes it: what it is calculated from changes.
+                    Some(field) if field.options.is_calculated() => {
+                        v.add(format!("trigger.fields[{i}]"), ValueError::Calculated.code());
+                    }
+                    Some(_) => {}
                 }
             }
         }
@@ -551,6 +559,10 @@ fn set_errors(v: &mut Violations, path: &str, field: TicketField, value: &NewVal
         TicketField::Custom(id) => match refs.fields.get(&id) {
             None => {
                 v.add(format!("{path}.field"), "not_found");
+                return;
+            }
+            Some(field) if field.options.is_calculated() => {
+                v.add(format!("{path}.field"), ValueError::Calculated.code());
                 return;
             }
             Some(field) => Some(field),
@@ -797,6 +809,33 @@ mod tests {
             named("trigger.weekdays", "out_of_range")
         );
         assert_eq!(at(Frequency::Monthly(0), 0), named("trigger.day", "out_of_range"));
+    }
+
+    #[test]
+    fn a_calculated_field_is_read_but_neither_watched_nor_set() {
+        let options = Options {
+            formula: Some("1".to_owned()),
+            ..Options::default()
+        };
+        let field = TicketField::Custom(SCORE);
+        let set = Action::SetField {
+            field,
+            value: NewValue::Clear,
+        };
+        let refused = validate(
+            &rule(Trigger::FieldChanged(vec![field]), "score > 3", vec![set]),
+            &refs(&options),
+        )
+        .expect_err("refused");
+        let refused: Vec<_> = refused.into_iter().map(|e| (e.field, e.code)).collect();
+        assert_eq!(
+            refused,
+            [
+                named("trigger.fields[0]", "calculated"),
+                named("actions[0].field", "calculated")
+            ]
+            .concat()
+        );
     }
 
     #[test]

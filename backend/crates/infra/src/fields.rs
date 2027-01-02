@@ -73,6 +73,8 @@ struct OptionsDoc {
     multiple: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     values: Option<Vec<ValueDoc>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    formula: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -97,6 +99,7 @@ impl From<&Options> for OptionsDoc {
                 .values
                 .as_ref()
                 .map(|values| values.iter().map(ValueDoc::from).collect()),
+            formula: options.formula.as_ref().map(|f| f.trim().to_owned()),
         }
     }
 }
@@ -113,6 +116,7 @@ impl From<OptionsDoc> for Options {
             values: doc
                 .values
                 .map(|values| values.into_iter().map(ListValue::from).collect()),
+            formula: doc.formula,
         }
     }
 }

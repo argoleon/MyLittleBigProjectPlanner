@@ -10,7 +10,10 @@
 //! value is deactivated rather than removed, so that tickets keep it.
 //!
 //! Tickets (L05) and portal forms (L13) check their values with
-//! [`validate_value`] and their required fields with [`mode`].
+//! [`validate_entry`] and their required fields with [`mode`].
+//!
+//! A field with a formula is calculated ([`crate::formula`]): nobody enters
+//! its value, so that it is never required.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -112,6 +115,7 @@ impl Kind {
             }
             OptionName::Multiple => matches!(self, Self::User),
             OptionName::Values => self.has_values(),
+            OptionName::Formula => crate::formula::can_calculate(self),
         }
     }
 }
@@ -150,6 +154,7 @@ pub enum OptionName {
     Unit,
     Multiple,
     Values,
+    Formula,
 }
 
 impl OptionName {
@@ -162,6 +167,7 @@ impl OptionName {
             Self::Unit => "unit",
             Self::Multiple => "multiple",
             Self::Values => "values",
+            Self::Formula => "formula",
         }
     }
 }
@@ -192,9 +198,17 @@ pub struct Options {
     pub multiple: Option<bool>,
     /// Single, multi and cascading select: the values to pick from.
     pub values: Option<Vec<ListValue>>,
+    /// Number, short text, date, checkbox: what calculates it, set when the
+    /// field is added ([`crate::formula`]).
+    pub formula: Option<String>,
 }
 
 impl Options {
+    /// Whether its value is calculated, never entered.
+    pub const fn is_calculated(&self) -> bool {
+        self.formula.is_some()
+    }
+
     fn set(&self) -> Vec<OptionName> {
         let mut set = Vec::new();
         let names = [
@@ -205,6 +219,7 @@ impl Options {
             (self.unit.is_some(), OptionName::Unit),
             (self.multiple.is_some(), OptionName::Multiple),
             (self.values.is_some(), OptionName::Values),
+            (self.formula.is_some(), OptionName::Formula),
         ];
         for (is_set, name) in names {
             if is_set {
@@ -271,6 +286,15 @@ fn add_errors(v: &mut Violations, result: Result<(), Vec<FieldError>>) {
 fn validate_options(v: &mut Violations, kind: Kind, options: &Options) {
     for name in options.set() {
         if !kind.accepts(name) {
+            v.add(format!("options.{}", name.as_str()), "not_applicable");
+        }
+    }
+    // Bounds are for what people enter.
+    for (is_set, name) in [
+        (options.min.is_some(), OptionName::Min),
+        (options.max.is_some(), OptionName::Max),
+    ] {
+        if options.is_calculated() && is_set && kind.accepts(name) {
             v.add(format!("options.{}", name.as_str()), "not_applicable");
         }
     }
@@ -498,6 +522,17 @@ pub fn validate_rules(
     })
 }
 
+/// The cells of `requested` that make a calculated field required: nobody
+/// could fill it.
+pub fn required_calculated(requested: &[Rule]) -> Vec<FieldError> {
+    requested
+        .iter()
+        .enumerate()
+        .filter(|(_, rule)| rule.mode == Mode::Required)
+        .map(|(i, _)| FieldError::new(format!("rules[{i}].mode"), ValueError::Calculated.code()))
+        .collect()
+}
+
 /// A value of a field on a ticket, as the API receives it (JSON).
 #[derive(Debug, Clone, Default, PartialEq)]
 pub enum Value {
@@ -559,6 +594,8 @@ pub enum ValueError {
     /// A second-level value that is not under the first one.
     NotAChild,
     Duplicate,
+    /// The field is calculated: nobody enters its value.
+    Calculated,
 }
 
 impl ValueError {
@@ -579,8 +616,23 @@ impl ValueError {
             Self::InactiveValue => "inactive_value",
             Self::NotAChild => "not_a_child",
             Self::Duplicate => "duplicate",
+            Self::Calculated => "calculated",
         }
     }
+}
+
+/// Whether `value` may be entered in a field of `kind` with `options`:
+/// [`validate_value`], and the field is not calculated, even to clear it.
+pub fn validate_entry(
+    kind: Kind,
+    options: &Options,
+    value: &Value,
+    previous: Option<&Value>,
+) -> Result<(), ValueError> {
+    if options.is_calculated() {
+        return Err(ValueError::Calculated);
+    }
+    validate_value(kind, options, value, previous)
 }
 
 /// Whether `value` fits a field of `kind` with `options`. `previous` is
@@ -1152,6 +1204,7 @@ mod tests {
             unit: Some(Unit::Hours),
             multiple: Some(true),
             values: Some(vec![value(DIRECTORY, "Annuaire", "Directory")]),
+            formula: None,
         };
         let accepted = |kind: Kind| -> Vec<&'static str> {
             let refused: Vec<String> = errors(validate_field(&input(None, &names, kind, &every)))
@@ -1195,6 +1248,55 @@ mod tests {
                 "{kind:?} needs no option"
             );
         }
+    }
+
+    #[test]
+    fn a_calculated_field_takes_a_formula_and_no_entry() {
+        let names = labels("Champ", "Field");
+        let calculated = Options {
+            formula: Some("1".to_owned()),
+            ..Options::default()
+        };
+        for kind in Kind::ALL {
+            let found = errors(validate_field(&input(None, &names, kind, &calculated)));
+            let refused = found.contains(&("options.formula".to_owned(), "not_applicable"));
+            assert_eq!(refused, !crate::formula::can_calculate(kind), "{kind:?}");
+        }
+        let bounded = Options {
+            min: Some(0.0),
+            max: Some(1.0),
+            decimals: Some(2),
+            unit: Some(Unit::Hours),
+            ..calculated.clone()
+        };
+        assert_eq!(
+            errors(validate_field(&input(None, &names, Kind::Number, &bounded))),
+            [
+                ("options.min".to_owned(), "not_applicable"),
+                ("options.max".to_owned(), "not_applicable")
+            ]
+        );
+        // Nobody enters nor clears it, yet a condition may compare with it.
+        for value in [Value::Number(1.0), Value::Null] {
+            assert_eq!(
+                validate_entry(Kind::Number, &calculated, &value, None),
+                Err(ValueError::Calculated)
+            );
+            assert_eq!(validate_value(Kind::Number, &calculated, &value, None), Ok(()));
+            assert_eq!(
+                validate_entry(Kind::Number, &Options::default(), &value, None),
+                Ok(())
+            );
+        }
+        let cell = |mode| Rule {
+            issue_type: STORY,
+            step: Step::Creation,
+            mode,
+        };
+        assert_eq!(
+            required_calculated(&[cell(Mode::Hidden), cell(Mode::Required), cell(Mode::Visible)]),
+            [FieldError::new("rules[1].mode", "calculated")]
+        );
     }
 
     #[test]

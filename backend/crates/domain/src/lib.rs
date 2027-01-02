@@ -35,6 +35,7 @@ pub mod epics;
 pub mod erasure;
 pub mod export;
 pub mod fields;
+pub mod formula;
 pub mod gantt;
 pub mod grants;
 pub mod help;

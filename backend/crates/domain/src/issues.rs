@@ -5,12 +5,14 @@
 //! of an allowed type, in the same project. Its custom fields follow the
 //! rules of its type at creation: a hidden field takes no value, a
 //! required one must have one, and every value fits its field
-//! ([`crate::fields::validate_value`]). Every error at once, under the
+//! ([`crate::fields::validate_entry`]). Every error at once, under the
 //! field it names (`summary`, `parentId`, `fields.{id}`).
 
 use std::collections::BTreeMap;
 
-use crate::fields::{Kind, Mode, Options, Rules, Step, Value, format_uuid, mode, validate_value};
+use crate::fields::{
+    Kind, Mode, Options, Rules, Step, Value, format_uuid, mode, validate_entry, validate_value,
+};
 use crate::issue_types::TypeNode;
 use crate::validation::{FieldError, Violations};
 
@@ -138,7 +140,7 @@ pub fn validate_new(
             }
             continue;
         }
-        if let Err(error) = validate_value(field.kind, field.options, value, None) {
+        if let Err(error) = validate_entry(field.kind, field.options, value, None) {
             v.add(path, error.code());
         }
     }
@@ -210,7 +212,7 @@ pub fn validate_changes(
             Mode::Hidden => {}
             Mode::Required if value.is_empty() => v.add(path, "required"),
             Mode::Required | Mode::Visible => {
-                if let Err(error) = validate_value(field.kind, field.options, value, current.fields.get(id)) {
+                if let Err(error) = validate_entry(field.kind, field.options, value, current.fields.get(id)) {
                     v.add(path, error.code());
                 }
             }
@@ -332,7 +334,8 @@ pub fn plan_move(
 /// The custom field values a ticket keeps once of `type_id` in the target
 /// configuration of `fields`: those of a field the target has, that
 /// applies to the type, and whose value fits it there. The others are
-/// dropped: their field ids, in order.
+/// dropped: their field ids, in order. A calculated value is neither: it is
+/// calculated again there.
 pub fn kept_values(
     values: &BTreeMap<u128, Value>,
     type_id: u128,
@@ -341,7 +344,11 @@ pub fn kept_values(
     let mut kept = BTreeMap::new();
     let mut dropped = Vec::new();
     for (id, value) in values {
-        let fits = fields.iter().find(|f| f.id == *id).is_some_and(|field| {
+        let target = fields.iter().find(|f| f.id == *id);
+        if target.is_some_and(|f| f.options.is_calculated()) {
+            continue;
+        }
+        let fits = target.is_some_and(|field| {
             field.rules.applies_to(type_id)
                 && validate_value(field.kind, field.options, value, Some(value)).is_ok()
         });
@@ -912,6 +919,48 @@ mod tests {
         let unknown: BTreeMap<u128, Value> = [(APPLICATION, Value::Text(format_uuid(999)))].into();
         assert_eq!(kept_values(&values, BUG, &fields).1, [POINTS, ENVIRONMENT]);
         assert_eq!(kept_values(&unknown, STORY, &fields).1, [APPLICATION]);
+    }
+
+    #[test]
+    fn a_calculated_value_is_never_entered_nor_moved() {
+        let options = Options {
+            formula: Some("1 + 1".to_owned()),
+            ..Options::default()
+        };
+        let fields = [FieldDef {
+            id: POINTS,
+            kind: Kind::Number,
+            options: &options,
+            rules: Rules {
+                all_types: true,
+                issue_types: &[],
+                rules: &[],
+            },
+        }];
+        let refused = [(format!("fields.{}", format_uuid(POINTS)), "calculated")];
+        let none = BTreeMap::new();
+        for value in [Value::Number(2.0), Value::Null] {
+            let given = BTreeMap::from([(POINTS, value)]);
+            assert_eq!(
+                errors(validate_new(&new(STORY, &given), &types(), &fields)),
+                refused
+            );
+            let changes = IssueChanges {
+                summary: None,
+                dates_in_order: true,
+                milestone_on_one_day: true,
+                fields: &given,
+            };
+            let current = Current {
+                type_id: STORY,
+                status_id: 1,
+                fields: &none,
+            };
+            assert_eq!(errors(validate_changes(&changes, &current, &fields)), refused);
+            // Neither kept nor lost: calculated again where it lands.
+            assert_eq!(kept_values(&given, STORY, &fields), (none.clone(), Vec::new()));
+        }
+        assert_eq!(errors(validate_new(&new(STORY, &none), &types(), &fields)), []);
     }
 
     #[test]

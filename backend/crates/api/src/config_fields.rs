@@ -230,6 +230,11 @@ pub struct OptionsView {
     /// Single, multi and cascading select: the values, in their order.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<ValueView>>,
+    /// Number, short text, date, checkbox: the formula that calculates the
+    /// field, which nobody fills then.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    #[schema(example = "due - start")]
+    formula: Option<String>,
 }
 
 /// The options of a field, as an admin sets them; each type takes its own
@@ -258,6 +263,12 @@ pub struct OptionsBody {
     /// deactivated.
     #[serde(default)]
     values: Option<Vec<ValueBody>>,
+    /// Number, short text, date, checkbox: the formula that calculates the
+    /// field, 1,000 characters at most. Given when the field is added, or
+    /// never: afterwards it only changes.
+    #[serde(default)]
+    #[schema(example = "due - start")]
+    formula: Option<String>,
 }
 
 impl OptionsBody {
@@ -273,6 +284,7 @@ impl OptionsBody {
                 .values
                 .as_ref()
                 .map(|values| values.iter().map(ValueBody::value).collect()),
+            formula: self.formula.as_ref().map(|f| f.trim().to_owned()),
         }
     }
 }
@@ -510,6 +522,7 @@ impl Language {
                     .values
                     .as_ref()
                     .map(|values| values.iter().map(|v| self.value_view(v, published)).collect()),
+                formula: options.formula.clone(),
             },
             rules: field.rules.iter().map(RuleView::of).collect(),
             key: field.key,
