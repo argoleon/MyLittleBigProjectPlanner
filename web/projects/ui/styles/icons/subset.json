@@ -54,6 +54,7 @@
     "corporate_fare",
     "dark_mode",
     "dashboard",
+    "database",
     "delete",
     "deployed_code",
     "description",
@@ -168,6 +169,7 @@
     "subdirectory_arrow_right",
     "support_agent",
     "swap_horiz",
+    "sync",
     "sync_alt",
     "sync_problem",
     "table",
@@ -199,5 +201,5 @@
     "width_full",
     "width_normal"
   ],
-  "sha256": "bcb79a25b113cbba1702f10a4005a1ff645058378f5cef98cc6c98250ea0ae34"
+  "sha256": "4680d0c35f93a90448f9936592b57fc5b657c09584a8cdfbae3d7570215c7403"
 }

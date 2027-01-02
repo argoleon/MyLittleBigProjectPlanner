@@ -28,6 +28,11 @@ export function hasValues(kind: FieldKind): boolean {
   return kind === 'single_select' || kind === 'multi_select' || kind === 'cascading_select';
 }
 
+/** Whether the values of a field of `kind` can come from an external source. */
+export function canBeSourced(kind: FieldKind): boolean {
+  return kind === 'single_select' || kind === 'multi_select';
+}
+
 /** The units of a number field. */
 export const UNITS = ['hours', 'days', 'percent'] as const;
 

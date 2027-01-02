@@ -83,9 +83,11 @@ Lists what the tickets of a project can be: types, statuses, transitions, fields
 | `project` | Key of the project |
 | `type` | Only what applies to this type |
 | `field` | Only this field, with all its values |
+| `value` | With `field`, when it is marked `searchable`: its values that hold this text. Such a field is fed by an external source with a long list, and only shows its first values otherwise |
 
 ```json
 {"project": "PLAT", "type": "story"}
+{"project": "PLAT", "field": "customer", "value": "acme"}
 ```
 
 ### `browse_hierarchy`

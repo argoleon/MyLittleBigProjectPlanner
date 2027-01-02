@@ -98,6 +98,8 @@ pub const EXPORTED: &[Table] = &[
     all("data_import_project"),
     all("erased_member"),
     without("external_ref", &["source_hash"]),
+    without("external_source", &["secret_ciphertext", "secret_nonce"]),
+    all("external_value"),
     all("field_def"),
     all("field_rule"),
     all("forced_overload"),

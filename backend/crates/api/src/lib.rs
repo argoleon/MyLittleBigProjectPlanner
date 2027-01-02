@@ -25,6 +25,7 @@ pub mod day_capacity;
 pub mod epics;
 pub mod etag;
 pub mod events;
+pub mod external_sources;
 pub mod extract;
 pub mod fields;
 pub mod forced_overloads;

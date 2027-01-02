@@ -61,6 +61,7 @@
     { "path": "admin/import", "url": "/admin/import", "as": "admin" },
     { "path": "admin/import/new", "url": "/admin/import/new", "as": "admin", "reflow": true },
     { "path": "admin/import/:id", "url": "/admin/import/{importId}", "as": "admin", "reflow": true },
+    { "path": "admin/sources", "url": "/admin/sources", "as": "admin", "reflow": true },
     { "path": "admin/export", "url": "/admin/export", "as": "admin" },
     { "path": "admin/configurations", "url": "/admin/configurations", "as": "admin" }
   ],

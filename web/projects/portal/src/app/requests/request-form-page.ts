@@ -30,12 +30,13 @@ import {
   getPortalCaptcha,
   listPortalRequestTypes,
   placeApiErrors,
+  searchPortalFieldValues,
   submitAnonymousPortalRequest,
   submitPortalRequest,
   toLocalDate,
   IconPipe,
 } from 'ui';
-import { FieldInput } from 'ui/field-input';
+import { FieldInput, FieldValueSearch } from 'ui/field-input';
 import { RichTextDoc, RichTextEditor } from 'ui/rich-text';
 
 import { CaptchaSolver } from '../anonymous/captcha-solver';
@@ -121,6 +122,10 @@ export class RequestFormPage {
     if (!this.requestTypes.hasValue()) return undefined;
     return this.requestTypes.value().items.find((t) => t.id === this.requestTypeId()) ?? null;
   });
+
+  /** The lists too long for a form are searched in the portal. */
+  protected readonly searchValues: FieldValueSearch = (fieldId, text) =>
+    this.api.invoke(searchPortalFieldValues, { slug: this.slug(), fieldId, search: text || undefined });
 
   protected readonly form = new FormGroup({
     summary: new FormControl('', { nonNullable: true }),

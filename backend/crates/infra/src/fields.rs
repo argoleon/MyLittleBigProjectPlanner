@@ -74,6 +74,8 @@ struct OptionsDoc {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     values: Option<Vec<ValueDoc>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    source_id: Option<Uuid>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     formula: Option<String>,
 }
 
@@ -95,10 +97,13 @@ impl From<&Options> for OptionsDoc {
             max: options.max,
             unit: options.unit.map(|u| u.as_str().to_owned()),
             multiple: options.multiple,
+            // Those of a source stay with it.
             values: options
                 .values
                 .as_ref()
+                .filter(|_| options.source_id.is_none())
                 .map(|values| values.iter().map(ValueDoc::from).collect()),
+            source_id: options.source_id.map(Uuid::from_u128),
             formula: options.formula.as_ref().map(|f| f.trim().to_owned()),
         }
     }
@@ -116,6 +121,7 @@ impl From<OptionsDoc> for Options {
             values: doc
                 .values
                 .map(|values| values.into_iter().map(ListValue::from).collect()),
+            source_id: doc.source_id.map(|id| id.as_u128()),
             formula: doc.formula,
         }
     }
@@ -223,7 +229,8 @@ fn trimmed(labels: &Labels) -> Labels {
         .collect()
 }
 
-/// The fields of `version`, in their order, with their rules.
+/// The fields of `version`, in their order, with their rules; those fed by
+/// a source with the values it gave.
 pub async fn list(conn: &mut PgConnection, version: Uuid) -> Result<Vec<Field>, sqlx::Error> {
     let rows = sqlx::query_as!(
         Row,
@@ -251,7 +258,7 @@ pub async fn list(conn: &mut PgConnection, version: Uuid) -> Result<Vec<Field>, 
     )
     .fetch_all(&mut *conn)
     .await?;
-    Ok(rows
+    let mut fields: Vec<Field> = rows
         .into_iter()
         .map(|row| Field {
             rules: rules
@@ -271,7 +278,9 @@ pub async fn list(conn: &mut PgConnection, version: Uuid) -> Result<Vec<Field>, 
             position: row.position,
             version: row.version,
         })
-        .collect())
+        .collect();
+    crate::external_sources::fill(conn, fields.iter_mut().map(|f| &mut f.options)).await?;
+    Ok(fields)
 }
 
 /// The field `item` of `version`.

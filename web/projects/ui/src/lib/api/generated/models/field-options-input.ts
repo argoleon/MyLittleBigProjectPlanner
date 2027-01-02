@@ -33,6 +33,12 @@ export interface FieldOptionsInput {
    * User: several users.
    */
   multiple?: (boolean | null);
+
+  /**
+   * Single and multi select, instead of `values`: the source that gives
+   * them. Given when the field is added, or never: it stays the same.
+   */
+  sourceId?: (string | null);
   unit?: (FieldUnit | null);
 
   /**

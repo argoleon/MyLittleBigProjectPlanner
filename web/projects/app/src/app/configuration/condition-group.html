@@ -112,16 +112,25 @@
                     </mat-form-field>
                   }
                   @case ('select') {
-                    <mat-form-field appearance="outline" subscriptSizing="dynamic">
-                      <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
-                      <mat-select class="choice" [value]="item.value" (selectionChange)="set(item, { value: $event.value })">
-                        @for (choice of choicesOf(item); track choice.value.id) {
-                          <mat-option [value]="choice.value.id"
-                            >{{ choice.parent ? (choice.parent.labelTranslations | translated) + ' › ' : '' }}{{ choice.value.labelTranslations | translated }}</mat-option
-                          >
-                        }
-                      </mat-select>
-                    </mat-form-field>
+                    @if (fieldOf(item)?.options.sourceId; as sourceId) {
+                      <app-source-values-field
+                        [sourceId]="sourceId"
+                        [label]="'config.workflows.rules.value' | transloco"
+                        [value]="item.value"
+                        (changed)="set(item, { value: $event })"
+                      />
+                    } @else {
+                      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+                        <mat-label>{{ 'config.workflows.rules.value' | transloco }}</mat-label>
+                        <mat-select class="choice" [value]="item.value" (selectionChange)="set(item, { value: $event.value })">
+                          @for (choice of choicesOf(item); track choice.value.id) {
+                            <mat-option [value]="choice.value.id"
+                              >{{ choice.parent ? (choice.parent.labelTranslations | translated) + ' › ' : '' }}{{ choice.value.labelTranslations | translated }}</mat-option
+                            >
+                          }
+                        </mat-select>
+                      </mat-form-field>
+                    }
                   }
                   @case ('member') {
                     <app-candidates-field

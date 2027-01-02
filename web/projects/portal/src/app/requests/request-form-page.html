@@ -115,7 +115,7 @@
           }
           @default {
             @if (formFieldOf(entry); as field) {
-              <ui-field-input class="field" [field]="field" [control]="fieldControl(field)" [hint]="entry.help" />
+              <ui-field-input class="field" [field]="field" [control]="fieldControl(field)" [hint]="entry.help" [search]="searchValues" />
             }
           }
         }

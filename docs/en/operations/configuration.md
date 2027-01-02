@@ -97,11 +97,11 @@ There are two kinds of variables:
 | `SESSION_COOKIE_SECURE` † | `true` | Session cookies over HTTPS only. Turn off only for development over plain HTTP |
 | `SESSION_IDLE_MINUTES` † | `480` (8 h) | A session ends after this many minutes without a request |
 | `SESSION_MAX_AGE_HOURS` † | `72` (3 days) | A session ends this many hours after sign-in at the latest |
-| `DATA_ENCRYPTION_KEY` | (required, secret) | AES-256 key, 32 random bytes in base64, encrypting the two-step verification secrets and the identity providers' client secrets. It also encrypts the tokens of the sources of imports: the `worker` reads it too, and imports wait without it |
+| `DATA_ENCRYPTION_KEY` | (required, secret) | AES-256 key, 32 random bytes in base64, encrypting the two-step verification secrets and the identity providers' client secrets. It also encrypts the tokens of the sources of imports and the authorizations of the external sources of fields: the `worker` reads it too, and both wait without it |
 | `OIDC_ALLOW_HTTP` † | `false` | Accept identity providers over plain HTTP: development and tests only |
 | `OIDC_ALLOW_PRIVATE_ADDRESSES` † | `true` in `single` mode, `false` in `multi` | Accept identity providers on the addresses of a private network. In `multi` mode, turn it on only if you trust the administrators of every organization |
-| `IMPORT_ALLOW_HTTP` † | `false` | `api` and `worker`: accept sources of imports over plain HTTP: development and tests only |
-| `IMPORT_ALLOW_PRIVATE_ADDRESSES` | `false` | `api` and `worker`: accept sources of imports on the addresses of a private network, such as an OpenProject of your own. Jira Cloud does not need it. In `multi` mode, turn it on only if you trust the administrators of every organization |
+| `IMPORT_ALLOW_HTTP` † | `false` | `api` and `worker`: accept sources of imports and external sources of fields over plain HTTP: development and tests only |
+| `IMPORT_ALLOW_PRIVATE_ADDRESSES` | `false` | `api` and `worker`: accept sources of imports and external sources of fields on the addresses of a private network, such as an OpenProject or an ERP of your own. Jira Cloud does not need it. In `multi` mode, turn it on only if you trust the administrators of every organization |
 | `PORTAL_ANONYMOUS_HOURLY_LIMIT` | `5` | Requests without an account on a portal, per hour, per address and per email (1 to 1,000) |
 | `PORTAL_RATE_LIMIT_PER_MINUTE` | `300` | Requests to a portal's API per minute, unless the portal sets its own limit |
 | `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` | `1000` | Requests to all the portals of an organization per minute |

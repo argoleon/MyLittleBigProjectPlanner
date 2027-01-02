@@ -50,6 +50,7 @@ import {
 } from './workflow-dialogs';
 import { chipCategory } from './workflow-layout';
 import { conditionTexts } from './conditions';
+import { SourceNames } from './source-names';
 import { Summary, conditionNames, postFunctionSummaries } from './transition-rules';
 import { UndoStep, WorkflowChange, undoSteps } from './workflow-undo';
 
@@ -76,6 +77,7 @@ export class WorkflowsTab {
   private readonly locale = inject(LocaleService);
   private readonly announcer = inject(LiveAnnouncer);
   private readonly transloco = inject(TranslocoService);
+  private readonly sourceNames = inject(SourceNames);
   protected readonly context = inject(ConfigContext);
 
   protected readonly statusColumns = ['label', 'key', 'category', 'portal', 'actions'];
@@ -151,6 +153,7 @@ export class WorkflowsTab {
       t: (name, params) => this.transloco.translate(name, params),
       label,
       fields: this.fields(),
+      sourceValue: (source, id) => this.sourceNames.nameOf(source, id),
       role: (id) => {
         const role = references?.roles.find((r) => r.id === id);
         return role && label(role.labelTranslations);

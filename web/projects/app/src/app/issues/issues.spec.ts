@@ -94,6 +94,10 @@ const ISSUE: Issue = {
   dueDate: '2026-12-04',
   fields: [
     { fieldId: 'f-app', key: 'application', label: 'Application', kind: 'single_select', value: 'v-dir', display: 'Directory', references: [] },
+    {
+      fieldId: 'f-sites', key: 'sites', label: 'Sites', kind: 'multi_select', value: ['v-1', 'v-2'],
+      display: 'Lyon, Paris', references: [], obsolete: [{ id: 'v-1', label: 'Lyon' }],
+    },
     { fieldId: 'f-points', key: 'points', label: 'Estimate', kind: 'number', value: 8, display: null, references: [] },
     { fieldId: 'f-labels', key: 'labels', label: 'Labels', kind: 'labels', value: ['security', 'directory'], display: null, references: [] },
     { fieldId: 'f-ok', key: 'approved', label: 'Approved', kind: 'checkbox', value: true, display: null, references: [] },
@@ -557,6 +561,7 @@ describe('tickets in the application', () => {
     expect(details[7]).toEqual(['Fix versions', '—']);
     expect(details.slice(8)).toEqual([
       ['Application', 'Directory'],
+      ['Sites', 'Lyon, Paris No longer in the source: Lyon'],
       ['Estimate', '8'],
       ['Labels', 'security, directory'],
       ['Approved', 'Yes'],

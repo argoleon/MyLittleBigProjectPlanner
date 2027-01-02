@@ -97,11 +97,11 @@ Il y a deux sortes de variables :
 | `SESSION_COOKIE_SECURE` † | `true` | Cookies de session en HTTPS seulement. À désactiver uniquement pour le développement en HTTP simple |
 | `SESSION_IDLE_MINUTES` † | `480` (8 h) | Une session se termine après autant de minutes sans requête |
 | `SESSION_MAX_AGE_HOURS` † | `72` (3 jours) | Une session se termine au plus tard autant d’heures après la connexion |
-| `DATA_ENCRYPTION_KEY` | (obligatoire, secret) | Clé AES-256, 32 octets aléatoires en base64, qui chiffre les secrets de la vérification en deux étapes et ceux des fournisseurs d’identité. Elle chiffre aussi les jetons des sources d’imports : le `worker` la lit également, et les imports attendent sans elle |
+| `DATA_ENCRYPTION_KEY` | (obligatoire, secret) | Clé AES-256, 32 octets aléatoires en base64, qui chiffre les secrets de la vérification en deux étapes et ceux des fournisseurs d’identité. Elle chiffre aussi les jetons des sources d’imports et les autorisations des sources externes des champs : le `worker` la lit également, et les deux attendent sans elle |
 | `OIDC_ALLOW_HTTP` † | `false` | Accepter des fournisseurs d’identité en HTTP simple : développement et tests seulement |
 | `OIDC_ALLOW_PRIVATE_ADDRESSES` † | `true` en mode `single`, `false` en `multi` | Accepter des fournisseurs d’identité aux adresses d’un réseau privé. En mode `multi`, ne l’activez que si vous faites confiance aux administrateurs de toutes les organisations |
-| `IMPORT_ALLOW_HTTP` † | `false` | `api` et `worker` : accepter des sources d’imports en HTTP simple : développement et tests seulement |
-| `IMPORT_ALLOW_PRIVATE_ADDRESSES` | `false` | `api` et `worker` : accepter des sources d’imports aux adresses d’un réseau privé, comme un OpenProject installé chez vous. Jira Cloud n’en a pas besoin. En mode `multi`, ne l’activez que si vous faites confiance aux administrateurs de toutes les organisations |
+| `IMPORT_ALLOW_HTTP` † | `false` | `api` et `worker` : accepter des sources d’imports et des sources externes de champs en HTTP simple : développement et tests seulement |
+| `IMPORT_ALLOW_PRIVATE_ADDRESSES` | `false` | `api` et `worker` : accepter des sources d’imports et des sources externes de champs aux adresses d’un réseau privé, comme un OpenProject ou un ERP installé chez vous. Jira Cloud n’en a pas besoin. En mode `multi`, ne l’activez que si vous faites confiance aux administrateurs de toutes les organisations |
 | `PORTAL_ANONYMOUS_HOURLY_LIMIT` | `5` | Demandes sans compte sur un portail, par heure, par adresse et par email (1 à 1 000) |
 | `PORTAL_RATE_LIMIT_PER_MINUTE` | `300` | Requêtes par minute à l’API d’un portail, sauf si le portail fixe sa propre limite |
 | `PORTAL_TENANT_RATE_LIMIT_PER_MINUTE` | `1000` | Requêtes par minute à tous les portails d’une organisation |

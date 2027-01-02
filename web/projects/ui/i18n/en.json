@@ -206,7 +206,8 @@
       "themes": "Themes",
       "quotas": "Quotas",
       "export": "Export",
-      "import": "Import"
+      "import": "Import",
+      "sources": "Sources"
     },
     "auth": {
       "policyTitle": "Authentication policy",
@@ -942,6 +943,12 @@
     "automation": {
       "invalid": "Automations of the draft cannot be published as they are: fix what the Automations tab lists.",
       "limit_reached": "A configuration has at most 50 automations."
+    },
+    "external_source": {
+      "name_taken": "Another source already has this name.",
+      "limit_reached": "The organization has reached the maximum number of sources.",
+      "in_use": "A field takes its values from this source: delete that field first, in the published version and the draft of its configuration.",
+      "unreadable": "The source could not be read."
     }
   },
   "dialog": {
@@ -1722,6 +1729,16 @@
           "false": "no",
           "empty": "nothing"
         }
+      },
+      "source": {
+        "toggle": "Values given by an external source",
+        "toggleHint": "The list follows a CSV file or an address managed by the organization admins. This choice does not change afterwards.",
+        "toggleFixed": "Set when the field was added; this choice does not change.",
+        "label": "Source",
+        "option": "{{ name }} ({{ n }} values)",
+        "hint": "A value gone from the source stays on the tickets that have it, marked obsolete.",
+        "none": "No source: an organization admin adds them in Administration › Sources.",
+        "failed": "The sources could not be loaded."
       }
     },
     "workflows": {
@@ -2355,7 +2372,13 @@
         "days": "d",
         "percent": "%"
       },
-      "issueLinkHint": "A ticket key, such as PLAT-12"
+      "issueLinkHint": "A ticket key, such as PLAT-12",
+      "obsoleteValue": "{{ label }} (obsolete)",
+      "unnamedValue": "Unnamed value",
+      "removeValue": "Remove {{ label }}",
+      "searchValue": "Search for a value…",
+      "noValue": "No value matches.",
+      "searchFailed": "The search failed. Change the text to try again."
     },
     "dialog": {
       "title": "New ticket",
@@ -2394,7 +2417,8 @@
       "created": "Created {{ at }}",
       "remoteChange": "Someone else changed this ticket while your form was open: your input is kept. Reload to see the change.",
       "reload": "Reload",
-      "importedFrom": "Imported from {{ system }}:"
+      "importedFrom": "Imported from {{ system }}:",
+      "obsolete": "No longer in the source: {{ values }}"
     },
     "list": {
       "create": "New ticket",
@@ -5610,6 +5634,96 @@
         "keep": "They are no longer reported, unless they change again at the source.",
         "overwrite": "The changes made here are replaced; the history of the tickets keeps them."
       }
+    }
+  },
+  "sources": {
+    "intro": "The lists kept in other tools (customers, sites, products…) that feed the fields of the configurations. They come from a CSV file, or from an address that answers JSON and is read again regularly.",
+    "add": "Add a source",
+    "edit": "Change the source",
+    "empty": "No source",
+    "emptyHint": "Add a source, then choose it when adding a list field to a configuration.",
+    "caption": "Sources of values of the organization, by name",
+    "columns": {
+      "name": "Source",
+      "values": "Values",
+      "state": "Last reading",
+      "actions": "Actions"
+    },
+    "kinds": {
+      "json": "Address that answers JSON",
+      "csv": "CSV file"
+    },
+    "frequencies": {
+      "hourly": "Every hour",
+      "daily": "Every day",
+      "weekly": "Every week"
+    },
+    "obsolete": "Obsolete: {{ n }}",
+    "skipped": "Lines left out (key or label missing, too long or repeated): {{ n }}",
+    "pending": "Being read…",
+    "waitingFile": "Waiting for its file",
+    "neverRead": "Never read",
+    "syncedAt": "Read on {{ date }}",
+    "failingSince": "Failing since {{ date }}",
+    "syncOf": "Read “{{ name }}” now",
+    "sendFileOf": "Send a file to “{{ name }}”",
+    "editOf": "Change “{{ name }}”",
+    "deleteOf": "Delete “{{ name }}”",
+    "saved": "“{{ name }}” is saved.",
+    "syncAsked": "“{{ name }}” will be read within seconds.",
+    "fileRead": "The file of “{{ name }}” is read: its values are up to date.",
+    "deleted": "“{{ name }}” is deleted.",
+    "delete": {
+      "title": "Delete the source?",
+      "message": "The values of “{{ name }}” are deleted with it. This is not possible while a field uses them.",
+      "confirm": "Delete"
+    },
+    "form": {
+      "name": "Name",
+      "nameHint": "Shown when choosing the source of a field",
+      "kind": "Kind of source",
+      "kindFixed": "Set when the source was added; it does not change.",
+      "url": "Address",
+      "urlHint": "Over HTTPS, read by the server without an account: add an authorization below if it asks for one.",
+      "itemsPath": "Where the list is",
+      "itemsPathHint": "For example data.items; empty if the answer itself is the list.",
+      "chooseFile": "Choose a file",
+      "noFile": "No file chosen",
+      "fileHint": "1 MB at most. The first line names the columns, separated by commas, semicolons or tabs.",
+      "keyField": "Key",
+      "keyFieldHint": "Column or property that identifies a value, even if its label changes",
+      "labelField": "Label",
+      "labelFieldHint": "Column or property shown in the list",
+      "authorization": "Authorization header",
+      "authorizationHint": "Optional, for example “Bearer …”. Stored encrypted, never shown again.",
+      "authorizationKeep": "Leave empty to keep the current one. Required if the site changes.",
+      "forget": "Forget the stored authorization",
+      "frequency": "How often it is read",
+      "save": "Save"
+    },
+    "test": {
+      "title": "Try the source",
+      "action": "Test",
+      "running": "Reading the source…",
+      "count": "Values read: {{ n }}"
+    },
+    "reason": {
+      "unauthorized": "The source refuses access: check the authorization.",
+      "not_found": "Nothing was found at this address.",
+      "address_refused": "This address is not allowed: it must be public, over HTTPS, unless whoever runs this service allows others.",
+      "busy": "The source receives too many requests: try again later.",
+      "unavailable": "The source does not answer: check the address, or try again later.",
+      "unexpected_answer": "The source did not answer JSON, or its answer is too long: check the address.",
+      "secret_unreadable": "The stored authorization can no longer be read: enter it again.",
+      "not_a_list": "No list was found: check where the list is, or the format of the file.",
+      "no_key": "No line has this key: check the name of the column or property.",
+      "no_label": "No line has this label: check the name of the column or property.",
+      "empty": "The source gives no value: the previous ones are kept.",
+      "too_many": "The source gives more than 5,000 values.",
+      "too_many_kept": "Too many obsolete values are kept for the tickets: start a new source.",
+      "too_long": "The file is over 1 MB.",
+      "required": "Choose a file.",
+      "unknown": "The cause is unknown: see the logs of the server."
     }
   }
 }

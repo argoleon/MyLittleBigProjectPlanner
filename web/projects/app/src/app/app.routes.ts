@@ -424,6 +424,11 @@ export const routes: Routes = [
             loadComponent: () => import('./imports/imports-tab').then((m) => m.ImportsTab),
           },
           {
+            path: 'sources',
+            title: 'admin.tabs.sources',
+            loadComponent: () => import('./sources/sources-tab').then((m) => m.SourcesTab),
+          },
+          {
             path: 'export',
             title: 'admin.tabs.export',
             loadComponent: () => import('./admin/export-tab').then((m) => m.ExportTab),

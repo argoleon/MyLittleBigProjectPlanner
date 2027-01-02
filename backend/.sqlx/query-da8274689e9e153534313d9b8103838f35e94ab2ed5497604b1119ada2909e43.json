@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE external_value SET obsolete_at = now(), version = version + 1\n        WHERE source_id = $1 AND obsolete_at IS NULL AND NOT (external_key = ANY($2))\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "da8274689e9e153534313d9b8103838f35e94ab2ed5497604b1119ada2909e43"
+}

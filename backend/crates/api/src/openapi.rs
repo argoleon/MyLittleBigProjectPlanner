@@ -105,6 +105,7 @@ const DOCS_CSP: &str = "default-src 'self'; img-src 'self' data:; style-src 'sel
         (name = crate::api_quota::TAG, description = "Quotas of the tenant: rate limits of the API and storage, for its admins"),
         (name = crate::themes::TAG, description = "Themes of the application shared by the members of the tenant, and its default"),
         (name = crate::tenant_exports::TAG, description = "Exports of the whole tenant, for its admins"),
+        (name = crate::external_sources::TAG, description = "Sources that feed list fields from another system"),
         (name = crate::imports::TAG, description = "Imports of projects from another tool, for the tenant admins"),
         (name = platform::TAG, description = "Platform administration, for the platform super admin"),
         (name = reference_items::TAG, description = "Reference resource showing every API convention; \
@@ -442,6 +443,8 @@ mod tests {
         ("/api/v1/dashboards", PER_USER),
         ("/api/v1/dashboards/share-candidates", PICKER),
         ("/api/v1/exports", PER_USER),
+        ("/api/v1/external-sources", PER_TENANT),
+        ("/api/v1/external-sources/{id}/values", PICKER),
         ("/api/v1/hierarchy", COMPUTED),
         ("/api/v1/import-connections", PER_TENANT),
         (
@@ -468,6 +471,7 @@ mod tests {
         ("/api/v1/nodes/{id}/parents", PER_PARENT),
         ("/api/v1/nodes/{id}/recurring-series", PER_PARENT),
         ("/api/v1/nodes/{id}/versions", PER_PARENT),
+        ("/api/v1/portal/{slug}/fields/{fieldId}/values", PICKER),
         ("/api/v1/portal/{slug}/request-types", PER_PARENT),
         ("/api/v1/portals", PER_TENANT),
         ("/api/v1/portals/{id}/email-templates", PER_PARENT),
@@ -482,6 +486,7 @@ mod tests {
         ("/api/v1/project-configs/{id}/projects", PER_PARENT),
         ("/api/v1/project-configs/{id}/screens", PER_PARENT),
         ("/api/v1/project-configs/{id}/workflows", PER_PARENT),
+        ("/api/v1/projects/{key}/fields/{fieldId}/values", PICKER),
         ("/api/v1/projects/{key}/people", PICKER),
         (
             "/api/v1/recurring-series/{id}/occurrences",
@@ -527,6 +532,10 @@ mod tests {
         (
             "PATCH /api/v1/issues/{idOrKey}/links/{linkId}",
             "a link's lag, its only changeable value, set as a whole",
+        ),
+        (
+            "PUT /api/v1/external-sources/{id}/file",
+            "the values of a CSV source, replaced as a whole by its file",
         ),
         ("DELETE /api/v1/issues/{idOrKey}/watch", TOGGLE),
         ("PUT /api/v1/issues/{idOrKey}/watch", TOGGLE),

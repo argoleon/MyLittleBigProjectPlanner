@@ -1,0 +1,120 @@
+<h2 mat-dialog-title>{{ (source() ? 'sources.edit' : 'sources.add') | transloco }}</h2>
+<form [formGroup]="form" (ngSubmit)="save()" novalidate>
+  <mat-dialog-content class="fields">
+    @if (errorKey(); as key) {
+      <p class="message error" role="alert">{{ key | transloco }}</p>
+    }
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'sources.form.name' | transloco }}</mat-label>
+      <input matInput formControlName="name" autocomplete="off" required />
+      <mat-hint>{{ 'sources.form.nameHint' | transloco }}</mat-hint>
+      <mat-error>{{ fieldError('name') | transloco }}</mat-error>
+    </mat-form-field>
+    <mat-form-field appearance="outline">
+      <mat-label>{{ 'sources.form.kind' | transloco }}</mat-label>
+      <mat-select formControlName="kind">
+        @for (option of kinds; track option) {
+          <mat-option [value]="option">{{ 'sources.kinds.' + option | transloco }}</mat-option>
+        }
+      </mat-select>
+      @if (source()) {
+        <mat-hint>{{ 'sources.form.kindFixed' | transloco }}</mat-hint>
+      }
+    </mat-form-field>
+
+    @if (kind() === 'json') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'sources.form.url' | transloco }}</mat-label>
+        <input matInput formControlName="url" type="url" autocomplete="off" required />
+        <mat-hint>{{ 'sources.form.urlHint' | transloco }}</mat-hint>
+        <mat-error>{{ fieldError('url') | transloco }}</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'sources.form.itemsPath' | transloco }}</mat-label>
+        <input matInput formControlName="itemsPath" autocomplete="off" />
+        <mat-hint>{{ 'sources.form.itemsPathHint' | transloco }}</mat-hint>
+        <mat-error>{{ fieldError('itemsPath') | transloco }}</mat-error>
+      </mat-form-field>
+    } @else {
+      <div class="file-row">
+        <input #picker type="file" class="file" accept=".csv,.txt,text/csv,text/plain" tabindex="-1" aria-hidden="true" (change)="choose(picker)" />
+        <button matButton="outlined" type="button" class="choose-file" (click)="picker.click()">
+          <mat-icon aria-hidden="true">upload_file</mat-icon>
+          {{ 'sources.form.chooseFile' | transloco }}
+        </button>
+        <span class="file-name" role="status">{{ file()?.name ?? ('sources.form.noFile' | transloco) }}</span>
+      </div>
+      <p class="hint">{{ 'sources.form.fileHint' | transloco }}</p>
+    }
+
+    <div class="pair">
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'sources.form.keyField' | transloco }}</mat-label>
+        <input matInput formControlName="keyField" autocomplete="off" required />
+        <mat-hint>{{ 'sources.form.keyFieldHint' | transloco }}</mat-hint>
+        <mat-error>{{ fieldError('keyField') | transloco }}</mat-error>
+      </mat-form-field>
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'sources.form.labelField' | transloco }}</mat-label>
+        <input matInput formControlName="labelField" autocomplete="off" required />
+        <mat-hint>{{ 'sources.form.labelFieldHint' | transloco }}</mat-hint>
+        <mat-error>{{ fieldError('labelField') | transloco }}</mat-error>
+      </mat-form-field>
+    </div>
+
+    @if (kind() === 'json') {
+      <mat-form-field appearance="outline" subscriptSizing="dynamic">
+        <mat-label>{{ 'sources.form.authorization' | transloco }}</mat-label>
+        <input matInput formControlName="authorization" type="password" autocomplete="new-password" />
+        <mat-hint>{{ (source()?.hasAuthorization ? 'sources.form.authorizationKeep' : 'sources.form.authorizationHint') | transloco }}</mat-hint>
+        <mat-error>{{ fieldError('authorization') | transloco }}</mat-error>
+      </mat-form-field>
+      @if (source()?.hasAuthorization) {
+        <mat-slide-toggle formControlName="forget">{{ 'sources.form.forget' | transloco }}</mat-slide-toggle>
+      }
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'sources.form.frequency' | transloco }}</mat-label>
+        <mat-select formControlName="frequency">
+          @for (option of frequencies; track option) {
+            <mat-option [value]="option">{{ 'sources.frequencies.' + option | transloco }}</mat-option>
+          }
+        </mat-select>
+        <mat-error>{{ fieldError('frequency') | transloco }}</mat-error>
+      </mat-form-field>
+    }
+
+    <section class="test" aria-labelledby="source-test-title">
+      <div class="test-heading">
+        <h3 id="source-test-title" class="test-title">{{ 'sources.test.title' | transloco }}</h3>
+        <button matButton="tonal" type="button" class="try" [disabled]="testing() || saving()" (click)="test()">
+          {{ 'sources.test.action' | transloco }}
+        </button>
+      </div>
+      @if (testing()) {
+        <mat-progress-bar mode="indeterminate" [attr.aria-label]="'sources.test.running' | transloco" />
+      }
+      @if (readingError(); as key) {
+        <p class="message error reading" role="alert">{{ key | transloco }}</p>
+      }
+      <div role="status">
+        @if (result(); as read) {
+          <p class="count">{{ 'sources.test.count' | transloco: { n: (read.count | localNumber) } }}</p>
+          @if (read.skipped > 0) {
+            <p class="hint">{{ 'sources.skipped' | transloco: { n: (read.skipped | localNumber) } }}</p>
+          }
+          <ul class="sample">
+            @for (value of read.values; track value.key) {
+              <li>
+                <span class="code">{{ value.key }}</span> {{ value.label }}
+              </li>
+            }
+          </ul>
+        }
+      </div>
+    </section>
+  </mat-dialog-content>
+  <mat-dialog-actions align="end">
+    <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>
+    <button matButton="filled" type="submit" class="save" [disabled]="saving() || testing()">{{ 'sources.form.save' | transloco }}</button>
+  </mat-dialog-actions>
+</form>

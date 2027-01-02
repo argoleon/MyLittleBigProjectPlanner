@@ -199,6 +199,9 @@
                   }
                   @default {
                     {{ textOf(value) }}
+                    @if (obsoleteOf(value); as names) {
+                      <span class="obsolete">{{ 'issue.page.obsolete' | transloco: { values: names } }}</span>
+                    }
                   }
                 }
               </dd>

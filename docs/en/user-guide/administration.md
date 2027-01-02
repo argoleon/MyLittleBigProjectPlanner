@@ -156,6 +156,10 @@ A number, short text, date or checkbox field can be calculated: turn on **Calcul
 
 Before saving, **Try** checks the formula; with the key of a ticket, it also shows the value the ticket would get. A mistake is explained and selected in the formula. The tickets are calculated again in the background once the configuration is published. A field that a formula reads cannot be removed until that formula changes.
 
+#### Values from an external source
+
+The values of a single select or multi-select can come from another tool: turn on **Values given by an external source** when you add the field, then choose the **Source**. Organization admins manage the sources (see [Sources](#sources)). The list then follows its source without a new version of the configuration. This choice does not change afterwards.
+
 ### Workflows
 
 The **Workflows** tab shows, for each workflow, the issue types that follow it, its diagram, and the tables of its statuses and transitions. The diagram and the tables show the same draft: change either one.
@@ -257,6 +261,22 @@ A change is seen the next time a member opens the application. When you delete a
 ## Quotas
 
 The **Quotas** tab shows the limits in force: API requests per minute (for all the organization's tokens and applications together, for each token or application, for each person in the web interface, and for requests without sign-in) and the attachment storage used. Beyond a limit, requests are refused for a moment. The platform administrator sets the quotas: ask them to change one.
+
+## Sources
+
+The **Sources** tab holds the lists kept in other tools, such as customers, sites or products, that feed the fields of the project configurations. Only organization admins see it.
+
+1. Select **Add a source** and choose its **Kind of source**: an **Address that answers JSON**, or a **CSV file**.
+2. For an address, enter it, then **Where the list is** in the answer: `data.items` for `{"data": {"items": […]}}`, nothing if the answer itself is the list. If it asks for an authorization, enter the whole **Authorization header**, such as `Bearer …`. For a file, choose it: its first line names the columns.
+3. Name the **Key**, the column or property that identifies a value for good, and the **Label**, the one people see.
+4. Select **Test**: the first values show, or why the source cannot be read.
+5. Choose how often an address is read, then select **Save**.
+
+- A new label renames the value everywhere. A value gone from the source is no longer offered; the tickets that have it keep it, marked **obsolete**. This relies on the key: choose a code, not a name that may change.
+- The list shows when each source was last read, and the lines left out. You can read an address at once, or send a new file, from its line.
+- When a source cannot be read, its last values stay and the organization admins receive one email. The tab says why and since when; an address is tried again within the hour.
+- A source that gives no value at all is taken for a failure: nothing becomes obsolete by accident.
+- A source cannot be deleted while a field uses it, in the published version or the draft of a configuration.
 
 ## Import
 

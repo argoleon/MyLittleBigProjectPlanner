@@ -91,7 +91,7 @@ impl SourceError {
     }
 }
 
-pub(super) fn source_error(err: HttpError) -> SourceError {
+pub(crate) fn source_error(err: HttpError) -> SourceError {
     match err {
         HttpError::Status {
             status: 401 | 403, ..

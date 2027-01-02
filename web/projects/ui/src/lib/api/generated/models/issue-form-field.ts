@@ -30,6 +30,13 @@ export interface IssueFormField {
   multiple?: (boolean | null);
 
   /**
+   * `values` only holds the first ones, and those the ticket holds: the
+   * others are found by searching (`searchFieldValues`; on a portal,
+   * `searchPortalFieldValues`).
+   */
+  searchable?: (boolean | null);
+
+  /**
    * `hours`, `days` or `percent`.
    */
   unit?: (string | null);

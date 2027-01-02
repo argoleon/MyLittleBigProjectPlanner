@@ -206,7 +206,8 @@
       "themes": "Thèmes",
       "quotas": "Quotas",
       "export": "Export",
-      "import": "Import"
+      "import": "Import",
+      "sources": "Sources"
     },
     "auth": {
       "policyTitle": "Politique d’authentification",
@@ -942,6 +943,12 @@
     "automation": {
       "invalid": "Les automatisations du brouillon ne peuvent pas être publiées en l’état : corrigez ce que signale l’onglet Automatisations.",
       "limit_reached": "Une configuration a au plus 50 automatisations."
+    },
+    "external_source": {
+      "name_taken": "Une autre source porte déjà ce nom.",
+      "limit_reached": "L’organisation a atteint le nombre maximal de sources.",
+      "in_use": "Un champ prend ses valeurs dans cette source : supprimez d’abord ce champ, dans la version publiée et dans le brouillon de sa configuration.",
+      "unreadable": "La source n’a pas pu être lue."
     }
   },
   "dialog": {
@@ -1722,6 +1729,16 @@
           "false": "faux",
           "empty": "vide"
         }
+      },
+      "source": {
+        "toggle": "Valeurs données par une source externe",
+        "toggleHint": "La liste suit un fichier CSV ou une adresse gérés par les administrateurs de l’organisation. Ce choix ne change plus ensuite.",
+        "toggleFixed": "Fixé à l’ajout du champ ; ce choix ne change pas.",
+        "label": "Source",
+        "option": "{{ name }} ({{ n }} valeurs)",
+        "hint": "Une valeur disparue de la source reste sur les tickets qui l’ont, marquée obsolète.",
+        "none": "Aucune source : un administrateur de l’organisation en ajoute dans Administration › Sources.",
+        "failed": "Les sources n’ont pas pu être chargées."
       }
     },
     "workflows": {
@@ -2355,7 +2372,13 @@
         "days": "j",
         "percent": "%"
       },
-      "issueLinkHint": "La clé d’un ticket, par exemple PLAT-12"
+      "issueLinkHint": "La clé d’un ticket, par exemple PLAT-12",
+      "obsoleteValue": "{{ label }} (obsolète)",
+      "unnamedValue": "Valeur sans nom",
+      "removeValue": "Retirer {{ label }}",
+      "searchValue": "Rechercher une valeur…",
+      "noValue": "Aucune valeur ne correspond.",
+      "searchFailed": "La recherche a échoué. Modifiez le texte pour réessayer."
     },
     "dialog": {
       "title": "Nouveau ticket",
@@ -2394,7 +2417,8 @@
       "created": "Créé le {{ at }}",
       "remoteChange": "Quelqu’un d’autre a modifié ce ticket pendant que votre formulaire était ouvert : votre saisie est conservée. Rechargez pour voir la modification.",
       "reload": "Recharger",
-      "importedFrom": "Importé de {{ system }} :"
+      "importedFrom": "Importé de {{ system }} :",
+      "obsolete": "N’est plus dans la source : {{ values }}"
     },
     "list": {
       "create": "Nouveau ticket",
@@ -5610,6 +5634,96 @@
         "keep": "Ils ne seront plus signalés, sauf s’ils changent encore à la source.",
         "overwrite": "Les modifications faites ici sont remplacées ; l’historique des tickets les garde."
       }
+    }
+  },
+  "sources": {
+    "intro": "Les listes tenues dans d’autres outils (clients, sites, produits…) qui alimentent les champs des configurations. Elles viennent d’un fichier CSV ou d’une adresse qui répond en JSON, relue régulièrement.",
+    "add": "Ajouter une source",
+    "edit": "Modifier la source",
+    "empty": "Aucune source",
+    "emptyHint": "Ajoutez une source, puis choisissez-la en ajoutant un champ de type liste à une configuration.",
+    "caption": "Sources de valeurs de l’organisation, par nom",
+    "columns": {
+      "name": "Source",
+      "values": "Valeurs",
+      "state": "Dernière lecture",
+      "actions": "Actions"
+    },
+    "kinds": {
+      "json": "Adresse qui répond en JSON",
+      "csv": "Fichier CSV"
+    },
+    "frequencies": {
+      "hourly": "Toutes les heures",
+      "daily": "Tous les jours",
+      "weekly": "Toutes les semaines"
+    },
+    "obsolete": "Obsolètes : {{ n }}",
+    "skipped": "Lignes ignorées (clé ou libellé manquant, trop long ou en double) : {{ n }}",
+    "pending": "Lecture en cours…",
+    "waitingFile": "En attente de son fichier",
+    "neverRead": "Jamais lue",
+    "syncedAt": "Lue le {{ date }}",
+    "failingSince": "En échec depuis le {{ date }}",
+    "syncOf": "Lire « {{ name }} » maintenant",
+    "sendFileOf": "Envoyer un fichier à « {{ name }} »",
+    "editOf": "Modifier « {{ name }} »",
+    "deleteOf": "Supprimer « {{ name }} »",
+    "saved": "« {{ name }} » est enregistrée.",
+    "syncAsked": "« {{ name }} » va être lue dans quelques secondes.",
+    "fileRead": "Le fichier de « {{ name }} » est lu : ses valeurs sont à jour.",
+    "deleted": "« {{ name }} » est supprimée.",
+    "delete": {
+      "title": "Supprimer la source ?",
+      "message": "Les valeurs de « {{ name }} » sont supprimées avec elle. C’est impossible tant qu’un champ les utilise.",
+      "confirm": "Supprimer"
+    },
+    "form": {
+      "name": "Nom",
+      "nameHint": "Affiché quand on choisit la source d’un champ",
+      "kind": "Type de source",
+      "kindFixed": "Fixé à l’ajout de la source ; il ne change pas.",
+      "url": "Adresse",
+      "urlHint": "En HTTPS, lue par le serveur sans compte : ajoutez une autorisation plus bas si elle en demande une.",
+      "itemsPath": "Emplacement de la liste",
+      "itemsPathHint": "Par exemple data.items ; vide si la réponse est elle-même la liste.",
+      "chooseFile": "Choisir un fichier",
+      "noFile": "Aucun fichier choisi",
+      "fileHint": "1 Mo au plus. La première ligne nomme les colonnes, séparées par des virgules, des points-virgules ou des tabulations.",
+      "keyField": "Clé",
+      "keyFieldHint": "Colonne ou propriété qui identifie une valeur, même si son libellé change",
+      "labelField": "Libellé",
+      "labelFieldHint": "Colonne ou propriété affichée dans la liste",
+      "authorization": "En-tête Authorization",
+      "authorizationHint": "Facultatif, par exemple « Bearer … ». Stocké chiffré, jamais réaffiché.",
+      "authorizationKeep": "Laissez vide pour garder l’actuel. Obligatoire si le site change.",
+      "forget": "Oublier l’autorisation stockée",
+      "frequency": "Fréquence de lecture",
+      "save": "Enregistrer"
+    },
+    "test": {
+      "title": "Essai de la source",
+      "action": "Tester",
+      "running": "Lecture de la source…",
+      "count": "Valeurs lues : {{ n }}"
+    },
+    "reason": {
+      "unauthorized": "La source refuse l’accès : vérifiez l’autorisation.",
+      "not_found": "Rien n’a été trouvé à cette adresse.",
+      "address_refused": "Cette adresse n’est pas autorisée : elle doit être publique, en HTTPS, sauf si l’exploitant du service en autorise d’autres.",
+      "busy": "La source reçoit trop de requêtes : réessayez plus tard.",
+      "unavailable": "La source ne répond pas : vérifiez l’adresse, ou réessayez plus tard.",
+      "unexpected_answer": "La source n’a pas répondu en JSON, ou sa réponse est trop longue : vérifiez l’adresse.",
+      "secret_unreadable": "L’autorisation stockée n’est plus lisible : saisissez-la à nouveau.",
+      "not_a_list": "Aucune liste n’a été trouvée : vérifiez l’emplacement de la liste, ou le format du fichier.",
+      "no_key": "Aucune ligne n’a cette clé : vérifiez le nom de la colonne ou de la propriété.",
+      "no_label": "Aucune ligne n’a ce libellé : vérifiez le nom de la colonne ou de la propriété.",
+      "empty": "La source ne donne aucune valeur : les précédentes sont gardées.",
+      "too_many": "La source donne plus de 5 000 valeurs.",
+      "too_many_kept": "Trop de valeurs obsolètes sont gardées pour les tickets : commencez une nouvelle source.",
+      "too_long": "Le fichier dépasse 1 Mo.",
+      "required": "Choisissez un fichier.",
+      "unknown": "La cause est inconnue : consultez les journaux du serveur."
     }
   }
 }

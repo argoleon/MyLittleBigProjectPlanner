@@ -342,6 +342,11 @@ export interface Words {
   readonly fields: readonly ConfigField[];
   /** The label of a role; undefined: deleted. */
   readonly role: (id: string) => string | undefined;
+  /**
+   * The name of a value of an external source: null while it is read, empty
+   * once it is gone for good.
+   */
+  readonly sourceValue?: (sourceId: string, id: string) => string | null;
 }
 
 const SUMMARY = 'config.workflows.rules.advanced.summary.';
@@ -404,6 +409,8 @@ function valueText(test: TestDraft, field: ConfigField | undefined, input: Condi
     case 'group':
       return (test.value as NamedRef | null)?.name ?? '';
     case 'select': {
+      const source = field?.options.sourceId;
+      if (source) return words.sourceValue?.(source, String(test.value)) ?? '…';
       const choice = listChoices(field).find((c) => c.value.id === test.value);
       return choice ? words.label(choice.value.labelTranslations) : '';
     }

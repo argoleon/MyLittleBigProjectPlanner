@@ -36,6 +36,7 @@ use crate::configs;
 use crate::dashboards;
 use crate::day_capacity;
 use crate::events;
+use crate::external_sources;
 use crate::forced_overloads;
 use crate::formulas;
 use crate::gantt;
@@ -446,6 +447,7 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
             request_types::set_status_labels
         ))
         .routes(routes!(request_types::portal_list))
+        .routes(routes!(request_types::portal_field_values))
         .routes(routes!(portal_requests::list, portal_requests::submit))
         .routes(routes!(portal_requests::read))
         .routes(routes!(portal_requests::comment))
@@ -468,6 +470,7 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(query_assist::suggestions))
         .routes(routes!(query_assist::parse))
         .routes(routes!(issues::people))
+        .routes(routes!(issues::field_source_values))
         .routes(routes!(migrations::plan_of))
         .routes(routes!(migrations::start))
         .routes(routes!(migrations::progress))
@@ -549,6 +552,16 @@ fn security_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
     .routes(routes!(tenant_exports::list, tenant_exports::create))
     .routes(routes!(tenant_exports::read))
     .routes(routes!(tenant_exports::download))
+    .routes(routes!(external_sources::list, external_sources::create))
+    .routes(routes!(external_sources::test))
+    .routes(routes!(
+        external_sources::read,
+        external_sources::update,
+        external_sources::delete
+    ))
+    .routes(routes!(external_sources::send_file))
+    .routes(routes!(external_sources::sync))
+    .routes(routes!(external_sources::values))
     .routes(routes!(imports::list_connections, imports::create_connection))
     .routes(routes!(
         imports::read_connection,

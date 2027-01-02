@@ -97,6 +97,23 @@ fn importer(
     )))
 }
 
+/// What reads the sources of list fields; none without the key of their
+/// secrets.
+fn source_reader(
+    config: &WorkerConfig,
+    pool: &infra::sqlx::PgPool,
+) -> Result<Option<worker::external_sources::SourceReader>, Box<dyn std::error::Error>> {
+    let Some(data_key) = &config.data_key else {
+        return Ok(None);
+    };
+    Ok(Some(worker::external_sources::SourceReader::new(
+        pool.clone(),
+        infra::crypto::SecretCipher::new(data_key)?,
+        infra::http_client::HttpClient::new(config.imports.outbound())?,
+        config.public_url.clone(),
+    )))
+}
+
 async fn run(config: WorkerConfig) -> ExitCode {
     // First: a SIGTERM while the worker starts is kept, not fatal.
     let shutdown = infra::shutdown::listen();
@@ -197,6 +214,20 @@ async fn run(config: WorkerConfig) -> ExitCode {
             ));
         }
         Ok(None) => tracing::warn!("DATA_ENCRYPTION_KEY is not set: imports from other tools will wait"),
+        Err(err) => {
+            eprintln!("worker: {err}");
+            return ExitCode::FAILURE;
+        }
+    }
+    match source_reader(&config, &pool) {
+        Ok(Some(reader)) => {
+            tokio::spawn(worker::external_sources::run_sources(
+                reader,
+                token.clone(),
+                worker::external_sources::SOURCES_EVERY,
+            ));
+        }
+        Ok(None) => tracing::warn!("DATA_ENCRYPTION_KEY is not set: sources of list fields will wait"),
         Err(err) => {
             eprintln!("worker: {err}");
             return ExitCode::FAILURE;

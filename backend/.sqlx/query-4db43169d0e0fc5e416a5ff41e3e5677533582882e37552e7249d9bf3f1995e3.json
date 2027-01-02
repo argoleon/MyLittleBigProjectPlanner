@@ -1,0 +1,229 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT s.id, s.name, s.kind, s.url, s.items_path, s.key_field, s.label_field,\n               s.secret_ciphertext, s.secret_nonce, s.frequency,\n               coalesce(s.next_sync_at <= now(), false) AS \"pending!\", s.synced_at, s.failure, s.failing_since,\n               s.skipped_count, v.active AS \"value_count!\", v.obsolete AS \"obsolete_count!\",\n               s.created_at, s.version\n        FROM external_source s\n        CROSS JOIN LATERAL (\n            SELECT count(*) FILTER (WHERE obsolete_at IS NULL) AS active,\n                   count(*) FILTER (WHERE obsolete_at IS NOT NULL) AS obsolete\n            FROM external_value WHERE source_id = s.id\n        ) v\n        WHERE $1::uuid IS NULL OR s.id = $1\n        ORDER BY lower(s.name), s.id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "kind",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "url",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "url"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "items_path",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "items_path"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "key_field",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "key_field"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "label_field",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "label_field"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "secret_ciphertext",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "secret_ciphertext"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "secret_nonce",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "secret_nonce"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "frequency",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "frequency"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "pending!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "synced_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "synced_at"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "failure",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "failure"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "failing_since",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "failing_since"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "skipped_count",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "skipped_count"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "value_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 16,
+        "name": "obsolete_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 17,
+        "name": "created_at",
+        "type_info": "Timestamptz",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 18,
+        "name": "version",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "external_source",
+            "name": "version"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      null,
+      true,
+      true,
+      true,
+      false,
+      null,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "4db43169d0e0fc5e416a5ff41e3e5677533582882e37552e7249d9bf3f1995e3"
+}
