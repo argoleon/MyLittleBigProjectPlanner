@@ -1,0 +1,126 @@
+<p class="intro">{{ 'config.automations.intro' | transloco }}</p>
+@if (notice(); as notice) {
+  <p class="message" [class.info]="notice.ok" [class.error]="!notice.ok" [attr.role]="notice.ok ? 'status' : 'alert'">
+    {{ notice.key | transloco: notice.params }}
+  </p>
+}
+@if (rules.isLoading() && !rules.hasValue()) {
+  <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+} @else if (rules.error()) {
+  <ui-error-state [error]="rules.error()" [headingLevel]="2" (retry)="rules.reload()" />
+} @else if (words(); as words) {
+  <div class="toolbar">
+    <button matButton="filled" type="button" class="create" [disabled]="items().length >= maxRules" (click)="edit(null)">
+      <mat-icon aria-hidden="true">add</mat-icon>
+      {{ 'config.automations.create' | transloco }}
+    </button>
+    @if (items().length >= maxRules) {
+      <p class="full">{{ 'errors.automation.limit_reached' | transloco }}</p>
+    }
+  </div>
+  @if (items().length === 0) {
+    <ui-empty-state
+      icon="bolt"
+      [title]="'config.automations.empty.title' | transloco"
+      [message]="'config.automations.empty.message' | transloco"
+    />
+  } @else {
+    <div class="table-card">
+      <table mat-table [dataSource]="items()" class="table">
+        <caption class="cdk-visually-hidden">{{ 'config.automations.caption' | transloco }}</caption>
+        <ng-container matColumnDef="name">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.columns.name' | transloco }}</th>
+          <td mat-cell *matCellDef="let rule" class="name">
+            {{ rule.name }}
+            @if (rule.problems.length > 0) {
+              <p class="problem">
+                <mat-icon aria-hidden="true">error</mat-icon>
+                {{ 'config.automations.broken' | transloco }}
+              </p>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="trigger">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.when' | transloco }}</th>
+          <td mat-cell *matCellDef="let rule" class="trigger">
+            {{ triggerOf(rule, words) }}
+            @if (rule.condition) {
+              <p class="condition">{{ 'config.automations.onlyIf' | transloco }} <code>{{ rule.condition }}</code></p>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="actions">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.then' | transloco }}</th>
+          <td mat-cell *matCellDef="let rule">
+            <ol class="does">
+              @for (action of actionsOf(rule, words); track $index) {
+                <li>{{ action }}</li>
+              }
+            </ol>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="lastRun">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.columns.lastRun' | transloco }}</th>
+          <td mat-cell *matCellDef="let rule" class="last-run">
+            @if (rule.lastRun; as last) {
+              <span [class.bad]="last.status !== 'done'">{{ 'config.automations.statuses.' + last.status | transloco }}</span>
+              <span class="when">{{ last.at | instant }}</span>
+            } @else {
+              <span class="when">{{ 'config.automations.neverRun' | transloco }}</span>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="enabled">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.columns.enabled' | transloco }}</th>
+          <td mat-cell *matCellDef="let rule">
+            <mat-slide-toggle
+              class="switch"
+              [checked]="rule.enabled"
+              [disabled]="switching() === rule.id"
+              disabledInteractive
+              (change)="switch(rule, $event)"
+              [aria-label]="'config.automations.enabledOf' | transloco: { name: rule.name }"
+            />
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="buttons">
+          <th mat-header-cell *matHeaderCellDef scope="col">
+            <span class="cdk-visually-hidden">{{ 'config.automations.columns.buttons' | transloco }}</span>
+          </th>
+          <td mat-cell *matCellDef="let rule" class="buttons">
+            <button
+              matIconButton
+              type="button"
+              class="test"
+              (click)="test(rule)"
+              [attr.aria-label]="'config.automations.testOf' | transloco: { name: rule.name }"
+            >
+              <mat-icon aria-hidden="true">science</mat-icon>
+            </button>
+            <button
+              matIconButton
+              type="button"
+              class="edit"
+              (click)="edit(rule)"
+              [attr.aria-label]="'config.automations.editOf' | transloco: { name: rule.name }"
+            >
+              <mat-icon aria-hidden="true">edit</mat-icon>
+            </button>
+            <button
+              matIconButton
+              type="button"
+              class="delete"
+              (click)="remove(rule)"
+              [attr.aria-label]="'config.automations.deleteOf' | transloco: { name: rule.name }"
+            >
+              <mat-icon aria-hidden="true">delete</mat-icon>
+            </button>
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let rule; columns: columns"></tr>
+      </table>
+    </div>
+  }
+  <app-automation-log [configId]="configId()!" [rules]="items()" [words]="words" />
+}

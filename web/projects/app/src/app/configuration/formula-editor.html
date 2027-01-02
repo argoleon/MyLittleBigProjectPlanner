@@ -1,0 +1,43 @@
+<app-query-editor
+  [value]="control().value"
+  (valueChange)="changed($event)"
+  [source]="suggest"
+  [invalid]="message() !== null || errorKey() !== null"
+  [describedBy]="message() || errorKey() ? 'formula-error' : null"
+  label="config.fields.formula.label"
+  hint="config.fields.formula.hint"
+  (submitted)="run()"
+/>
+<div id="formula-error" class="error" role="alert">
+  @if (message(); as message) {
+    <p>{{ message.key | transloco }} {{ 'config.fields.formula.at' | transloco: { position: message.position } }}</p>
+  } @else if (errorKey(); as key) {
+    <p>{{ key | transloco }}</p>
+  }
+</div>
+<div class="trial">
+  <mat-form-field appearance="outline" subscriptSizing="dynamic">
+    <mat-label>{{ 'config.fields.formula.ticket' | transloco }}</mat-label>
+    <input matInput class="ticket" [formControl]="issue" autocomplete="off" (keydown.enter)="$event.preventDefault(); run()" />
+    @if (issue.getError('api'); as key) {
+      <mat-error>{{ key | transloco }}</mat-error>
+    } @else {
+      <mat-hint>{{ 'config.fields.formula.ticketHint' | transloco }}</mat-hint>
+    }
+  </mat-form-field>
+  <button matButton="tonal" type="button" class="try" [disabled]="running()" (click)="run()">
+    {{ 'config.fields.formula.try' | transloco }}
+  </button>
+</div>
+<div class="result" role="status">
+  @if (result(); as result) {
+    @if (result.issueKey; as ticket) {
+      <p>
+        {{ 'config.fields.formula.result' | transloco: { ticket } }}
+        <strong class="value"><app-calculated-value [kind]="request().kind" [value]="result.value" /></strong>
+      </p>
+    } @else {
+      <p>{{ 'config.fields.formula.valid' | transloco }}</p>
+    }
+  }
+</div>

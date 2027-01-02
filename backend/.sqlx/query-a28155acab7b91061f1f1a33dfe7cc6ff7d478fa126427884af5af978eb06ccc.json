@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT count(*) AS \"runs!\" FROM automation_run\n        WHERE tenant_id = app_current_tenant() AND created_at > now() - interval '1 hour'\n          AND status IN ('done', 'failed')\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "runs!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "a28155acab7b91061f1f1a33dfe7cc6ff7d478fa126427884af5af978eb06ccc"
+}

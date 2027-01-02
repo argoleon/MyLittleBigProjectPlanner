@@ -42,6 +42,9 @@
             @if (item.options.unit) {
               <span class="secondary">{{ 'config.fields.units.' + item.options.unit | transloco }}</span>
             }
+            @if (item.options.formula) {
+              <span class="secondary">{{ 'config.fields.formula.badge' | transloco }}</span>
+            }
           </td>
         </ng-container>
         <ng-container matColumnDef="types">
@@ -88,6 +91,7 @@
         <app-field-editor
           [configId]="configId"
           [field]="editing.field"
+          [fields]="items()"
           [types]="types()"
           [workflows]="workflows()"
           (saved)="saved($event)"

@@ -132,6 +132,8 @@ pub(crate) fn screen_fields_of(
         Step::Status(transition.to_status_id.as_u128()),
         &held,
     );
+    // Nothing to enter there.
+    fields.retain(|f| !f.is_calculated());
     for field in &mut fields {
         if transition.rules.validators.contains(&field.field_id().as_u128()) {
             field.require();

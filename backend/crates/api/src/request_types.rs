@@ -437,6 +437,7 @@ impl Config {
                 id: f.item_id.as_u128(),
                 kind: f.kind,
                 is_system: f.is_system,
+                is_calculated: f.options.is_calculated(),
                 rules: Rules {
                     all_types: f.all_types,
                     issue_types: types,

@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO automation_off (tenant_id, config_id, item_id)\n        SELECT tenant_id, $2, item_id FROM automation_off WHERE config_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8c512dd78eabd4cca395f1e8f7cfdd463b024d8803846c9885503ca868969aa9"
+}

@@ -1014,7 +1014,7 @@ impl Plan<'_> {
         if converted.is_empty() {
             return None;
         }
-        if fields::validate_value(target.kind, target.options, &converted, None).is_err() {
+        if fields::validate_entry(target.kind, target.options, &converted, None).is_err() {
             findings.push(Finding::new(Loss::ValueInvalid, name));
             return None;
         }

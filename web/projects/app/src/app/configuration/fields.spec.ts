@@ -25,9 +25,11 @@ import {
 import { axeViolations, provideI18nTesting } from 'ui/testing';
 
 import { ConfigPage } from './config-page';
+import { clearChoices, setChoices, watchedChoices } from './automations';
 import { moveValue, removeValue, valuesForm, valuesInput } from './field-values';
 import { cycled, languagesOf, modeOf, nextMode, rulesFor, rulesGrids, typesOf, withMode } from './fields';
 import { FieldsTab } from './fields-tab';
+import { FUNCTIONS, formulaMessage, isCalculated, suggestFormula } from './formulas';
 
 const CONFIG: ProjectConfig = {
   id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7a02',
@@ -208,6 +210,68 @@ describe('the rules of a field', () => {
     expect(typesOf(REMAINING, TYPES)).toBeNull();
     expect(languagesOf(APPLICATION)).toEqual(['FR', 'EN']);
     expect(languagesOf(ORIGIN)).toEqual(['FR']);
+  });
+});
+
+/** Calculated, and read by nobody yet. */
+const GAP: ConfigField = {
+  ...POINTS,
+  id: 'f5',
+  key: 'gap',
+  label: 'Length',
+  labelTranslations: { fr: 'Durée', en: 'Length' },
+  options: { decimals: 0, formula: 'due - start' },
+  isSystem: false,
+  rules: [],
+};
+
+describe('the formula of a calculated field', () => {
+  const words = { label: (f: ConfigField) => f.labelTranslations['en'] ?? f.key, t: (name: string) => name };
+  const suggest = (formula: string, caret = formula.length) => suggestFormula(formula, caret, [APPLICATION, GAP], words);
+  const texts = (formula: string, caret?: number) => suggest(formula, caret).suggestions.map((s) => s.text);
+
+  it('completes the fields by identifier or label, then the functions and words', () => {
+    expect(texts('')).toEqual(['summary', 'priority', 'start', 'due', 'application', 'gap', ...FUNCTIONS.slice(0, 6).map((f) => `${f}()`)]);
+    expect(texts('1 + le')).toEqual(['gap', 'length()', 'left()']);
+    expect(texts('ga')).toEqual(['gap']);
+    expect(texts('emp')).toEqual(['empty']);
+    expect(suggest('due - sta * 2', 9)).toMatchObject({ from: 6, to: 9, suggestions: [{ text: 'start', kind: 'field' }] });
+  });
+
+  it('puts the cursor between the parentheses of a function, and adds none twice', () => {
+    expect(suggest('rou').suggestions).toEqual([expect.objectContaining({ text: 'round()', caret: 6, kind: 'function' })]);
+    expect(texts('rou(gap)', 3)).toEqual(['round']);
+  });
+
+  it('suggests nothing inside a text nor a number', () => {
+    expect(texts('"ga')).toEqual([]);
+    expect(texts("'it\\'s ga")).toEqual([]);
+    expect(texts('12')).toEqual([]);
+    expect(texts('"a" & ga')).toEqual(['gap']);
+  });
+
+  it('places a problem where the field counts it, whatever the characters', () => {
+    expect(formulaMessage('"😀" & nope', { code: 'unknown_field', position: 6, length: 4 })).toEqual({
+      key: 'errors.field.unknown_field',
+      position: 7,
+      start: 7,
+      end: 11,
+    });
+  });
+
+  it('leaves a calculated field out of what rules watch, set and clear', () => {
+    expect([isCalculated(GAP), isCalculated(POINTS)]).toEqual([true, false]);
+    for (const choices of [watchedChoices([POINTS, GAP]), setChoices([POINTS, GAP], null), clearChoices([POINTS, GAP])]) {
+      const ids = choices.map((c) => c.id).join(' ');
+      expect(ids).toContain('f2');
+      expect(ids).not.toContain('f5');
+    }
+  });
+
+  it('is never required', () => {
+    const hidden = cycled([], 't2', null, false);
+    expect(hidden).toEqual([{ issueTypeId: 't2', statusId: null, mode: 'hidden' }]);
+    expect(cycled(hidden, 't2', null, false)).toEqual([]);
   });
 });
 
@@ -450,5 +514,86 @@ describe('FieldsTab', () => {
     await reply((url) => url === `/api/v1/project-configs/${CONFIG.id}`, CONFIG);
     expect(text(tab().querySelector('[role="status"]'))).toBe('Field “Ticket d’origine” removed from the draft.');
     expect(tab().querySelector('app-field-editor')).toBeNull();
+  });
+
+  const isPreview = (url: string) => url.endsWith('/formula-preview');
+  const isSave = (id: string) => (url: string, method: string) => url.endsWith(`/fields/${id}`) && method === 'PUT';
+  const TOGGLE = 'mat-slide-toggle[formcontrolname="calculated"]';
+
+  it('adds a calculated field, its formula tried on a ticket first', async () => {
+    const { tab, panel, text, click, fill, cell, reply, option } = await openFields();
+    await click(tab().querySelector('button.add'));
+    await fill(panel().querySelector('ui-translatable-input input[lang="fr"]'), 'Durée');
+    await fill(panel().querySelector('ui-translatable-input input[lang="en"]'), 'Length');
+    await fill(panel().querySelector('input[formcontrolname="key"]'), 'gap');
+    await click(panel().querySelectorAll('mat-select .mat-mdc-select-trigger')[0]);
+    await click(option('User'));
+    expect(panel().querySelector(TOGGLE)).toBeNull();
+    await click(panel().querySelectorAll('mat-select .mat-mdc-select-trigger')[0]);
+    await click(option('Number'));
+    await click(panel().querySelector(`${TOGGLE} button`));
+    // Nothing to enter, so nothing to bound.
+    expect(panel().querySelector('input[formcontrolname="min"]')).toBeNull();
+    await fill(panel().querySelector('app-formula-editor textarea'), 'due - start');
+    await fill(panel().querySelector('app-formula-editor input.ticket'), 'plat-12');
+    await click(panel().querySelector('button.try'));
+    const tried = await reply(isPreview, { issueKey: 'PLAT-12', value: 1234 });
+    expect(tried.request.body).toEqual({
+      key: 'gap',
+      kind: 'number',
+      options: { formula: 'due - start', decimals: 0 },
+      issue: 'PLAT-12',
+    });
+    expect(text(panel().querySelector('app-formula-editor .result'))).toBe('On PLAT-12: 1,234');
+    expect(await axeViolations(panel())).toEqual([]);
+    // Another formula: the answer was for the one before.
+    await fill(panel().querySelector('app-formula-editor textarea'), 'due - start + 1');
+    expect(text(panel().querySelector('app-formula-editor .result'))).toBe('');
+
+    await click(panel().querySelector('mat-slide-toggle[formcontrolname="allTypes"] button'));
+    await click(cell('Bug, Creation: Visible'));
+    expect(cell('Bug, Creation: Hidden')).not.toBeNull();
+    await click(panel().querySelector('button.save'));
+    const saved = await reply((url, method) => url.endsWith('/fields') && method === 'POST', GAP, 201);
+    expect(saved.request.body).toMatchObject({
+      key: 'gap',
+      options: { formula: 'due - start + 1', decimals: 0 },
+      rules: [{ issueTypeId: 't4', statusId: null, mode: 'hidden' }],
+    });
+  });
+
+  it('says why a formula is refused and selects the part concerned', async () => {
+    const { tab, panel, text, click, fill, reply } = await openFields([POINTS, GAP]);
+    expect(text(tab().querySelectorAll('tr[mat-row] .mat-column-kind')[1])).toBe('Number Calculated');
+    await click(tab().querySelectorAll('button.edit')[1]);
+    const textarea = () => panel().querySelector('app-formula-editor textarea') as HTMLTextAreaElement;
+    expect(textarea().value).toBe('due - start');
+    expect(panel().querySelector<HTMLButtonElement>(`${TOGGLE} button`)?.disabled).toBe(true);
+    await fill(textarea(), 'due - strat');
+    await click(panel().querySelector('button.save'));
+    await reply(isSave('f5'), problem(400, 'validation_failed', [{ field: 'options.formula', code: 'unknown_field' }]), 400);
+    const tried = await reply(isPreview, { value: null, problem: { code: 'unknown_field', position: 6, length: 5 } });
+    expect(tried.request.body).toMatchObject({ fieldId: 'f5' });
+    const error = panel().querySelector('app-formula-editor [role="alert"]');
+    expect(text(error)).toBe('This field does not exist. (character 7)');
+    expect(textarea().getAttribute('aria-invalid')).toBe('true');
+    expect([textarea().selectionStart, textarea().selectionEnd]).toEqual([6, 11]);
+    expect(await axeViolations(panel())).toEqual([]);
+
+    // Corrected: the error goes, and the save passes.
+    await fill(textarea(), 'due - start');
+    expect(text(error)).toBe('');
+    await click(panel().querySelector('button.save'));
+    const saved = await reply(isSave('f5'), GAP);
+    expect(saved.request.body.options).toEqual({ formula: 'due - start', decimals: 0 });
+  });
+
+  it('says when the ticket to try on is not found', async () => {
+    const { tab, panel, text, click, fill, reply } = await openFields([GAP]);
+    await click(tab().querySelector('button.edit'));
+    await fill(panel().querySelector('app-formula-editor input.ticket'), 'PLAT-99');
+    await click(panel().querySelector('button.try'));
+    await reply(isPreview, problem(400, 'validation_failed', [{ field: 'issue', code: 'not_found' }]), 400);
+    expect(text(panel().querySelector('app-formula-editor mat-error'))).toBe('Not found.');
   });
 });

@@ -1,0 +1,100 @@
+<section class="log" aria-labelledby="automation-log-title">
+  <h2 class="title" id="automation-log-title">{{ 'config.automations.log.title' | transloco }}</h2>
+  <p class="intro">{{ 'config.automations.log.intro' | transloco }}</p>
+  <div class="filters">
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'config.automations.log.rule' | transloco }}</mat-label>
+      <mat-select class="filter-rule" [value]="automation()" (valueChange)="automation.set($event)">
+        <mat-option [value]="undefined">{{ 'config.automations.log.allRules' | transloco }}</mat-option>
+        @for (rule of rules(); track rule.id) {
+          <mat-option [value]="rule.id">{{ rule.name }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <mat-form-field appearance="outline" subscriptSizing="dynamic">
+      <mat-label>{{ 'config.automations.log.status' | transloco }}</mat-label>
+      <mat-select class="filter-status" [value]="status()" (valueChange)="status.set($event)">
+        <mat-option [value]="undefined">{{ 'config.automations.log.allStatuses' | transloco }}</mat-option>
+        @for (status of statuses; track status) {
+          <mat-option [value]="status">{{ 'config.automations.statuses.' + status | transloco }}</mat-option>
+        }
+      </mat-select>
+    </mat-form-field>
+    <button matButton type="button" class="refresh" [disabled]="runs.isLoading()" (click)="runs.reload()">
+      {{ 'config.automations.log.refresh' | transloco }}
+    </button>
+  </div>
+  @if (runs.isLoading() && !runs.hasValue()) {
+    <mat-progress-bar mode="indeterminate" [attr.aria-label]="'state.loading' | transloco" />
+  } @else if (runs.error()) {
+    <ui-error-state [error]="runs.error()" [headingLevel]="3" (retry)="runs.reload()" />
+  } @else if (rows().length === 0) {
+    <p class="empty" role="status">{{ 'config.automations.log.empty' | transloco }}</p>
+  } @else {
+    <div class="table-card">
+      <table mat-table [dataSource]="rows()" class="table">
+        <caption class="cdk-visually-hidden">{{ 'config.automations.log.title' | transloco }}</caption>
+        <ng-container matColumnDef="at">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.log.columns.at' | transloco }}</th>
+          <td mat-cell *matCellDef="let run" class="at">{{ run.createdAt | instant }}</td>
+        </ng-container>
+        <ng-container matColumnDef="rule">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.log.columns.rule' | transloco }}</th>
+          <td mat-cell *matCellDef="let run">{{ run.automationName }}</td>
+        </ng-container>
+        <ng-container matColumnDef="ticket">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.log.columns.ticket' | transloco }}</th>
+          <td mat-cell *matCellDef="let run">
+            @if (run.issueKey) {
+              <a [routerLink]="['/issues', run.issueKey]">{{ run.issueKey }}</a>
+            } @else {
+              <span class="none">{{ 'config.automations.log.noTicket' | transloco }}</span>
+            }
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="status">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.log.columns.status' | transloco }}</th>
+          <td mat-cell *matCellDef="let run" class="status" [class.bad]="run.status !== 'done'">
+            <span class="status-text">
+              <mat-icon aria-hidden="true">{{ run.status === 'done' ? 'check_circle' : run.status === 'failed' ? 'error' : 'block' }}</mat-icon>
+              {{ 'config.automations.statuses.' + run.status | transloco }}
+            </span>
+          </td>
+        </ng-container>
+        <ng-container matColumnDef="detail">
+          <th mat-header-cell *matHeaderCellDef scope="col">{{ 'config.automations.log.columns.detail' | transloco }}</th>
+          <td mat-cell *matCellDef="let run" class="detail">
+            @if (failureOf(run); as failure) {
+              <p>{{ failure.reason }}</p>
+              @if (failure.details.length > 0) {
+                <ul>
+                  @for (detail of failure.details; track $index) {
+                    <li>{{ detail }}</li>
+                  }
+                </ul>
+              }
+            } @else if (run.status === 'stopped' || run.status === 'limited') {
+              <p>{{ 'config.automations.log.why.' + run.status | transloco }}</p>
+            } @else {
+              <ol>
+                @for (done of doneOf(run); track $index) {
+                  <li>{{ done }}</li>
+                }
+              </ol>
+            }
+          </td>
+        </ng-container>
+        <tr mat-header-row *matHeaderRowDef="columns"></tr>
+        <tr mat-row *matRowDef="let run; columns: columns"></tr>
+      </table>
+    </div>
+    @if (errorKey(); as key) {
+      <p class="message error" role="alert">{{ key | transloco }}</p>
+    }
+    @if (nextCursor()) {
+      <button matButton="outlined" type="button" class="more" [disabled]="loadingMore()" (click)="loadMore()">
+        {{ 'config.automations.log.more' | transloco }}
+      </button>
+    }
+  }
+</section>

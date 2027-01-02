@@ -475,6 +475,7 @@ mod tests {
         ("/api/v1/portals/{id}/status-labels", PER_PARENT),
         ("/api/v1/project-configs/transition-candidates", PICKER),
         ("/api/v1/project-configs/transition-roles", PER_TENANT),
+        ("/api/v1/project-configs/{id}/automations", PER_PARENT),
         ("/api/v1/project-configs/{id}/fields", PER_PARENT),
         ("/api/v1/project-configs/{id}/issue-types", PER_PARENT),
         ("/api/v1/project-configs/{id}/notification-rules", PER_PARENT),
@@ -553,6 +554,10 @@ mod tests {
         ("PUT /api/v1/portals/{id}/email-templates/{notice}", WHOLE_VALUE),
         ("PUT /api/v1/portals/{id}/request-types/order", WHOLE_VALUE),
         ("PUT /api/v1/portals/{id}/status-labels", WHOLE_VALUE),
+        (
+            "PUT /api/v1/project-configs/{id}/automations/{automationId}/switch",
+            WHOLE_VALUE,
+        ),
         ("PUT /api/v1/project-configs/{id}/issue-types/order", WHOLE_VALUE),
         ("PUT /api/v1/nodes/{id}/configuration", WHOLE_VALUE),
         ("PUT /api/v1/dashboards/last-viewed", WHOLE_VALUE),

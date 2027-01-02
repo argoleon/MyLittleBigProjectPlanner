@@ -34,15 +34,17 @@ pub enum ItemKind {
     Workflow,
     Screen,
     Notification,
+    Automation,
 }
 
 impl ItemKind {
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::IssueType,
         Self::Field,
         Self::Workflow,
         Self::Screen,
         Self::Notification,
+        Self::Automation,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -52,6 +54,7 @@ impl ItemKind {
             Self::Workflow => "workflow",
             Self::Screen => "screen",
             Self::Notification => "notification",
+            Self::Automation => "automation",
         }
     }
 

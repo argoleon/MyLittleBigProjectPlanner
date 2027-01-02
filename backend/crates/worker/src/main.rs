@@ -138,6 +138,11 @@ async fn run(config: WorkerConfig) -> ExitCode {
         token.clone(),
         worker::LATE_TICKETS_EVERY,
     ));
+    tokio::spawn(worker::schedule_automations(
+        pool.clone(),
+        token.clone(),
+        worker::AUTOMATIONS_EVERY,
+    ));
     let runner = std::sync::Arc::new(worker::jobs::JobRunner::new(pool.clone()));
     let valkey = match infra::valkey::connect_lazy(&config.valkey) {
         Ok(valkey) => valkey,
@@ -204,6 +209,7 @@ async fn run(config: WorkerConfig) -> ExitCode {
         clamav: config.clamav.clone(),
         public_url: config.public_url.clone(),
         events: Some(events),
+        automation_runs_per_hour: config.automation_runs_per_hour,
     });
     tracing::info!(health = %config.health_addr, worker_id = runner.worker_id(), "worker started");
     let mut worker = tokio::spawn(worker::run_loop(token.clone(), config.poll_interval, move || {

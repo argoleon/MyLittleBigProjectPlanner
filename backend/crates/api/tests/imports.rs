@@ -438,6 +438,7 @@ impl Scene {
             clamav: Some(testkit::clamav_addr()),
             public_url: None,
             events: None,
+            automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
         };
         let runner = worker::jobs::JobRunner::new(self.db.app_pool.clone());
         while runner.next_batch(&jobs).await == Batch::Processed {}

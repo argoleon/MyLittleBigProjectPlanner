@@ -1,0 +1,42 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  gap: var(--app-space-2);
+  min-width: 0;
+}
+
+.error,
+.result {
+  font: var(--mat-sys-body-medium);
+
+  p {
+    margin: 0;
+  }
+
+  &:empty {
+    display: none;
+  }
+}
+
+.error {
+  color: var(--mat-sys-error);
+}
+
+.trial {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--app-space-3);
+
+  mat-form-field {
+    flex: 1 1 180px;
+  }
+}
+
+.try {
+  margin-top: var(--app-space-2);
+}
+
+.value {
+  overflow-wrap: anywhere;
+}

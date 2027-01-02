@@ -26,6 +26,7 @@ import {
 
 import { ConditionGroupEditor } from './condition-group';
 import { GroupDraft, MAX_CONDITIONS, countOf, groupOfWho, groupTexts } from './conditions';
+import { isCalculated } from './formulas';
 import {
   ASSIGN_TARGETS,
   COMMENT_MAX,
@@ -136,9 +137,14 @@ export class TransitionRulesEditor {
     afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
   }
 
+  /** The fields people fill in: a calculated one is never required, set nor cleared. */
+  protected entered(): ConfigField[] {
+    return this.fields().filter((f) => !isCalculated(f));
+  }
+
   /** The fields "Set a field" can give a value to here. */
   protected settable(): ConfigField[] {
-    return this.fields().filter((f) => valueInput(f.kind) !== null);
+    return this.entered().filter((f) => valueInput(f.kind) !== null);
   }
 
   protected inputOf(post: PostFunctionForm): ReturnType<typeof valueInput> {

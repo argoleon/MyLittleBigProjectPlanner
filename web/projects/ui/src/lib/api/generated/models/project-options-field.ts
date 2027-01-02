@@ -14,6 +14,11 @@ export interface ProjectOptionsField {
    * Applies to every type.
    */
   allTypes: boolean;
+
+  /**
+   * Calculated from the other values of the ticket: read, never entered.
+   */
+  calculated: boolean;
   fieldId: string;
 
   /**

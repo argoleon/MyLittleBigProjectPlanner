@@ -491,6 +491,17 @@ async fn seed_more(s: &mut Seeder<'_>, db: &TestDb, marker: &str, key: &str, nam
     s.keep("status", &workflows["items"][0]["statuses"][0]["id"]);
     s.keep("statusKey", &workflows["items"][0]["statuses"][0]["key"]);
     s.keep("transition", &workflows["items"][0]["transitions"][0]["id"]);
+    let automation = s
+        .post(
+            &format!("/api/v1/project-configs/{config_id}/automations"),
+            json!({
+                "nameTranslations": {"en": format!("{marker} automation")},
+                "trigger": {"kind": "created"},
+                "actions": [{"kind": "comment", "text": "Hello"}],
+            }),
+        )
+        .await;
+    s.keep("automation", &automation["id"]);
     let screens = s
         .get(&format!("/api/v1/project-configs/{config_id}/screens"))
         .await;

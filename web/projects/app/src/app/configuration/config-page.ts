@@ -33,7 +33,7 @@ export class ConfigContext {
 }
 
 /** Sections of a configuration (mockup 11), each a routed tab. */
-export const CONFIG_SECTIONS = ['types', 'fields', 'workflows', 'screens', 'notifications'] as const;
+export const CONFIG_SECTIONS = ['types', 'fields', 'workflows', 'screens', 'notifications', 'automations'] as const;
 
 /**
  * A project configuration (mockup 11): its sharing and draft, Duplicate and

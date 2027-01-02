@@ -356,6 +356,11 @@ export const routes: Routes = [
             loadComponent: () => import('./configuration/notifications-tab').then((m) => m.NotificationsTab),
           },
           {
+            path: 'automations',
+            title: 'config.sections.automations.tab',
+            loadComponent: () => import('./configuration/automations-tab').then((m) => m.AutomationsTab),
+          },
+          {
             path: 'projects',
             title: 'config.projects.tab',
             loadComponent: () => import('./configuration/config-projects-tab').then((m) => m.ConfigProjectsTab),

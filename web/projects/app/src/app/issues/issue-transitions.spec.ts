@@ -69,8 +69,8 @@ const REVIEW_IT: IssueTransition = {
   name: 'Send to review',
   toStatus: REVIEW,
   fields: [
-    { fieldId: 'f-points', key: 'points', label: 'Points', kind: 'number', mode: 'visible' },
-    { fieldId: 'f-remaining', key: 'remaining', label: 'Remaining work', kind: 'number', mode: 'required', unit: 'hours' },
+    { calculated: false, fieldId: 'f-points', key: 'points', label: 'Points', kind: 'number', mode: 'visible' },
+    { calculated: false, fieldId: 'f-remaining', key: 'remaining', label: 'Remaining work', kind: 'number', mode: 'required', unit: 'hours' },
   ],
 };
 

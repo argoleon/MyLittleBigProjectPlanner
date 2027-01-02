@@ -297,7 +297,7 @@ describe('ConfigPage', () => {
     expect(text(root().querySelector('h1'))).toBe('Software development');
     expect(texts('nav.eyebrow a')).toEqual(['Administration', 'Project configurations']);
     expect(texts('app-config-page .chip')).toEqual(['shareShared by 6 projects', 'edit_noteUnpublished draft · 2 changes']);
-    expect(texts('a[mat-tab-link]')).toEqual(['Types', 'Fields', 'Workflows', 'Screens', 'Notifications', 'Projects (6)']);
+    expect(texts('a[mat-tab-link]')).toEqual(['Types', 'Fields', 'Workflows', 'Screens', 'Notifications', 'Automations', 'Projects (6)']);
     // Every section is a tab of its own (the last one, L04-US07).
     expect(root().querySelector('app-notifications-tab')).not.toBeNull();
     expect((root().querySelector('button.publish') as HTMLButtonElement).disabled).toBe(false);
@@ -323,7 +323,7 @@ describe('ConfigPage', () => {
     expect((dialog().querySelector('button.confirm') as HTMLButtonElement).disabled).toBe(true);
     const impact: ProjectConfigPublishImpact = {
       projects: PROJECTS,
-      removedTypes: [{ id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b05', key: 'bug', label: 'Bug', ticketCount: 0 }], removedStatuses: [], workflowProblems: [],
+      removedTypes: [{ id: '0194f0a2-7c1e-7d3a-9b2f-3c4d5e6f7b05', key: 'bug', label: 'Bug', ticketCount: 0 }], removedStatuses: [], workflowProblems: [], automationProblems: [],
       needsMigration: false,
       version: 6,
     };
@@ -362,14 +362,14 @@ describe('ConfigPage', () => {
   it('reads the projects again when the configuration changed in the meantime', async () => {
     const { root, reply, click, dialog, text } = await openConfig(SOFTWARE);
     await click(root().querySelector('button.publish'));
-    await reply(isImpact(SOFTWARE.id), { projects: [PLAT], removedTypes: [], removedStatuses: [], workflowProblems: [], needsMigration: false, version: 6 });
+    await reply(isImpact(SOFTWARE.id), { projects: [PLAT], removedTypes: [], removedStatuses: [], workflowProblems: [], automationProblems: [], needsMigration: false, version: 6 });
     expect(text(dialog().querySelector('.intro'))).toBe('The new version applies at once to this project:');
     await click(dialog().querySelector('button.confirm'));
     await reply((u, m) => u.endsWith('/publish') && m === 'POST', problem(412, 'precondition_failed'), 412);
     expect(text(dialog().querySelector('[role="alert"]'))).toBe(
       'The configuration changed in the meantime: check the projects again, then publish.',
     );
-    await reply(isImpact(SOFTWARE.id), { projects: [PLAT, LEGACY], removedTypes: [], removedStatuses: [], workflowProblems: [], needsMigration: false, version: 8 });
+    await reply(isImpact(SOFTWARE.id), { projects: [PLAT, LEGACY], removedTypes: [], removedStatuses: [], workflowProblems: [], automationProblems: [], needsMigration: false, version: 8 });
     await click(dialog().querySelector('button.confirm'));
     const again = await reply((u, m) => u.endsWith('/publish') && m === 'POST', { ...SOFTWARE, draft: null });
     expect(again.request.headers.get('If-Match')).toBe('"8"');
@@ -378,7 +378,7 @@ describe('ConfigPage', () => {
   it('does not publish while tickets must be migrated, and says when no project is affected', async () => {
     const { root, reply, click, dialog, text } = await openConfig(SOFTWARE);
     await click(root().querySelector('button.publish'));
-    await reply(isImpact(SOFTWARE.id), { projects: [PLAT], removedTypes: [], removedStatuses: [], workflowProblems: [], needsMigration: true, version: 6 });
+    await reply(isImpact(SOFTWARE.id), { projects: [PLAT], removedTypes: [], removedStatuses: [], workflowProblems: [], automationProblems: [], needsMigration: true, version: 6 });
     expect(text(dialog().querySelector('[role="alert"]'))).toBe(
       'Some tickets use a type or a status this version removes: they must be migrated first.',
     );
@@ -388,11 +388,29 @@ describe('ConfigPage', () => {
     TestBed.inject(MatDialog).closeAll();
 
     await click(root().querySelector('button.publish'));
-    await reply(isImpact(SOFTWARE.id), { projects: [], removedTypes: [], removedStatuses: [], workflowProblems: [], needsMigration: false, version: 6 });
+    await reply(isImpact(SOFTWARE.id), { projects: [], removedTypes: [], removedStatuses: [], workflowProblems: [], automationProblems: [], needsMigration: false, version: 6 });
     expect(text(dialog().querySelector('.intro'))).toBe(
       'No project uses this configuration yet: the new version will apply to the projects moved to it.',
     );
     expect((dialog().querySelector('button.confirm') as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('does not publish an automation that names what the draft removed', async () => {
+    const { root, reply, click, dialog, text, texts } = await openConfig(SOFTWARE);
+    await click(root().querySelector('button.publish'));
+    await reply(isImpact(SOFTWARE.id), {
+      projects: [PLAT],
+      removedTypes: [],
+      removedStatuses: [],
+      workflowProblems: [],
+      automationProblems: [{ automationId: 'r1', name: 'Close old tickets', field: 'actions[0].statusId', code: 'not_found' }],
+      needsMigration: false,
+      version: 6,
+    });
+    expect(text(dialog().querySelector('.automations p'))).toBe('Automations of the draft to fix first:');
+    expect(texts('.automations li')).toEqual(['Close old tickets · actions[0].statusId · Not found.']);
+    expect((dialog().querySelector('button.confirm') as HTMLButtonElement).disabled).toBe(true);
+    expect(await axeViolations(dialog())).toEqual([]);
   });
 
   it('discards the draft after a confirmation', async () => {

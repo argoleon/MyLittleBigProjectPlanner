@@ -3,8 +3,11 @@
 //! field or other action ([`domain::audit`]). The table is partitioned by
 //! month (`app_ensure_audit_partitions`).
 
+use std::collections::BTreeMap;
+
 use domain::audit::{Action, Origin};
 use sqlx::postgres::PgConnection;
+use sqlx::types::Json;
 use time::OffsetDateTime;
 use uuid::Uuid;
 
@@ -114,6 +117,8 @@ pub struct Recorded {
     /// when no longer a member.
     pub actor_name: Option<String>,
     pub origin: Origin,
+    /// The automation rule that made the change, as it was named.
+    pub rule_name: Option<BTreeMap<String, String>>,
     pub created_at: OffsetDateTime,
 }
 
@@ -127,6 +132,7 @@ struct Row {
     actor_id: Option<Uuid>,
     actor_name: Option<String>,
     origin: String,
+    rule_name: Option<Json<BTreeMap<String, String>>>,
     created_at: OffsetDateTime,
 }
 
@@ -142,6 +148,7 @@ impl Row {
             actor_id: self.actor_id,
             actor_name: self.actor_name,
             origin: Origin::parse(&self.origin)?,
+            rule_name: self.rule_name.map(|name| name.0),
             created_at: self.created_at,
         })
     }
@@ -160,7 +167,8 @@ pub async fn of_issue(
         Row,
         r#"
         SELECT id, change_id, action, field, old_value, new_value, actor_id,
-               app_member_name(actor_id) AS "actor_name?", origin, created_at
+               app_member_name(actor_id) AS "actor_name?", origin,
+               rule_name AS "rule_name: Json<BTreeMap<String, String>>", created_at
         FROM audit_log
         WHERE entity_type = 'issue' AND entity_id = $1
           AND ($2::timestamptz IS NULL OR (created_at, id) < ($2, $3))

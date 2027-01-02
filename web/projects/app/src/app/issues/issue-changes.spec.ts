@@ -38,6 +38,7 @@ const STORY: IssueTypeRef = {
 
 const field = (fieldId: string, label: string, rest: Partial<IssueFormField> = {}): IssueFormField => ({
   fieldId,
+  calculated: false,
   key: label.toLowerCase(),
   label,
   kind: 'short_text',
@@ -82,6 +83,7 @@ const ISSUE: Issue = {
       display: 'Hugo Leroy',
       references: [{ id: 'a3', name: 'Hugo Leroy' }],
     },
+    { fieldId: 'f-gap', key: 'gap', label: 'Length', kind: 'number', value: 12, display: null, references: [] },
   ],
   parentId: null,
   createdAt: '2026-11-06T09:12:00Z',
@@ -252,6 +254,22 @@ describe('changing a ticket from its page', () => {
     for (let i = 0; i < 50 && text(page().querySelector('h1')) !== 'Migrate to OIDC'; i++) await settle();
     expect(text(page().querySelector('h1'))).toBe('Migrate to OIDC');
     expect(TestBed.inject(MatDialog).openDialogs).toEqual([]);
+  });
+
+  it('shows the calculated fields of a ticket without letting anyone enter them', async () => {
+    const { page, dialog, click, reply, texts, type } = await openTicket();
+    await click(page().querySelector('button.edit'));
+    const length = field('f-gap', 'Length', { kind: 'number', calculated: true });
+    const late = field('f-late', 'Late', { kind: 'checkbox', calculated: true });
+    await reply((url) => url.endsWith('/edit-form'), { fields: [APPLICATION, length, late] });
+    expect(texts('dl.calculated dt', dialog())).toEqual(['Length', 'Late']);
+    expect(texts('dl.calculated dd', dialog())).toEqual(['12', 'Empty']);
+    expect(dialog().querySelectorAll('app-field-input')).toHaveLength(1);
+    expect(await axeViolations(dialog())).toEqual([]);
+    await type(dialog().querySelector('input[formcontrolname="summary"]'), 'Migrate to OIDC');
+    await click(dialog().querySelector('button.confirm'));
+    const saved = await reply((url, method) => url === '/api/v1/issues/i142' && method === 'PATCH', ISSUE);
+    expect(saved.request.body).toEqual({ summary: 'Migrate to OIDC' });
   });
 
   it('says when someone saved first, and reloads the ticket', async () => {

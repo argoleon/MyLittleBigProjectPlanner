@@ -167,6 +167,7 @@ pub fn path_kind(template: &str, param: &str) -> Option<&'static str> {
         ("portals", _, "logoId") => "logo",
         ("portals", _, "requestTypeId") => "requestType",
         ("project-configs", _, "id") => "config",
+        ("project-configs", _, "automationId") => "automation",
         ("project-configs", _, "fieldId") => "field",
         ("project-configs", _, "typeId") => "issueType",
         ("project-configs", _, "migrationId") => "migration",
@@ -207,6 +208,7 @@ pub fn field_kind(template: &str, name: &str) -> Option<&'static str> {
         "ids" => "id",
         "accountIds" | "fieldIds" | "groupIds" | "issueIds" | "issueTypeIds" | "parentIds"
         | "resourceIds" | "roleIds" | "versionIds" | "ownerIds" => &name[..name.len() - 1],
+        "statusIds" => "statusId",
         other => other,
     };
     let kind = match singular {
@@ -232,6 +234,7 @@ pub fn field_kind(template: &str, name: &str) -> Option<&'static str> {
         "themeId" => "theme",
         "under" | "ancestorOf" | "descendantOf" | "node" | "nodeId" | "projectId" => "project",
         "seriesId" => "series",
+        "automation" => "automation",
         "fieldId" | "validators" => "field",
         "fromId" | "toId" | "statusId" => "status",
         "groupId" | "targetId" => "group",

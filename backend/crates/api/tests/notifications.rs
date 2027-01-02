@@ -126,6 +126,7 @@ fn jobs(api: &TestApi) -> worker::jobs::Jobs {
         clamav: None,
         public_url: Some("https://{tenant}.example.test".to_owned()),
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     }
 }
 
@@ -532,6 +533,7 @@ async fn preferences_have_defaults_apply_everywhere_and_the_digest_gathers_the_e
                 {"event": "occurrence_late", "inApp": true, "email": true},
                 {"event": "export_ready", "inApp": true, "email": false},
                 {"event": "bulk_done", "inApp": true, "email": false},
+                {"event": "automation", "inApp": true, "email": false},
             ],
             "dailyDigest": false
         })

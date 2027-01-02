@@ -716,7 +716,18 @@
       "incompatible": "This field cannot hold these values.",
       "cannot_create": "This field cannot be created.",
       "archived": "This project is archived.",
-      "other_configuration": "This project uses another configuration."
+      "other_configuration": "This project uses another configuration.",
+      "current_user": "currentUser() has no meaning here: nobody runs an automation.",
+      "invalid_query": "The query cannot be read.",
+      "calculated": "This field is calculated: it cannot be entered.",
+      "formula_syntax": "The formula is not well written here.",
+      "unknown_function": "This function does not exist.",
+      "formula_arguments": "This function does not take that many values.",
+      "formula_type": "This type of value does not fit here.",
+      "formula_unsupported_field": "A field of this type can only be read with isEmpty.",
+      "formula_result": "The formula does not give a value of the type of the field.",
+      "formula_cycle": "The formula depends on its own field.",
+      "used_in_formula": "A formula reads this field."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -792,7 +803,8 @@
     },
     "config_field": {
       "key_taken": "Another field of this configuration already has this identifier.",
-      "system": "A system field keeps its label and options and cannot be removed: only its issue types and rules change."
+      "system": "A system field keeps its label and options and cannot be removed: only its issue types and rules change.",
+      "used_in_formula": "A calculated field reads this field: change its formula first."
     },
     "screen": {
       "exists": "This type, or the configuration, already has a screen of this kind.",
@@ -926,6 +938,10 @@
     },
     "transition": {
       "condition_not_met": "The ticket does not meet the condition of this transition."
+    },
+    "automation": {
+      "invalid": "Automations of the draft cannot be published as they are: fix what the Automations tab lists.",
+      "limit_reached": "A configuration has at most 50 automations."
     }
   },
   "dialog": {
@@ -1426,6 +1442,9 @@
       },
       "notifications": {
         "tab": "Notifications"
+      },
+      "automations": {
+        "tab": "Automations"
       }
     },
     "projects": {
@@ -1468,7 +1487,8 @@
         "unreachable": "nothing leads to this status",
         "duplicate_transition": "a transition repeated"
       },
-      "migrate": "Map and migrate"
+      "migrate": "Map and migrate",
+      "automationProblems": "Automations of the draft to fix first:"
     },
     "migration": {
       "title": "Migrate the tickets",
@@ -1644,7 +1664,8 @@
         "type": "Type",
         "creation": "Creation",
         "cell": "{{type}}, {{step}}: {{mode}}",
-        "empty": "Choose the issue types of the field to set its rules."
+        "empty": "Choose the issue types of the field to set its rules.",
+        "calculatedHint": "Click a cell to go from Hidden to Visible. A calculated field is never required."
       },
       "modes": {
         "hidden": "Hidden",
@@ -1657,6 +1678,50 @@
         "title": "Remove “{{name}}”?",
         "message": "It leaves the draft with its rules. Once published, tickets no longer show its values.",
         "confirm": "Remove"
+      },
+      "formula": {
+        "badge": "Calculated",
+        "toggle": "Calculated field",
+        "toggleHint": "A formula gives its value; nobody enters it. This is chosen when the field is added and no longer changes.",
+        "toggleFixed": "Set when the field was added; it does not change.",
+        "label": "Formula",
+        "hint": "For example due - start, or if(priority = \"highest\", 1, 0). Ctrl+Space suggests fields and functions, Enter tries it.",
+        "at": "(character {{position}})",
+        "ticket": "Try on the ticket",
+        "ticketHint": "Its key, for example PLAT-12. Empty: the formula is only checked.",
+        "try": "Try",
+        "result": "On {{ticket}}:",
+        "valid": "The formula is valid.",
+        "empty": "Empty",
+        "functions": {
+          "if": "condition, if yes, if no",
+          "isEmpty": "true when empty",
+          "ifEmpty": "value, else another value",
+          "min": "the smallest",
+          "max": "the largest",
+          "round": "rounded, decimals",
+          "floor": "rounded down",
+          "ceil": "rounded up",
+          "abs": "absolute value",
+          "date": "year, month, day",
+          "year": "year of a date",
+          "month": "month of a date",
+          "day": "day of the month",
+          "weekday": "day of the week, Monday = 1",
+          "length": "number of characters",
+          "upper": "in capitals",
+          "lower": "in lower case",
+          "left": "text, first characters",
+          "contains": "text, text looked for"
+        },
+        "words": {
+          "and": "both",
+          "or": "either",
+          "not": "opposite",
+          "true": "yes",
+          "false": "no",
+          "empty": "nothing"
+        }
       }
     },
     "workflows": {
@@ -2038,6 +2103,213 @@
       "removeMember": "Remove {{name}}",
       "save": "Save",
       "saved": "Notifications of “{{event}}” saved in the draft."
+    },
+    "automations": {
+      "intro": "Rules that act on the tickets by themselves, in this order. A new or changed rule runs once the draft is published; its switch applies at once, for every project of the configuration.",
+      "caption": "Automations, in the order they run",
+      "create": "New automation",
+      "empty": {
+        "title": "No automation yet",
+        "message": "Create a rule to assign, move, comment or create tickets without doing it by hand."
+      },
+      "columns": {
+        "name": "Name",
+        "lastRun": "Last run",
+        "enabled": "On",
+        "buttons": "Actions"
+      },
+      "broken": "To fix before publishing: it names something the configuration no longer has.",
+      "onlyIf": "Only if",
+      "neverRun": "Not in the last 30 days",
+      "enabledOf": "{{name}} is on",
+      "testOf": "Try {{name}} on a ticket",
+      "editOf": "Edit {{name}}",
+      "deleteOf": "Delete {{name}}",
+      "saved": "“{{name}}” saved in the draft.",
+      "deleted": "“{{name}}” removed from the draft.",
+      "switchedOn": "“{{name}}” is on.",
+      "switchedOff": "“{{name}}” is off: it no longer runs.",
+      "delete": {
+        "title": "Delete “{{name}}”?",
+        "message": "The published rule keeps running until the draft is published. To stop it at once, switch it off.",
+        "confirm": "Delete"
+      },
+      "createTitle": "New automation",
+      "editTitle": "Edit the automation",
+      "name": "Name",
+      "save": "Save",
+      "incomplete": "Some of the rule is missing or wrong: see the fields marked below.",
+      "when": "When",
+      "if": "If",
+      "then": "Then",
+      "trigger": "What starts it",
+      "triggers": {
+        "created": "A ticket is created",
+        "field_changed": "A field changes",
+        "transitioned": "A status is reached",
+        "commented": "A comment is added",
+        "scheduled": "On a schedule"
+      },
+      "watchedFields": "Fields",
+      "watchedFieldsHint": "None chosen: any field.",
+      "reached": "Statuses",
+      "reachedHint": "None chosen: any status.",
+      "frequency": "Frequency",
+      "frequencies": {
+        "daily": "Every day",
+        "weekly": "Days of the week",
+        "monthly": "Day of the month"
+      },
+      "weekdays": "Days",
+      "day": "Day",
+      "dayHint": "1 to 31; the last day of a shorter month.",
+      "time": "Time",
+      "timeHint": "In the time zone of the organization.",
+      "condition": "Condition on the ticket",
+      "conditionHint": "The rule runs only on a ticket matching this query. Empty: on any ticket.",
+      "conditionScheduled": "The rule runs on the tickets matching this query, 500 at most each time.",
+      "conditionSyntax": "As in the search: status = in_progress. currentUser() is refused.",
+      "thenHint": "In this order. If one action cannot be done, none of them is.",
+      "action": "Action {{position}}",
+      "actionKinds": {
+        "set_field": "Set a field",
+        "clear_field": "Clear a field",
+        "transition": "Take a transition",
+        "assign": "Assign the ticket",
+        "comment": "Comment",
+        "create_ticket": "Create a ticket",
+        "notify": "Notify"
+      },
+      "moveUp": "Move action {{position}} up",
+      "moveDown": "Move action {{position}} down",
+      "removeAction": "Remove action {{position}}",
+      "addAction": "Add an action",
+      "field": "Field",
+      "fields": {
+        "summary": "Summary",
+        "description": "Description",
+        "priority": "Priority",
+        "assigneeId": "Assignee",
+        "startDate": "Start date",
+        "dueDate": "Due date"
+      },
+      "dateAs": {
+        "label": "Date",
+        "in_days": "Counted from the run",
+        "value": "A fixed date"
+      },
+      "inDays": "Days from the run",
+      "inDaysHint": "0: the day it runs; negative: before.",
+      "value": "Value",
+      "apiValue": "This value was set through the API; it is kept as it is.",
+      "toStatus": "Status to reach",
+      "toStatusHint": "The transition that leads there from the ticket’s status is taken, if there is one.",
+      "assignTo": "Assign to",
+      "assignees": {
+        "author": "The author of the change",
+        "reporter": "The reporter",
+        "member": "A member",
+        "nobody": "Nobody (unassign)"
+      },
+      "member": "Member",
+      "comment": "Comment",
+      "public": "Visible to the requester on the portal",
+      "placeholders": "{ticket} is replaced with the key of the ticket, {title} with its summary.",
+      "type": "Type",
+      "place": "Where",
+      "places": {
+        "under": "Under the ticket",
+        "linked": "In the same project, linked to the ticket",
+        "alone": "In the same project, on its own"
+      },
+      "summary": "Summary",
+      "description": "Description",
+      "groups": "Groups to notify",
+      "members": "Members to notify",
+      "recipientsRequired": "Choose whom to notify.",
+      "message": "Message",
+      "statuses": {
+        "done": "Done",
+        "failed": "Failed",
+        "stopped": "Stopped",
+        "limited": "Limit reached"
+      },
+      "reasons": {
+        "condition_invalid": "The condition names something that no longer exists.",
+        "no_author": "Nobody active made the change.",
+        "no_transition": "No transition leads to this status from the ticket’s.",
+        "condition_not_met": "The transition has conditions that are not met:",
+        "assigns_taker": "The transition assigns the ticket to whoever takes it, and a rule is nobody.",
+        "validation_failed": "The ticket would not be valid:",
+        "workflow_invalid": "The type of the ticket to create has no usable workflow.",
+        "unexpected": "An unexpected error."
+      },
+      "test": {
+        "title": "Try “{{name}}” on a ticket",
+        "intro": "Says what the rule would do. Nothing is changed and nobody is notified. You stand for the author of the change.",
+        "ticket": "Key of the ticket",
+        "ticketHint": "For example PLAT-12, in a project of this configuration.",
+        "run": "Try",
+        "fails": "It would fail on {{ticket}}, and change nothing.",
+        "notMet": "{{ticket}} does not match the condition: nothing would be done.",
+        "would": "On {{ticket}}, it would:"
+      },
+      "log": {
+        "title": "Log",
+        "intro": "The runs of the last 30 days. A rule whose condition is not met is not in it.",
+        "rule": "Automation",
+        "allRules": "All",
+        "status": "Result",
+        "allStatuses": "All",
+        "refresh": "Refresh",
+        "empty": "No run to show.",
+        "columns": {
+          "at": "Date",
+          "rule": "Automation",
+          "ticket": "Ticket",
+          "status": "Result",
+          "detail": "Detail"
+        },
+        "noTicket": "Not available",
+        "why": {
+          "stopped": "Rules were starting one another: likely a loop.",
+          "limited": "The organization had used all its runs of the hour."
+        },
+        "more": "Show more"
+      },
+      "words": {
+        "missing": "(deleted)",
+        "anyFieldChanged": "Any field changes",
+        "fieldsChanged": "One of these changes: {{fields}}",
+        "anyStatusReached": "Any status is reached",
+        "statusReached": "Status reached: {{statuses}}",
+        "daily": "Every day at {{time}}",
+        "weekly": "Every week at {{time}}: {{days}}",
+        "monthly": "Every month on day {{day}} at {{time}}",
+        "sets": "Sets {{field}}",
+        "setsTo": "Sets {{field}}: {{value}}",
+        "dayOfRun": "the day it runs",
+        "daysAfter": "day of the run + {{count}} d",
+        "daysBefore": "day of the run − {{count}} d",
+        "ticked": "ticked",
+        "notTicked": "not ticked",
+        "clears": "Clears {{field}}",
+        "moves": "Moves to {{status}}",
+        "assigns": "Assigns to {{name}}",
+        "assignsTo": {
+          "author": "Assigns to the author of the change",
+          "reporter": "Assigns to the reporter",
+          "nobody": "Unassigns"
+        },
+        "comments": "Adds a comment",
+        "commentsPublicly": "Adds a comment visible to the requester",
+        "creates": "Creates a ticket: {{type}}",
+        "notifies": "Notifies: {{names}}",
+        "created": "{{action}}: {{ticket}}",
+        "alreadySo": "{{action}}: already so",
+        "actionFailed": "Action {{position}}. {{reason}}",
+        "fieldError": "{{field}}: {{error}}"
+      }
     }
   },
   "richText": {
@@ -2098,7 +2370,9 @@
       "startDate": "Start",
       "dueDate": "Due",
       "fields": "Fields of this type",
-      "create": "Create"
+      "create": "Create",
+      "calculated": "Calculated fields",
+      "calculatedHint": "They follow the other values and are calculated again when you save."
     },
     "page": {
       "title": "Ticket",
@@ -2259,7 +2533,8 @@
         "mcp": "via MCP",
         "api": "via the API",
         "import": "by import",
-        "portal": "via the portal"
+        "portal": "via the portal",
+        "automation": "by an automation"
       },
       "fields": {
         "type": "the type",
@@ -2294,7 +2569,8 @@
       "shiftUnits": {
         "calendar_days": "same weekdays",
         "working_days": "in each resource's working days"
-      }
+      },
+      "viaRule": "by the automation “{{ rule }}”"
     },
     "attachments": {
       "title": "Attachments ({{ count }})",
@@ -2366,7 +2642,8 @@
       "export_ready": "Exports",
       "bulk_done": "Bulk actions",
       "absence_conflict": "Absence conflicts",
-      "occurrence_late": "Late occurrences"
+      "occurrence_late": "Late occurrences",
+      "automation": "Automations"
     },
     "empty": "No notification.",
     "more": "Show older notifications",
@@ -2387,7 +2664,8 @@
       "export_ready": "Your export {{ file }} is ready",
       "bulk_done": "Your bulk {{ action }} is done",
       "absence_conflict": "{{ hours }} to reschedule on {{ key }} (absence of {{ resource }})",
-      "occurrence_late": "{{ key }} is late: its day has passed"
+      "occurrence_late": "{{ key }} is late: its day has passed",
+      "automation": "Notification of an automation · {{ key }}"
     },
     "preferences": {
       "title": "Notification preferences",
@@ -2406,7 +2684,8 @@
         "export_ready": "Export ready",
         "bulk_done": "Bulk action done",
         "absence_conflict": "Absence conflict",
-        "occurrence_late": "Late recurring occurrence"
+        "occurrence_late": "Late recurring occurrence",
+        "automation": "Notification of an automation"
       },
       "digest": "Daily email digest",
       "digestHint": "Each working day at 8:00, instead of one email per event."

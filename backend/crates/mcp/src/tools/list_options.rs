@@ -138,6 +138,7 @@ fn view(options: &Value, chosen: &Chosen<'_>, divisor: usize) -> Value {
                 ("required_at_creation", required(field, chosen, &type_list)),
                 ("unit", field["unit"].clone()),
                 ("multiple", flag(field["multiple"] == true)),
+                ("calculated", flag(field["calculated"] == true)),
                 ("values", values.iter().take(max).map(value_view).collect()),
                 (
                     "values_total",
@@ -338,6 +339,11 @@ mod tests {
         assert_eq!(answer["project"], "PLAT");
         assert_eq!(answer["fields"].as_array().unwrap().len(), 1);
         assert_eq!(answer.get("types"), None);
+
+        let mut calculated = options.clone();
+        calculated["fields"][1]["calculated"] = json!(true);
+        let answer = view(&calculated, &Chosen::default(), 1);
+        assert_eq!(answer["fields"][1]["calculated"], true);
 
         let error = Chosen::of(&options, Some("Story"), None).err().unwrap();
         assert_eq!(error.0["detail"], "no type `Story`; there are story, subtask");

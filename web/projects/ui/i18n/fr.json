@@ -716,7 +716,18 @@
       "incompatible": "Ce champ ne peut pas contenir ces valeurs.",
       "cannot_create": "Ce champ ne peut pas être créé.",
       "archived": "Ce projet est archivé.",
-      "other_configuration": "Ce projet utilise une autre configuration."
+      "other_configuration": "Ce projet utilise une autre configuration.",
+      "current_user": "currentUser() n’a pas de sens ici : personne n’exécute une automatisation.",
+      "invalid_query": "La requête ne peut pas être lue.",
+      "calculated": "Ce champ est calculé : il ne se saisit pas.",
+      "formula_syntax": "La formule est mal écrite à cet endroit.",
+      "unknown_function": "Cette fonction n’existe pas.",
+      "formula_arguments": "Cette fonction n’attend pas ce nombre de valeurs.",
+      "formula_type": "Ce type de valeur ne convient pas ici.",
+      "formula_unsupported_field": "Un champ de ce type se lit seulement avec isEmpty.",
+      "formula_result": "La formule ne donne pas une valeur du type du champ.",
+      "formula_cycle": "La formule dépend de son propre champ.",
+      "used_in_formula": "Une formule lit ce champ."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -792,7 +803,8 @@
     },
     "config_field": {
       "key_taken": "Un autre champ de cette configuration a déjà cet identifiant.",
-      "system": "Un champ système garde son libellé et ses options et ne peut pas être retiré : seuls ses types de ticket et ses règles changent."
+      "system": "Un champ système garde son libellé et ses options et ne peut pas être retiré : seuls ses types de ticket et ses règles changent.",
+      "used_in_formula": "Un champ calculé lit ce champ : modifiez d’abord sa formule."
     },
     "screen": {
       "exists": "Ce type, ou la configuration, a déjà un écran de ce genre.",
@@ -926,6 +938,10 @@
     },
     "transition": {
       "condition_not_met": "Le ticket ne remplit pas la condition de cette transition."
+    },
+    "automation": {
+      "invalid": "Les automatisations du brouillon ne peuvent pas être publiées en l’état : corrigez ce que signale l’onglet Automatisations.",
+      "limit_reached": "Une configuration a au plus 50 automatisations."
     }
   },
   "dialog": {
@@ -1426,6 +1442,9 @@
       },
       "notifications": {
         "tab": "Notifications"
+      },
+      "automations": {
+        "tab": "Automatisations"
       }
     },
     "projects": {
@@ -1468,7 +1487,8 @@
         "unreachable": "rien ne mène à ce statut",
         "duplicate_transition": "une transition répétée"
       },
-      "migrate": "Faire correspondre et migrer"
+      "migrate": "Faire correspondre et migrer",
+      "automationProblems": "Automatisations du brouillon à corriger d’abord :"
     },
     "migration": {
       "title": "Migrer les tickets",
@@ -1644,7 +1664,8 @@
         "type": "Type",
         "creation": "Création",
         "cell": "{{type}}, {{step}} : {{mode}}",
-        "empty": "Choisissez les types de ticket du champ pour définir ses règles."
+        "empty": "Choisissez les types de ticket du champ pour définir ses règles.",
+        "calculatedHint": "Cliquez une case pour passer de Masqué à Visible. Un champ calculé n’est jamais obligatoire."
       },
       "modes": {
         "hidden": "Masqué",
@@ -1657,6 +1678,50 @@
         "title": "Retirer « {{name}} » ?",
         "message": "Il quitte le brouillon avec ses règles. Une fois publié, les tickets n’affichent plus ses valeurs.",
         "confirm": "Retirer"
+      },
+      "formula": {
+        "badge": "Calculé",
+        "toggle": "Champ calculé",
+        "toggleHint": "Une formule donne sa valeur ; personne ne la saisit. Ce choix se fait à l’ajout du champ et ne change plus.",
+        "toggleFixed": "Fixé à l’ajout du champ ; il ne change pas.",
+        "label": "Formule",
+        "hint": "Par exemple due - start, ou if(priority = \"highest\", 1, 0). Ctrl+Espace propose les champs et les fonctions, Entrée essaie.",
+        "at": "(caractère {{position}})",
+        "ticket": "Essayer sur le ticket",
+        "ticketHint": "Sa clé, par exemple PLAT-12. Vide : la formule est seulement vérifiée.",
+        "try": "Essayer",
+        "result": "Sur {{ticket}} :",
+        "valid": "La formule est valide.",
+        "empty": "Vide",
+        "functions": {
+          "if": "condition, si oui, si non",
+          "isEmpty": "vrai si vide",
+          "ifEmpty": "valeur, sinon autre valeur",
+          "min": "le plus petit",
+          "max": "le plus grand",
+          "round": "arrondi, décimales",
+          "floor": "arrondi inférieur",
+          "ceil": "arrondi supérieur",
+          "abs": "valeur absolue",
+          "date": "année, mois, jour",
+          "year": "année d’une date",
+          "month": "mois d’une date",
+          "day": "jour du mois",
+          "weekday": "jour de la semaine, lundi = 1",
+          "length": "nombre de caractères",
+          "upper": "en majuscules",
+          "lower": "en minuscules",
+          "left": "texte, premiers caractères",
+          "contains": "texte, texte cherché"
+        },
+        "words": {
+          "and": "et",
+          "or": "ou",
+          "not": "non",
+          "true": "vrai",
+          "false": "faux",
+          "empty": "vide"
+        }
       }
     },
     "workflows": {
@@ -2038,6 +2103,213 @@
       "removeMember": "Retirer {{name}}",
       "save": "Enregistrer",
       "saved": "Notifications de « {{event}} » enregistrées dans le brouillon."
+    },
+    "automations": {
+      "intro": "Des règles qui agissent d’elles-mêmes sur les tickets, dans cet ordre. Une règle ajoutée ou modifiée s’exécute une fois le brouillon publié ; son interrupteur s’applique aussitôt, pour tous les projets de la configuration.",
+      "caption": "Automatisations, dans leur ordre d’exécution",
+      "create": "Nouvelle automatisation",
+      "empty": {
+        "title": "Aucune automatisation",
+        "message": "Créez une règle pour affecter, faire avancer, commenter ou créer des tickets sans le faire à la main."
+      },
+      "columns": {
+        "name": "Nom",
+        "lastRun": "Dernière exécution",
+        "enabled": "Active",
+        "buttons": "Actions"
+      },
+      "broken": "À corriger avant de publier : elle nomme un élément que la configuration n’a plus.",
+      "onlyIf": "Seulement si",
+      "neverRun": "Pas ces 30 derniers jours",
+      "enabledOf": "{{name}} est active",
+      "testOf": "Essayer {{name}} sur un ticket",
+      "editOf": "Modifier {{name}}",
+      "deleteOf": "Supprimer {{name}}",
+      "saved": "« {{name}} » enregistrée dans le brouillon.",
+      "deleted": "« {{name}} » retirée du brouillon.",
+      "switchedOn": "« {{name}} » est active.",
+      "switchedOff": "« {{name}} » est désactivée : elle ne s’exécute plus.",
+      "delete": {
+        "title": "Supprimer « {{name}} » ?",
+        "message": "La règle publiée continue de s’exécuter jusqu’à la publication du brouillon. Pour l’arrêter aussitôt, désactivez-la.",
+        "confirm": "Supprimer"
+      },
+      "createTitle": "Nouvelle automatisation",
+      "editTitle": "Modifier l’automatisation",
+      "name": "Nom",
+      "save": "Enregistrer",
+      "incomplete": "Une partie de la règle manque ou est incorrecte : voyez les champs signalés ci-dessous.",
+      "when": "Quand",
+      "if": "Si",
+      "then": "Alors",
+      "trigger": "Ce qui la déclenche",
+      "triggers": {
+        "created": "Un ticket est créé",
+        "field_changed": "Un champ change",
+        "transitioned": "Un statut est atteint",
+        "commented": "Un commentaire est ajouté",
+        "scheduled": "Selon une planification"
+      },
+      "watchedFields": "Champs",
+      "watchedFieldsHint": "Aucun choisi : n’importe quel champ.",
+      "reached": "Statuts",
+      "reachedHint": "Aucun choisi : n’importe quel statut.",
+      "frequency": "Fréquence",
+      "frequencies": {
+        "daily": "Chaque jour",
+        "weekly": "Jours de la semaine",
+        "monthly": "Jour du mois"
+      },
+      "weekdays": "Jours",
+      "day": "Jour",
+      "dayHint": "De 1 à 31 ; le dernier jour d’un mois plus court.",
+      "time": "Heure",
+      "timeHint": "Dans le fuseau horaire de l’organisation.",
+      "condition": "Condition sur le ticket",
+      "conditionHint": "La règle ne s’exécute que sur un ticket répondant à cette requête. Vide : sur tout ticket.",
+      "conditionScheduled": "La règle s’exécute sur les tickets répondant à cette requête, 500 au plus à chaque fois.",
+      "conditionSyntax": "Comme dans la recherche : status = in_progress. currentUser() est refusé.",
+      "thenHint": "Dans cet ordre. Si une action ne peut pas être faite, aucune ne l’est.",
+      "action": "Action {{position}}",
+      "actionKinds": {
+        "set_field": "Renseigner un champ",
+        "clear_field": "Vider un champ",
+        "transition": "Prendre une transition",
+        "assign": "Affecter le ticket",
+        "comment": "Commenter",
+        "create_ticket": "Créer un ticket",
+        "notify": "Notifier"
+      },
+      "moveUp": "Monter l’action {{position}}",
+      "moveDown": "Descendre l’action {{position}}",
+      "removeAction": "Retirer l’action {{position}}",
+      "addAction": "Ajouter une action",
+      "field": "Champ",
+      "fields": {
+        "summary": "Résumé",
+        "description": "Description",
+        "priority": "Priorité",
+        "assigneeId": "Assigné",
+        "startDate": "Date de début",
+        "dueDate": "Échéance"
+      },
+      "dateAs": {
+        "label": "Date",
+        "in_days": "Comptée depuis l’exécution",
+        "value": "Une date fixe"
+      },
+      "inDays": "Jours depuis l’exécution",
+      "inDaysHint": "0 : le jour de l’exécution ; négatif : avant.",
+      "value": "Valeur",
+      "apiValue": "Cette valeur vient de l’API ; elle est gardée telle quelle.",
+      "toStatus": "Statut à atteindre",
+      "toStatusHint": "La transition qui y mène depuis le statut du ticket est prise, s’il y en a une.",
+      "assignTo": "Affecter à",
+      "assignees": {
+        "author": "L’auteur de la modification",
+        "reporter": "Le rapporteur",
+        "member": "Un membre",
+        "nobody": "Personne (désaffecter)"
+      },
+      "member": "Membre",
+      "comment": "Commentaire",
+      "public": "Visible par le demandeur sur le portail",
+      "placeholders": "{ticket} est remplacé par la clé du ticket, {title} par son résumé.",
+      "type": "Type",
+      "place": "Où",
+      "places": {
+        "under": "Sous le ticket",
+        "linked": "Dans le même projet, lié au ticket",
+        "alone": "Dans le même projet, sans lien"
+      },
+      "summary": "Résumé",
+      "description": "Description",
+      "groups": "Groupes à notifier",
+      "members": "Membres à notifier",
+      "recipientsRequired": "Choisissez qui notifier.",
+      "message": "Message",
+      "statuses": {
+        "done": "Faite",
+        "failed": "Échouée",
+        "stopped": "Arrêtée",
+        "limited": "Limite atteinte"
+      },
+      "reasons": {
+        "condition_invalid": "La condition nomme un élément qui n’existe plus.",
+        "no_author": "Aucun membre actif n’est l’auteur de la modification.",
+        "no_transition": "Aucune transition ne mène à ce statut depuis celui du ticket.",
+        "condition_not_met": "La transition a des conditions qui ne sont pas remplies :",
+        "assigns_taker": "La transition affecte le ticket à la personne qui la prend, et une règle n’est personne.",
+        "validation_failed": "Le ticket ne serait pas valide :",
+        "workflow_invalid": "Le type du ticket à créer n’a pas de workflow utilisable.",
+        "unexpected": "Une erreur inattendue."
+      },
+      "test": {
+        "title": "Essayer « {{name}} » sur un ticket",
+        "intro": "Dit ce que ferait la règle. Rien n’est modifié et personne n’est notifié. Vous tenez la place de l’auteur de la modification.",
+        "ticket": "Clé du ticket",
+        "ticketHint": "Par exemple PLAT-12, dans un projet de cette configuration.",
+        "run": "Essayer",
+        "fails": "Elle échouerait sur {{ticket}}, sans rien changer.",
+        "notMet": "{{ticket}} ne remplit pas la condition : rien ne serait fait.",
+        "would": "Sur {{ticket}}, elle ferait :"
+      },
+      "log": {
+        "title": "Journal",
+        "intro": "Les exécutions des 30 derniers jours. Une règle dont la condition n’est pas remplie n’y figure pas.",
+        "rule": "Automatisation",
+        "allRules": "Toutes",
+        "status": "Résultat",
+        "allStatuses": "Tous",
+        "refresh": "Actualiser",
+        "empty": "Aucune exécution à afficher.",
+        "columns": {
+          "at": "Date",
+          "rule": "Automatisation",
+          "ticket": "Ticket",
+          "status": "Résultat",
+          "detail": "Détail"
+        },
+        "noTicket": "Non disponible",
+        "why": {
+          "stopped": "Des règles se déclenchaient les unes les autres : sans doute une boucle.",
+          "limited": "L’organisation avait utilisé toutes ses exécutions de l’heure."
+        },
+        "more": "Afficher plus"
+      },
+      "words": {
+        "missing": "(supprimé)",
+        "anyFieldChanged": "N’importe quel champ change",
+        "fieldsChanged": "L’un de ces champs change : {{fields}}",
+        "anyStatusReached": "N’importe quel statut est atteint",
+        "statusReached": "Statut atteint : {{statuses}}",
+        "daily": "Chaque jour à {{time}}",
+        "weekly": "Chaque semaine à {{time}} : {{days}}",
+        "monthly": "Chaque mois le {{day}} à {{time}}",
+        "sets": "Renseigne {{field}}",
+        "setsTo": "Renseigne {{field}} : {{value}}",
+        "dayOfRun": "le jour de l’exécution",
+        "daysAfter": "jour de l’exécution + {{count}} j",
+        "daysBefore": "jour de l’exécution − {{count}} j",
+        "ticked": "coché",
+        "notTicked": "non coché",
+        "clears": "Vide {{field}}",
+        "moves": "Passe à {{status}}",
+        "assigns": "Affecte à {{name}}",
+        "assignsTo": {
+          "author": "Affecte à l’auteur de la modification",
+          "reporter": "Affecte au rapporteur",
+          "nobody": "Désaffecte"
+        },
+        "comments": "Ajoute un commentaire",
+        "commentsPublicly": "Ajoute un commentaire visible par le demandeur",
+        "creates": "Crée un ticket : {{type}}",
+        "notifies": "Notifie : {{names}}",
+        "created": "{{action}} : {{ticket}}",
+        "alreadySo": "{{action}} : déjà ainsi",
+        "actionFailed": "Action {{position}}. {{reason}}",
+        "fieldError": "{{field}} : {{error}}"
+      }
     }
   },
   "richText": {
@@ -2098,7 +2370,9 @@
       "startDate": "Début",
       "dueDate": "Échéance",
       "fields": "Champs de ce type",
-      "create": "Créer"
+      "create": "Créer",
+      "calculated": "Champs calculés",
+      "calculatedHint": "Ils suivent les autres valeurs et sont recalculés à l’enregistrement."
     },
     "page": {
       "title": "Ticket",
@@ -2259,7 +2533,8 @@
         "mcp": "via MCP",
         "api": "via l’API",
         "import": "par import",
-        "portal": "via le portail"
+        "portal": "via le portail",
+        "automation": "par une automatisation"
       },
       "fields": {
         "type": "le type",
@@ -2294,7 +2569,8 @@
       "shiftUnits": {
         "calendar_days": "mêmes jours de la semaine",
         "working_days": "en jours ouvrés de chaque ressource"
-      }
+      },
+      "viaRule": "par l’automatisation « {{ rule }} »"
     },
     "attachments": {
       "title": "Pièces jointes ({{ count }})",
@@ -2366,7 +2642,8 @@
       "export_ready": "Exports",
       "bulk_done": "Actions groupées",
       "absence_conflict": "Conflits d’absence",
-      "occurrence_late": "Occurrences en retard"
+      "occurrence_late": "Occurrences en retard",
+      "automation": "Automatisations"
     },
     "empty": "Aucune notification.",
     "more": "Voir les notifications plus anciennes",
@@ -2387,7 +2664,8 @@
       "export_ready": "Votre export {{ file }} est prêt",
       "bulk_done": "Votre {{ action }} groupé est terminé",
       "absence_conflict": "{{ hours }} à replanifier sur {{ key }} (absence de {{ resource }})",
-      "occurrence_late": "{{ key }} est en retard : son jour est passé"
+      "occurrence_late": "{{ key }} est en retard : son jour est passé",
+      "automation": "Notification d’une automatisation · {{ key }}"
     },
     "preferences": {
       "title": "Préférences de notification",
@@ -2406,7 +2684,8 @@
         "export_ready": "Export prêt",
         "bulk_done": "Action groupée terminée",
         "absence_conflict": "Conflit d’absence",
-        "occurrence_late": "Occurrence récurrente en retard"
+        "occurrence_late": "Occurrence récurrente en retard",
+        "automation": "Notification d’une automatisation"
       },
       "digest": "Résumé quotidien par email",
       "digestHint": "Chaque jour ouvré à 8 h, au lieu d’un email par événement."

@@ -18,7 +18,9 @@ use infra::aggregates::AGGREGATE_JOB;
 use infra::attachments::{
     AttachmentJob, DELETE_OBJECTS_JOB, DeleteObjects, EXPIRE_JOB, SCAN_JOB, ScanError, Scanned,
 };
+use infra::automation_runs::{self, EventJob as AutomationEventJob, ScheduleJob as AutomationScheduleJob};
 use infra::bulk_actions::{self, ItemJob as BulkItemJob, PurgeJob as BulkPurgeJob};
+use infra::calculated::{RECALCULATE_JOB, RecalculateJob};
 use infra::config_migrations::{MIGRATION_JOB, MigrationJob, Outcome};
 use infra::day_load::{RECOMPUTE_JOB, Recompute};
 use infra::email::{EMAIL_JOB, EmailJob, MailError, Mailer, render};
@@ -69,6 +71,8 @@ pub struct Jobs {
     pub public_url: Option<String>,
     /// The real-time event log; without it, signals are dropped.
     pub events: Option<infra::events::EventLog>,
+    /// Runs of automation rules an organization gets in an hour.
+    pub automation_runs_per_hour: u32,
 }
 
 impl Jobs {
@@ -244,6 +248,28 @@ impl JobHandler for Jobs {
                             "event dispatched"
                         );
                     }
+                    Ok(())
+                }
+                RECALCULATE_JOB => {
+                    let run: RecalculateJob = payload(job)?;
+                    let changed = infra::calculated::run(conn, &run).await.map_err(retry)?;
+                    tracing::info!(config = %run.config_id, changed, "calculated fields follow their formulas");
+                    Ok(())
+                }
+                automation_runs::EVENT_JOB => {
+                    let event: AutomationEventJob = payload(job)?;
+                    let ran = automation_runs::run_event(conn, &event, self.automation_runs_per_hour)
+                        .await
+                        .map_err(retry)?;
+                    tracing::info!(event = %event.event_id, done = ran.done, failed = ran.failed, held_back = ran.held_back, "automations run");
+                    Ok(())
+                }
+                automation_runs::SCHEDULE_JOB => {
+                    let run: AutomationScheduleJob = payload(job)?;
+                    let ran = automation_runs::run_schedule(conn, &run, self.automation_runs_per_hour)
+                        .await
+                        .map_err(retry)?;
+                    tracing::info!(rule = %run.rule_id, done = ran.done, failed = ran.failed, held_back = ran.held_back, "scheduled automation run");
                     Ok(())
                 }
                 PUBLISH_JOB => {

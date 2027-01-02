@@ -78,6 +78,10 @@ pub const EXPORTED: &[Table] = &[
     all("assignment_segment"),
     without("attachment", &["object_key", "thumbnail_key"]),
     all("audit_log"),
+    all("automation_identity"),
+    all("automation_off"),
+    all("automation_rule"),
+    all("automation_run"),
     all("board"),
     all("board_column"),
     all("board_rank"),
@@ -165,6 +169,7 @@ const SECRET: &str = "short-lived secrets";
 
 /// The tables with a `tenant_id` left out of the archive, and why.
 pub const EXCLUDED: &[(&str, &str)] = &[
+    ("automation_slot", QUEUE),
     ("bulk_action", TEMPORARY),
     ("bulk_action_item", TEMPORARY),
     ("data_import_file", TEMPORARY),

@@ -14,6 +14,12 @@ export interface FieldOptions {
    * Number: decimals allowed, 0 to 4 (0 by default).
    */
   decimals?: (number | null);
+
+  /**
+   * Number, short text, date, checkbox: the formula that calculates the
+   * field, which nobody fills then.
+   */
+  formula?: (string | null);
   max?: (number | null);
 
   /**

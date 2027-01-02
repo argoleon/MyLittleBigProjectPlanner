@@ -114,7 +114,7 @@ The **OAuth applications** card lists the applications allowed to ask members fo
 
 ## Project configurations
 
-A project configuration gathers the issue types, fields, workflows, screens and notifications of the projects that share it. Organization admins and configuration admins manage them in **Administration** › **Project configurations**. Every organization has a **Default** configuration, which new projects get.
+A project configuration gathers the issue types, fields, workflows, screens, notifications and automations of the projects that share it. Organization admins and configuration admins manage them in **Administration** › **Project configurations**. Every organization has a **Default** configuration, which new projects get.
 
 The list shows each configuration with its published version, the number of projects using it, and a chip such as **Unpublished draft · 2 changes** when changes are waiting. **New configuration** creates one; a configuration can be deleted when no project uses it and it is not the default one.
 
@@ -137,6 +137,24 @@ The **Types** tab lists the issue types in their order. Each type has a **Label*
 ### Fields
 
 The **Fields** tab lists the system fields and the custom fields. **New field** offers short text, rich long text, number, checkbox, date, date and time, single select, multi-select, cascading select, user, group, labels, URL and link to a ticket. Choose the issue types that show the field, then set its **Rules per type and per step**: click a cell to go from **Hidden** to **Visible**, then **Required**, at creation and in each status of the workflow. A list value you no longer offer can be deactivated: tickets that have it keep it.
+
+#### Calculated fields
+
+A number, short text, date or checkbox field can be calculated: turn on **Calculated field** when you add it, then write its **Formula**. The suggestions complete the fields and the functions as you type. Nobody enters the value: it follows the other fields of the ticket.
+
+| To get | Write |
+| --- | --- |
+| The days between two dates | `due - start` |
+| A date a week before the due date | `due - 7` |
+| A score from two number fields | `round(value / effort, 1)` |
+| A checkbox for urgent work | `priority = "highest" or due - start < 3` |
+| A text | `upper(priority) & ": " & summary` |
+
+- Fields are written with their **Identifier**, and `summary`, `priority`, `start` and `due` stand for what every ticket has.
+- `and`, `or` and `not` combine conditions, `&` joins texts, `if(condition, yes, no)` chooses, and `ifEmpty(value, other)` replaces an empty value. An empty value otherwise gives an empty result.
+- Lists, users and rich texts can only be tested with `isEmpty(field)`.
+
+Before saving, **Try** checks the formula; with the key of a ticket, it also shows the value the ticket would get. A mistake is explained and selected in the formula. The tickets are calculated again in the background once the configuration is published. A field that a formula reads cannot be removed until that formula changes.
 
 ### Workflows
 
@@ -180,6 +198,33 @@ The **Screens** tab sets the fields shown, in their order, when a ticket is crea
 ### Notifications
 
 The **Notifications** tab says whom each ticket event notifies on the projects using the configuration: the people of the ticket (reporter, assignee, watchers, people mentioned), node roles on the project, groups and members. The events are **Ticket created**, **Ticket assigned**, **Status changed**, **Comment added**, **Someone mentioned**, **Absence conflict** and **Late recurring occurrence**. Whoever makes a change is never notified of it, and each member can mute events in their own preferences.
+
+### Automations
+
+The **Automations** tab lists the rules that act on the tickets by themselves. Each rule says what starts it, the condition the ticket must meet, and what is then done.
+
+| Part | What you choose |
+| --- | --- |
+| **When** | A ticket is created, a field changes, a status is reached, a comment is added, or a schedule: every day, some days of the week, or a day of the month, at a time of the organization's time zone. |
+| **If** | A query, as in the search, which the ticket must match. Optional, except for a schedule: it chooses the tickets, 500 at most each time. `currentUser()` is refused, since nobody runs the rule. |
+| **Then** | 1 to 10 actions, in order: set or clear a field, take a transition, assign, comment, create a ticket, notify. In the texts, `{ticket}` is the key of the ticket and `{title}` its summary. |
+
+Rules follow the draft of the configuration: a new or changed rule runs once published. The switch of the list is the exception: it turns a rule off or on at once, for every project of the configuration. A schedule whose time has already passed when you publish starts the next day it falls on.
+
+Rules act as **Automation**, which holds no role. A transition restricted to some roles or groups therefore refuses it, and so does one that assigns the ticket to whoever takes it. Fields required by a transition must be filled in, by an earlier action of the rule if needed. If one action cannot be done, none of them is.
+
+**Try on a ticket** tells what a rule would do on a ticket, and why it would fail, without changing or notifying anything. You stand for the author of the change.
+
+The **log** under the list keeps the runs for 30 days:
+
+| Result | Meaning |
+| --- | --- |
+| **Done** | The actions were done, or the ticket was already so. |
+| **Failed** | An action could not be done; the log says which one and why. Nothing changed. |
+| **Stopped** | More than 5 rules in a row were starting one another: likely a loop. |
+| **Limit reached** | The organization had used all its runs of the hour, 2,000 unless your operator changed it. |
+
+A rule whose condition is not met does not run, and is not in the log. The history of a ticket names the rule behind each change.
 
 ### Assign a configuration to a project
 

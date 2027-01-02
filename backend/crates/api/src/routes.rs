@@ -26,6 +26,7 @@ use crate::api_quota;
 use crate::api_tokens;
 use crate::assignments;
 use crate::auth;
+use crate::automations;
 use crate::boards;
 use crate::bulk_actions;
 use crate::calendars;
@@ -36,6 +37,7 @@ use crate::dashboards;
 use crate::day_capacity;
 use crate::events;
 use crate::forced_overloads;
+use crate::formulas;
 use crate::gantt;
 use crate::gdpr;
 use crate::grants;
@@ -256,6 +258,7 @@ fn hierarchy_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
             issue_types::delete
         ))
         .routes(routes!(config_fields::list, config_fields::create))
+        .routes(routes!(formulas::preview))
         .routes(routes!(
             config_fields::read,
             config_fields::update,
@@ -468,6 +471,11 @@ fn portal_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
         .routes(routes!(migrations::plan_of))
         .routes(routes!(migrations::start))
         .routes(routes!(migrations::progress))
+        .routes(routes!(automations::list, automations::create))
+        .routes(routes!(automations::update, automations::delete))
+        .routes(routes!(automations::switch))
+        .routes(routes!(automations::test))
+        .routes(routes!(automations::runs))
         .routes(routes!(notification_rules::list))
         .routes(routes!(notification_rules::update))
         .routes(routes!(screens::list, screens::create))

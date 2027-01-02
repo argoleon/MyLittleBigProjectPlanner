@@ -41,6 +41,7 @@ export const KINDS: readonly MemberNotificationEvent[] = [
   'occurrence_late',
   'export_ready',
   'bulk_done',
+  'automation',
 ];
 
 const ICONS: Record<MemberNotificationEvent, string> = {
@@ -53,6 +54,7 @@ const ICONS: Record<MemberNotificationEvent, string> = {
   occurrence_late: 'schedule',
   export_ready: 'download',
   bulk_done: 'library_add_check',
+  automation: 'bolt',
 };
 
 /** When a notification came, to group them: today, the last seven days, before. */

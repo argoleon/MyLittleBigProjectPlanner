@@ -62,6 +62,16 @@
         </ul>
       </div>
     }
+    @if (impact.automationProblems.length > 0) {
+      <div class="message error problems automations" role="alert">
+        <p>{{ 'config.publishDialog.automationProblems' | transloco }}</p>
+        <ul>
+          @for (problem of impact.automationProblems; track $index) {
+            <li>{{ problem.name }} · <code>{{ problem.field }}</code> · {{ 'errors.field.' + problem.code | transloco }}</li>
+          }
+        </ul>
+      </div>
+    }
     @if (impact.needsMigration) {
       <p class="message error" role="alert">{{ 'config.publishDialog.migration' | transloco }}</p>
     }

@@ -64,6 +64,18 @@
         <app-field-input [field]="field" [control]="controlOf(field)" [projectKey]="ticket.project.key" />
       }
     }
+    @if (calculated().length > 0) {
+      <h3 class="section" id="issue-edit-calculated">{{ 'issue.dialog.calculated' | transloco }}</h3>
+      <p class="calculated-hint">{{ 'issue.dialog.calculatedHint' | transloco }}</p>
+      <dl class="calculated" aria-labelledby="issue-edit-calculated">
+        @for (field of calculated(); track field.fieldId) {
+          <div>
+            <dt>{{ field.label ?? field.key }}</dt>
+            <dd><app-calculated-value [kind]="field.kind" [value]="heldBy(field)" /></dd>
+          </div>
+        }
+      </dl>
+    }
   </mat-dialog-content>
   <mat-dialog-actions align="end">
     <button matButton type="button" mat-dialog-close>{{ 'dialog.cancel' | transloco }}</button>

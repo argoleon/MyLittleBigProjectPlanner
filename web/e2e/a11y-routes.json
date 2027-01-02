@@ -47,6 +47,7 @@
     { "path": "admin/configurations/:id/workflows", "url": "/admin/configurations/{configurationId}/workflows", "as": "admin" },
     { "path": "admin/configurations/:id/screens", "url": "/admin/configurations/{configurationId}/screens", "as": "admin" },
     { "path": "admin/configurations/:id/notifications", "url": "/admin/configurations/{configurationId}/notifications", "as": "admin" },
+    { "path": "admin/configurations/:id/automations", "url": "/admin/configurations/{configurationId}/automations", "as": "admin" },
     { "path": "admin/configurations/:id/projects", "url": "/admin/configurations/{configurationId}/projects", "as": "admin" },
     { "path": "admin/members", "url": "/admin/members", "as": "admin" },
     { "path": "admin/groups", "url": "/admin/groups", "as": "admin" },

@@ -91,9 +91,15 @@ fn target_field(field: &Field) -> TargetField<'_> {
     }
 }
 
-/// The fields of `content` as targets of a mapping.
+/// The fields of `content` as targets of a mapping: not the calculated
+/// ones, which take no value.
 pub fn target_fields(content: &Content) -> Vec<TargetField<'_>> {
-    content.fields.iter().map(target_field).collect()
+    content
+        .fields
+        .iter()
+        .filter(|f| !f.options.is_calculated())
+        .map(target_field)
+        .collect()
 }
 
 /// The mapping suggested for `catalog` with the configuration `content`.

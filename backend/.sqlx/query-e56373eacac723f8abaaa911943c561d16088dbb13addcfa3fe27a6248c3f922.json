@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO automation_off (tenant_id, config_id, item_id)\n            VALUES (app_current_tenant(), $1, $2)\n            ON CONFLICT DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e56373eacac723f8abaaa911943c561d16088dbb13addcfa3fe27a6248c3f922"
+}

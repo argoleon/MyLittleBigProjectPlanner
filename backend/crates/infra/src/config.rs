@@ -675,6 +675,9 @@ pub struct WorkerConfig {
     pub common: CommonConfig,
     /// Pause between two polls of the job queue when it is empty.
     pub poll_interval: Duration,
+    /// `AUTOMATION_RUNS_PER_HOUR`: runs of automation rules an organization
+    /// gets in an hour.
+    pub automation_runs_per_hour: u32,
     /// Address of the health endpoint (the worker serves nothing else).
     pub health_addr: SocketAddr,
     /// The job queue lives in PostgreSQL.
@@ -732,6 +735,10 @@ impl WorkerConfig {
         Ok(Self {
             common: CommonConfig::from_env(env)?,
             poll_interval: env.millis("WORKER_POLL_INTERVAL_MS", 1000)?,
+            automation_runs_per_hour: env.optional(
+                "AUTOMATION_RUNS_PER_HOUR",
+                domain::automation::DEFAULT_RUNS_PER_HOUR,
+            )?,
             health_addr: worker_health_addr(env)?,
             database: DatabaseConfig::from_env(env)?,
             mail: MailConfig::from_env(env)?,
@@ -1156,6 +1163,7 @@ mod tests {
     fn worker_config_has_defaults_and_validates() {
         let cfg = WorkerConfig::from_env(&Env::from_pairs(worker_required([]))).unwrap();
         assert_eq!(cfg.poll_interval, Duration::from_millis(1000));
+        assert_eq!(cfg.automation_runs_per_hour, 2_000);
         assert_eq!(cfg.health_addr, "0.0.0.0:8081".parse().unwrap());
         let custom = Env::from_pairs(worker_required([("WORKER_HEALTH_ADDR", "127.0.0.1:9100")]));
         assert_eq!(

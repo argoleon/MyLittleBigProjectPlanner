@@ -37,7 +37,7 @@ There are two kinds of variables:
 | `TRACE_RETENTION` | `336h` (14 days) | Profile `observability`: retention of the traces in Tempo |
 | `LOG_MAX_SIZE`, `LOG_MAX_FILES` | `20m`, `5` | Container logs kept on the host, rotated by size: size of a file, files per container |
 
-`compose.yaml` also passes these service variables from `deploy/.env`: `PUBLIC_URL`, `MAIL_FROM`, `TENANCY_MODE`, `TENANT_DEFAULT_SLUG`, `TENANT_BASE_DOMAIN`, the `BOOTSTRAP_…` variables, `HELP_URL`, `S3_BUCKET`, `ATTACHMENT_MAX_BYTES`, the rate limits, `DATABASE_MAX_CONNECTIONS`, `WORKER_POLL_INTERVAL_MS`, `RUST_LOG`, `LOG_FORMAT`, `SHUTDOWN_GRACE_SECS` and `OTEL_EXPORTER_OTLP_ENDPOINT`.
+`compose.yaml` also passes these service variables from `deploy/.env`: `PUBLIC_URL`, `MAIL_FROM`, `TENANCY_MODE`, `TENANT_DEFAULT_SLUG`, `TENANT_BASE_DOMAIN`, the `BOOTSTRAP_…` variables, `HELP_URL`, `S3_BUCKET`, `ATTACHMENT_MAX_BYTES`, the rate limits, `DATABASE_MAX_CONNECTIONS`, `WORKER_POLL_INTERVAL_MS`, `AUTOMATION_RUNS_PER_HOUR`, `RUST_LOG`, `LOG_FORMAT`, `SHUTDOWN_GRACE_SECS` and `OTEL_EXPORTER_OTLP_ENDPOINT`.
 
 ## Service variables
 
@@ -120,6 +120,7 @@ Over a rate limit, the API answers 429 with `Retry-After`; every counted answer 
 | `SMTP_URL` | (required, secret) | SMTP server: `smtp://host:587?tls=required` (STARTTLS), `smtps://host:465` (TLS) or `smtp://host:25` (plain, local relay only), with the account in the URL if needed |
 | `MAIL_FROM` | `My Little Big Project Planner <noreply@MLBPP_DOMAIN>` | Sender of the emails |
 | `WORKER_POLL_INTERVAL_MS` | `1000` | Pause between two polls of an empty job queue |
+| `AUTOMATION_RUNS_PER_HOUR` | `2000` | Runs of the automations of an organization in an hour; beyond, they do not run and their log says so |
 | `WORKER_HEALTH_ADDR` † | `0.0.0.0:8081` | Address of the worker's health endpoints, its only HTTP endpoints |
 
 ### MCP server

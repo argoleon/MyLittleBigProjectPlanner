@@ -69,6 +69,17 @@ Fields (L04-US03: `domain::fields`, `infra::fields`, `api::config_fields`) are t
 - **List values keep their identity**, in `field_def.options` with an `active` flag. A value of the published version that a change leaves out is put back, deactivated (`domain::fields::keep_published`): tickets may hold it, and `Options::value` still resolves it. A value added in the draft and never published goes for good. The API marks each value `published` so the interface knows which.
 - **The key and the type of a field are set once.** A system field keeps its label and options too (409 `config_field.system`), and cannot be removed; its types and rules change like any field's.
 
+### Calculated fields
+
+A field with a `formula` in its options is calculated (P02-US04: `domain::formula`, `infra::calculated`, `api::formulas`):
+
+- **The language** is parsed and typed in the domain: `Formula::read` gives the expression or the reason, position and length of the problem; `Plan::of` orders the fields of a version so that each comes after those it reads, and finds the cycles. Positions count characters, not bytes nor UTF-16 units.
+- **Computed on write**: every function that writes a ticket ends with `infra::calculated::refresh`, in the same transaction. A new way to write a ticket must call it too. It changes only `fields`: no version, no event, no history, and `touch_updated_at` leaves `updated_at` as it was.
+- **Computed again** by the job `fields.recalculate`, in batches of 500, queued by a publication and by a project that changes configuration.
+- **Never entered**: `ConfigField::is_calculated` keeps it out of the creation form, the transition screens, the bulk edit, the portal forms, the import targets, and what rules and automations set or watch. A value sent is refused with `calculated`.
+- **Trying a formula** (`POST /project-configs/{id}/formula-preview`) reads the draft with the field as it is being edited, and writes nothing.
+- **Removing a field a formula reads** answers 409 `config_field.used_in_formula`, each reader in `errors`.
+
 ## Notification rules
 
 Notification rules (L04-US07: `domain::notifications`, `infra::notification_rules`, `api::notification_rules`) say whom each ticket event notifies:
@@ -76,6 +87,19 @@ Notification rules (L04-US07: `domain::notifications`, `infra::notification_rule
 - **One rule per event and version, always there**: created, assigned, status changed, commented, mentioned (`notification_rule`, unique per version and event). No recipient: the event notifies nobody. A new configuration gets Jira's defaults (`app_seed_default_notifications`, in step with `domain::notifications::DEFAULT_RULES`). The draft counts a change per event (`ItemKind::Notification`, `Event::index`).
 - **Recipients**: people of the ticket (reporter, assignee, watchers, the people mentioned, the last for comments and mentions only), roles of the tenant, groups and members. The list names them in `references`, like the workflows.
 - **`domain::notifications::resolve`** is what the L05 dispatcher calls: from the rule, the people of the ticket, the holders of each role on the ticket's project (granted there or above) and the members of each group, it returns the accounts to notify, never the author of the change. Each member's own preferences filter them further (L05).
+
+## Automations
+
+Automations (P02-US03: `domain::automation`, `infra::automations`, `infra::automation_runs`, `api::automations`) are rules of a version that act on its tickets:
+
+- **Versioned, but for the switch**: `automation_rule` is copied like the rest of the content and keeps its item id from one version to the next. `automation_off` is by configuration and item, outside the versions, so switching off needs no publication.
+- **From an event to a run**: the dispatcher of an outbox event (`infra::notifications::dispatch`) queues one `automation.run` job when a published rule of the configuration may start from it. The job reads the enabled rules, judges every condition on the ticket as the change left it, then runs those that hold, in order. What a rule does writes outbox events of its own, one step deeper (`outbox_event.automation_depth`, from the transaction setting `app.automation_depth`); past `MAX_DEPTH` (5) the run is logged `stopped`.
+- **Once each**: `automation_run` is unique per rule, cause (`run_of`) and ticket, so a job run again does nothing twice. A failed rule is undone to its savepoint and logged; the others go on.
+- **The identity**: one principal of kind `automation` per tenant, created at its first run. It has no account, session, token nor role. `app.automation_rule` gives the name of the rule to `audit_log.rule_name`.
+- **Schedules**: the worker looks every minute for what is due (`app_scheduled_automations`), takes the day's slot (`automation_slot`) and queues `automation.schedule`. It catches up one day at most, never a time before the publication, and a day passed while switched off stays passed.
+- **Checks**: `domain::automation::validate` checks a rule against its version. A later change of the draft can break one (a field removed): the list gives its `problems`, the publish impact `automationProblems`, and publishing answers 409 `automation.invalid`.
+- **Trying a rule** runs the same code in a transaction that is never committed.
+- **The log** is purged after 30 days by the worker. `AUTOMATION_RUNS_PER_HOUR` bounds the runs of a tenant; one `limited` row per rule and hour says it was reached.
 
 ## Migrating tickets
 

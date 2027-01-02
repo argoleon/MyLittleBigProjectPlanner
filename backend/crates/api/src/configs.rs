@@ -228,6 +228,9 @@ pub struct ImpactView {
     /// What keeps the workflows of the draft from being published; while
     /// any, publishing answers `workflow.invalid`.
     workflow_problems: Vec<WorkflowProblemView>,
+    /// What the automations of the draft name and it no longer has; while
+    /// any, publishing answers `automation.invalid`.
+    automation_problems: Vec<AutomationProblemView>,
     /// Whether tickets must be mapped to other types or statuses first
     /// (the migration wizard of L04-US08): a removed type tickets use.
     needs_migration: bool,
@@ -235,6 +238,21 @@ pub struct ImpactView {
     /// with it as `If-Match`, so that nothing changed in between.
     #[schema(example = 3)]
     version: i64,
+}
+
+/// Something wrong in an automation of the draft.
+#[derive(Debug, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = AutomationProblem)]
+pub struct AutomationProblemView {
+    automation_id: Uuid,
+    #[schema(required = true)]
+    name: Option<String>,
+    /// The path in the automation: `actions[0].statusId`.
+    #[schema(example = "actions[0].statusId")]
+    field: String,
+    #[schema(example = "not_found")]
+    code: String,
 }
 
 /// A type the draft removes.
@@ -855,6 +873,7 @@ pub async fn impact(
     let removed_statuses = infra::workflows::removed_statuses(&mut tx, config.published.id, draft.id).await?;
     let workflow_problems =
         crate::workflows::publish_errors(&infra::workflows::load(&mut tx, draft.id).await?);
+    let automation_problems = infra::automations::problems(&mut tx, id, draft.id).await?;
     let counts = TicketCounts::of(&mut tx, id).await?;
     let sight = Sight::of(&mut tx).await?;
     let language = Language::of(&tx, &accept);
@@ -907,6 +926,17 @@ pub async fn impact(
                 code: e.code.to_owned(),
             })
             .collect(),
+        automation_problems: automation_problems
+            .iter()
+            .flat_map(|(stored, errors)| {
+                errors.iter().map(|e| AutomationProblemView {
+                    automation_id: stored.item_id,
+                    name: language.label(&stored.rule.name),
+                    field: e.field.clone(),
+                    code: e.code.to_owned(),
+                })
+            })
+            .collect(),
         needs_migration: impact.needs_migration,
         version: config.version,
     }))
@@ -936,7 +966,7 @@ pub async fn impact(
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such configuration in this tenant", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`config.no_draft`, or `workflow.invalid`: each problem of the workflows of the draft in `errors`; or `config.migration_required`: tickets use a status or type the draft removes, migrate them instead (`POST /project-configs/{id}/migrations`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`config.no_draft`, or `workflow.invalid`: each problem of the workflows of the draft in `errors`; `automation.invalid`: likewise for its automations; or `config.migration_required`: tickets use a status or type the draft removes, migrate them instead (`POST /project-configs/{id}/migrations`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The configuration changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -955,6 +985,10 @@ pub async fn publish(
         let errors = crate::workflows::publish_errors(&infra::workflows::load(&mut tx, draft.id).await?);
         if !errors.is_empty() {
             return Err(Problem::new(ErrorCode::WorkflowInvalid).with_errors(errors));
+        }
+        let errors = crate::automations::publish_errors(&mut tx, id, draft.id).await?;
+        if !errors.is_empty() {
+            return Err(Problem::new(ErrorCode::AutomationInvalid).with_errors(errors));
         }
         // Tickets in a status or of a type the draft removes move first,
         // through the mapping wizard.

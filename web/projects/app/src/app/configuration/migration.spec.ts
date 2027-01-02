@@ -162,7 +162,7 @@ describe('the migration wizard', () => {
       projects: PROJECTS,
       removedTypes: [],
       removedStatuses: [],
-      workflowProblems: [],
+      workflowProblems: [], automationProblems: [],
       needsMigration: true,
       version: 5,
     });

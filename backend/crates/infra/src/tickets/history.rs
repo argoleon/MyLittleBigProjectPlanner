@@ -17,7 +17,8 @@ fn labelled(id: Uuid, labels: Option<&BTreeMap<String, String>>) -> Json {
     json!({"id": id, "label": labels.cloned().unwrap_or_default()})
 }
 
-/// The values of `issue`'s fields, its configuration being `content`.
+/// The values of `issue`'s fields, its configuration being `content`; not
+/// the calculated ones, which only follow the others.
 pub fn snapshot(issue: &Issue, content: &Content) -> Snapshot<Json> {
     let issue_type = content.types.iter().find(|t| t.item_id == issue.type_id);
     let status = content
@@ -47,7 +48,14 @@ pub fn snapshot(issue: &Issue, content: &Content) -> Snapshot<Json> {
         (AuditField::Parent, json!(issue.parent_id)),
     ]);
     for (id, value) in issue.fields.as_object().into_iter().flatten() {
-        if let Ok(id) = Uuid::parse_str(id) {
+        let Ok(id) = Uuid::parse_str(id) else {
+            continue;
+        };
+        let calculated = content
+            .fields
+            .iter()
+            .any(|f| f.item_id == id && f.options.is_calculated());
+        if !calculated {
             values.insert(AuditField::Custom(id.as_u128()), value.clone());
         }
     }

@@ -17,7 +17,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use domain::account::TenantRole;
-use domain::notifications::{Event, TicketPeople, resolve};
+use domain::notifications::{Event, Rule, TicketPeople, resolve};
 use domain::notify::{Change, Choice, Notice, Preferences, events_of, one_per_recipient};
 use domain::permissions::Permission;
 use serde::{Deserialize, Serialize};
@@ -354,6 +354,8 @@ pub async fn dispatch(
         notify_export(conn, event_id, &pending, link_of).await?
     } else if pending.kind == crate::bulk_actions::DONE {
         notify_bulk(conn, event_id, &pending, link_of).await?
+    } else if pending.kind == crate::automation_runs::NOTIFIED {
+        notify_by_rule(conn, event_id, &pending, link_of).await?
     } else {
         notify(conn, event_id, &pending, link_of).await?
     };
@@ -365,6 +367,15 @@ pub async fn dispatch(
         &pending.payload,
         pending.actor_id,
         link_of,
+    )
+    .await?;
+    // The automation rules it starts (P02-US03).
+    crate::automation_runs::queue(
+        conn,
+        event_id,
+        &pending.kind,
+        pending.aggregate_id,
+        &pending.payload,
     )
     .await?;
     // Real time: the tickets changed, and who has new notifications.
@@ -459,32 +470,13 @@ async fn notify(
     let rules = crate::notification_rules::list(conn, version).await?;
 
     // Who each event notifies, by the configuration's rules.
-    let people = TicketPeople {
-        reporter: issue.reporter_id.map(|id| id.as_u128()),
-        assignee: issue.assignee_id.map(|id| id.as_u128()),
-        watchers: crate::watchers::of_issue(conn, issue.id)
-            .await?
-            .into_iter()
-            .map(|id| id.as_u128())
-            .collect(),
-        mentioned: change.mentioned.clone(),
-    };
-    let mut holders: BTreeMap<u128, BTreeSet<u128>> = BTreeMap::new();
-    let mut members: BTreeMap<u128, BTreeSet<u128>> = BTreeMap::new();
-    for rule in rules.iter().filter(|r| events.contains(&r.event)) {
-        for role in &rule.rule.roles {
-            if !holders.contains_key(role) {
-                let found = role_holders(conn, issue.project_id, Uuid::from_u128(*role)).await?;
-                holders.insert(*role, found);
-            }
-        }
-        for group in &rule.rule.groups {
-            if !members.contains_key(group) {
-                let found = group_members(conn, Uuid::from_u128(*group)).await?;
-                members.insert(*group, found);
-            }
-        }
-    }
+    let people = people_of(conn, &issue, change.mentioned.clone()).await?;
+    let named: Vec<&Rule> = rules
+        .iter()
+        .filter(|r| events.contains(&r.event))
+        .map(|r| &r.rule)
+        .collect();
+    let (holders, members) = holders_of(conn, issue.project_id, &named).await?;
     let author = pending.actor_id.map_or(0, |id| id.as_u128());
     let by_event: Vec<(Event, BTreeSet<u128>)> = events
         .iter()
@@ -512,7 +504,113 @@ async fn notify(
             Some((*event, recipients))
         })
         .collect();
-    let chosen = one_per_recipient(&by_event);
+    let chosen: BTreeMap<u128, Notice> = one_per_recipient(&by_event)
+        .into_iter()
+        .map(|(recipient, event)| (recipient, Notice::Ticket(event)))
+        .collect();
+    let status = if change.status_changed {
+        crate::workflows::load(conn, version)
+            .await?
+            .statuses
+            .into_iter()
+            .find(|s| s.item_id == issue.status_id)
+            .map(|s| s.label_translations)
+            .unwrap_or_default()
+    } else {
+        BTreeMap::new()
+    };
+    deliver(conn, event_id, pending, &issue, &chosen, status, link_of).await
+}
+
+/// The people of the ticket `issue`, `mentioned` apart.
+async fn people_of(
+    conn: &mut PgConnection,
+    issue: &crate::issues::Issue,
+    mentioned: BTreeSet<u128>,
+) -> Result<TicketPeople, sqlx::Error> {
+    Ok(TicketPeople {
+        reporter: issue.reporter_id.map(|id| id.as_u128()),
+        assignee: issue.assignee_id.map(|id| id.as_u128()),
+        watchers: crate::watchers::of_issue(conn, issue.id)
+            .await?
+            .into_iter()
+            .map(|id| id.as_u128())
+            .collect(),
+        mentioned,
+    })
+}
+
+type Holders = BTreeMap<u128, BTreeSet<u128>>;
+
+/// The holders on `project` of the roles `rules` name, and the members of
+/// their groups.
+async fn holders_of(
+    conn: &mut PgConnection,
+    project: Uuid,
+    rules: &[&Rule],
+) -> Result<(Holders, Holders), sqlx::Error> {
+    let mut holders = Holders::new();
+    let mut members = Holders::new();
+    for rule in rules {
+        for role in &rule.roles {
+            if !holders.contains_key(role) {
+                let found = role_holders(conn, project, Uuid::from_u128(*role)).await?;
+                holders.insert(*role, found);
+            }
+        }
+        for group in &rule.groups {
+            if !members.contains_key(group) {
+                let found = group_members(conn, Uuid::from_u128(*group)).await?;
+                members.insert(*group, found);
+            }
+        }
+    }
+    Ok((holders, members))
+}
+
+/// Notifies those an automation rule names (P02-US03), of what it says.
+async fn notify_by_rule(
+    conn: &mut PgConnection,
+    event_id: Uuid,
+    pending: &Pending,
+    link_of: LinkOf<'_>,
+) -> Result<Dispatched, sqlx::Error> {
+    let Some(issue) = crate::issues::find(conn, pending.aggregate_id).await? else {
+        return Ok(Dispatched::default());
+    };
+    let rule = pending
+        .payload
+        .get("recipients")
+        .cloned()
+        .and_then(|doc| serde_json::from_value::<crate::automations::RecipientsDoc>(doc).ok())
+        .unwrap_or_default()
+        .read();
+    let people = people_of(conn, &issue, BTreeSet::new()).await?;
+    let (holders, members) = holders_of(conn, issue.project_id, &[&rule]).await?;
+    let chosen = resolve(
+        &rule,
+        &people,
+        pending.actor_id.map_or(0, |id| id.as_u128()),
+        &|role| holders.get(&role).cloned().unwrap_or_default(),
+        &|group| members.get(&group).cloned().unwrap_or_default(),
+    )
+    .into_iter()
+    .map(|recipient| (recipient, Notice::Automation))
+    .collect();
+    deliver(conn, event_id, pending, &issue, &chosen, BTreeMap::new(), link_of).await
+}
+
+/// Writes the notifications `chosen` of the event `pending` about `issue`,
+/// for those who see it, and queues their emails.
+async fn deliver(
+    conn: &mut PgConnection,
+    event_id: Uuid,
+    pending: &Pending,
+    issue: &crate::issues::Issue,
+    chosen: &BTreeMap<u128, Notice>,
+    status: BTreeMap<String, String>,
+    link_of: LinkOf<'_>,
+) -> Result<Dispatched, sqlx::Error> {
     if chosen.is_empty() {
         return Ok(Dispatched::default());
     }
@@ -533,17 +631,6 @@ async fn notify(
         None => None,
     }
     .unwrap_or_default();
-    let status = if change.status_changed {
-        crate::workflows::load(conn, version)
-            .await?
-            .statuses
-            .into_iter()
-            .find(|s| s.item_id == issue.status_id)
-            .map(|s| s.label_translations)
-            .unwrap_or_default()
-    } else {
-        BTreeMap::new()
-    };
     let excerpt = pending
         .payload
         .get("text")

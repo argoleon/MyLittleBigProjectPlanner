@@ -210,6 +210,19 @@ const FIELDS = [
     rules: [],
     version: 1,
   },
+  {
+    id: 'f4',
+    key: 'gap',
+    label: 'Length',
+    labelTranslations: { fr: 'Durée', en: 'Length' },
+    kind: 'number',
+    options: { decimals: 0, formula: 'due - start' },
+    isSystem: false,
+    allTypes: true,
+    issueTypeIds: [],
+    rules: [],
+    version: 1,
+  },
 ];
 
 /** The general screens, and a transition screen shown by Reject. */
@@ -271,6 +284,69 @@ const NOTIFICATIONS = {
   references: REFERENCES,
 };
 
+const AUTOMATION = (id: string, fr: string, en: string, rest: object) => ({
+  id,
+  name: en,
+  nameTranslations: { fr, en },
+  trigger: { kind: 'created' },
+  condition: '',
+  actions: [],
+  enabled: true,
+  problems: [],
+  lastRun: null,
+  version: 1,
+  ...rest,
+});
+
+/** A rule that ran, and one broken since, switched off. */
+const AUTOMATIONS = {
+  stage: 'published',
+  items: [
+    AUTOMATION('a1', 'Tickets urgents', 'Urgent tickets', {
+      condition: 'priority = highest',
+      actions: [
+        { kind: 'set_field', field: 'dueDate', inDays: 7 },
+        { kind: 'notify', recipients: { recipientKinds: ['assignee'], groupIds: ['g1'] }, message: '{ticket} is urgent' },
+      ],
+      lastRun: { at: '2026-11-13T08:00:00Z', status: 'failed' },
+    }),
+    AUTOMATION('a2', 'Anciens tickets', 'Old tickets', {
+      trigger: { kind: 'scheduled', frequency: 'weekly', weekdays: [1, 5], time: '08:00' },
+      condition: 'status = todo',
+      actions: [{ kind: 'transition', statusId: 'gone' }],
+      enabled: false,
+      problems: [{ field: 'actions[0].statusId', code: 'not_found' }],
+    }),
+  ],
+  references: REFERENCES,
+};
+
+const RUN = (id: string, status: string, rest: object = {}) => ({
+  id,
+  automationId: 'a1',
+  automationName: 'Urgent tickets',
+  createdAt: '2026-11-13T08:00:00Z',
+  issueKey: 'PLAT-12',
+  status,
+  trigger: 'created',
+  actions: [],
+  failure: null,
+  ...rest,
+});
+
+const RUNS = [
+  RUN('n1', 'failed', {
+    failure: { action: 0, code: 'validation_failed', conditions: [], errors: [{ field: 'dueDate', code: 'required' }] },
+  }),
+  RUN('n2', 'done', {
+    actions: [
+      { kind: 'set_field', changed: true, issueKey: null },
+      { kind: 'create_ticket', changed: true, issueKey: 'PLAT-13' },
+    ],
+  }),
+  RUN('n3', 'stopped', { issueKey: null }),
+];
+
 /** The configurations' API for a configuration admin, recording what is created and published. */
 async function mockConfigurations(page: Page) {
   const sent: {
@@ -281,6 +357,8 @@ async function mockConfigurations(page: Page) {
     transitions: unknown[];
     layouts: { statusId: string; x: number; y: number }[][];
     screens: unknown[];
+    automations: unknown[];
+    switched: unknown[];
   } = {
     created: [],
     published: [],
@@ -289,6 +367,8 @@ async function mockConfigurations(page: Page) {
     transitions: [],
     layouts: [],
     screens: [],
+    automations: [],
+    switched: [],
   };
   await page.route('**/api/v1/auth/session', (route) =>
     route.fulfill({ json: { ...SESSION, account: { ...SESSION.account, tenantRole: 'configuration_admin' } } }),
@@ -311,6 +391,23 @@ async function mockConfigurations(page: Page) {
   await page.route(`**/api/v1/project-configs/transition-roles`, (route) => route.fulfill({ json: REFERENCES.roles }));
   await page.route(`**/api/v1/project-configs/*/screens`, (route) => route.fulfill({ json: { stage: 'published', items: SCREENS } }));
   await page.route(`**/api/v1/project-configs/*/notification-rules`, (route) => route.fulfill({ json: NOTIFICATIONS }));
+  await page.route(`**/api/v1/project-configs/*/automations`, (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: AUTOMATIONS });
+    const body = route.request().postDataJSON() as { nameTranslations: { en: string } };
+    sent.automations.push(body);
+    return route.fulfill({ status: 201, json: { ...AUTOMATION('a3', '', body.nameTranslations.en, {}), ...body } });
+  });
+  await page.route(`**/api/v1/project-configs/*/automations/*/switch`, (route) => {
+    sent.switched.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.route(`**/api/v1/project-configs/*/automations/*/test`, (route) =>
+    route.fulfill({
+      json: { issueKey: 'PLAT-12', conditionMet: true, failure: null, actions: [{ kind: 'set_field', changed: true, issueKey: null }] },
+    }),
+  );
+  await page.route(`**/api/v1/project-configs/*/automation-runs*`, (route) => route.fulfill({ json: { items: RUNS, nextCursor: null } }));
+  await page.route('**/api/v1/search/suggestions', (route) => route.fulfill({ json: { from: 0, to: 0, suggestions: [] } }));
   await page.route(`**/api/v1/project-configs/*/screens/*`, (route) => {
     const body = route.request().postDataJSON() as object;
     sent.screens.push(body);
@@ -341,13 +438,20 @@ async function mockConfigurations(page: Page) {
     sent.fields.push(body);
     return route.fulfill({ json: { ...FIELDS[0], ...body, version: 2 } });
   });
+  await page.route(`**/api/v1/project-configs/*/formula-preview`, (route) => {
+    const { options, issue } = route.request().postDataJSON() as { options: { formula: string }; issue?: string };
+    const position = options.formula.indexOf('nope');
+    return route.fulfill({
+      json: position < 0 ? { value: issue ? 12 : null, issueKey: issue } : { value: null, problem: { code: 'unknown_field', position, length: 4 } },
+    });
+  });
   await page.route(`**/api/v1/project-configs/*/issue-types/order`, (route) => {
     const ids = (route.request().postDataJSON() as { ids: string[] }).ids;
     sent.ordered.push(ids);
     return route.fulfill({ json: { stage: 'draft', items: ids.map((id) => TYPES.find((t) => t.id === id)) } });
   });
   await page.route(`**/api/v1/project-configs/${SOFTWARE.id}/publish-impact`, (route) =>
-    route.fulfill({ json: { projects: PROJECTS, removedTypes: [], removedStatuses: [], workflowProblems: [], needsMigration: false, version: 5 } }),
+    route.fulfill({ json: { projects: PROJECTS, removedTypes: [], removedStatuses: [], workflowProblems: [], automationProblems: [], needsMigration: false, version: 5 } }),
   );
   await page.route(`**/api/v1/project-configs/${SOFTWARE.id}/publish`, (route) => {
     sent.published.push(route.request().headers()['if-match'] ?? null);
@@ -438,6 +542,33 @@ test('the rules of a field are set with the keyboard alone', async ({ page }) =>
       ],
     }),
   ]);
+});
+
+test('a formula is completed with the keyboard, corrected where it is wrong, then tried on a ticket', async ({ page }) => {
+  const sent = await mockConfigurations(page);
+  await page.goto(`/admin/configurations/${SOFTWARE.id}/fields`);
+  await page.getByRole('button', { name: 'Edit Length' }).press('Enter');
+  const panel = page.getByRole('region', { name: 'Edit “Length”' });
+  const formula = panel.getByRole('combobox', { name: 'Formula' });
+  await formula.fill('rou');
+  await expect(page.getByRole('option', { name: /^round/ })).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(formula).toHaveValue('round()');
+  // The cursor is between the parentheses.
+  await page.keyboard.type('nope');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('alert').filter({ hasText: 'This field does not exist. (character 7)' })).toBeVisible();
+  // What is wrong is selected: typing replaces it.
+  await page.keyboard.type('due - start');
+  await expect(formula).toHaveValue('round(due - start)');
+  await panel.getByLabel('Try on the ticket').fill('plat-12');
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('status')).toHaveText('On PLAT-12: 12');
+  await panel.getByRole('button', { name: 'Save' }).press('Enter');
+  await expect(page.getByText('saved in the draft.')).toBeVisible();
+  expect(sent.fields).toEqual([expect.objectContaining({ options: { decimals: 0, formula: 'round(due - start)' } })]);
 });
 
 test('the diagram of a workflow is edited with the pointer, then with the keyboard alone', async ({ page }) => {
@@ -598,6 +729,63 @@ test('conditions are combined in groups with the keyboard, and read back in word
   ]);
 });
 
+test('an automation is written with the keyboard, tried on a ticket and switched off', async ({ page }) => {
+  const sent = await mockConfigurations(page);
+  await page.goto(`/admin/configurations/${SOFTWARE.id}/automations`);
+  await expect(page.getByRole('row', { name: /Urgent tickets A ticket is created/ })).toContainText('Sets Due date: day of the run + 7 d');
+  await page.getByRole('button', { name: 'New automation' }).press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'New automation' });
+  await expect(dialog.getByLabel('Name (Français)')).toBeFocused();
+  const choose = async (select: Locator, option: string) => {
+    await select.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('option', { name: option, exact: true }).click();
+    await expect(page.getByRole('option')).toHaveCount(0);
+  };
+  await page.keyboard.type('Relance');
+  await dialog.getByLabel('Name (English)').fill('Reminder');
+  await choose(dialog.getByRole('combobox', { name: 'What starts it' }), 'On a schedule');
+  await dialog.getByLabel('Time', { exact: true }).fill('07:30');
+  // A schedule needs a condition.
+  await dialog.getByRole('button', { name: 'Save' }).press('Enter');
+  await expect(dialog.locator('#automation-condition-error')).toHaveText('This field is required.');
+  await dialog.getByRole('combobox', { name: 'Condition on the ticket' }).fill('status = in_review');
+  await choose(dialog.getByRole('combobox', { name: 'Action 1' }), 'Comment');
+  await dialog.getByRole('textbox', { name: 'Comment' }).fill('{ticket} waits for a review.');
+  await dialog.getByRole('button', { name: 'Add an action' }).press('Enter');
+  // The focus goes to the new action.
+  await expect(dialog.getByRole('combobox', { name: 'Action 2' })).toBeFocused();
+  await choose(dialog.getByRole('combobox', { name: 'Field', exact: true }), 'Priority');
+  await choose(dialog.getByRole('combobox', { name: 'Value' }), 'High');
+  await dialog.getByRole('button', { name: 'Move action 2 up' }).press('Enter');
+  await dialog.getByRole('button', { name: 'Save' }).press('Enter');
+  await expect(page.getByText('“Reminder” saved in the draft.')).toBeVisible();
+  expect(sent.automations).toEqual([
+    {
+      nameTranslations: { fr: 'Relance', en: 'Reminder' },
+      trigger: { kind: 'scheduled', frequency: 'daily', time: '07:30' },
+      condition: 'status = in_review',
+      actions: [
+        { kind: 'set_field', field: 'priority', value: 'high' },
+        { kind: 'comment', text: '{ticket} waits for a review.', public: false },
+      ],
+    },
+  ]);
+
+  await page.getByRole('button', { name: 'Try Urgent tickets on a ticket' }).press('Enter');
+  const attempt = page.getByRole('dialog', { name: 'Try “Urgent tickets” on a ticket' });
+  await expect(attempt.getByLabel('Key of the ticket')).toBeFocused();
+  await page.keyboard.type('plat-12');
+  await page.keyboard.press('Enter');
+  await expect(attempt.getByRole('status')).toContainText('On PLAT-12, it would:');
+  await attempt.getByRole('button', { name: 'Close' }).press('Enter');
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+
+  await page.getByRole('switch', { name: 'Urgent tickets is on' }).press('Space');
+  await expect(page.getByText('“Urgent tickets” is off: it no longer runs.')).toBeVisible();
+  expect(sent.switched).toEqual([{ enabled: false }]);
+});
+
 test('the fields of a screen are added, reordered and removed with the keyboard alone', async ({ page }) => {
   const sent = await mockConfigurations(page);
   await page.goto(`/admin/configurations/${SOFTWARE.id}/screens`);
@@ -624,7 +812,7 @@ test('tickets using a removed status are mapped, migrated in the background, the
   // Mockup 13: "In test" goes, 38 tickets use it; "In acceptance" comes.
   await page.route(`**/api/v1/project-configs/${SOFTWARE.id}/publish-impact`, (route) =>
     route.fulfill({
-      json: { projects: PROJECTS, removedTypes: [], removedStatuses: [], workflowProblems: [], needsMigration: true, version: 5 },
+      json: { projects: PROJECTS, removedTypes: [], removedStatuses: [], workflowProblems: [], automationProblems: [], needsMigration: true, version: 5 },
     }),
   );
   await page.route(`**/api/v1/project-configs/${SOFTWARE.id}/migration-plan`, (route) =>
@@ -742,13 +930,23 @@ for (const theme of ['light', 'dark'] as const) {
         await page.keyboard.press('Escape');
 
         await page.goto(`/admin/configurations/${SOFTWARE.id}/fields`);
-        await expect(page.locator('app-fields-tab tr[mat-row]')).toHaveCount(3);
+        await expect(page.locator('app-fields-tab tr[mat-row]')).toHaveCount(4);
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'fields').toEqual([]);
         await page.locator('app-fields-tab button.edit').first().click();
         await expect(page.locator('app-rules-grid button.mode')).toHaveCount(3 * 6);
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'field panel').toEqual([]);
+        await page.locator('app-fields-tab button.edit').last().click();
+        await page.locator('app-formula-editor input.ticket').fill('PLAT-12');
+        await page.locator('app-formula-editor button.try').click();
+        await expect(page.locator('app-formula-editor .value')).toHaveText('12');
+        await page.locator('app-formula-editor textarea').fill('nope');
+        await page.keyboard.press('Escape');
+        await page.locator('app-formula-editor button.try').click();
+        await expect(page.locator('#formula-error p')).toBeVisible();
+        await animationsDone(page);
+        expect(await accessibilityViolations(page), 'formula').toEqual([]);
 
         await page.goto(`/admin/configurations/${SOFTWARE.id}/screens`);
         await expect(page.locator('app-screens-tab button.item')).toHaveCount(3);
@@ -773,6 +971,36 @@ for (const theme of ['light', 'dark'] as const) {
         await expect(page.locator('app-node-configuration-tab .uses')).toBeVisible();
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'project configuration tab').toEqual([]);
+      });
+
+      test('the automations, their editor, a try and their log have no axe-core violation', async ({ page }) => {
+        await mockConfigurations(page);
+        await page.goto(`/admin/configurations/${SOFTWARE.id}/automations`);
+        await expect(page.locator('app-automation-log tr[mat-row]')).toHaveCount(3);
+        await animationsDone(page);
+        expect(await accessibilityViolations(page), 'automations').toEqual([]);
+
+        // The broken rule: its problem is said on opening it.
+        await page.locator('app-automations-tab button.edit').nth(1).click();
+        await expect(page.getByRole('dialog').locator('.error-hint')).toHaveCount(1);
+        await animationsDone(page);
+        expect(await accessibilityViolations(page), 'editor of a schedule').toEqual([]);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+
+        await page.locator('app-automations-tab button.edit').first().click();
+        await expect(page.getByRole('dialog').locator('mat-chip')).toHaveCount(1);
+        await animationsDone(page);
+        expect(await accessibilityViolations(page), 'editor of a notification').toEqual([]);
+        await page.keyboard.press('Escape');
+        await expect(page.getByRole('dialog')).toHaveCount(0);
+
+        await page.locator('app-automations-tab button.test').first().click();
+        await page.getByRole('dialog').locator('input.ticket').fill('PLAT-12');
+        await page.getByRole('dialog').locator('button.confirm').click();
+        await expect(page.getByRole('dialog').locator('.outcome')).toBeVisible();
+        await animationsDone(page);
+        expect(await accessibilityViolations(page), 'try').toEqual([]);
       });
     });
   }

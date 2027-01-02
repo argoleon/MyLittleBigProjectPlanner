@@ -308,6 +308,7 @@ async fn retype(
     )
     .execute(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[issue.id]).await?;
     crate::aggregates::mark_tickets_stale(conn, &[issue.project_id]).await?;
     let Some(updated) = repo::find(conn, issue.id).await? else {
         return Ok(issue);

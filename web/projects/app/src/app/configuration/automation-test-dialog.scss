@@ -1,0 +1,19 @@
+@use './config-dialog';
+
+.result {
+  font: var(--mat-sys-body-medium);
+
+  p,
+  ol,
+  ul {
+    margin: 0 0 var(--app-space-2);
+  }
+
+  .outcome {
+    font: var(--mat-sys-title-small);
+  }
+
+  .failed {
+    color: var(--mat-sys-error);
+  }
+}

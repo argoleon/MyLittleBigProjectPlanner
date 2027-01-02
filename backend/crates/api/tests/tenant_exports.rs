@@ -525,6 +525,7 @@ async fn an_organization_deleted_takes_its_exports_with_it() {
         clamav: None,
         public_url: None,
         events: None,
+        automation_runs_per_hour: domain::automation::DEFAULT_RUNS_PER_HOUR,
     };
     let runner = worker::jobs::JobRunner::new(db.app_pool.clone());
     while runner.next_batch(&jobs).await == Batch::Processed {}

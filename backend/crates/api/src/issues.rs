@@ -15,7 +15,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, header};
 use axum::response::{IntoResponse, Response};
 use domain::fields::{Kind, ListValue, Mode, Rules, Step, Value};
-use domain::issues::{NewIssue, Parent, Priority, parse_key, validate_new};
+use domain::issues::{Parent, Priority, parse_key};
 use domain::permissions::Permission;
 use domain::screens::{FieldRules, Kind as ScreenKind, pick, resolve};
 use domain::validation::FieldError;
@@ -23,7 +23,8 @@ use infra::fields::Field;
 use infra::issue_types::IssueType;
 use infra::issues::{self as repo, Issue};
 use infra::nodes::Node;
-use infra::tickets::one_day;
+pub(crate) use infra::tickets::create::Creation;
+use infra::tickets::create::NotCreated;
 use infra::uuid::Uuid;
 use serde::{Deserialize, Serialize};
 use time::{Date, OffsetDateTime};
@@ -40,7 +41,7 @@ use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::roles::Language;
 use crate::tenant::{AppState, TenantTx};
 
-pub(crate) use infra::tickets::{Content, field_defs, ids_in, read_fields, type_ids_of, unknown_references};
+pub(crate) use infra::tickets::{Content, ids_in, type_ids_of};
 
 pub const TAG: &str = "issues";
 
@@ -466,6 +467,8 @@ pub struct FormFieldView {
     unit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     multiple: Option<bool>,
+    /// Calculated from the other values of the ticket: shown, never entered.
+    calculated: bool,
     /// The values to pick from, for a list field.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<FormValueView>>,
@@ -668,6 +671,10 @@ impl FormFieldView {
         self.field_id
     }
 
+    pub(crate) const fn is_calculated(&self) -> bool {
+        self.calculated
+    }
+
     /// Marks it required (a transition's validator).
     pub(crate) fn require(&mut self) {
         self.mode = ModeView::Required;
@@ -857,146 +864,21 @@ pub(crate) async fn visible_issue(
     Ok((issue, project))
 }
 
-/// A new ticket, as its request gives it: what [`insert`] creates.
-pub(crate) struct Creation<'a> {
-    pub project_id: Uuid,
-    pub project_key: &'a str,
-    pub type_id: Uuid,
-    pub summary: &'a str,
-    /// The rich text document (Tiptap JSON), already read.
-    pub description: Option<&'a serde_json::Value>,
-    pub priority: Priority,
-    pub parent_id: Option<Uuid>,
-    /// The parent found for `parent_id`; None also when there is none.
-    pub parent: Option<Parent>,
-    /// None: a request sent without an account on a portal (L13-US05).
-    pub reporter_id: Option<Uuid>,
-    pub assignee_id: Option<Uuid>,
-    pub start_date: Option<Date>,
-    pub due_date: Option<Date>,
-    /// Custom field values, by field `item_id`, as the request gives them.
-    pub fields: &'a BTreeMap<Uuid, serde_json::Value>,
-}
-
-/// Creates the ticket `new` in its project, whose published configuration
-/// is `content`, on behalf of `author`, the field errors `errors` already
-/// found by the caller included: checks its type, summary, parent, dates
-/// and custom fields at creation, gives it the next key and the initial
-/// status of its type's workflow, writes `issue.created` to the event
-/// outbox, records it in its history and has its reporter and assignee
-/// follow it. The caller checks who may create it.
+/// Creates the ticket `new` ([`infra::tickets::create::insert`]), its
+/// refusal as a problem.
 pub(crate) async fn insert(
     conn: &mut sqlx::PgConnection,
     content: &Content,
     author: infra::audit::Author,
     new: &Creation<'_>,
-    mut errors: Vec<FieldError>,
+    errors: Vec<FieldError>,
 ) -> Result<Issue, Problem> {
-    let values = read_fields(new.fields).unwrap_or_else(|e| {
-        errors.extend(e);
-        BTreeMap::new()
-    });
-    let type_ids = type_ids_of(&content.fields);
-    let defs = field_defs(&content.fields, &type_ids);
-    errors.extend(infra::capacity::unplannable(new.start_date, new.due_date));
-    let dates_in_order = match (new.start_date, new.due_date) {
-        (Some(start), Some(due)) => start <= due,
-        _ => true,
-    };
-    let milestone = content
-        .types
-        .iter()
-        .any(|t| t.item_id == new.type_id && t.is_milestone);
-    let checked = NewIssue {
-        type_id: new.type_id.as_u128(),
-        summary: new.summary,
-        parent: new.parent,
-        dates_in_order,
-        milestone_on_one_day: !milestone || one_day(new.start_date, new.due_date),
-        fields: &values,
-    };
-    if let Err(e) = validate_new(&checked, &content.type_nodes(), &defs) {
-        // An unknown parent is already named; it is not missing too.
-        let parent_named = errors.iter().any(|e| e.field == "parentId");
-        errors.extend(e.into_iter().filter(|e| !(parent_named && e.field == "parentId")));
-    }
-    let unknown = unknown_references(conn, &content.fields, &values, &errors).await?;
-    errors.extend(unknown);
-    if !errors.is_empty() {
-        // A field the caller found missing may be missing for the ticket too.
-        let mut seen = BTreeSet::new();
-        errors.retain(|e| seen.insert((e.field.clone(), e.code)));
-        return Err(Problem::validation(errors));
-    }
-    let issue_type = content
-        .types
-        .iter()
-        .find(|t| t.item_id == new.type_id)
-        .ok_or_else(|| Problem::validation(vec![FieldError::new("typeId", "not_found")]))?;
-    let status = issue_type
-        .workflow_id
-        .and_then(|w| content.workflows.statuses_of(w).find(|s| s.is_initial))
-        .ok_or(Problem::new(ErrorCode::WorkflowInvalid))?
-        .item_id;
-    // Only the values given, by field id.
-    let stored: serde_json::Map<String, serde_json::Value> = new
-        .fields
-        .iter()
-        .filter(|(id, _)| values.get(&id.as_u128()).is_some_and(|v| !v.is_empty()))
-        .map(|(id, json)| (id.to_string(), json.clone()))
-        .collect();
-    let stored = serde_json::Value::Object(stored);
-    let issue = repo::create(
-        conn,
-        &repo::NewIssue {
-            id: infra::id::new_id(),
-            project_id: new.project_id,
-            project_key: new.project_key,
-            type_id: new.type_id,
-            status_id: status,
-            parent_id: new.parent_id,
-            summary: new.summary,
-            description: new.description,
-            priority: new.priority.as_str(),
-            reporter_id: new.reporter_id,
-            assignee_id: new.assignee_id,
-            start_date: new.start_date,
-            due_date: new.due_date,
-            fields: &stored,
-        },
-    )
-    .await?;
-    infra::outbox::record(
-        conn,
-        &infra::outbox::Event {
-            kind: "issue.created",
-            aggregate_type: "issue",
-            aggregate_id: issue.id,
-            payload: serde_json::json!({
-                "key": issue.key,
-                "projectId": new.project_id,
-                "typeId": issue.type_id,
-                "assigneeId": issue.assignee_id,
-            }),
-            actor_id: author.actor_id,
-        },
-    )
-    .await?;
-    infra::audit::record(
-        conn,
-        issue.id,
-        author,
-        &[infra::audit::Entry::action(domain::audit::Action::Created)],
-    )
-    .await?;
-    // Its reporter and its assignee follow it.
-    if let Some(reporter) = new.reporter_id {
-        infra::watchers::watch(conn, issue.id, reporter).await?;
-    }
-    if let Some(assignee) = issue.assignee_id {
-        infra::watchers::watch(conn, issue.id, assignee).await?;
-    }
-    Ok(issue)
+    infra::tickets::create::insert(conn, content, author, new, errors)
+        .await?
+        .map_err(|refused| match refused {
+            NotCreated::Invalid(errors) => Problem::validation(errors),
+            NotCreated::NoInitialStatus => Problem::new(ErrorCode::WorkflowInvalid),
+        })
 }
 
 /// `POST /api/v1/projects/{key}/issues`: idempotent with `Idempotency-Key`.
@@ -1274,7 +1156,8 @@ pub(crate) fn screen_fields(
 }
 
 /// The fields `on_screen` for a ticket of `type_id` at `step`, the rules
-/// applied (see [`screen_fields`]).
+/// applied (see [`screen_fields`]). A calculated field has no value yet at
+/// creation: it is left out.
 pub(crate) fn fields_shown(
     language: &Language,
     content: &Content,
@@ -1306,6 +1189,9 @@ pub(crate) fn fields_shown(
                 .iter()
                 .find(|f| f.item_id.as_u128() == shown.field)?;
             let o = &field.options;
+            if o.is_calculated() && step == Step::Creation {
+                return None;
+            }
             Some(FormFieldView {
                 field_id: field.item_id,
                 key: field.key.clone(),
@@ -1322,6 +1208,7 @@ pub(crate) fn fields_shown(
                 max: o.max,
                 unit: o.unit.map(|u| u.as_str().to_owned()),
                 multiple: o.multiple,
+                calculated: o.is_calculated(),
                 values: o
                     .values
                     .as_deref()
@@ -1469,6 +1356,7 @@ pub async fn people(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use infra::tickets::read_fields;
 
     #[test]
     fn priorities_map_both_ways() {

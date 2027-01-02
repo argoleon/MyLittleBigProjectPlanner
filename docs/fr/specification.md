@@ -159,6 +159,15 @@ Les permissions ne font pas partie de la configuration : elles passent par les r
 
 Les valeurs des champs personnalisés sont stockées dans une colonne JSONB du ticket, indexée en GIN. Ça permet de filtrer rapidement sur plusieurs champs à la fois.
 
+**Champs calculés (lot P02)**
+
+- Un champ nombre, texte court, date ou case à cocher peut être calculé par une formule. Ce choix se fait à l'ajout du champ, comme son type.
+- Une formule lit seulement les champs de son propre ticket : son résumé, sa priorité et ses dates, et les champs de la configuration, autres champs calculés compris. Elle ne lit ni la date du jour ni d'autres tickets. Opérateurs (calcul, texte, comparaison, logique) et 19 fonctions (condition, arrondi, dates, textes) ; 1 000 caractères au plus.
+- D'un champ d'un autre type (liste, utilisateur, texte riche…), une formule peut seulement savoir s'il est vide. Une valeur vide ou une division par zéro donne un résultat vide.
+- Une formule qui se réfère à elle-même, même à travers un autre champ, ou à un champ inconnu est refusée, en disant pourquoi et où. Elle peut être essayée sur un ticket avant d'être enregistrée.
+- La valeur est stockée avec le ticket et suit aussitôt chaque modification. Quand la formule change, les valeurs sont recalculées en arrière-plan une fois la configuration publiée.
+- Un champ calculé n'est jamais saisi, obligatoire, importé ni affiché dans un formulaire de portail. Il se recherche et se trie comme un champ de son type. Son calcul n'est pas une modification : ni l'historique ni la date de dernière modification du ticket ne le montrent.
+
 **Workflows (MVP)**
 
 - Statuts classés en trois catégories : À faire, En cours, Terminé. Ces catégories alimentent les agrégats, boards et burndown, quels que soient les libellés.
@@ -185,6 +194,18 @@ Après le MVP : éditeur graphique par glisser-déposer, conditions avancées, a
 - Seules les transitions dont la condition est remplie sont proposées. Un refus, dans l'interface, l'API, une action en masse ou le serveur MCP, nomme ce qui n'est pas rempli.
 - Les administrateurs de l'organisation remplissent ce qui est demandé aux personnes, pas ce qui est demandé au ticket.
 - Le ticket est jugé tel qu'il est avant la transition, sans les valeurs saisies dans son écran.
+
+**Automatisations (lot P02)**
+
+- Une règle appartient à la configuration : elle suit son brouillon, sa publication, ses copies et son partage. Elle peut aussi être désactivée aussitôt, sans publier. 50 règles par configuration, 10 actions par règle.
+- Déclencheurs : ticket créé, champ modifié, statut atteint, commentaire ajouté, ou planification (quotidienne, hebdomadaire, mensuelle, à une heure du fuseau de l'organisation).
+- Une condition facultative dans le langage de requête, obligatoire pour une planification, qui s'exécute sur 500 tickets au plus à chaque fois.
+- Actions : renseigner ou vider un champ, prendre une transition, affecter, commenter, créer un ticket (sous-ticket, lié ou seul), notifier. Jamais de script de l'utilisateur.
+- Une règle s'exécute sous l'identité « Automation » de l'organisation, avec laquelle personne ne se connecte et qui n'a aucun rôle. Elle respecte les conditions des transitions et les champs obligatoires. L'historique du ticket nomme la règle.
+- Les actions d'une règle sont toutes faites, ou aucune.
+- Une règle peut en déclencher d'autres, 5 à la suite au plus : au-delà, la chaîne est arrêtée et signalée, car c'est sans doute une boucle.
+- 2 000 exécutions par heure et par organisation par défaut. Chaque exécution, son résultat et ses erreurs sont journalisés pendant 30 jours.
+- Une règle peut être essayée sur un ticket, sans aucun effet.
 
 **Tickets**
 

@@ -18,7 +18,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 pub use crate::conditions::Condition;
 use crate::conditions::ids_errors;
-use crate::fields::{Kind, Options, Value, validate_value};
+use crate::fields::{Kind, Options, Value, ValueError, validate_entry};
 use crate::links::Relation;
 use crate::validation::{FieldError, Violations};
 use crate::workflows::Category;
@@ -110,6 +110,13 @@ pub fn validate_rules(rules: &Rules, refs: &References<'_>) -> Result<(), Vec<Fi
     rules.condition.validate(&mut v, refs);
     let known: BTreeSet<u128> = refs.fields.keys().copied().collect();
     ids_errors(&mut v, "validators", &rules.validators, &known);
+    let calculated = |id: &u128| refs.fields.get(id).is_some_and(|f| f.options.is_calculated());
+    // Whoever takes the transition could not fill it.
+    for (i, id) in rules.validators.iter().enumerate() {
+        if calculated(id) {
+            v.add(format!("validators[{i}]"), ValueError::Calculated.code());
+        }
+    }
     if rules.post_functions.len() > MAX_POST_FUNCTIONS {
         v.add("postFunctions", "too_many");
     }
@@ -123,13 +130,16 @@ pub fn validate_rules(rules: &Rules, refs: &References<'_>) -> Result<(), Vec<Fi
                 None => v.add(format!("{path}.fieldId"), "not_found"),
                 Some(_) if value.is_empty() => v.add(format!("{path}.value"), "required"),
                 Some(found) => {
-                    if let Err(error) = validate_value(found.kind, found.options, value, None) {
+                    if let Err(error) = validate_entry(found.kind, found.options, value, None) {
                         v.add(format!("{path}.value"), error.code());
                     }
                 }
             },
             PostFunction::ClearField { field } if !refs.fields.contains_key(field) => {
                 v.add(format!("{path}.fieldId"), "not_found");
+            }
+            PostFunction::ClearField { field } if calculated(field) => {
+                v.add(format!("{path}.fieldId"), ValueError::Calculated.code());
             }
             PostFunction::Assign(_) | PostFunction::ClearField { .. } => {}
             PostFunction::AddComment { text } => {
@@ -397,6 +407,48 @@ mod tests {
         // No reporter (an import): unassigned.
         current.reporter = None;
         assert_eq!(run(AssignTo::Reporter, &current), [Change::Assign(None)]);
+    }
+
+    #[test]
+    fn a_transition_neither_requires_nor_sets_a_calculated_field() {
+        let options = Options {
+            formula: Some("1".to_owned()),
+            ..number()
+        };
+        let refs = References {
+            fields: BTreeMap::from([(
+                REMAINING,
+                FieldRef {
+                    kind: Kind::Number,
+                    options: &options,
+                },
+            )]),
+            ..References::default()
+        };
+        let set = rules(
+            Condition::default(),
+            &[REMAINING],
+            vec![
+                PostFunction::SetField {
+                    field: REMAINING,
+                    value: Value::Number(8.0),
+                },
+                PostFunction::ClearField { field: REMAINING },
+            ],
+        );
+        let refused: Vec<_> = validate_rules(&set, &refs)
+            .expect_err("refused")
+            .into_iter()
+            .map(|e| (e.field, e.code))
+            .collect();
+        assert_eq!(
+            refused,
+            [
+                ("validators[0]".to_owned(), "calculated"),
+                ("postFunctions[0].value".to_owned(), "calculated"),
+                ("postFunctions[1].fieldId".to_owned(), "calculated"),
+            ]
+        );
     }
 
     #[test]
