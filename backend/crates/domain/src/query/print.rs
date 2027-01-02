@@ -6,7 +6,7 @@ use std::fmt::{self, Display, Formatter, Write};
 
 use super::lexer::{is_number, is_word_char};
 use super::parser::is_keyword;
-use super::{Clause, Condition, Expr, Field, Function, OrderKey, Query, Relative, Span, Value};
+use super::{Clause, Condition, Expr, Field, Function, Links, OrderKey, Query, Relative, Span, Value};
 
 impl Query {
     /// The same query, every span reset: two queries of the same meaning
@@ -20,6 +20,7 @@ impl Query {
                 }
                 Expr::Not(inner) => reset(inner),
                 Expr::Clause(clause) => clause.span = Span::default(),
+                Expr::Links(links) => links.span = Span::default(),
             }
         }
         if let Some(filter) = &mut self.filter {
@@ -98,6 +99,35 @@ impl Display for Value {
     }
 }
 
+/// ` (a, b)`.
+fn list<'a>(f: &mut Formatter<'_>, values: impl IntoIterator<Item = &'a Value>) -> fmt::Result {
+    f.write_str(" (")?;
+    for (index, value) in values.into_iter().enumerate() {
+        if index > 0 {
+            f.write_str(", ")?;
+        }
+        value.fmt(f)?;
+    }
+    f.write_char(')')
+}
+
+impl Display for Links {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())?;
+        f.write_char('(')?;
+        if let Some(key) = &self.to {
+            quoted(f, key)?;
+            if self.relation.is_some() {
+                f.write_str(", ")?;
+            }
+        }
+        if let Some(relation) = self.relation {
+            f.write_str(relation.as_str())?;
+        }
+        f.write_char(')')
+    }
+}
+
 impl Display for Clause {
     fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
         write!(f, "{} {}", self.field, self.condition.operator())?;
@@ -105,17 +135,22 @@ impl Display for Clause {
             Condition::Compare(_, value) => write!(f, " {value}"),
             Condition::In { values, .. } => match values.as_slice() {
                 [Value::Function(function)] => write!(f, " {function}"),
-                _ => {
-                    f.write_str(" (")?;
-                    for (index, value) in values.iter().enumerate() {
-                        if index > 0 {
-                            f.write_str(", ")?;
-                        }
-                        value.fmt(f)?;
-                    }
-                    f.write_char(')')
-                }
+                _ => list(f, values),
             },
+            Condition::Was { values } => match values.as_slice() {
+                [value] => write!(f, " {value}"),
+                _ => list(f, values),
+            },
+            Condition::Changed(changed) => {
+                for (qualifier, values) in changed.qualifiers() {
+                    write!(f, " {qualifier}")?;
+                    match values.as_slice() {
+                        [value] => write!(f, " {value}")?,
+                        _ => list(f, values)?,
+                    }
+                }
+                Ok(())
+            }
             Condition::Contains { text, .. } => {
                 f.write_char(' ')?;
                 quoted(f, text)
@@ -131,7 +166,7 @@ const fn binding(expr: &Expr) -> u8 {
         Expr::Or(..) => 1,
         Expr::And(..) => 2,
         Expr::Not(_) => 3,
-        Expr::Clause(_) => 4,
+        Expr::Clause(_) | Expr::Links(_) => 4,
     }
 }
 
@@ -164,6 +199,7 @@ impl Display for Expr {
                 operand(f, inner, 3)
             }
             Self::Clause(clause) => clause.fmt(f),
+            Self::Links(links) => links.fmt(f),
         }
     }
 }
@@ -204,8 +240,9 @@ impl Display for Query {
 mod tests {
     use proptest::prelude::*;
 
-    use super::super::{CompareOp, Period, SystemField, TimeUnit, parse_syntax};
+    use super::super::{Changed, CompareOp, Period, SystemField, TimeUnit, parse_syntax};
     use super::*;
+    use crate::links::Relation;
 
     fn canonical(query: &str) -> String {
         parse_syntax(query).unwrap().to_string()
@@ -242,6 +279,16 @@ mod tests {
         assert_eq!(
             canonical("(a IS EMPTY AND b IS EMPTY) AND c IS EMPTY"),
             "a IS EMPTY AND b IS EMPTY AND c IS EMPTY"
+        );
+        assert_eq!(
+            canonical(
+                "status was in (todo) and status changed by (currentuser(), a@b.c) after -7d from todo"
+            ),
+            "status WAS todo AND status CHANGED FROM todo BY (currentUser(), a@b.c) AFTER -7d"
+        );
+        assert_eq!(
+            canonical("not LINKEDTO(PROJ-12, BLOCKS) or haslink( ) or haslink(relates_to)"),
+            "NOT linkedTo(\"PROJ-12\", blocks) OR hasLink() OR hasLink(relates_to)"
         );
         assert_eq!(canonical(""), "");
         assert_eq!(canonical("order by key"), "ORDER BY key ASC");
@@ -288,6 +335,8 @@ mod tests {
                 .prop_map(|(amount, unit)| Value::Relative(Relative { amount, unit })),
             function().prop_map(Value::Function),
         ]
+        // On the heap: nested by value, the strategies overflow the stack.
+        .boxed()
     }
 
     fn condition() -> impl Strategy<Value = Condition> {
@@ -298,7 +347,36 @@ mod tests {
                 .prop_map(|(negated, values)| Condition::In { negated, values }),
             (any::<bool>(), text()).prop_map(|(negated, text)| Condition::Contains { negated, text }),
             any::<bool>().prop_map(|negated| Condition::Empty { negated }),
+            proptest::collection::vec(value(), 1..4).prop_map(|values| Condition::Was { values }),
+            changed()
+                .prop_map(|changed| Condition::Changed(Box::new(changed)))
+                .boxed(),
         ]
+    }
+
+    fn changed() -> impl Strategy<Value = Changed> {
+        let values = || proptest::collection::vec(value(), 0..3);
+        let one = || proptest::option::of(value());
+        let during = proptest::option::of((value(), value()));
+        (values(), values(), values(), one(), one(), during).prop_map(
+            |(from, to, by, before, after, during)| Changed {
+                from,
+                to,
+                by,
+                before,
+                after,
+                during,
+            },
+        )
+    }
+
+    fn links() -> impl Strategy<Value = Links> {
+        let relation = proptest::sample::select(Relation::ALL.to_vec());
+        (proptest::option::of(text()), proptest::option::of(relation)).prop_map(|(to, relation)| Links {
+            to,
+            relation,
+            span: Span::default(),
+        })
     }
 
     fn expr() -> impl Strategy<Value = Expr> {
@@ -309,6 +387,7 @@ mod tests {
                 span: Span::default(),
             })
         });
+        let leaf = prop_oneof![4 => leaf, 1 => links().prop_map(Expr::Links)].boxed();
         leaf.prop_recursive(5, 24, 2, |inner| {
             prop_oneof![
                 (inner.clone(), inner.clone()).prop_map(|(l, r)| Expr::And(Box::new(l), Box::new(r))),

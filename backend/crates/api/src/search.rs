@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use axum::response::{IntoResponse, Response};
 use domain::issues::Priority;
+use domain::links::Relation;
 use domain::query::{QueryError, QueryErrorKind};
 use domain::validation::FieldError;
 use infra::full_text::Audience;
@@ -161,8 +162,31 @@ fn sentence(error: &QueryError) -> String {
         QueryErrorKind::InvalidNumber(n) => format!("`{n}` at position {at} is not a number or a duration."),
         QueryErrorKind::UnknownField(field) => format!("There is no field `{field}`."),
         QueryErrorKind::UnknownFunction(function) => format!("There is no function `{function}()`."),
-        QueryErrorKind::WrongArguments { function, expected } => {
+        QueryErrorKind::WrongArguments {
+            function,
+            expected,
+            optional: 0,
+        } => {
             format!("`{function}()` takes {expected} argument(s).")
+        }
+        QueryErrorKind::WrongArguments {
+            function,
+            expected,
+            optional,
+        } => {
+            format!(
+                "`{function}()` takes {expected} to {} argument(s), as text.",
+                expected + optional
+            )
+        }
+        QueryErrorKind::UnknownLinkType(kind) => format!(
+            "`{kind}` is not a kind of link; they are {}.",
+            Relation::ALL.map(Relation::as_str).join(", ")
+        ),
+        QueryErrorKind::NoHistory(field) => {
+            format!(
+                "The history does not record the changes of `{field}`: `WAS` and `CHANGED` cannot use it."
+            )
         }
         QueryErrorKind::OperatorNotAllowed {
             field,
@@ -197,6 +221,7 @@ pub(crate) fn query_problem(error: &QueryError) -> Problem {
         QueryErrorKind::UnknownField(field)
         | QueryErrorKind::ValueNotAllowed { field, .. }
         | QueryErrorKind::NotSortable(field)
+        | QueryErrorKind::NoHistory(field)
         | QueryErrorKind::Unsupported(field) => (Some(field.clone()), Vec::new()),
         QueryErrorKind::OperatorNotAllowed { field, allowed, .. } => (Some(field.clone()), allowed.clone()),
         _ => (None, Vec::new()),

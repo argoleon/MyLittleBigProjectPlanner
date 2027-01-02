@@ -499,6 +499,7 @@ export type { PublicationBody } from './models/publication-body';
 export type { PublishWorkflowProblem } from './models/publish-workflow-problem';
 export type { QueryNode } from './models/query-node';
 export type { QueryProblem } from './models/query-problem';
+export type { QueryQualifier } from './models/query-qualifier';
 export type { QuerySortKey } from './models/query-sort-key';
 export type { QueryValue } from './models/query-value';
 export type { RealtimeSignal } from './models/realtime-signal';

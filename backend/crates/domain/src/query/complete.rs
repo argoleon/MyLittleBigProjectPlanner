@@ -25,12 +25,16 @@ pub struct Completion {
     /// What the language accepts there; empty when the text before the
     /// cursor is already wrong.
     pub expected: Vec<Expected>,
-    /// The field of the condition being written, for operators and values.
+    /// The field of the condition being written, for operators and values;
+    /// in the qualifiers of `CHANGED`, one taking the same values (people
+    /// after `BY`, instants after `BEFORE`).
     pub field: Option<Field>,
     /// Inside the values of an `IN`.
     pub in_list: bool,
     /// Inside the arguments of this function (lowercase name).
     pub function: Option<String>,
+    /// Which of its arguments, from 0.
+    pub argument: usize,
     /// After `ORDER BY`: fields to sort by.
     pub sorting: bool,
 }
@@ -64,6 +68,7 @@ pub fn complete(input: &str, cursor: usize) -> Completion {
         field: None,
         in_list: false,
         function: None,
+        argument: 0,
         sorting: false,
     };
     let before: Vec<char> = chars[..start].to_vec();
@@ -81,6 +86,7 @@ pub fn complete(input: &str, cursor: usize) -> Completion {
     completion.field = context.field;
     completion.in_list = context.list;
     completion.function = context.function;
+    completion.argument = context.argument;
     completion.sorting = context.sorting;
     completion
 }
@@ -146,6 +152,64 @@ mod tests {
         assert_eq!(
             tokens(&at_end("status = todo ").expected),
             ["AND", "OR", "ORDER BY", "the end of the query"]
+        );
+    }
+
+    #[test]
+    fn after_was_and_changed_the_values_and_qualifiers_left() {
+        let was = at_end("status WAS ");
+        assert_eq!(was.field, Some(Field::System(SystemField::Status)));
+        assert_eq!(tokens(&was.expected), ["a value", "IN"]);
+        let changed = at_end("status CHANGED ");
+        assert_eq!(
+            tokens(&changed.expected),
+            [
+                "FROM",
+                "TO",
+                "BY",
+                "BEFORE",
+                "AFTER",
+                "DURING",
+                "AND",
+                "OR",
+                "ORDER BY",
+                "the end of the query"
+            ]
+        );
+        let field_at = |query: &str| at_end(query).field.map(|field| field.name().to_owned());
+        assert_eq!(field_at("status CHANGED TO ").as_deref(), Some("status"));
+        assert_eq!(
+            field_at("status CHANGED TO done BY cur").as_deref(),
+            Some("reporter")
+        );
+        assert_eq!(
+            field_at("status CHANGED DURING (-7d, ").as_deref(),
+            Some("updated")
+        );
+        assert_eq!(
+            tokens(&at_end("(status CHANGED AFTER -7d ").expected),
+            ["FROM", "TO", "BY", "BEFORE", "DURING", "AND", "OR", ")"]
+        );
+    }
+
+    #[test]
+    fn the_arguments_of_the_link_functions_are_told_apart() {
+        let at = |query: &str| {
+            let completion = at_end(query);
+            (completion.function, completion.argument, completion.expected)
+        };
+        let value = vec![Expected::Value];
+        assert_eq!(
+            at("linkedTo(\"PRO"),
+            (Some("linkedto".to_owned()), 0, value.clone())
+        );
+        assert_eq!(
+            at("linkedTo(\"PROJ-12\", bl"),
+            (Some("linkedto".to_owned()), 1, value.clone())
+        );
+        assert_eq!(
+            at("status = todo AND hasLink("),
+            (Some("haslink".to_owned()), 0, value)
         );
     }
 

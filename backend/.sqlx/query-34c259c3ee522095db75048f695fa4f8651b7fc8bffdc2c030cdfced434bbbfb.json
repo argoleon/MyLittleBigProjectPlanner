@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT set_config('work_mem', '32MB', true) AS \"memory!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "memory!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "34c259c3ee522095db75048f695fa4f8651b7fc8bffdc2c030cdfced434bbbfb"
+}

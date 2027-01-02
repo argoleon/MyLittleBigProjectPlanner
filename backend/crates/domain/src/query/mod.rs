@@ -16,6 +16,12 @@
 //! The tree names the entity it filters through [`Field`]: tickets today;
 //! other entity types (objects, after the MVP) add their own fields.
 //!
+//! Two kinds of condition look beyond the ticket's own values (P03):
+//!
+//! - its history: `status WAS in_review`, `status CHANGED TO done BY
+//!   currentUser() AFTER -7d`, on the fields whose changes are recorded;
+//! - its links: `linkedTo("PROJ-12", blocks)`, `hasLink(blocked_by)`.
+//!
 //! [`Query`] prints back to its canonical text (`Display`): keywords in
 //! capitals, functions in camelCase, values quoted when needed, and
 //! `parse_syntax(q.to_string())` gives `q` back.
@@ -26,6 +32,9 @@ pub mod group;
 mod lexer;
 mod parser;
 mod print;
+
+use crate::audit;
+use crate::links::Relation;
 
 pub use check::{check, is_sortable, operators_of};
 pub use complete::{Completion, complete};
@@ -88,6 +97,7 @@ pub enum Expr {
     Or(Box<Expr>, Box<Expr>),
     Not(Box<Expr>),
     Clause(Clause),
+    Links(Links),
 }
 
 /// One condition on one field: `status IN (todo, in_progress)`.
@@ -97,6 +107,32 @@ pub struct Clause {
     pub condition: Condition,
     /// The whole condition in the text, for the errors found once parsed.
     pub span: Span,
+}
+
+/// A condition on the links of the ticket, written as a function:
+/// `linkedTo("PROJ-12", blocks)`, `hasLink(blocked_by)`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Links {
+    /// `linkedTo`: the key of the other ticket; `None`: `hasLink`, any.
+    pub to: Option<String>,
+    /// How the link reads from the ticket found (`blocks`: the tickets that
+    /// block the other one); `None`: any kind.
+    pub relation: Option<Relation>,
+    pub span: Span,
+}
+
+impl Links {
+    pub const LINKED_TO: &'static str = "linkedTo";
+    pub const HAS_LINK: &'static str = "hasLink";
+
+    /// Its name in the canonical text.
+    pub const fn name(&self) -> &'static str {
+        if self.to.is_some() {
+            Self::LINKED_TO
+        } else {
+            Self::HAS_LINK
+        }
+    }
 }
 
 /// What a condition asks of its field.
@@ -110,11 +146,49 @@ pub enum Condition {
     Contains { negated: bool, text: String },
     /// `IS EMPTY`, `IS NOT EMPTY` (`NULL` is read as `EMPTY`).
     Empty { negated: bool },
+    /// `WAS a`, `WAS IN (a, b)`: the field holds or once held one of them.
+    Was { values: Vec<Value> },
+    /// `CHANGED …`: one recorded change of the field fits every qualifier.
+    Changed(Box<Changed>),
+}
+
+/// The qualifiers of `CHANGED`, all about the same change; none: any change.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Changed {
+    /// The value before is one of these (empty: whatever it was).
+    pub from: Vec<Value>,
+    /// The value after is one of these.
+    pub to: Vec<Value>,
+    /// Who made the change: one of these people.
+    pub by: Vec<Value>,
+    pub before: Option<Value>,
+    pub after: Option<Value>,
+    /// From the first to the second, both included.
+    pub during: Option<(Value, Value)>,
+}
+
+impl Changed {
+    /// The qualifiers written, in the order of the canonical text, each with
+    /// its values.
+    pub fn qualifiers(&self) -> Vec<(&'static str, Vec<&Value>)> {
+        let during = self.during.iter().flat_map(|(start, end)| [start, end]);
+        [
+            ("FROM", self.from.iter().collect::<Vec<_>>()),
+            ("TO", self.to.iter().collect()),
+            ("BY", self.by.iter().collect()),
+            ("BEFORE", self.before.iter().collect()),
+            ("AFTER", self.after.iter().collect()),
+            ("DURING", during.collect()),
+        ]
+        .into_iter()
+        .filter(|(_, values)| !values.is_empty())
+        .collect()
+    }
 }
 
 impl Condition {
     /// The operator, as written in the canonical text.
-    pub const fn operator(&self) -> &'static str {
+    pub fn operator(&self) -> &'static str {
         match self {
             Self::Compare(op, _) => op.as_str(),
             Self::In { negated: false, .. } => "IN",
@@ -123,6 +197,23 @@ impl Condition {
             Self::Contains { negated: true, .. } => "!~",
             Self::Empty { negated: false } => "IS EMPTY",
             Self::Empty { negated: true } => "IS NOT EMPTY",
+            Self::Was { values } if values.len() == 1 => "WAS",
+            Self::Was { .. } => "WAS IN",
+            Self::Changed(_) => "CHANGED",
+        }
+    }
+
+    /// Every value it names, those of its qualifiers included.
+    pub fn values(&self) -> Vec<&Value> {
+        match self {
+            Self::Compare(_, value) => vec![value],
+            Self::In { values, .. } | Self::Was { values } => values.iter().collect(),
+            Self::Contains { .. } | Self::Empty { .. } => Vec::new(),
+            Self::Changed(changed) => changed
+                .qualifiers()
+                .into_iter()
+                .flat_map(|(_, values)| values)
+                .collect(),
         }
     }
 }
@@ -385,6 +476,32 @@ impl SystemField {
             Self::Late => "late",
         }
     }
+
+    /// The field its changes are recorded under in the history of the
+    /// ticket; `None`: they are not (`WAS`, `CHANGED`).
+    pub const fn recorded(self) -> Option<audit::Field> {
+        Some(match self {
+            Self::Type => audit::Field::Type,
+            Self::Status => audit::Field::Status,
+            Self::Priority => audit::Field::Priority,
+            Self::Assignee => audit::Field::Assignee,
+            Self::Reporter => audit::Field::Reporter,
+            Self::Summary => audit::Field::Summary,
+            Self::Description => audit::Field::Description,
+            Self::Due => audit::Field::DueDate,
+            Self::Start => audit::Field::StartDate,
+            Self::Parent => audit::Field::Parent,
+            Self::FixVersion => audit::Field::FixVersions,
+            Self::Key
+            | Self::Project
+            | Self::StatusCategory
+            | Self::Text
+            | Self::Created
+            | Self::Updated
+            | Self::Sprint
+            | Self::Late => return None,
+        })
+    }
 }
 
 /// One sort key: `priority DESC`.
@@ -437,11 +554,17 @@ pub enum QueryErrorKind {
     InvalidNumber(String),
     UnknownField(String),
     UnknownFunction(String),
-    /// A function called with the wrong arguments: how many it takes.
+    /// A function called with the wrong arguments: how many it needs, and
+    /// how many more it takes.
     WrongArguments {
         function: String,
         expected: usize,
+        optional: usize,
     },
+    /// Not a kind of link (`linkedTo("PROJ-12", near)`).
+    UnknownLinkType(String),
+    /// `WAS` or `CHANGED` on a field whose changes are not recorded.
+    NoHistory(String),
     /// The field does not take this operator; those it takes.
     OperatorNotAllowed {
         field: String,
@@ -478,6 +601,8 @@ impl QueryErrorKind {
             Self::UnknownField(_) => "unknown_field",
             Self::UnknownFunction(_) => "unknown_function",
             Self::WrongArguments { .. } => "wrong_arguments",
+            Self::UnknownLinkType(_) => "unknown_link_type",
+            Self::NoHistory(_) => "no_history",
             Self::OperatorNotAllowed { .. } => "operator_not_allowed",
             Self::ValueNotAllowed { .. } => "value_not_allowed",
             Self::InvalidDate(_) => "invalid_date",

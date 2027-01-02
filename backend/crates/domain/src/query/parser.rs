@@ -5,9 +5,14 @@
 //! query     := [or] [ORDER BY order (, order)*] END
 //! or        := and (OR and)*
 //! and       := not (AND not)*
-//! not       := NOT not | '(' or ')' | clause
-//! clause    := field (cmp value | [NOT] IN operands | IS [NOT] (EMPTY | NULL) | (~ | !~) text)
-//! operands  := '(' value (, value)* ')' | function
+//! not       := NOT not | '(' or ')' | links | clause
+//! links     := linkedTo '(' key [, relation] ')' | hasLink '(' [relation] ')'
+//! clause    := field (cmp value | [NOT] IN operands | IS [NOT] (EMPTY | NULL) | (~ | !~) text
+//!                     | WAS value | WAS IN list | CHANGED qualifier*)
+//! qualifier := (FROM | TO | BY) (value | list) | (BEFORE | AFTER) value
+//!              | DURING '(' value , value ')'        (each once, in any order)
+//! list      := '(' value (, value)* ')'
+//! operands  := list | function
 //! value     := word | string | number | duration | function
 //! function  := word '(' [value (, value)*] ')'
 //! order     := field [ASC | DESC]
@@ -15,12 +20,18 @@
 //!
 //! Keywords are read in any case. A field may be quoted when its key is a
 //! keyword (`"order" = 2`).
+//!
+//! `WAS`, `CHANGED` and its qualifiers are read by their place only: they
+//! are no keywords, so that the queries written before them, with a field or
+//! a value of that name (`status = before`), keep their meaning.
 
 use super::lexer::{Token, TokenKind, tokenize};
 use super::{
-    Clause, CompareOp, Condition, Expected, Expr, Field, Function, MAX_CLAUSES, MAX_DEPTH, MAX_LIST_VALUES,
-    MAX_ORDER_KEYS, MAX_QUERY_CHARS, OrderKey, Period, Query, QueryError, QueryErrorKind, Span, Value,
+    Changed, Clause, CompareOp, Condition, Expected, Expr, Field, Function, Links, MAX_CLAUSES, MAX_DEPTH,
+    MAX_LIST_VALUES, MAX_ORDER_KEYS, MAX_QUERY_CHARS, OrderKey, Period, Query, QueryError, QueryErrorKind,
+    Span, SystemField, Value,
 };
+use crate::links::Relation;
 
 /// The keywords: never a bare field or value.
 pub(super) const KEYWORDS: [&str; 11] = [
@@ -47,6 +58,7 @@ pub fn parse_syntax(input: &str) -> Result<Query, QueryError> {
         position: 0,
         depth: 0,
         clauses: 0,
+        optional: (0, Vec::new()),
         context: Context::default(),
     };
     parser.query()
@@ -55,12 +67,16 @@ pub fn parse_syntax(input: &str) -> Result<Query, QueryError> {
 /// Where the parser stands: what the next token completes.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(super) struct Context {
-    /// The field of the condition being read.
+    /// The field of the condition being read; in the qualifiers of
+    /// `CHANGED`, one taking the same values (people after `BY`, instants
+    /// after `BEFORE`).
     pub field: Option<Field>,
     /// Inside the values of an `IN`.
     pub list: bool,
     /// Inside the arguments of this function (lowercase name).
     pub function: Option<String>,
+    /// Which of its arguments, from 0.
+    pub argument: usize,
     /// After `ORDER BY`.
     pub sorting: bool,
 }
@@ -77,6 +93,7 @@ pub(super) fn expectations(chars: Vec<char>, mut tokens: Vec<Token>) -> Option<(
         position: 0,
         depth: 0,
         clauses: 0,
+        optional: (0, Vec::new()),
         context: Context::default(),
     };
     match parser.query() {
@@ -94,10 +111,13 @@ struct Parser {
     position: usize,
     depth: usize,
     clauses: usize,
+    /// What could also have come at this token position, the condition just
+    /// read being complete without it (the qualifiers of `CHANGED`).
+    optional: (usize, Vec<Expected>),
     context: Context,
 }
 
-const COMPARISONS: [Expected; 11] = [
+const COMPARISONS: [Expected; 13] = [
     Expected::Token("="),
     Expected::Token("!="),
     Expected::Token("<"),
@@ -109,7 +129,12 @@ const COMPARISONS: [Expected; 11] = [
     Expected::Token("IN"),
     Expected::Token("NOT IN"),
     Expected::Token("IS"),
+    Expected::Token("WAS"),
+    Expected::Token("CHANGED"),
 ];
+
+/// The qualifiers of `CHANGED`, in the order of the canonical text.
+const QUALIFIERS: [&str; 6] = ["FROM", "TO", "BY", "BEFORE", "AFTER", "DURING"];
 
 impl Parser {
     fn peek(&self) -> &Token {
@@ -154,7 +179,10 @@ impl Parser {
     }
 
     /// The next token, refused: what was found instead of `expected`.
-    fn unexpected(&self, expected: Vec<Expected>) -> QueryError {
+    fn unexpected(&self, mut expected: Vec<Expected>) -> QueryError {
+        if self.optional.0 == self.position {
+            expected.splice(0..0, self.optional.1.iter().cloned());
+        }
         let token = self.peek();
         let found = (!matches!(token.kind, TokenKind::End | TokenKind::Cursor)).then(|| {
             self.chars[token.span.start..token.span.start + token.span.len]
@@ -276,7 +304,105 @@ impl Parser {
             self.leave();
             return Ok(inner);
         }
+        if let Some(links) = self.links()? {
+            return Ok(Expr::Links(links));
+        }
         self.clause().map(Expr::Clause)
+    }
+
+    /// One more condition, starting at `start`.
+    fn count_clause(&mut self, start: Span) -> Result<(), QueryError> {
+        self.clauses += 1;
+        if self.clauses > MAX_CLAUSES {
+            return Err(QueryError::new(start, QueryErrorKind::TooManyClauses));
+        }
+        Ok(())
+    }
+
+    /// `linkedTo(…)` or `hasLink(…)` where a condition starts; `None` when
+    /// something else comes.
+    fn links(&mut self) -> Result<Option<Links>, QueryError> {
+        let (TokenKind::Word(word), TokenKind::LParen) = (self.peek_kind(), self.peek_second()) else {
+            return Ok(None);
+        };
+        let linked_to = word.eq_ignore_ascii_case(Links::LINKED_TO);
+        if !linked_to && !word.eq_ignore_ascii_case(Links::HAS_LINK) {
+            return Ok(None);
+        }
+        let name = if linked_to {
+            Links::LINKED_TO
+        } else {
+            Links::HAS_LINK
+        };
+        let start = self.bump().span;
+        self.count_clause(start)?;
+        let (arguments, end) = self.arguments(name)?;
+        let span = start.to(end);
+        let wrong = || {
+            QueryError::new(
+                span,
+                QueryErrorKind::WrongArguments {
+                    function: name.to_owned(),
+                    expected: usize::from(linked_to),
+                    optional: 1,
+                },
+            )
+        };
+        let mut words = Vec::new();
+        for (argument, at) in arguments {
+            match argument {
+                Value::Text(text) => words.push((text, at)),
+                _ => return Err(wrong()),
+            }
+        }
+        let mut words = words.into_iter();
+        let to = if linked_to {
+            Some(words.next().ok_or_else(wrong)?.0)
+        } else {
+            None
+        };
+        let relation = words
+            .next()
+            .map(|(text, at)| {
+                Relation::parse(&text.to_ascii_lowercase())
+                    .ok_or_else(|| QueryError::new(at, QueryErrorKind::UnknownLinkType(text)))
+            })
+            .transpose()?;
+        if words.next().is_some() {
+            return Err(wrong());
+        }
+        Ok(Some(Links { to, relation, span }))
+    }
+
+    /// The arguments of the function `name`, from its opening parenthesis,
+    /// each with its span; and the span of the closing one.
+    fn arguments(&mut self, name: &str) -> Result<(Vec<(Value, Span)>, Span), QueryError> {
+        self.enter()?;
+        self.bump(); // (
+        let outer = (
+            self.context.function.replace(name.to_ascii_lowercase()),
+            std::mem::take(&mut self.context.argument),
+        );
+        let mut arguments = Vec::new();
+        if !matches!(self.peek_kind(), TokenKind::RParen) {
+            loop {
+                let start = self.peek().span;
+                let value = self.value()?;
+                arguments.push((value, start.to(self.last_span())));
+                if !matches!(self.peek_kind(), TokenKind::Comma) {
+                    break;
+                }
+                self.bump();
+                self.context.argument += 1;
+            }
+        }
+        let end = self.expect_kind(
+            &TokenKind::RParen,
+            vec![Expected::Token(","), Expected::Token(")")],
+        )?;
+        (self.context.function, self.context.argument) = outer;
+        self.leave();
+        Ok((arguments, end))
     }
 
     /// A field: a bare word that is not a keyword, or a quoted name.
@@ -299,10 +425,7 @@ impl Parser {
             Expected::Token("NOT"),
         ])?;
         self.context.field = Some(field.clone());
-        self.clauses += 1;
-        if self.clauses > MAX_CLAUSES {
-            return Err(QueryError::new(start, QueryErrorKind::TooManyClauses));
-        }
+        self.count_clause(start)?;
         let condition = match self.peek_kind().clone() {
             TokenKind::Op(op @ ("~" | "!~")) => {
                 self.bump();
@@ -346,6 +469,21 @@ impl Parser {
                 }
                 Condition::Empty { negated }
             }
+            TokenKind::Word(word) if word.eq_ignore_ascii_case("WAS") => {
+                self.bump();
+                let values = if self.eat_keyword("IN") {
+                    self.list()?
+                } else if self.at_value() {
+                    vec![self.value()?]
+                } else {
+                    return Err(self.unexpected(vec![Expected::Value, Expected::Token("IN")]));
+                };
+                Condition::Was { values }
+            }
+            TokenKind::Word(word) if word.eq_ignore_ascii_case("CHANGED") => {
+                self.bump();
+                Condition::Changed(Box::new(self.changed(&field)?))
+            }
             _ => return Err(self.unexpected(COMPARISONS.to_vec())),
         };
         self.context.field = None;
@@ -356,25 +494,71 @@ impl Parser {
         })
     }
 
+    /// The qualifiers after `CHANGED`, each once, in any order.
+    fn changed(&mut self, field: &Field) -> Result<Changed, QueryError> {
+        let mut changed = Changed::default();
+        let mut left = QUALIFIERS.to_vec();
+        while let Some(index) = left.iter().position(|qualifier| self.at_keyword(qualifier)) {
+            self.bump();
+            let qualifier = left.remove(index);
+            self.context.field = Some(match qualifier {
+                "FROM" | "TO" => field.clone(),
+                "BY" => Field::System(SystemField::Reporter),
+                _ => Field::System(SystemField::Updated),
+            });
+            match qualifier {
+                "FROM" => changed.from = self.one_or_list()?,
+                "TO" => changed.to = self.one_or_list()?,
+                "BY" => changed.by = self.one_or_list()?,
+                "BEFORE" => changed.before = Some(self.value()?),
+                "AFTER" => changed.after = Some(self.value()?),
+                _ => {
+                    self.expect_kind(&TokenKind::LParen, vec![Expected::Token("(")])?;
+                    let start = self.value()?;
+                    self.expect_kind(&TokenKind::Comma, vec![Expected::Token(",")])?;
+                    let end = self.value()?;
+                    self.expect_kind(&TokenKind::RParen, vec![Expected::Token(")")])?;
+                    changed.during = Some((start, end));
+                }
+            }
+        }
+        self.optional = (self.position, left.into_iter().map(Expected::Token).collect());
+        Ok(changed)
+    }
+
+    /// A value, or several in parentheses.
+    fn one_or_list(&mut self) -> Result<Vec<Value>, QueryError> {
+        if matches!(self.peek_kind(), TokenKind::LParen) {
+            self.list()
+        } else {
+            Ok(vec![self.value()?])
+        }
+    }
+
+    /// Values in parentheses.
+    fn list(&mut self) -> Result<Vec<Value>, QueryError> {
+        self.expect_kind(&TokenKind::LParen, vec![Expected::Token("(")])?;
+        self.context.list = true;
+        let mut values = vec![self.value()?];
+        while matches!(self.peek_kind(), TokenKind::Comma) {
+            self.bump();
+            if values.len() == MAX_LIST_VALUES {
+                return Err(QueryError::new(self.peek().span, QueryErrorKind::TooManyValues));
+            }
+            values.push(self.value()?);
+        }
+        self.expect_kind(
+            &TokenKind::RParen,
+            vec![Expected::Token(","), Expected::Token(")")],
+        )?;
+        self.context.list = false;
+        Ok(values)
+    }
+
     /// After `IN`: a list in parentheses, or a function (`descendantsOf(…)`).
     fn in_operands(&mut self, negated: bool) -> Result<Condition, QueryError> {
         let values = if matches!(self.peek_kind(), TokenKind::LParen) {
-            self.bump();
-            self.context.list = true;
-            let mut values = vec![self.value()?];
-            while matches!(self.peek_kind(), TokenKind::Comma) {
-                self.bump();
-                if values.len() == MAX_LIST_VALUES {
-                    return Err(QueryError::new(self.peek().span, QueryErrorKind::TooManyValues));
-                }
-                values.push(self.value()?);
-            }
-            self.expect_kind(
-                &TokenKind::RParen,
-                vec![Expected::Token(","), Expected::Token(")")],
-            )?;
-            self.context.list = false;
-            values
+            self.list()?
         } else if matches!(self.peek_kind(), TokenKind::Word(_))
             && matches!(self.peek_second(), TokenKind::LParen)
         {
@@ -383,6 +567,15 @@ impl Parser {
             return Err(self.unexpected(vec![Expected::Token("(")]));
         };
         Ok(Condition::In { negated, values })
+    }
+
+    /// Whether a value comes next.
+    fn at_value(&self) -> bool {
+        match self.peek_kind() {
+            TokenKind::Word(word) => !is_keyword(word),
+            TokenKind::Str(_) | TokenKind::Number(_) | TokenKind::Relative(_) => true,
+            _ => false,
+        }
     }
 
     fn value(&mut self) -> Result<Value, QueryError> {
@@ -400,6 +593,13 @@ impl Parser {
 
     /// A function call, its name first.
     fn function(&mut self) -> Result<Value, QueryError> {
+        // A condition of its own, not a value (`key IN linkedTo("PROJ-12")`).
+        if [Links::LINKED_TO, Links::HAS_LINK]
+            .iter()
+            .any(|name| self.at_keyword(name))
+        {
+            return Err(self.unexpected(vec![Expected::Value]));
+        }
         let name_token = self.bump();
         let TokenKind::Word(name) = name_token.kind else {
             return Err(QueryError::new(
@@ -430,29 +630,14 @@ impl Parser {
                 QueryErrorKind::UnknownFunction(name),
             ));
         };
-        self.enter()?;
-        self.bump(); // (
-        let outer = self.context.function.replace(lower.clone());
-        let mut arguments = Vec::new();
-        if !matches!(self.peek_kind(), TokenKind::RParen) {
-            arguments.push(self.value()?);
-            while matches!(self.peek_kind(), TokenKind::Comma) {
-                self.bump();
-                arguments.push(self.value()?);
-            }
-        }
-        let end = self.expect_kind(
-            &TokenKind::RParen,
-            vec![Expected::Token(","), Expected::Token(")")],
-        )?;
-        self.context.function = outer;
-        self.leave();
+        let (mut arguments, end) = self.arguments(&lower)?;
         let wrong = || {
             QueryError::new(
                 name_token.span.to(end),
                 QueryErrorKind::WrongArguments {
                     function: function.name(),
                     expected: arity,
+                    optional: 0,
                 },
             )
         };
@@ -461,7 +646,7 @@ impl Parser {
         }
         Ok(Value::Function(match function {
             Function::DescendantsOf(_) => match arguments.pop() {
-                Some(Value::Text(key)) => Function::DescendantsOf(key),
+                Some((Value::Text(key), _)) => Function::DescendantsOf(key),
                 _ => return Err(wrong()),
             },
             other => other,
@@ -777,7 +962,8 @@ mod tests {
                 Span::new(4, 14),
                 QueryErrorKind::WrongArguments {
                     function: "currentUser".to_owned(),
-                    expected: 0
+                    expected: 0,
+                    optional: 0
                 }
             )
         );
@@ -785,16 +971,170 @@ mod tests {
             error("project IN descendantsOf()").kind,
             QueryErrorKind::WrongArguments {
                 function: "descendantsOf".to_owned(),
-                expected: 1
+                expected: 1,
+                optional: 0
             }
         );
         assert_eq!(
             error("project IN descendantsOf(3)").kind,
             QueryErrorKind::WrongArguments {
                 function: "descendantsOf".to_owned(),
-                expected: 1
+                expected: 1,
+                optional: 0
             }
         );
+    }
+
+    #[test]
+    fn reads_what_a_field_was_and_how_it_changed() {
+        let condition = |query: &str| match shape(query).filter {
+            Some(Expr::Clause(clause)) => clause.condition,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            condition("status WAS in_review"),
+            Condition::Was {
+                values: vec![text("in_review")]
+            }
+        );
+        assert_eq!(
+            condition("status was in (todo, done)"),
+            Condition::Was {
+                values: vec![text("todo"), text("done")]
+            }
+        );
+        let changed = |query: &str| match condition(query) {
+            Condition::Changed(changed) => *changed,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(changed("status CHANGED"), Changed::default());
+        let days = |amount| {
+            Value::Relative(Relative {
+                amount,
+                unit: TimeUnit::Days,
+            })
+        };
+        let all = Changed {
+            from: vec![text("todo")],
+            to: vec![text("in_review"), text("done")],
+            by: vec![Value::Function(Function::CurrentUser)],
+            before: Some(Value::Function(Function::Now)),
+            after: Some(days(-7)),
+            during: Some((days(-30), text("2026-12-31"))),
+        };
+        assert_eq!(
+            changed(
+                "status CHANGED FROM todo TO (in_review, done) BY currentUser() BEFORE now() AFTER -7d \
+                 DURING (-30d, \"2026-12-31\")"
+            ),
+            all
+        );
+        assert_eq!(
+            changed(
+                "status changed during (-30d, 2026-12-31) after -7d by currentUser() before now() \
+                 to (in_review, done) from todo"
+            ),
+            all,
+            "in any order and case"
+        );
+    }
+
+    #[test]
+    fn the_words_of_the_history_stay_free_for_fields_and_values() {
+        for query in [
+            "status = before",
+            "status IN (was, changed, from, to, after, during)",
+            "to = 3 AND changed IS EMPTY ORDER BY was",
+            "linkedTo = PROJ-12",
+            "status WAS was AND changed CHANGED FROM to TO from",
+        ] {
+            assert!(parse_syntax(query).is_ok(), "{query}: {:?}", parse_syntax(query));
+        }
+    }
+
+    #[test]
+    fn history_mistakes_say_what_may_come() {
+        assert_eq!(
+            error("status WAS").expected(),
+            [Expected::Value, Expected::Token("IN")]
+        );
+        assert_eq!(error("status WAS IN todo").expected(), [Expected::Token("(")]);
+        assert_eq!(error("status CHANGED FROM").expected(), [Expected::Value]);
+        assert_eq!(
+            error("due CHANGED DURING (-7d)").expected(),
+            [Expected::Token(",")]
+        );
+        // A qualifier once: the others, or the rest of the query.
+        let e = error("status CHANGED TO done BY currentUser() TO todo");
+        assert_eq!(e.span, Span::new(40, 2));
+        assert_eq!(
+            e.expected().iter().map(Expected::as_str).collect::<Vec<_>>(),
+            [
+                "FROM",
+                "BEFORE",
+                "AFTER",
+                "DURING",
+                "AND",
+                "OR",
+                "ORDER BY",
+                "the end of the query"
+            ]
+        );
+        let list = vec!["a"; MAX_LIST_VALUES + 1].join(", ");
+        assert_eq!(
+            error(&format!("a WAS IN ({list})")).kind,
+            QueryErrorKind::TooManyValues
+        );
+    }
+
+    #[test]
+    fn reads_the_link_functions_as_conditions() {
+        let links = |query: &str| match shape(query).filter {
+            Some(Expr::Links(links)) => (links.to, links.relation),
+            other => panic!("{other:?}"),
+        };
+        let key = || Some("PROJ-12".to_owned());
+        assert_eq!(links("linkedTo(\"PROJ-12\")"), (key(), None));
+        assert_eq!(
+            links("LINKEDTO(PROJ-12, Blocked_By)"),
+            (key(), Some(Relation::BlockedBy))
+        );
+        assert_eq!(links("hasLink()"), (None, None));
+        assert_eq!(links("hasLink(duplicates)"), (None, Some(Relation::Duplicates)));
+        let query = parse_syntax("status = todo AND NOT linkedTo(PROJ-12)").unwrap();
+        let Some(Expr::And(_, right)) = query.filter else {
+            panic!("an AND");
+        };
+        assert!(
+            matches!(*right, Expr::Not(inner) if matches!(&*inner, Expr::Links(l) if l.span == Span::new(22, 17)))
+        );
+    }
+
+    #[test]
+    fn link_functions_refuse_other_arguments_and_places() {
+        let wrong = |function: &str, expected| QueryErrorKind::WrongArguments {
+            function: function.to_owned(),
+            expected,
+            optional: 1,
+        };
+        assert_eq!(error("linkedTo()").kind, wrong("linkedTo", 1));
+        assert_eq!(error("linkedTo(12)").kind, wrong("linkedTo", 1));
+        assert_eq!(error("linkedTo(A-1, blocks, blocks)").kind, wrong("linkedTo", 1));
+        assert_eq!(error("linkedTo(A-1, now())").kind, wrong("linkedTo", 1));
+        assert_eq!(error("hasLink(blocks, A-1)").kind, wrong("hasLink", 0));
+        let e = error("linkedTo(A-1, near)");
+        assert_eq!(
+            (e.span, e.kind),
+            (
+                Span::new(14, 4),
+                QueryErrorKind::UnknownLinkType("near".to_owned())
+            )
+        );
+        // No value: a condition on its own.
+        let e = error("key IN (linkedTo(A-1))");
+        assert_eq!((e.span, e.expected()), (Span::new(8, 8), &[Expected::Value][..]));
+        let many = vec!["hasLink()"; MAX_CLAUSES + 1].join(" OR ");
+        assert_eq!(error(&many).kind, QueryErrorKind::TooManyClauses);
     }
 
     #[test]

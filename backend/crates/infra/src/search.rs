@@ -17,6 +17,12 @@
 //! - Two-valued logic: a condition on an empty field is false, never
 //!   unknown, so `NOT assignee = currentUser()` keeps unassigned tickets
 //!   while `assignee != currentUser()` does not.
+//! - History (P03-US01): `WAS` is the ticket's value now or one a recorded
+//!   change replaced; `CHANGED` a change of `audit_log` that fits every
+//!   qualifier. Only the history of the tickets in sight counts.
+//! - Links (P03-US02): `linkedTo` and `hasLink` follow `issue_link` both
+//!   ways, and ignore a link whose other ticket the member does not see: it
+//!   finds what a key that does not exist would.
 //! - Pages follow a cursor over the sort keys (empty values last), then the
 //!   ticket id; a cursor only fits the order it came from.
 //! - Text (`text ~`, `summary ~`, `description ~`): full text, typos
@@ -29,9 +35,10 @@ use std::fmt::Write as _;
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use domain::fields::{Kind, ListValue, Options};
+use domain::links::{LinkType, Relation};
 use domain::query::{
-    Clause, CompareOp, Condition, Expr, Field, Function, OrderKey, Period, Query, QueryError, QueryErrorKind,
-    SystemField, TimeUnit, Value,
+    Changed, Clause, CompareOp, Condition, Expr, Field, Function, Links, OrderKey, Period, Query, QueryError,
+    QueryErrorKind, SystemField, TimeUnit, Value,
 };
 use serde::{Deserialize, Serialize};
 use sqlx::postgres::PgConnection;
@@ -145,6 +152,15 @@ pub async fn search(
     )
     .fetch_one(&mut *conn)
     .await?;
+    let looks_beyond = reads_history_or_links(query);
+    if looks_beyond {
+        // Room for the tickets the history or the links name: PostgreSQL
+        // hashes them only when it expects them to fit, and would otherwise
+        // read them again for every ticket. Taken only as needed.
+        sqlx::query!(r#"SELECT set_config('work_mem', '32MB', true) AS "memory!""#)
+            .fetch_one(&mut *conn)
+            .await?;
+    }
     let custom = custom_fields(conn, query).await?;
     let (searched, ranked) = searched_texts(query);
     let texts = full_text::prepare(conn, &searched).await?;
@@ -166,7 +182,9 @@ pub async fn search(
     // second time, 40 % of a search (L17-US01: 100,000 tickets, p95 within
     // 200 ms). Without text, the page stops at its limit through an index
     // and the separate count is cheaper.
-    let counted_with_page = count && after.is_none() && !searched.is_empty();
+    // The history and the links are read whole either way: once is enough
+    // (P03-US01).
+    let counted_with_page = count && after.is_none() && (!searched.is_empty() || looks_beyond);
 
     // The page first, ids and sort values only: what a ticket shows (the
     // names of its people) is read for the page alone.
@@ -294,7 +312,7 @@ fn searched_texts(query: &Query) -> (Vec<String>, Vec<String>) {
                     kept.push(text.clone());
                 }
             }
-            Expr::Clause(_) => {}
+            Expr::Clause(_) | Expr::Links(_) => {}
         }
     }
     let (mut all, mut kept) = (Vec::new(), Vec::new());
@@ -306,6 +324,21 @@ fn searched_texts(query: &Query) -> (Vec<String>, Vec<String>) {
     kept.sort();
     kept.dedup();
     (all, kept)
+}
+
+/// Whether the filter of `query` looks into the history or the links.
+fn reads_history_or_links(query: &Query) -> bool {
+    fn walk(expr: &Expr) -> bool {
+        match expr {
+            Expr::And(left, right) | Expr::Or(left, right) => walk(left) || walk(right),
+            Expr::Not(inner) => walk(inner),
+            Expr::Clause(clause) => {
+                matches!(clause.condition, Condition::Was { .. } | Condition::Changed(_))
+            }
+            Expr::Links(_) => true,
+        }
+    }
+    query.filter.as_ref().is_some_and(walk)
 }
 
 /// Every custom key `query` names.
@@ -321,7 +354,7 @@ fn custom_keys(query: &Query) -> Vec<String> {
                 field: Field::Custom(key),
                 ..
             }) => keys.push(key.clone()),
-            Expr::Clause(_) => {}
+            Expr::Clause(_) | Expr::Links(_) => {}
         }
     }
     let mut keys = Vec::new();
@@ -609,10 +642,39 @@ struct Compiler<'a> {
 fn values_of(condition: &Condition) -> &[Value] {
     match condition {
         Condition::Compare(_, value) => std::slice::from_ref(value),
-        Condition::In { values, .. } => values,
-        Condition::Contains { .. } | Condition::Empty { .. } => &[],
+        Condition::In { values, .. } | Condition::Was { values } => values,
+        Condition::Contains { .. } | Condition::Empty { .. } | Condition::Changed(_) => &[],
     }
 }
+
+/// Where a custom value is read.
+#[derive(Debug, Clone, Copy)]
+enum Held {
+    /// What the ticket holds now.
+    Now,
+    /// A value of the recorded change `h`: [`OLD`] or [`NEW`].
+    Recorded(&'static str),
+}
+
+/// Pushes the value `column` of the change `h` as text, `NULL` for another
+/// field than `name`: PostgreSQL may read it before it filters the changes
+/// on their field, and a text would not read as a date.
+fn push_recorded_text(qb: &mut QueryBuilder<Postgres>, column: &'static str, name: &str) {
+    qb.push("(CASE WHEN h.field = ")
+        .push_bind(name.to_owned())
+        .push(" THEN ")
+        .push(column)
+        .push(" #>> '{}' END)");
+}
+
+/// The name the changes of a custom field are recorded under.
+fn recorded_name(def: &CustomDef) -> String {
+    crate::tickets::history::field_name(domain::audit::Field::Custom(def.item.as_u128()))
+}
+
+/// The value a change replaced, and the one it set.
+const OLD: &str = "h.old_value";
+const NEW: &str = "h.new_value";
 
 /// A recurring occurrence still open while its day has passed (L11-US05).
 const LATE_SQL: &str = "(i.late_since IS NOT NULL AND NOT EXISTS (\
@@ -749,7 +811,297 @@ impl Compiler<'_> {
                 qb.push("), false)");
             }
             Expr::Clause(clause) => self.push_clause(qb, clause)?,
+            Expr::Links(links) => self.push_links(qb, links),
         }
+        Ok(())
+    }
+
+    /// `AND` the ticket `alias` is in a project the member sees.
+    fn push_in_sight(&self, qb: &mut QueryBuilder<Postgres>, alias: &'static str) {
+        if let Some(visible) = self.context.visible_projects {
+            qb.push(" AND ")
+                .push(alias)
+                .push(".project_id = ANY(")
+                .push_bind(visible.to_vec())
+                .push(")");
+        }
+    }
+
+    /// `linkedTo(…)`, `hasLink(…)`: the tickets at either end of a link
+    /// whose other ticket is in sight (and is the one named).
+    fn push_links(&self, qb: &mut QueryBuilder<Postgres>, links: &Links) {
+        // The kinds that read as asked from their source, or their target.
+        let kinds = |from_source: bool| -> Vec<&'static str> {
+            LinkType::ALL
+                .into_iter()
+                .filter(|kind| {
+                    links
+                        .relation
+                        .is_none_or(|relation| Relation::of(*kind, from_source) == relation)
+                })
+                .map(LinkType::as_str)
+                .collect()
+        };
+        let sides = [
+            (true, "l.source_id", "l.target_id"),
+            (false, "l.target_id", "l.source_id"),
+        ]
+        .into_iter()
+        .map(|(from_source, found, other)| (kinds(from_source), found, other))
+        .filter(|(kinds, ..)| !kinds.is_empty());
+        if let Some(key) = &links.to {
+            // Few links: read from the ticket named, then the tickets found
+            // by their id.
+            qb.push("i.id = ANY(ARRAY(");
+            for (index, (kinds, found, other)) in sides.enumerate() {
+                if index > 0 {
+                    qb.push(" UNION ALL ");
+                }
+                qb.push("SELECT ")
+                    .push(found)
+                    .push(" FROM issue_link l WHERE l.link_type = ANY(")
+                    .push_bind(kinds)
+                    .push("::text[]) AND ")
+                    .push(other)
+                    .push(" = ANY(ARRAY(");
+                self.push_named(qb, key);
+                qb.push("))");
+            }
+            qb.push("))");
+            return;
+        }
+        qb.push("(");
+        for (index, (kinds, found, other)) in sides.enumerate() {
+            if index > 0 {
+                qb.push(" OR ");
+            }
+            qb.push("EXISTS (SELECT 1 FROM issue_link l");
+            if self.context.visible_projects.is_some() {
+                qb.push(" JOIN issue o ON o.id = ").push(other);
+                self.push_in_sight(qb, "o");
+            }
+            qb.push(" WHERE ")
+                .push(found)
+                .push(" = i.id AND l.link_type = ANY(")
+                .push_bind(kinds)
+                .push("::text[]))");
+        }
+        qb.push(")");
+    }
+
+    /// The id of the ticket `key` names, now or before it moved; none when
+    /// the member does not see it.
+    fn push_named(&self, qb: &mut QueryBuilder<Postgres>, key: &str) {
+        let key = key.to_uppercase();
+        qb.push("SELECT o.id FROM issue o WHERE (o.key = ")
+            .push_bind(key.clone())
+            .push(" OR o.id = ANY(ARRAY(SELECT a.issue_id FROM issue_key_alias a WHERE a.key = ")
+            .push_bind(key)
+            .push(")))");
+        self.push_in_sight(qb, "o");
+    }
+
+    /// Whether the ticket has a change `h` of the field recorded as `name`;
+    /// the caller goes on with ` AND …)`. Tied to the ticket: PostgreSQL
+    /// probes the history of the tickets the other conditions keep, or reads
+    /// the changes of the field once when they are many.
+    fn push_change_of(qb: &mut QueryBuilder<Postgres>, name: String) {
+        qb.push(
+            "EXISTS (SELECT 1 FROM audit_log h WHERE h.entity_id = i.id \
+             AND h.entity_type = 'issue' AND h.action = 'updated' AND h.field = ",
+        )
+        .push_bind(name);
+    }
+
+    /// Who made the change `h`, and when.
+    fn push_change_by(
+        &self,
+        qb: &mut QueryBuilder<Postgres>,
+        clause: &Clause,
+        changed: &Changed,
+    ) -> Result<(), QueryError> {
+        if !changed.by.is_empty() {
+            let me: Vec<Uuid> = changed
+                .by
+                .iter()
+                .filter(|v| matches!(v, Value::Function(Function::CurrentUser)))
+                .map(|_| self.context.account_id)
+                .collect();
+            let emails: Vec<String> = texts(&changed.by).iter().map(|t| t.to_lowercase()).collect();
+            qb.push(" AND (h.actor_id = ANY(")
+                .push_bind(me)
+                .push(") OR h.actor_id IN (SELECT a.id FROM account a WHERE lower(a.email) = ANY(")
+                .push_bind(emails)
+                .push(")))");
+        }
+        // The bound becomes an instant, rather than the time of the change a
+        // local one: the index and the monthly partitions serve it.
+        let mut bound = |operator: &'static str, value: &Value, whole_day: bool| {
+            qb.push(" AND h.created_at ").push(operator).push(" ((");
+            self.push_instant(qb, clause, value)?;
+            qb.push(if whole_day { ") + interval '1 day'" } else { ")" })
+                .push(") AT TIME ZONE ")
+                .push_bind(self.context.time_zone.to_owned());
+            Ok::<(), QueryError>(())
+        };
+        if let Some(before) = &changed.before {
+            bound("<", before, false)?;
+        }
+        if let Some(after) = &changed.after {
+            bound(">", after, false)?;
+        }
+        if let Some((start, end)) = &changed.during {
+            bound(">=", start, false)?;
+            // A day without a time counts up to its end.
+            let whole_day = matches!(end, Value::Text(date) if !date.contains(' '));
+            bound(if whole_day { "<" } else { "<=" }, end, whole_day)?;
+        }
+        Ok(())
+    }
+
+    /// `WAS`, `CHANGED` on a field every ticket has.
+    fn push_history(
+        &self,
+        qb: &mut QueryBuilder<Postgres>,
+        clause: &Clause,
+        field: SystemField,
+    ) -> Result<(), QueryError> {
+        let name = field
+            .recorded()
+            .and_then(domain::audit::Field::system_name)
+            .ok_or_else(|| not_allowed(clause, QueryErrorKind::NoHistory(field.as_str().to_owned())))?;
+        match &clause.condition {
+            Condition::Was { values } => {
+                self.push_now(qb, clause, field, values)?;
+                qb.push(" OR ");
+                Self::push_change_of(qb, name.to_owned());
+                qb.push(" AND ");
+                self.push_recorded(qb, clause, field, OLD, values)?;
+                qb.push(")");
+            }
+            Condition::Changed(changed) => {
+                Self::push_change_of(qb, name.to_owned());
+                for (column, values) in [(OLD, &changed.from), (NEW, &changed.to)] {
+                    if !values.is_empty() {
+                        qb.push(" AND ");
+                        self.push_recorded(qb, clause, field, column, values)?;
+                    }
+                }
+                self.push_change_by(qb, clause, changed)?;
+                qb.push(")");
+            }
+            _ => return Err(operator_not_allowed(clause, &[])),
+        }
+        Ok(())
+    }
+
+    /// Whether the ticket holds one of `values` now.
+    fn push_now(
+        &self,
+        qb: &mut QueryBuilder<Postgres>,
+        clause: &Clause,
+        field: SystemField,
+        values: &[Value],
+    ) -> Result<(), QueryError> {
+        let dated = matches!(field, SystemField::Due | SystemField::Start);
+        for (index, condition) in equalities(values, dated).into_iter().enumerate() {
+            if index > 0 {
+                qb.push(" OR ");
+            }
+            let equal = Clause {
+                condition,
+                ..clause.clone()
+            };
+            self.push_clause(qb, &equal)?;
+        }
+        Ok(())
+    }
+
+    /// Whether `column`, a value of the change `h` of `field`, is one of
+    /// `values`, as the history stores them (`tickets::history::snapshot`).
+    fn push_recorded(
+        &self,
+        qb: &mut QueryBuilder<Postgres>,
+        clause: &Clause,
+        field: SystemField,
+        column: &'static str,
+        values: &[Value],
+    ) -> Result<(), QueryError> {
+        let words = texts(values);
+        let lower: Vec<String> = words.iter().map(|w| w.to_lowercase()).collect();
+        qb.push("(");
+        match field {
+            SystemField::Type => {
+                qb.push("(")
+                    .push(column)
+                    .push(" ->> 'id') IN (SELECT t.item_id::text FROM issue_type t WHERE t.key = ANY(")
+                    .push_bind(lower)
+                    .push("))");
+            }
+            SystemField::Status => {
+                qb.push("(")
+                    .push(column)
+                    .push(" ->> 'id') IN (SELECT s.item_id::text FROM workflow_status s WHERE s.key = ANY(")
+                    .push_bind(lower)
+                    .push("))");
+            }
+            SystemField::Priority => {
+                qb.push("(")
+                    .push(column)
+                    .push(" #>> '{}') = ANY(")
+                    .push_bind(lower)
+                    .push(")");
+            }
+            SystemField::Assignee | SystemField::Reporter => {
+                let me: Vec<String> = values
+                    .iter()
+                    .filter(|v| matches!(v, Value::Function(Function::CurrentUser)))
+                    .map(|_| self.context.account_id.to_string())
+                    .collect();
+                qb.push("(")
+                    .push(column)
+                    .push(" #>> '{}') = ANY(")
+                    .push_bind(me)
+                    .push(") OR (")
+                    .push(column)
+                    .push(" #>> '{}') IN (SELECT a.id::text FROM account a WHERE lower(a.email) = ANY(")
+                    .push_bind(lower)
+                    .push("))");
+            }
+            SystemField::Parent => {
+                let upper: Vec<String> = words.iter().map(|w| w.to_uppercase()).collect();
+                qb.push("(")
+                    .push(column)
+                    .push(" #>> '{}') IN (SELECT p.id::text FROM issue p WHERE p.key = ANY(")
+                    .push_bind(upper)
+                    .push(")");
+                // A former parent may be in a project the member does not see.
+                self.push_in_sight(qb, "p");
+                qb.push(")");
+            }
+            SystemField::FixVersion => {
+                qb.push("EXISTS (SELECT 1 FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof(")
+                    .push(column)
+                    .push(") = 'array' THEN ")
+                    .push(column)
+                    .push(" ELSE '[]'::jsonb END) v WHERE lower(v) = ANY(")
+                    .push_bind(lower)
+                    .push("))");
+            }
+            SystemField::Due | SystemField::Start => {
+                for (index, value) in values.iter().enumerate() {
+                    if index > 0 {
+                        qb.push(" OR ");
+                    }
+                    let name = field.recorded().and_then(domain::audit::Field::system_name);
+                    push_recorded_text(qb, column, name.unwrap_or_default());
+                    qb.push("::date::timestamp = ");
+                    self.push_instant(qb, clause, value)?;
+                }
+            }
+            _ => return Err(operator_not_allowed(clause, &["CHANGED"])),
+        }
+        qb.push(")");
         Ok(())
     }
 
@@ -764,6 +1116,7 @@ impl Compiler<'_> {
         }
         qb.push("(");
         match (field, condition) {
+            (_, Condition::Was { .. } | Condition::Changed(_)) => self.push_history(qb, clause, field)?,
             (
                 SystemField::Summary | SystemField::Description | SystemField::Text,
                 Condition::Contains { text, .. },
@@ -1044,26 +1397,90 @@ impl Compiler<'_> {
                 qb.push(" OR ");
             }
             qb.push("COALESCE((");
-            self.push_custom_def(qb, clause, def)?;
+            match &clause.condition {
+                Condition::Was { .. } | Condition::Changed(_) => self.push_custom_history(qb, clause, def)?,
+                _ => self.push_custom_def(qb, clause, def, Held::Now)?,
+            }
             qb.push("), false)");
         }
         qb.push(")");
         Ok(())
     }
 
-    /// The condition for one definition, without its negation.
-    fn push_custom_def(
+    /// `WAS`, `CHANGED` for one definition of a custom field.
+    fn push_custom_history(
         &self,
         qb: &mut QueryBuilder<Postgres>,
         clause: &Clause,
         def: &CustomDef,
     ) -> Result<(), QueryError> {
-        let item = def.item.to_string();
-        let json = |qb: &mut QueryBuilder<Postgres>| {
-            qb.push("(i.fields -> ").push_bind(item.clone()).push(")");
+        let one_of = |qb: &mut QueryBuilder<Postgres>, values: &[Value], held: Held| {
+            let alone = matches!(def.kind, Kind::Date | Kind::DateTime | Kind::Checkbox);
+            qb.push("(");
+            for (index, condition) in equalities(values, alone).into_iter().enumerate() {
+                if index > 0 {
+                    qb.push(" OR ");
+                }
+                let equal = Clause {
+                    condition,
+                    ..clause.clone()
+                };
+                self.push_custom_def(qb, &equal, def, held)?;
+            }
+            qb.push(")");
+            Ok::<(), QueryError>(())
         };
-        let text = |qb: &mut QueryBuilder<Postgres>| {
-            qb.push("(i.fields ->> ").push_bind(item.clone()).push(")");
+        let name = recorded_name(def);
+        match &clause.condition {
+            Condition::Was { values } => {
+                one_of(qb, values, Held::Now)?;
+                qb.push(" OR ");
+                Self::push_change_of(qb, name);
+                qb.push(" AND ");
+                one_of(qb, values, Held::Recorded(OLD))?;
+                qb.push(")");
+            }
+            Condition::Changed(changed) => {
+                Self::push_change_of(qb, name);
+                for (column, values) in [(OLD, &changed.from), (NEW, &changed.to)] {
+                    if !values.is_empty() {
+                        qb.push(" AND ");
+                        one_of(qb, values, Held::Recorded(column))?;
+                    }
+                }
+                self.push_change_by(qb, clause, changed)?;
+                qb.push(")");
+            }
+            _ => return Err(operator_not_allowed(clause, &[])),
+        }
+        Ok(())
+    }
+
+    /// The condition for one definition on the value `held`, without its
+    /// negation.
+    fn push_custom_def(
+        &self,
+        qb: &mut QueryBuilder<Postgres>,
+        clause: &Clause,
+        def: &CustomDef,
+        held: Held,
+    ) -> Result<(), QueryError> {
+        let item = def.item.to_string();
+        let json = |qb: &mut QueryBuilder<Postgres>| match held {
+            Held::Now => {
+                qb.push("(i.fields -> ").push_bind(item.clone()).push(")");
+            }
+            Held::Recorded(column) => {
+                qb.push(column);
+            }
+        };
+        let text = |qb: &mut QueryBuilder<Postgres>| match held {
+            Held::Now => {
+                qb.push("(i.fields ->> ").push_bind(item.clone()).push(")");
+            }
+            Held::Recorded(column) => {
+                push_recorded_text(qb, column, &recorded_name(def));
+            }
         };
         let condition = &clause.condition;
         let values = values_of(condition);
@@ -1185,11 +1602,7 @@ impl Compiler<'_> {
                     .push_bind(texts(values).iter().map(|t| t.to_uppercase()).collect::<Vec<_>>())
                     .push(")");
                 // The key of a ticket the member does not see finds nothing.
-                if let Some(visible) = self.context.visible_projects {
-                    qb.push(" AND p.project_id = ANY(")
-                        .push_bind(visible.to_vec())
-                        .push(")");
-                }
+                self.push_in_sight(qb, "p");
                 qb.push(")");
             }
         }
@@ -1325,12 +1738,49 @@ const fn period_unit(period: Period) -> &'static str {
     }
 }
 
+/// The conditions saying that a field equals one of `values`: one list, or
+/// one comparison each (`alone`) for the fields that take no list.
+fn equalities(values: &[Value], alone: bool) -> Vec<Condition> {
+    if alone {
+        return values
+            .iter()
+            .map(|value| Condition::Compare(CompareOp::Eq, value.clone()))
+            .collect();
+    }
+    vec![Condition::In {
+        negated: false,
+        values: values.to_vec(),
+    }]
+}
+
 /// Whether the condition fits a custom field of this definition.
 fn check_custom(clause: &Clause, def: &CustomDef) -> Result<(), QueryError> {
     let condition = &clause.condition;
-    let values = values_of(condition);
+    let mut values: Vec<&Value> = values_of(condition).iter().collect();
     if matches!(condition, Condition::Empty { .. }) {
         return Ok(());
+    }
+    let of_history = matches!(condition, Condition::Was { .. } | Condition::Changed(_));
+    if of_history {
+        // Its values only follow the other fields: they are not recorded.
+        if def.options.is_calculated() {
+            let field = clause.field.name().to_owned();
+            return Err(not_allowed(clause, QueryErrorKind::NoHistory(field)));
+        }
+        if let Condition::Changed(changed) = condition {
+            values.extend(changed.from.iter().chain(&changed.to));
+        }
+        // A formatted text is not compared whole: it changed, or not.
+        if def.kind == Kind::RichText {
+            return match (condition, values.first()) {
+                (Condition::Was { .. }, _) => Err(operator_not_allowed(
+                    clause,
+                    &["~", "!~", "IS EMPTY", "IS NOT EMPTY", "CHANGED"],
+                )),
+                (_, Some(value)) => Err(value_not_allowed(clause, value)),
+                (_, None) => Ok(()),
+            };
+        }
     }
     let allowed: &[&str] = match def.kind {
         Kind::Number => &[
@@ -1357,8 +1807,15 @@ fn check_custom(clause: &Clause, def: &CustomDef) -> Result<(), QueryError> {
         | Kind::Group
         | Kind::IssueLink => &["=", "!=", "IN", "NOT IN", "IS EMPTY", "IS NOT EMPTY"],
     };
-    if !allowed.contains(&condition.operator()) {
-        return Err(operator_not_allowed(clause, allowed));
+    if !of_history && !allowed.contains(&condition.operator()) {
+        let mut allowed = allowed.to_vec();
+        if !def.options.is_calculated() {
+            if def.kind != Kind::RichText {
+                allowed.extend(["WAS", "WAS IN"]);
+            }
+            allowed.push("CHANGED");
+        }
+        return Err(operator_not_allowed(clause, &allowed));
     }
     for value in values {
         let instant = matches!(def.kind, Kind::Date | Kind::DateTime);
@@ -1568,6 +2025,84 @@ mod tests {
                 "{query}: {sql}"
             );
         }
+    }
+
+    #[test]
+    fn the_past_compiles_to_the_recorded_changes() {
+        let was = sql("status WAS in_review");
+        assert!(
+            was.contains("i.status_id IN (SELECT s.item_id FROM workflow_status s"),
+            "{was}"
+        );
+        assert!(
+            was.contains("OR EXISTS (SELECT 1 FROM audit_log h WHERE h.entity_id = i.id"),
+            "{was}"
+        );
+        assert!(was.contains("(h.old_value ->> 'id') IN ("), "{was}");
+        let changed = sql("status CHANGED TO done BY currentUser() AFTER -7d");
+        assert!(
+            changed.contains("(h.new_value ->> 'id') IN (") && !changed.contains("old_value"),
+            "{changed}"
+        );
+        assert!(
+            changed.contains("h.actor_id = ANY(") && changed.contains("h.created_at > (("),
+            "{changed}"
+        );
+        for query in [
+            "priority WAS IN (high, highest)",
+            "due WAS \"2026-11-20\"",
+            "parent CHANGED FROM PLAT-1",
+            "fixVersion WAS 2.1",
+            "summary CHANGED BEFORE now()",
+            "NOT assignee WAS currentUser()",
+            "type CHANGED DURING (startOfWeek(), \"2026-11-20\")",
+        ] {
+            let sql = sql(query);
+            assert!(sql.contains("audit_log h"), "{query}: {sql}");
+            assert!(!sql.contains("2026-11-20") && !sql.contains("PLAT-1"), "{sql}");
+            assert_eq!(
+                sql.matches('(').count(),
+                sql.matches(')').count(),
+                "{query}: {sql}"
+            );
+        }
+    }
+
+    #[test]
+    fn links_are_followed_from_the_end_that_reads_as_asked() {
+        let both = sql("linkedTo(PLAT-1)");
+        assert!(
+            both.contains("SELECT l.source_id") && both.contains("SELECT l.target_id"),
+            "{both}"
+        );
+        assert!(!both.contains("PLAT-1"), "{both}");
+        let blocking = sql("linkedTo(PLAT-1, blocks)");
+        assert!(
+            blocking.contains("SELECT l.source_id") && !blocking.contains("SELECT l.target_id"),
+            "{blocking}"
+        );
+        let blocked = sql("hasLink(blocked_by)");
+        assert!(
+            !blocked.contains("l.source_id = i.id") && blocked.contains("l.target_id = i.id"),
+            "{blocked}"
+        );
+        // Symmetric: from either end.
+        assert_eq!(
+            sql("hasLink(relates_to)")
+                .matches("EXISTS (SELECT 1 FROM issue_link l")
+                .count(),
+            2
+        );
+        // Only through the tickets in sight.
+        let projects = [Uuid::nil()];
+        let limited = Context {
+            visible_projects: Some(&projects),
+            ..context()
+        };
+        let sql = sql_of(&parse("hasLink()").unwrap(), &limited).unwrap();
+        assert_eq!(sql.matches("AND o.project_id = ANY(").count(), 2, "{sql}");
+        let sql = sql_of(&parse("linkedTo(PLAT-1)").unwrap(), &limited).unwrap();
+        assert_eq!(sql.matches("AND o.project_id = ANY(").count(), 2, "{sql}");
     }
 
     #[test]

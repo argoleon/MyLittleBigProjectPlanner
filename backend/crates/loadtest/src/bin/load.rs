@@ -194,10 +194,13 @@ async fn read_ticket(user: &mut GooseUser) -> TransactionResult {
 async fn search(user: &mut GooseUser) -> TransactionResult {
     let session = session(user);
     let project = session.project().key.clone();
-    let query = match session.rng.below(3) {
+    let query = match session.rng.below(5) {
         0 => format!("project = {project} AND statusCategory != done ORDER BY priority DESC"),
         1 => format!("project = {project} AND text ~ \"migration\""),
-        _ => format!("project = {project} AND due < startOfDay() AND statusCategory != done"),
+        2 => format!("project = {project} AND due < startOfDay() AND statusCategory != done"),
+        // Through the history and the links (P03).
+        3 => format!("project = {project} AND status WAS in_review AND hasLink()"),
+        _ => format!("project = {project} AND status CHANGED TO done DURING (-90d, -30d)"),
     };
     let body = json!({"query": query, "limit": 50});
     Call::with(

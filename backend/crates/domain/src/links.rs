@@ -83,6 +83,26 @@ impl Relation {
         Self::ALL.into_iter().find(|r| r.as_str() == raw)
     }
 
+    /// How it reads, in French or English.
+    pub const fn label(self, french: bool) -> &'static str {
+        match (self, french) {
+            (Self::Blocks, true) => "Bloque",
+            (Self::Blocks, false) => "Blocks",
+            (Self::BlockedBy, true) => "Bloqué par",
+            (Self::BlockedBy, false) => "Blocked by",
+            (Self::DependsOn, true) => "Dépend de",
+            (Self::DependsOn, false) => "Depends on",
+            (Self::RequiredBy, true) => "Requis par",
+            (Self::RequiredBy, false) => "Required by",
+            (Self::Duplicates, true) => "Duplique",
+            (Self::Duplicates, false) => "Duplicates",
+            (Self::DuplicatedBy, true) => "Dupliqué par",
+            (Self::DuplicatedBy, false) => "Duplicated by",
+            (Self::RelatesTo, true) => "Lié à",
+            (Self::RelatesTo, false) => "Relates to",
+        }
+    }
+
     /// How a link of `link_type` reads from its source (`from_source`) or
     /// its target.
     pub const fn of(link_type: LinkType, from_source: bool) -> Self {

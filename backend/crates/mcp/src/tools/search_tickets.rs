@@ -25,6 +25,13 @@ Examples: `assignee = currentUser() AND statusCategory != done ORDER BY priority
 `project = PLAT AND type IN (bug, story) AND text ~ \"login\"`; `due < endOfWeek() AND status = in_progress`; \
 `project IN descendantsOf(\"PORTF-HR\") AND updated > -7d`; `sprint IN openSprints()`; `assignee IS EMPTY`.
 
+History of a field: `status WAS in_review` or `status WAS IN (in_review, done)` (now or before), \
+`status CHANGED FROM todo TO done BY currentUser() AFTER -7d`, `priority CHANGED DURING (2026-11-01, \
+2026-11-30)`; the qualifiers FROM, TO, BY, BEFORE, AFTER and DURING are optional and combine. Links: \
+`linkedTo(\"PLAT-12\")`, `linkedTo(\"PLAT-12\", blocks)` (the tickets that block PLAT-12), `hasLink()`, \
+`hasLink(blocked_by)`; the kinds are blocks, blocked_by, depends_on, required_by, duplicates, duplicated_by \
+and relates_to.
+
 Fields: key, project, type, status, statusCategory (todo, in_progress, done), priority (highest, high, \
 medium, low, lowest), assignee, reporter, summary, description, text, created, updated, due, start, parent, \
 sprint, fixVersion, late (an occurrence of a recurring task that was missed; tickets past their due date \

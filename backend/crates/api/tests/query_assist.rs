@@ -102,7 +102,10 @@ async fn typing_stat_suggests_status_then_its_keys_with_their_labels() {
             ("operator", "="),
             ("operator", "!="),
             ("keyword", "IN"),
-            ("keyword", "NOT IN")
+            ("keyword", "NOT IN"),
+            ("keyword", "WAS"),
+            ("keyword", "WAS IN"),
+            ("keyword", "CHANGED")
         ]
         .map(|(k, t)| (k.to_owned(), t.to_owned()))
     );
@@ -141,6 +144,62 @@ async fn typing_stat_suggests_status_then_its_keys_with_their_labels() {
     assert_eq!(
         texts(&suggest(&api, a, "status todo ").await),
         Vec::<(String, String)>::new()
+    );
+}
+
+#[tokio::test]
+async fn the_history_and_the_links_are_suggested_with_their_values() {
+    let db = TestDb::new().await;
+    let api = common::start(&db, multi()).await;
+    let a = &db.tenant_a;
+    for query in [
+        "status WAS ",
+        "status WAS IN (todo, ",
+        "status CHANGED TO ",
+        "status CHANGED AFTER -7d FROM ",
+    ] {
+        let found = values(&suggest(&api, a, query).await);
+        assert!(found.contains(&"in_review".to_owned()), "{query}: {found:?}");
+    }
+    let by = suggest(&api, a, "status CHANGED BY ").await;
+    assert!(
+        texts(&by).contains(&("function".to_owned(), "currentUser()".to_owned())),
+        "{by}"
+    );
+    let after = suggest(&api, a, "status CHANGED AFTER ").await;
+    assert!(
+        texts(&after).contains(&("function".to_owned(), "startOfWeek()".to_owned())),
+        "{after}"
+    );
+
+    // Links: the functions where a condition starts, then the kinds.
+    let linked = suggest(&api, a, "link").await;
+    assert_eq!(
+        texts(&linked),
+        [("function".to_owned(), "linkedTo(\"\")".to_owned())]
+    );
+    assert_eq!(linked["suggestions"][0]["caret"], 10);
+    let kinds = suggest(&api, a, "hasLink(").await;
+    assert_eq!(
+        values(&kinds),
+        [
+            "blocks",
+            "blocked_by",
+            "depends_on",
+            "required_by",
+            "duplicates",
+            "duplicated_by",
+            "relates_to"
+        ]
+    );
+    let request = api.request(Method::POST, a, "/api/v1/search/suggestions");
+    let french = suggest_as(request, "linkedTo(\"PLAT-1\", bloqu", "fr").await;
+    assert_eq!(values(&french), ["blocks", "blocked_by"]);
+    assert_eq!(find(&french, "blocked_by")["label"], "Bloqué par");
+    assert_eq!(
+        values(&suggest(&api, a, "linkedTo(").await),
+        Vec::<String>::new(),
+        "a key is typed"
     );
 }
 

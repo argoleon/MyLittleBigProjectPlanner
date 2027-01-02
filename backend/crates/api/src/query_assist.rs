@@ -5,16 +5,17 @@
 //!   cursor in a tolerant way (`domain::query::complete`) and tells what may
 //!   come there; this module turns that into fields, operators, keywords,
 //!   functions and values (types, statuses, projects and nodes the member
-//!   sees, members, list values), with their translated labels and the text
+//!   sees, members, list values, kinds of link), with their translated labels and the text
 //!   to insert.
 //! - `POST /api/v1/search/parse`: the checked query as a tree, `AND` and `OR`
 //!   chains flattened, with its canonical text; the builder reads its
 //!   criteria from it.
 
 use axum::response::{IntoResponse, Response};
+use domain::links::Relation;
 use domain::query::{
-    Completion, Condition, Expected, Expr, Field, Function, Period, Query, SystemField, Value, complete,
-    is_sortable, operators_of,
+    Completion, Condition, Expected, Expr, Field, Function, Links, Period, Query, SystemField, Value,
+    complete, is_sortable, operators_of,
 };
 use infra::query_suggestions::{self as suggest, Suggested};
 use serde::{Deserialize, Serialize};
@@ -143,7 +144,7 @@ async fn field_suggestions(
 fn token_suggestions(completion: &Completion) -> Vec<SuggestionView> {
     let typed = &completion.partial;
     let mut found = Vec::new();
-    let comparing = completion.expected.contains(&Expected::Token("IN"));
+    let comparing = completion.expected.contains(&Expected::Token("="));
     if comparing && let Some(field) = &completion.field {
         for operator in operators_of(field) {
             let kind = if operator.chars().any(char::is_alphabetic) {
@@ -181,6 +182,45 @@ fn function(text: &str, caret: Option<usize>) -> SuggestionView {
     }
 }
 
+/// The conditions written as functions, where a condition may start.
+fn condition_suggestions(completion: &Completion) -> Vec<SuggestionView> {
+    let linked_to = format!("{}(\"\")", Links::LINKED_TO);
+    let inside = linked_to.len() - "\")".len();
+    let has_link = format!("{}()", Links::HAS_LINK);
+    [
+        function(&linked_to, Some(inside)),
+        function(&has_link, Some(has_link.len() - 1)),
+    ]
+    .into_iter()
+    .filter(|f| starts(&f.text, &completion.partial))
+    .collect()
+}
+
+/// The kinds of link, where `linkedTo(…)` or `hasLink(…)` takes one.
+fn relation_suggestions(language: &Language, completion: &Completion) -> Vec<SuggestionView> {
+    let here = match completion.function.as_deref() {
+        Some("linkedto") => completion.argument == 1,
+        Some("haslink") => completion.argument == 0,
+        _ => false,
+    };
+    if !here {
+        return Vec::new();
+    }
+    Relation::ALL
+        .into_iter()
+        .map(|relation| SuggestionView {
+            label: language.label(&relation_labels(relation)),
+            ..word(SuggestionKind::Value, relation.as_str())
+        })
+        .filter(|s| {
+            starts(&s.text, &completion.partial)
+                || s.label
+                    .as_deref()
+                    .is_some_and(|label| starts(label, &completion.partial))
+        })
+        .collect()
+}
+
 /// The functions a value of `field` may be.
 fn function_suggestions(completion: &Completion, field: &Field) -> Vec<SuggestionView> {
     let typed = &completion.partial;
@@ -209,6 +249,14 @@ fn function_suggestions(completion: &Completion, field: &Field) -> Vec<Suggestio
 /// The labels of a status category, in French and English.
 fn category_labels(category: domain::workflows::Category) -> std::collections::BTreeMap<String, String> {
     [("fr", category.label(true)), ("en", category.label(false))]
+        .into_iter()
+        .map(|(lang, label)| (lang.to_owned(), label.to_owned()))
+        .collect()
+}
+
+/// How a link reads, in French and English.
+fn relation_labels(relation: Relation) -> std::collections::BTreeMap<String, String> {
+    [("fr", relation.label(true)), ("en", relation.label(false))]
         .into_iter()
         .map(|(lang, label)| (lang.to_owned(), label.to_owned()))
         .collect()
@@ -302,7 +350,7 @@ async fn value_suggestions(
     summary = "Suggest what may come at the cursor of a query",
     description = "Reads the query up to `cursor` in a tolerant way and suggests what the language \
                    accepts there: fields (custom ones included), the operators of the field being \
-                   written, keywords, functions, and values with their labels in the member's \
+                   written, keywords, functions, the kinds of link, and values with their labels in the member's \
                    language (types, statuses, priorities, members, the projects and nodes the member \
                    sees, list values). A suggestion replaces the characters `from`..`to` (the word or \
                    string being typed). Nothing is suggested after a mistake.",
@@ -326,11 +374,17 @@ pub async fn suggestions(
     let mut found = Vec::new();
     for expected in &completion.expected {
         match expected {
-            Expected::Field => found.extend(field_suggestions(&mut tx, &language, &completion).await?),
+            Expected::Field => {
+                found.extend(field_suggestions(&mut tx, &language, &completion).await?);
+                if !completion.sorting {
+                    found.extend(condition_suggestions(&completion));
+                }
+            }
             Expected::Value => {
                 if let Some(field) = completion.field.clone() {
                     found.extend(value_suggestions(&mut tx, &language, &completion, &field).await?);
                 }
+                found.extend(relation_suggestions(&language, &completion));
             }
             Expected::Token(_) | Expected::Text | Expected::End => {}
         }
@@ -385,13 +439,27 @@ pub struct ValueView {
     value: String,
 }
 
+/// A qualifier of `CHANGED`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = QueryQualifier)]
+pub struct QualifierView {
+    /// `FROM`, `TO`, `BY`, `BEFORE`, `AFTER` or `DURING`.
+    #[schema(example = "AFTER")]
+    keyword: &'static str,
+    /// Its values: one of them for `FROM`, `TO` and `BY`; the start and the
+    /// end for `DURING`.
+    values: Vec<ValueView>,
+}
+
 /// A node of the tree of a query: `and` and `or` hold their operands
-/// (chains flattened), `not` one, `clause` a condition.
+/// (chains flattened), `not` one, `clause` a condition on a field,
+/// `function` a condition written as a function.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 #[schema(as = QueryNode)]
 pub struct NodeView {
-    /// `and`, `or`, `not` or `clause`.
+    /// `and`, `or`, `not`, `clause` or `function`.
     #[schema(example = "clause")]
     kind: &'static str,
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -400,10 +468,18 @@ pub struct NodeView {
     /// For a clause: the field, as the query writes it.
     #[serde(skip_serializing_if = "Option::is_none")]
     field: Option<String>,
-    /// For a clause: `=`, `IN`, `IS EMPTY`…
+    /// For a clause: `=`, `IN`, `IS EMPTY`, `WAS`, `CHANGED`…
     #[serde(skip_serializing_if = "Option::is_none")]
     operator: Option<String>,
-    /// For a clause: its values (none for `IS EMPTY`); the text of `~`.
+    /// For a function: `linkedTo` or `hasLink`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    function: Option<String>,
+    /// For `CHANGED`: its qualifiers.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[schema(required = false)]
+    qualifiers: Vec<QualifierView>,
+    /// For a clause: its values (none for `IS EMPTY`); the text of `~`. For
+    /// a function: its arguments.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     #[schema(required = false)]
     values: Vec<ValueView>,
@@ -448,6 +524,8 @@ fn node_view(expr: &Expr) -> NodeView {
         operands: Vec::new(),
         field: None,
         operator: None,
+        function: None,
+        qualifiers: Vec::new(),
         values: Vec::new(),
     };
     match expr {
@@ -483,11 +561,33 @@ fn node_view(expr: &Expr) -> NodeView {
             field: Some(clause.field.name().to_owned()),
             operator: Some(clause.condition.operator().to_owned()),
             values: match &clause.condition {
-                Condition::Compare(_, value) => vec![value_view(value)],
-                Condition::In { values, .. } => values.iter().map(value_view).collect(),
                 Condition::Contains { text, .. } => vec![value_view(&Value::Text(text.clone()))],
-                Condition::Empty { .. } => Vec::new(),
+                Condition::Changed(_) => Vec::new(),
+                condition => condition.values().into_iter().map(value_view).collect(),
             },
+            qualifiers: match &clause.condition {
+                Condition::Changed(changed) => changed
+                    .qualifiers()
+                    .into_iter()
+                    .map(|(keyword, values)| QualifierView {
+                        keyword,
+                        values: values.into_iter().map(value_view).collect(),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            },
+            ..empty
+        },
+        Expr::Links(links) => NodeView {
+            kind: "function",
+            function: Some(links.name().to_owned()),
+            values: links
+                .to
+                .iter()
+                .cloned()
+                .chain(links.relation.map(|relation| relation.as_str().to_owned()))
+                .map(|text| value_view(&Value::Text(text)))
+                .collect(),
             ..empty
         },
     }
@@ -567,13 +667,55 @@ mod tests {
             ]}]})
         );
         assert_eq!(parsed("")["filter"], serde_json::Value::Null);
+        assert_eq!(
+            parsed("status WAS IN (todo, done) AND status CHANGED TO done DURING (-7d, now())")["filter"],
+            serde_json::json!({"kind": "and", "operands": [
+                {"kind": "clause", "field": "status", "operator": "WAS IN", "values": [
+                    {"kind": "text", "value": "todo"}, {"kind": "text", "value": "done"}]},
+                {"kind": "clause", "field": "status", "operator": "CHANGED", "qualifiers": [
+                    {"keyword": "TO", "values": [{"kind": "text", "value": "done"}]},
+                    {"keyword": "DURING", "values": [
+                        {"kind": "relative", "value": "-7d"}, {"kind": "function", "value": "now()"}]}]},
+            ]})
+        );
+        assert_eq!(
+            parsed("linkedTo(PLAT-1, blocks) OR hasLink()")["filter"],
+            serde_json::json!({"kind": "or", "operands": [
+                {"kind": "function", "function": "linkedTo", "values": [
+                    {"kind": "text", "value": "PLAT-1"}, {"kind": "text", "value": "blocks"}]},
+                {"kind": "function", "function": "hasLink"},
+            ]})
+        );
+    }
+
+    #[test]
+    fn link_functions_come_where_a_condition_starts() {
+        let found = condition_suggestions(&complete("status = todo AND link", 22));
+        assert_eq!(found.len(), 1);
+        assert_eq!(
+            (found[0].text.as_str(), found[0].caret),
+            ("linkedTo(\"\")", Some("linkedTo(\"".len()))
+        );
+        assert_eq!(condition_suggestions(&complete("", 0)).len(), 2);
     }
 
     #[test]
     fn operators_follow_the_field_and_keywords_what_is_typed() {
         let status = complete("status ", 7);
         let operators: Vec<String> = token_suggestions(&status).into_iter().map(|s| s.text).collect();
-        assert_eq!(operators, ["=", "!=", "IN", "NOT IN"]);
+        assert_eq!(operators, ["=", "!=", "IN", "NOT IN", "WAS", "WAS IN", "CHANGED"]);
+        // Not every operator again, where only one may follow.
+        for (query, expected) in [
+            ("status NOT ", vec!["IN"]),
+            ("status WAS ", vec!["IN"]),
+            ("status CHANGED TO done b", vec!["BY", "BEFORE"]),
+        ] {
+            let found: Vec<String> = token_suggestions(&complete(query, query.len()))
+                .into_iter()
+                .map(|s| s.text)
+                .collect();
+            assert_eq!(found, expected, "{query}");
+        }
         let after = complete("status = todo o", 15);
         let keywords: Vec<(SuggestionKind, String)> = token_suggestions(&after)
             .into_iter()

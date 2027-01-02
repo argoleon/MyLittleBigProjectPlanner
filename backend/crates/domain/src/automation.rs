@@ -14,7 +14,7 @@ use crate::fields::{Kind, Options, Value, ValueError, validate_value};
 use crate::i18n::validate_translations;
 use crate::issues::{Priority, SUMMARY_MAX_CHARS};
 use crate::notifications::{RecipientKind, Rule as Recipients};
-use crate::query::{Condition, Expr, Field as QueryField, Function, Query, Value as QueryValue};
+use crate::query::{Expr, Field as QueryField, Function, Query, Value as QueryValue};
 use crate::transitions::COMMENT_MAX_CHARS;
 use crate::validation::{FieldError, Violations};
 
@@ -447,15 +447,13 @@ pub fn named_in(query: &Query) -> Named {
                 if let QueryField::Custom(name) = &clause.field {
                     named.fields.insert(name.clone());
                 }
-                let values: &[QueryValue] = match &clause.condition {
-                    Condition::Compare(_, value) => std::slice::from_ref(value),
-                    Condition::In { values, .. } => values,
-                    Condition::Contains { .. } | Condition::Empty { .. } => &[],
-                };
-                named.current_user |= values
-                    .iter()
+                named.current_user |= clause
+                    .condition
+                    .values()
+                    .into_iter()
                     .any(|value| matches!(value, QueryValue::Function(Function::CurrentUser)));
             }
+            Expr::Links(_) => {}
         }
     }
     let mut named = Named::default();

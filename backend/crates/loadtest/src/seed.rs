@@ -913,8 +913,55 @@ async fn write_project(
             }
         }
     }
+    history_and_links(conn, shared, project).await?;
     let board = board(conn, shared, project).await?;
     Ok((written, board))
+}
+
+/// What the searches through the history and the links read (P03): the way of
+/// each ticket to its status, a former priority for a third of them, and a
+/// link from every third ticket to the next one. The changes are older than
+/// the current month: they go to the partitions there are, without keeping
+/// the worker from creating the next ones.
+async fn history_and_links(
+    conn: &mut PgConnection,
+    shared: &Shared,
+    project: &ProjectData,
+) -> Result<(), Error> {
+    sqlx::query(
+        r#"
+        INSERT INTO audit_log (id, tenant_id, entity_type, entity_id, change_id, action, field, old_value,
+                               new_value, actor_id, origin, created_at)
+        SELECT uuidv7(), app_current_tenant(), 'issue', i.id, uuidv7(), 'updated', 'status',
+               jsonb_build_object('id', ($2::uuid[])[step], 'label', jsonb_build_object('en', 'Former status')),
+               jsonb_build_object('id', ($2::uuid[])[step + 1], 'label', jsonb_build_object('en', 'Next status')),
+               i.reporter_id, 'import', now() - make_interval(days => 40 + (i.key_number * 7 + step * 31) % 300)
+        FROM issue i, generate_series(1, 4) step
+        WHERE i.project_id = $1 AND step < array_position($2::uuid[], i.status_id)
+        UNION ALL
+        SELECT uuidv7(), app_current_tenant(), 'issue', i.id, uuidv7(), 'updated', 'priority',
+               '"low"', to_jsonb(i.priority), i.reporter_id, 'import',
+               now() - make_interval(days => 40 + i.key_number % 300)
+        FROM issue i
+        WHERE i.project_id = $1 AND i.key_number % 3 = 0
+        "#,
+    )
+    .bind(project.id)
+    .bind(&shared.types.statuses[..])
+    .execute(&mut *conn)
+    .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO issue_link (id, tenant_id, source_id, target_id, link_type)
+        SELECT uuidv7(), app_current_tenant(), a.id, b.id, 'relates_to'
+        FROM issue a JOIN issue b ON b.project_id = a.project_id AND b.key_number = a.key_number + 1
+        WHERE a.project_id = $1 AND a.key_number % 3 = 0
+        "#,
+    )
+    .bind(project.id)
+    .execute(&mut *conn)
+    .await?;
+    Ok(())
 }
 
 /// A Kanban board of the project, with the application's default columns.
