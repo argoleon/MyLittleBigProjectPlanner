@@ -9,6 +9,11 @@ import { IssueFormValue } from '../models/issue-form-value';
  * A field of the creation screen.
  */
 export interface IssueFormField {
+
+  /**
+   * Calculated from the other values of the ticket: shown, never entered.
+   */
+  calculated: boolean;
   decimals?: (number | null);
   fieldId: string;
   key: string;

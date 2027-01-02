@@ -20,6 +20,7 @@ use infra::attachments::{
 };
 use infra::automation_runs::{self, EventJob as AutomationEventJob, ScheduleJob as AutomationScheduleJob};
 use infra::bulk_actions::{self, ItemJob as BulkItemJob, PurgeJob as BulkPurgeJob};
+use infra::calculated::{RECALCULATE_JOB, RecalculateJob};
 use infra::config_migrations::{MIGRATION_JOB, MigrationJob, Outcome};
 use infra::day_load::{RECOMPUTE_JOB, Recompute};
 use infra::email::{EMAIL_JOB, EmailJob, MailError, Mailer, render};
@@ -247,6 +248,12 @@ impl JobHandler for Jobs {
                             "event dispatched"
                         );
                     }
+                    Ok(())
+                }
+                RECALCULATE_JOB => {
+                    let run: RecalculateJob = payload(job)?;
+                    let changed = infra::calculated::run(conn, &run).await.map_err(retry)?;
+                    tracing::info!(config = %run.config_id, changed, "calculated fields follow their formulas");
                     Ok(())
                 }
                 automation_runs::EVENT_JOB => {

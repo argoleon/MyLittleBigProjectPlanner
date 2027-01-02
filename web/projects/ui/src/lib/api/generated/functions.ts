@@ -521,6 +521,8 @@ export type { UpdateField$Params as UpdateField$Params } from './fn/configuratio
 export { updateField as updateField } from './fn/configurations/update-field';
 export type { DeleteField$Params as DeleteField$Params } from './fn/configurations/delete-field';
 export { deleteField as deleteField } from './fn/configurations/delete-field';
+export type { PreviewFormula$Params as PreviewFormula$Params } from './fn/configurations/preview-formula';
+export { previewFormula as previewFormula } from './fn/configurations/preview-formula';
 export type { ListIssueTypes$Params as ListIssueTypes$Params } from './fn/configurations/list-issue-types';
 export { listIssueTypes as listIssueTypes } from './fn/configurations/list-issue-types';
 export type { CreateIssueType$Params as CreateIssueType$Params } from './fn/configurations/create-issue-type';

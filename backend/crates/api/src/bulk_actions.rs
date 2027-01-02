@@ -500,6 +500,7 @@ pub async fn options(
             let ordered: Vec<u128> = content
                 .fields
                 .iter()
+                .filter(|f| !f.options.is_calculated())
                 .map(|f| f.item_id.as_u128())
                 .filter(|id| shared_ids.contains(id))
                 .collect();

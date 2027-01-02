@@ -16,8 +16,8 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use domain::configuration::{Item, ItemKind};
 use domain::fields::{
-    FieldInput, Kind, ListValue, Mode, Options, Rule, Step, TypeSteps, Unit, keep_published, validate_field,
-    validate_rules,
+    FieldInput, Kind, ListValue, Mode, Options, Rule, Step, TypeSteps, Unit, keep_published,
+    required_calculated, validate_field, validate_rules,
 };
 use domain::validation::FieldError;
 use infra::configs as configs_repo;
@@ -29,6 +29,7 @@ use utoipa::ToSchema;
 use crate::configs::{TAG, require_config_admin};
 use crate::etag::{etag, require_if_match};
 use crate::extract::{AcceptLanguage, ApiJson, ApiPath};
+use crate::formulas::{Edited, formula_error, readers};
 use crate::idempotency::{self, Start};
 use crate::problem::{ErrorCode, PROBLEM_JSON, Problem, ProblemBody};
 use crate::roles::Language;
@@ -272,7 +273,7 @@ pub struct OptionsBody {
 }
 
 impl OptionsBody {
-    fn options(&self) -> Options {
+    pub(crate) fn options(&self) -> Options {
         Options {
             max_length: self.max_length,
             decimals: self.decimals,
@@ -602,12 +603,21 @@ struct Checked {
     rules: Vec<Rule>,
 }
 
+/// The identifier of the field checked.
+#[derive(Clone, Copy)]
+enum Naming<'a> {
+    /// A new field, with the one asked for.
+    New(&'a str),
+    /// A field there is; whether it is calculated, which stays.
+    Kept { name: &'a str, calculated: bool },
+}
+
 async fn check(
     tx: &mut TenantTx,
     draft: Uuid,
     published: Uuid,
     item: Uuid,
-    key: Option<&str>,
+    naming: Naming<'_>,
     kind: Kind,
     body: &FieldBody,
 ) -> Result<Checked, Problem> {
@@ -615,13 +625,38 @@ async fn check(
     let issue_type_ids = body.issue_type_ids();
     let ids: Vec<u128> = issue_type_ids.iter().map(Uuid::as_u128).collect();
     let mut errors = Vec::new();
+    let (new_key, name) = match naming {
+        Naming::New(name) => (Some(name), name),
+        Naming::Kept { name, .. } => (None, name),
+    };
     if let Err(found) = validate_field(&FieldInput {
-        key,
+        key: new_key,
         label_translations: &body.label_translations,
         kind,
         options: &options,
     }) {
         errors.extend(found);
+    }
+    // Decided when it is added, as its type: what people entered is never
+    // calculated over.
+    if let Naming::Kept { calculated, .. } = naming
+        && calculated != options.is_calculated()
+        && errors.is_empty()
+    {
+        let code = if calculated { "required" } else { "not_applicable" };
+        errors.push(FieldError::new("options.formula", code));
+    }
+    if options.is_calculated() {
+        if errors.iter().all(|e| e.field != "options.formula") {
+            let edited = Edited {
+                item,
+                key: name,
+                kind,
+                options: &options,
+            };
+            errors.extend(formula_error(&repo::list(tx, draft).await?, edited));
+        }
+        errors.extend(required_calculated(&body.rules()));
     }
     let types = type_steps(tx, draft).await?;
     let rules = match validate_rules(body.all_types, &ids, &body.rules(), &types) {
@@ -777,7 +812,9 @@ pub async fn read(
     operation_id = "createField",
     summary = "Add a custom field to the draft of a configuration",
     description = "Tenant admins and configuration admins. It goes last, in the draft, opened if \
-                   needed, with its rules; the projects get it once the draft is published.",
+                   needed, with its rules; the projects get it once the draft is published. With \
+                   `options.formula`, it is calculated on each ticket: nobody fills it, and no rule \
+                   makes it required.",
     params(
         ("id" = Uuid, Path, description = "Id of the configuration"),
         ("Idempotency-Key" = Option<String>, Header, description = "Unique key of this creation, 1 to 255 visible ASCII characters"),
@@ -789,7 +826,7 @@ pub async fn read(
             ("ETag" = String, description = "Version of the field"),
             ("Location" = String, description = "URL of the field"),
         )),
-        (status = 400, description = "`validation_failed`: fields, options (`not_applicable` to the type), `issueTypeIds` or `rules` (`not_found`, `not_applicable`, `duplicate`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: fields, options (`not_applicable` to the type), `options.formula` (what is wrong with it, see `formula-preview`), `issueTypeIds` or `rules` (`not_found`, `not_applicable`, `duplicate`, `calculated`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such configuration in this tenant", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -814,7 +851,8 @@ pub async fn create(
     let item = infra::id::new_id();
     let kind = Kind::from(body.kind);
     let settings = body.settings();
-    let checked = check(&mut tx, draft, published, item, Some(&body.key), kind, &settings).await?;
+    let naming = Naming::New(&body.key);
+    let checked = check(&mut tx, draft, published, item, naming, kind, &settings).await?;
     let fields = FieldFields {
         label_translations: &settings.label_translations,
         options: &checked.options,
@@ -850,7 +888,9 @@ pub async fn create(
     description = "Tenant admins and configuration admins. In the draft, opened if needed, with its \
                    rules; its `key` and `kind` stay. A list value of the published version left out \
                    is kept, deactivated. A system field keeps its label and options \
-                   (`config_field.system`): only its types and rules change.",
+                   (`config_field.system`): only its types and rules change. A calculated field \
+                   keeps a formula and another takes none; once published, a new one applies to the \
+                   existing tickets in the background.",
     params(
         ("id" = Uuid, Path, description = "Id of the configuration"),
         ("fieldId" = Uuid, Path, description = "Id of the field"),
@@ -862,7 +902,7 @@ pub async fn create(
         (status = 200, description = "The field", body = FieldView, headers(
             ("ETag" = String, description = "New version of the field"),
         )),
-        (status = 400, description = "`validation_failed`: fields, options (`not_applicable` to the type), `issueTypeIds` or `rules` (`not_found`, `not_applicable`, `duplicate`)", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 400, description = "`validation_failed`: fields, options (`not_applicable` to the type), `options.formula` (what is wrong with it, see `formula-preview`), `issueTypeIds` or `rules` (`not_found`, `not_applicable`, `duplicate`, `calculated`)", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such configuration or field", body = ProblemBody, content_type = PROBLEM_JSON),
@@ -884,7 +924,11 @@ pub async fn update(
     let current = repo::find(&mut tx, draft, item)
         .await?
         .ok_or_else(|| conflict_problem(WriteConflict::NotFound))?;
-    let mut checked = check(&mut tx, draft, published, item, None, current.kind, &body).await?;
+    let naming = Naming::Kept {
+        name: &current.key,
+        calculated: current.options.is_calculated(),
+    };
+    let mut checked = check(&mut tx, draft, published, item, naming, current.kind, &body).await?;
     if current.is_system {
         if trimmed(&body.label_translations) != current.label_translations
             || checked.options != current.options
@@ -941,7 +985,7 @@ fn trimmed(labels: &BTreeMap<String, String>) -> BTreeMap<String, String> {
         (status = 401, description = "`unauthenticated`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 403, description = "`forbidden`, or `csrf.invalid`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 404, description = "No such configuration or field", body = ProblemBody, content_type = PROBLEM_JSON),
-        (status = 409, description = "`config_field.system`", body = ProblemBody, content_type = PROBLEM_JSON),
+        (status = 409, description = "`config_field.system`, or `config_field.used_in_formula`: the formulas of other fields read it, their identifiers in `errors`", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 412, description = "The field changed since this ETag", body = ProblemBody, content_type = PROBLEM_JSON),
         (status = 428, description = "`If-Match` is missing", body = ProblemBody, content_type = PROBLEM_JSON),
     )
@@ -959,6 +1003,14 @@ pub async fn delete(
         .ok_or_else(|| conflict_problem(WriteConflict::NotFound))?;
     if current.is_system {
         return Err(Problem::new(ErrorCode::FieldSystem));
+    }
+    let readers = readers(&repo::list(&mut tx, draft).await?, item);
+    if !readers.is_empty() {
+        let errors = readers
+            .into_iter()
+            .map(|reader| FieldError::new(reader, "used_in_formula"))
+            .collect();
+        return Err(Problem::new(ErrorCode::FieldUsedInFormula).with_errors(errors));
     }
     repo::delete(&mut tx, draft, item, if_match.versions())
         .await?

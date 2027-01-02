@@ -37,6 +37,7 @@ use crate::dashboards;
 use crate::day_capacity;
 use crate::events;
 use crate::forced_overloads;
+use crate::formulas;
 use crate::gantt;
 use crate::gdpr;
 use crate::grants;
@@ -257,6 +258,7 @@ fn hierarchy_routes(v1: OpenApiRouter<AppState>) -> OpenApiRouter<AppState> {
             issue_types::delete
         ))
         .routes(routes!(config_fields::list, config_fields::create))
+        .routes(routes!(formulas::preview))
         .routes(routes!(
             config_fields::read,
             config_fields::update,

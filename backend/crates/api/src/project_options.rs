@@ -94,6 +94,8 @@ pub struct OptionFieldView {
     unit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     multiple: Option<bool>,
+    /// Calculated from the other values of the ticket: read, never entered.
+    calculated: bool,
     /// The active values to pick from, for a list field.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<FormValueView>>,
@@ -122,6 +124,7 @@ fn field_view(language: &Language, field: &Field) -> OptionFieldView {
         rules: field.rules.iter().map(RuleView::of).collect(),
         unit: field.options.unit.map(|u| u.as_str().to_owned()),
         multiple: field.options.multiple,
+        calculated: field.options.is_calculated(),
         values: field
             .options
             .values

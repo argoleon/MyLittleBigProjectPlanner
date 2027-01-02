@@ -17,6 +17,7 @@ pub mod availability;
 pub mod boards;
 pub mod bootstrap;
 pub mod bulk_actions;
+pub mod calculated;
 pub mod calendars;
 pub mod capacity;
 pub mod captcha;

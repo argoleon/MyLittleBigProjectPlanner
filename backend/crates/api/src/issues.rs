@@ -467,6 +467,8 @@ pub struct FormFieldView {
     unit: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     multiple: Option<bool>,
+    /// Calculated from the other values of the ticket: shown, never entered.
+    calculated: bool,
     /// The values to pick from, for a list field.
     #[serde(skip_serializing_if = "Option::is_none")]
     values: Option<Vec<FormValueView>>,
@@ -667,6 +669,10 @@ pub(crate) fn person(id: Option<Uuid>, name: Option<&String>) -> Option<PersonVi
 impl FormFieldView {
     pub(crate) const fn field_id(&self) -> Uuid {
         self.field_id
+    }
+
+    pub(crate) const fn is_calculated(&self) -> bool {
+        self.calculated
     }
 
     /// Marks it required (a transition's validator).
@@ -1150,7 +1156,8 @@ pub(crate) fn screen_fields(
 }
 
 /// The fields `on_screen` for a ticket of `type_id` at `step`, the rules
-/// applied (see [`screen_fields`]).
+/// applied (see [`screen_fields`]). A calculated field has no value yet at
+/// creation: it is left out.
 pub(crate) fn fields_shown(
     language: &Language,
     content: &Content,
@@ -1182,6 +1189,9 @@ pub(crate) fn fields_shown(
                 .iter()
                 .find(|f| f.item_id.as_u128() == shown.field)?;
             let o = &field.options;
+            if o.is_calculated() && step == Step::Creation {
+                return None;
+            }
             Some(FormFieldView {
                 field_id: field.item_id,
                 key: field.key.clone(),
@@ -1198,6 +1208,7 @@ pub(crate) fn fields_shown(
                 max: o.max,
                 unit: o.unit.map(|u| u.as_str().to_owned()),
                 multiple: o.multiple,
+                calculated: o.is_calculated(),
                 values: o
                     .values
                     .as_deref()

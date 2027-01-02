@@ -28,6 +28,7 @@ pub mod events;
 pub mod extract;
 pub mod fields;
 pub mod forced_overloads;
+pub mod formulas;
 pub mod gantt;
 pub mod gdpr;
 pub mod grants;

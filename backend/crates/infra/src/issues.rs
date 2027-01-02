@@ -4,6 +4,9 @@
 //! A ticket takes the next key number of its project under the row lock of
 //! the project's counter (`project_issue_counter`): two creations in one
 //! project never share a key, whatever their order.
+//!
+//! Every write of a value a formula may read calculates the ticket's
+//! calculated fields again ([`crate::calculated`]), in the same transaction.
 
 use sqlx::postgres::PgConnection;
 use time::{Date, OffsetDateTime};
@@ -119,6 +122,7 @@ pub async fn create(conn: &mut PgConnection, new: &NewIssue<'_>) -> Result<Issue
     )
     .execute(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[new.id]).await?;
     crate::aggregates::mark_tickets_stale(conn, &[new.project_id]).await?;
     find(conn, new.id).await?.ok_or_else(|| sqlx::Error::RowNotFound)
 }
@@ -193,6 +197,7 @@ pub async fn import(
     )
     .execute(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[new.id]).await?;
     crate::aggregates::mark_tickets_stale(conn, &[new.project_id]).await?;
     Ok(new.id)
 }
@@ -239,6 +244,7 @@ pub async fn update(conn: &mut PgConnection, id: Uuid, edited: &Edited<'_>) -> R
     .fetch_optional(&mut *conn)
     .await?
     .flatten();
+    crate::calculated::refresh(conn, &[id]).await?;
     if let Some(project) = rescheduled {
         crate::aggregates::mark_tickets_stale(conn, &[project]).await?;
     }
@@ -271,6 +277,7 @@ pub async fn replace(conn: &mut PgConnection, after: &Issue) -> Result<(), sqlx:
     )
     .execute(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[after.id]).await?;
     crate::aggregates::mark_tickets_stale(conn, &[after.project_id]).await?;
     Ok(())
 }
@@ -336,6 +343,7 @@ pub async fn transition(
     )
     .fetch_optional(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[id]).await?;
     if let Some(project) = project {
         crate::aggregates::mark_tickets_stale(conn, &[project]).await?;
     }
@@ -512,6 +520,7 @@ pub async fn move_to(conn: &mut PgConnection, moved: &Move<'_>) -> Result<Issue,
     )
     .fetch_one(&mut *conn)
     .await?;
+    crate::calculated::refresh(conn, &[moved.id]).await?;
     crate::aggregates::mark_tickets_stale(conn, &[left, moved.project_id]).await?;
     find(conn, moved.id).await?.ok_or(sqlx::Error::RowNotFound)
 }

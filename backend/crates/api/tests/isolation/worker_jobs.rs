@@ -159,6 +159,11 @@ pub async fn jobs_of_one_tenant_leave_the_other_alone(
             json!({"eventId": event}),
         ),
         (
+            "RECALCULATE_JOB",
+            infra::calculated::RECALCULATE_JOB,
+            json!({"configId": id(a, "config")}),
+        ),
+        (
             "automation_runs::EVENT_JOB",
             infra::automation_runs::EVENT_JOB,
             json!({"eventId": event}),

@@ -126,6 +126,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'automation.invalid',
   'automation.limit_reached',
   'config_field.key_taken',
+  'config_field.used_in_formula',
   'config_field.system',
   'screen.exists',
   'screen.general',
