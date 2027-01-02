@@ -29,6 +29,7 @@ import {
   translationsValue,
 } from 'ui';
 
+import { isCalculated } from './formulas';
 import { recipientsOf } from './notifications';
 import { ValueInput, apiValue, formValue, valueInput } from './transition-rules';
 
@@ -99,9 +100,14 @@ function choicesOf(system: readonly string[], fields: readonly ConfigField[]): C
   ];
 }
 
+/** The fields people fill in: a calculated one follows the others. */
+function entered(fields: readonly ConfigField[]): ConfigField[] {
+  return fields.filter((f) => !isCalculated(f));
+}
+
 /** The fields a rule may watch. */
 export function watchedChoices(fields: readonly ConfigField[]): Choice[] {
-  return choicesOf(SYSTEM_FIELDS, fields);
+  return choicesOf(SYSTEM_FIELDS, entered(fields));
 }
 
 /** How the value of a field is entered; null: only through the API. */
@@ -118,13 +124,13 @@ export function setInput(name: string | null | undefined, fields: readonly Confi
  * entered through the API; people are assigned, texts are the members'.
  */
 export function setChoices(fields: readonly ConfigField[], current: string | null): Choice[] {
-  const settable = fields.filter((f) => valueInput(f.kind) !== null || CUSTOM + f.id === current);
+  const settable = entered(fields).filter((f) => valueInput(f.kind) !== null || CUSTOM + f.id === current);
   return choicesOf(['priority', 'startDate', 'dueDate'], settable);
 }
 
 /** The fields a rule may clear: a ticket always has a priority. */
 export function clearChoices(fields: readonly ConfigField[]): Choice[] {
-  return choicesOf(['startDate', 'dueDate'], fields);
+  return choicesOf(['startDate', 'dueDate'], entered(fields));
 }
 
 /** The statuses, with their workflow when there are several. */

@@ -718,7 +718,16 @@
       "archived": "This project is archived.",
       "other_configuration": "This project uses another configuration.",
       "current_user": "currentUser() has no meaning here: nobody runs an automation.",
-      "invalid_query": "The query cannot be read."
+      "invalid_query": "The query cannot be read.",
+      "calculated": "This field is calculated: it cannot be entered.",
+      "formula_syntax": "The formula is not well written here.",
+      "unknown_function": "This function does not exist.",
+      "formula_arguments": "This function does not take that many values.",
+      "formula_type": "This type of value does not fit here.",
+      "formula_unsupported_field": "A field of this type can only be read with isEmpty.",
+      "formula_result": "The formula does not give a value of the type of the field.",
+      "formula_cycle": "The formula depends on its own field.",
+      "used_in_formula": "A formula reads this field."
     },
     "invitation": {
       "invalid": "This invitation link is invalid, has expired or was already used. Ask for a new one.",
@@ -794,7 +803,8 @@
     },
     "config_field": {
       "key_taken": "Another field of this configuration already has this identifier.",
-      "system": "A system field keeps its label and options and cannot be removed: only its issue types and rules change."
+      "system": "A system field keeps its label and options and cannot be removed: only its issue types and rules change.",
+      "used_in_formula": "A calculated field reads this field: change its formula first."
     },
     "screen": {
       "exists": "This type, or the configuration, already has a screen of this kind.",
@@ -1654,7 +1664,8 @@
         "type": "Type",
         "creation": "Creation",
         "cell": "{{type}}, {{step}}: {{mode}}",
-        "empty": "Choose the issue types of the field to set its rules."
+        "empty": "Choose the issue types of the field to set its rules.",
+        "calculatedHint": "Click a cell to go from Hidden to Visible. A calculated field is never required."
       },
       "modes": {
         "hidden": "Hidden",
@@ -1667,6 +1678,50 @@
         "title": "Remove “{{name}}”?",
         "message": "It leaves the draft with its rules. Once published, tickets no longer show its values.",
         "confirm": "Remove"
+      },
+      "formula": {
+        "badge": "Calculated",
+        "toggle": "Calculated field",
+        "toggleHint": "A formula gives its value; nobody enters it. This is chosen when the field is added and no longer changes.",
+        "toggleFixed": "Set when the field was added; it does not change.",
+        "label": "Formula",
+        "hint": "For example due - start, or if(priority = \"highest\", 1, 0). Ctrl+Space suggests fields and functions, Enter tries it.",
+        "at": "(character {{position}})",
+        "ticket": "Try on the ticket",
+        "ticketHint": "Its key, for example PLAT-12. Empty: the formula is only checked.",
+        "try": "Try",
+        "result": "On {{ticket}}:",
+        "valid": "The formula is valid.",
+        "empty": "Empty",
+        "functions": {
+          "if": "condition, if yes, if no",
+          "isEmpty": "true when empty",
+          "ifEmpty": "value, else another value",
+          "min": "the smallest",
+          "max": "the largest",
+          "round": "rounded, decimals",
+          "floor": "rounded down",
+          "ceil": "rounded up",
+          "abs": "absolute value",
+          "date": "year, month, day",
+          "year": "year of a date",
+          "month": "month of a date",
+          "day": "day of the month",
+          "weekday": "day of the week, Monday = 1",
+          "length": "number of characters",
+          "upper": "in capitals",
+          "lower": "in lower case",
+          "left": "text, first characters",
+          "contains": "text, text looked for"
+        },
+        "words": {
+          "and": "both",
+          "or": "either",
+          "not": "opposite",
+          "true": "yes",
+          "false": "no",
+          "empty": "nothing"
+        }
       }
     },
     "workflows": {
@@ -2315,7 +2370,9 @@
       "startDate": "Start",
       "dueDate": "Due",
       "fields": "Fields of this type",
-      "create": "Create"
+      "create": "Create",
+      "calculated": "Calculated fields",
+      "calculatedHint": "They follow the other values and are calculated again when you save."
     },
     "page": {
       "title": "Ticket",

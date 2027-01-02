@@ -53,6 +53,14 @@
       </mat-form-field>
     </div>
 
+    @if (calculable()) {
+      <mat-slide-toggle formControlName="calculated" class="toggle">{{ 'config.fields.formula.toggle' | transloco }}</mat-slide-toggle>
+      <p class="hint">{{ (field() ? 'config.fields.formula.toggleFixed' : 'config.fields.formula.toggleHint') | transloco }}</p>
+    }
+    @if (calculated()) {
+      <app-formula-editor [configId]="configId()" [control]="form.controls.formula" [fields]="readable()" [request]="preview()" />
+    }
+
     @switch (kind()) {
       @case ('short_text') {
         <mat-form-field appearance="outline">
@@ -82,19 +90,21 @@
             </mat-select>
           </mat-form-field>
         </div>
-        <div class="pair">
-          <mat-form-field appearance="outline">
-            <mat-label>{{ 'config.fields.min' | transloco }}</mat-label>
-            <input matInput type="number" formControlName="min" />
-          </mat-form-field>
-          <mat-form-field appearance="outline">
-            <mat-label>{{ 'config.fields.max' | transloco }}</mat-label>
-            <input matInput type="number" formControlName="max" />
-            @if (form.controls.max.getError('api'); as key) {
-              <mat-error>{{ key | transloco }}</mat-error>
-            }
-          </mat-form-field>
-        </div>
+        @if (!calculated()) {
+          <div class="pair">
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'config.fields.min' | transloco }}</mat-label>
+              <input matInput type="number" formControlName="min" />
+            </mat-form-field>
+            <mat-form-field appearance="outline">
+              <mat-label>{{ 'config.fields.max' | transloco }}</mat-label>
+              <input matInput type="number" formControlName="max" />
+              @if (form.controls.max.getError('api'); as key) {
+                <mat-error>{{ key | transloco }}</mat-error>
+              }
+            </mat-form-field>
+          </div>
+        }
       }
       @case ('user') {
         <mat-slide-toggle formControlName="multiple" class="toggle">{{ 'config.fields.multiple' | transloco }}</mat-slide-toggle>
@@ -253,8 +263,8 @@
     }
 
     <h3 class="section-title">{{ 'config.fields.rules.title' | transloco }}</h3>
-    <p class="hint">{{ 'config.fields.rules.hint' | transloco }}</p>
-    <app-rules-grid [types]="types()" [workflows]="workflows()" [applicability]="applicability()" [(rules)]="rules" />
+    <p class="hint">{{ (calculated() ? 'config.fields.rules.calculatedHint' : 'config.fields.rules.hint') | transloco }}</p>
+    <app-rules-grid [types]="types()" [workflows]="workflows()" [applicability]="applicability()" [requirable]="!calculated()" [(rules)]="rules" />
 
     <div class="actions">
       @if (field(); as field) {

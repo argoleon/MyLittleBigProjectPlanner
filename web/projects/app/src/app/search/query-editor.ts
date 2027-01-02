@@ -5,7 +5,7 @@ import { MatAutocompleteModule, MatAutocompleteSelectedEvent, MatAutocompleteTri
 import { MatFormFieldModule } from '@angular/material/form-field';
 import { MatInputModule } from '@angular/material/input';
 import { TranslocoPipe } from '@jsverse/transloco';
-import { Api, Suggestion, suggestQuery } from 'ui';
+import { Api, Suggestion, Suggestions, suggestQuery } from 'ui';
 
 /** Wait after a keystroke before asking for suggestions, in milliseconds. */
 const SUGGEST_DELAY = 150;
@@ -54,6 +54,8 @@ export class QueryEditor {
   /** Translation keys: what the query is for, and how to write it. */
   readonly label = input('search.query.label');
   readonly hint = input('search.query.hint');
+  /** What to suggest at a position of the text; null: the words of the query language. */
+  readonly source = input<((text: string, cursor: number) => Promise<Suggestions>) | null>(null);
   /** Enter (no suggestion chosen) or Ctrl+Enter: run the query. */
   readonly submitted = output<void>();
 
@@ -113,7 +115,8 @@ export class QueryEditor {
     const cursor = textarea.selectionStart ?? query.length;
     const asked = ++this.asked;
     try {
-      const found = await this.api.invoke(suggestQuery, { body: { query, cursor } });
+      const source = this.source();
+      const found = await (source ? source(query, cursor) : this.api.invoke(suggestQuery, { body: { query, cursor } }));
       if (asked !== this.asked) return;
       this.options.set(found.suggestions.map((s) => optionOf(query, found.from, found.to, s)));
     } catch {

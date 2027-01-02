@@ -89,7 +89,7 @@
     <mat-form-field appearance="outline">
       <mat-label>{{ 'config.workflows.rules.requiredFields' | transloco }}</mat-label>
       <mat-select formControlName="validators" multiple>
-        @for (field of fields(); track field.id) {
+        @for (field of entered(); track field.id) {
           <mat-option [value]="field.id">{{ field.labelTranslations | translated }}</mat-option>
         }
       </mat-select>
@@ -239,7 +239,7 @@
               <mat-form-field appearance="outline">
                 <mat-label>{{ 'config.workflows.rules.field' | transloco }}</mat-label>
                 <mat-select formControlName="fieldId">
-                  @for (field of fields(); track field.id) {
+                  @for (field of entered(); track field.id) {
                     <mat-option [value]="field.id">{{ field.labelTranslations | translated }}</mat-option>
                   }
                 </mat-select>

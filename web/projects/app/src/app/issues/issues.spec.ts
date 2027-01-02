@@ -52,6 +52,7 @@ const TYPES: IssueTypeRef[] = [
 
 const field = (fieldId: string, label: string, rest: Partial<IssueFormField> = {}): IssueFormField => ({
   fieldId,
+  calculated: false,
   key: label.toLowerCase(),
   label,
   kind: 'short_text',

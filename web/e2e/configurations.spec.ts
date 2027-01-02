@@ -210,6 +210,19 @@ const FIELDS = [
     rules: [],
     version: 1,
   },
+  {
+    id: 'f4',
+    key: 'gap',
+    label: 'Length',
+    labelTranslations: { fr: 'Durée', en: 'Length' },
+    kind: 'number',
+    options: { decimals: 0, formula: 'due - start' },
+    isSystem: false,
+    allTypes: true,
+    issueTypeIds: [],
+    rules: [],
+    version: 1,
+  },
 ];
 
 /** The general screens, and a transition screen shown by Reject. */
@@ -425,6 +438,13 @@ async function mockConfigurations(page: Page) {
     sent.fields.push(body);
     return route.fulfill({ json: { ...FIELDS[0], ...body, version: 2 } });
   });
+  await page.route(`**/api/v1/project-configs/*/formula-preview`, (route) => {
+    const { options, issue } = route.request().postDataJSON() as { options: { formula: string }; issue?: string };
+    const position = options.formula.indexOf('nope');
+    return route.fulfill({
+      json: position < 0 ? { value: issue ? 12 : null, issueKey: issue } : { value: null, problem: { code: 'unknown_field', position, length: 4 } },
+    });
+  });
   await page.route(`**/api/v1/project-configs/*/issue-types/order`, (route) => {
     const ids = (route.request().postDataJSON() as { ids: string[] }).ids;
     sent.ordered.push(ids);
@@ -522,6 +542,33 @@ test('the rules of a field are set with the keyboard alone', async ({ page }) =>
       ],
     }),
   ]);
+});
+
+test('a formula is completed with the keyboard, corrected where it is wrong, then tried on a ticket', async ({ page }) => {
+  const sent = await mockConfigurations(page);
+  await page.goto(`/admin/configurations/${SOFTWARE.id}/fields`);
+  await page.getByRole('button', { name: 'Edit Length' }).press('Enter');
+  const panel = page.getByRole('region', { name: 'Edit “Length”' });
+  const formula = panel.getByRole('combobox', { name: 'Formula' });
+  await formula.fill('rou');
+  await expect(page.getByRole('option', { name: /^round/ })).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(formula).toHaveValue('round()');
+  // The cursor is between the parentheses.
+  await page.keyboard.type('nope');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('alert').filter({ hasText: 'This field does not exist. (character 7)' })).toBeVisible();
+  // What is wrong is selected: typing replaces it.
+  await page.keyboard.type('due - start');
+  await expect(formula).toHaveValue('round(due - start)');
+  await panel.getByLabel('Try on the ticket').fill('plat-12');
+  await page.keyboard.press('Enter');
+  await expect(panel.getByRole('status')).toHaveText('On PLAT-12: 12');
+  await panel.getByRole('button', { name: 'Save' }).press('Enter');
+  await expect(page.getByText('saved in the draft.')).toBeVisible();
+  expect(sent.fields).toEqual([expect.objectContaining({ options: { decimals: 0, formula: 'round(due - start)' } })]);
 });
 
 test('the diagram of a workflow is edited with the pointer, then with the keyboard alone', async ({ page }) => {
@@ -883,13 +930,23 @@ for (const theme of ['light', 'dark'] as const) {
         await page.keyboard.press('Escape');
 
         await page.goto(`/admin/configurations/${SOFTWARE.id}/fields`);
-        await expect(page.locator('app-fields-tab tr[mat-row]')).toHaveCount(3);
+        await expect(page.locator('app-fields-tab tr[mat-row]')).toHaveCount(4);
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'fields').toEqual([]);
         await page.locator('app-fields-tab button.edit').first().click();
         await expect(page.locator('app-rules-grid button.mode')).toHaveCount(3 * 6);
         await animationsDone(page);
         expect(await accessibilityViolations(page), 'field panel').toEqual([]);
+        await page.locator('app-fields-tab button.edit').last().click();
+        await page.locator('app-formula-editor input.ticket').fill('PLAT-12');
+        await page.locator('app-formula-editor button.try').click();
+        await expect(page.locator('app-formula-editor .value')).toHaveText('12');
+        await page.locator('app-formula-editor textarea').fill('nope');
+        await page.keyboard.press('Escape');
+        await page.locator('app-formula-editor button.try').click();
+        await expect(page.locator('#formula-error p')).toBeVisible();
+        await animationsDone(page);
+        expect(await accessibilityViolations(page), 'formula').toEqual([]);
 
         await page.goto(`/admin/configurations/${SOFTWARE.id}/screens`);
         await expect(page.locator('app-screens-tab button.item')).toHaveCount(3);

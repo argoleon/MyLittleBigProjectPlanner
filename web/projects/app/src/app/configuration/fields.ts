@@ -62,8 +62,14 @@ export function withMode(
 }
 
 /** The rules once the cell is clicked. */
-export function cycled(rules: readonly FieldRule[], issueTypeId: string, statusId: string | null): FieldRule[] {
-  return withMode(rules, issueTypeId, statusId, nextMode(modeOf(rules, issueTypeId, statusId)));
+export function cycled(
+  rules: readonly FieldRule[],
+  issueTypeId: string,
+  statusId: string | null,
+  requirable = true,
+): FieldRule[] {
+  const next = nextMode(modeOf(rules, issueTypeId, statusId));
+  return withMode(rules, issueTypeId, statusId, next === 'required' && !requirable ? 'hidden' : next);
 }
 
 /** Which types a field applies to. */

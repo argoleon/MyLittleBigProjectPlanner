@@ -718,7 +718,16 @@
       "archived": "Ce projet est archivé.",
       "other_configuration": "Ce projet utilise une autre configuration.",
       "current_user": "currentUser() n’a pas de sens ici : personne n’exécute une automatisation.",
-      "invalid_query": "La requête ne peut pas être lue."
+      "invalid_query": "La requête ne peut pas être lue.",
+      "calculated": "Ce champ est calculé : il ne se saisit pas.",
+      "formula_syntax": "La formule est mal écrite à cet endroit.",
+      "unknown_function": "Cette fonction n’existe pas.",
+      "formula_arguments": "Cette fonction n’attend pas ce nombre de valeurs.",
+      "formula_type": "Ce type de valeur ne convient pas ici.",
+      "formula_unsupported_field": "Un champ de ce type se lit seulement avec isEmpty.",
+      "formula_result": "La formule ne donne pas une valeur du type du champ.",
+      "formula_cycle": "La formule dépend de son propre champ.",
+      "used_in_formula": "Une formule lit ce champ."
     },
     "invitation": {
       "invalid": "Ce lien d’invitation est invalide, a expiré ou a déjà servi. Demandez-en un nouveau.",
@@ -794,7 +803,8 @@
     },
     "config_field": {
       "key_taken": "Un autre champ de cette configuration a déjà cet identifiant.",
-      "system": "Un champ système garde son libellé et ses options et ne peut pas être retiré : seuls ses types de ticket et ses règles changent."
+      "system": "Un champ système garde son libellé et ses options et ne peut pas être retiré : seuls ses types de ticket et ses règles changent.",
+      "used_in_formula": "Un champ calculé lit ce champ : modifiez d’abord sa formule."
     },
     "screen": {
       "exists": "Ce type, ou la configuration, a déjà un écran de ce genre.",
@@ -1654,7 +1664,8 @@
         "type": "Type",
         "creation": "Création",
         "cell": "{{type}}, {{step}} : {{mode}}",
-        "empty": "Choisissez les types de ticket du champ pour définir ses règles."
+        "empty": "Choisissez les types de ticket du champ pour définir ses règles.",
+        "calculatedHint": "Cliquez une case pour passer de Masqué à Visible. Un champ calculé n’est jamais obligatoire."
       },
       "modes": {
         "hidden": "Masqué",
@@ -1667,6 +1678,50 @@
         "title": "Retirer « {{name}} » ?",
         "message": "Il quitte le brouillon avec ses règles. Une fois publié, les tickets n’affichent plus ses valeurs.",
         "confirm": "Retirer"
+      },
+      "formula": {
+        "badge": "Calculé",
+        "toggle": "Champ calculé",
+        "toggleHint": "Une formule donne sa valeur ; personne ne la saisit. Ce choix se fait à l’ajout du champ et ne change plus.",
+        "toggleFixed": "Fixé à l’ajout du champ ; il ne change pas.",
+        "label": "Formule",
+        "hint": "Par exemple due - start, ou if(priority = \"highest\", 1, 0). Ctrl+Espace propose les champs et les fonctions, Entrée essaie.",
+        "at": "(caractère {{position}})",
+        "ticket": "Essayer sur le ticket",
+        "ticketHint": "Sa clé, par exemple PLAT-12. Vide : la formule est seulement vérifiée.",
+        "try": "Essayer",
+        "result": "Sur {{ticket}} :",
+        "valid": "La formule est valide.",
+        "empty": "Vide",
+        "functions": {
+          "if": "condition, si oui, si non",
+          "isEmpty": "vrai si vide",
+          "ifEmpty": "valeur, sinon autre valeur",
+          "min": "le plus petit",
+          "max": "le plus grand",
+          "round": "arrondi, décimales",
+          "floor": "arrondi inférieur",
+          "ceil": "arrondi supérieur",
+          "abs": "valeur absolue",
+          "date": "année, mois, jour",
+          "year": "année d’une date",
+          "month": "mois d’une date",
+          "day": "jour du mois",
+          "weekday": "jour de la semaine, lundi = 1",
+          "length": "nombre de caractères",
+          "upper": "en majuscules",
+          "lower": "en minuscules",
+          "left": "texte, premiers caractères",
+          "contains": "texte, texte cherché"
+        },
+        "words": {
+          "and": "et",
+          "or": "ou",
+          "not": "non",
+          "true": "vrai",
+          "false": "faux",
+          "empty": "vide"
+        }
       }
     },
     "workflows": {
@@ -2315,7 +2370,9 @@
       "startDate": "Début",
       "dueDate": "Échéance",
       "fields": "Champs de ce type",
-      "create": "Créer"
+      "create": "Créer",
+      "calculated": "Champs calculés",
+      "calculatedHint": "Ils suivent les autres valeurs et sont recalculés à l’enregistrement."
     },
     "page": {
       "title": "Ticket",
