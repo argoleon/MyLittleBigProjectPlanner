@@ -38,7 +38,16 @@ export type TransitionOutcome = { readonly saved: Issue } | { readonly reload: t
         </div>
       }
       @if (errorKey(); as key) {
-        <p class="message error" role="alert">{{ key | transloco }}</p>
+        <div class="message error" role="alert">
+          {{ key | transloco }}
+          @if (conditions().length > 0) {
+            <ul class="conditions" [attr.aria-label]="'issue.transition.takes' | transloco">
+              @for (condition of conditions(); track $index) {
+                <li>{{ condition }}</li>
+              }
+            </ul>
+          }
+        </div>
       }
       <p class="note">{{ 'issue.transition.to' | transloco: { status: data.transition.toStatus.label ?? data.transition.toStatus.key } }}</p>
       @for (field of data.transition.fields; track field.fieldId) {
@@ -62,6 +71,8 @@ export class TransitionDialog {
   protected readonly controls = new FormRecord<FormControl<FieldRaw>>({});
   protected readonly saving = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  /** What the transition asks that is not met. */
+  protected readonly conditions = signal<readonly string[]>([]);
   protected readonly conflict = signal(false);
 
   constructor() {
@@ -83,6 +94,7 @@ export class TransitionDialog {
     }
     this.saving.set(true);
     this.errorKey.set(null);
+    this.conditions.set([]);
     try {
       const fields = await this.changed();
       if (!fields) return;
@@ -97,6 +109,7 @@ export class TransitionDialog {
         this.conflict.set(true);
         return;
       }
+      this.conditions.set(isApiProblem(error) ? error.conditions : []);
       const controls: Record<string, AbstractControl> = {};
       for (const [id, control] of Object.entries(this.controls.controls)) controls[`fields.${id}`] = control;
       this.errorKey.set(placeApiErrors(error, controls));

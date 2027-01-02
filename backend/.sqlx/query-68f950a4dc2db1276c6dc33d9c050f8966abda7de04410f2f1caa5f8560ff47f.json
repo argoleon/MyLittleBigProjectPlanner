@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT id, position, issue_id, issue_key, outcome, reason, errors, new_key\n        FROM bulk_action_item WHERE bulk_id = $1 ORDER BY position\n        ",
+  "query": "\n        SELECT id, position, issue_id, issue_key, outcome, reason, errors, conditions, new_key\n        FROM bulk_action_item WHERE bulk_id = $1 ORDER BY position\n        ",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "conditions",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "bulk_action_item",
+            "name": "conditions"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "new_key",
         "type_info": "Text",
         "origin": {
@@ -105,8 +116,9 @@
       true,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "395358d414390f0a7482a145b862bca9eef6377585919de15c28a8ce94d1c200"
+  "hash": "68f950a4dc2db1276c6dc33d9c050f8966abda7de04410f2f1caa5f8560ff47f"
 }

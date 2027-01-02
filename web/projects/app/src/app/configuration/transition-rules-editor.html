@@ -14,44 +14,74 @@
   </fieldset>
   <fieldset class="section">
     <legend class="section-title">{{ 'config.workflows.rules.conditions' | transloco }}</legend>
-    <p class="hint">{{ 'config.workflows.rules.conditionsHint' | transloco }}</p>
-    <mat-form-field appearance="outline">
-      <mat-label>{{ 'config.workflows.rules.roles' | transloco }}</mat-label>
-      <mat-select formControlName="roleIds" multiple>
-        @for (role of roles(); track role.id) {
-          <mat-option [value]="role.id">{{ role.labelTranslations | translated }}</mat-option>
-        }
-      </mat-select>
-    </mat-form-field>
-    @if (form().controls.groups.value.length > 0) {
-      <mat-chip-set [attr.aria-label]="'config.workflows.rules.groupsChosen' | transloco">
-        @for (group of form().controls.groups.value; track group.id) {
-          <mat-chip (removed)="removeGroup(group)">
-            {{ group.name || ('config.workflows.rules.deletedGroup' | transloco) }}
-            <button matChipRemove type="button" [attr.aria-label]="'config.workflows.rules.removeGroup' | transloco: { name: group.name }">
-              <mat-icon aria-hidden="true">cancel</mat-icon>
-            </button>
-          </mat-chip>
-        }
-      </mat-chip-set>
-    }
-    <mat-form-field appearance="outline">
-      <mat-label>{{ 'config.workflows.rules.addGroup' | transloco }}</mat-label>
-      <input
-        #groupInput
-        matInput
-        class="group-search"
-        autocomplete="off"
-        [matAutocomplete]="groupAuto"
-        (input)="search(groupInput.value, 'group')"
-        (focus)="search(groupInput.value, 'group')"
+    @if (form().controls.group.value; as group) {
+      <p class="hint">{{ 'config.workflows.rules.advanced.hint' | transloco }}</p>
+      <app-condition-group
+        [group]="group"
+        [roles]="roles()"
+        [fields]="fields()"
+        [showMissing]="form().controls.group.touched"
+        [full]="isFull(group)"
+        (changed)="setGroup($event)"
       />
-      <mat-autocomplete #groupAuto="matAutocomplete" (optionSelected)="addGroup($event, groupInput)">
-        @for (group of groupOptions(); track group.id) {
-          <mat-option [value]="group">{{ group.name }}</mat-option>
-        }
-      </mat-autocomplete>
-    </mat-form-field>
+      @let texts = summary(group);
+      @if (texts.length > 0) {
+        <div class="summary">
+          <p class="summary-title">{{ 'config.workflows.rules.advanced.inShort' | transloco }}</p>
+          <ul>
+            @for (text of texts; track $index) {
+              <li>{{ text }}</li>
+            }
+          </ul>
+        </div>
+      }
+      <button matButton type="button" class="clear-conditions" (click)="clearConditions()">
+        {{ 'config.workflows.rules.advanced.clear' | transloco }}
+      </button>
+    } @else {
+      <p class="hint">{{ 'config.workflows.rules.conditionsHint' | transloco }}</p>
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'config.workflows.rules.roles' | transloco }}</mat-label>
+        <mat-select formControlName="roleIds" multiple>
+          @for (role of roles(); track role.id) {
+            <mat-option [value]="role.id">{{ role.labelTranslations | translated }}</mat-option>
+          }
+        </mat-select>
+      </mat-form-field>
+      @if (form().controls.groups.value.length > 0) {
+        <mat-chip-set [attr.aria-label]="'config.workflows.rules.groupsChosen' | transloco">
+          @for (group of form().controls.groups.value; track group.id) {
+            <mat-chip (removed)="removeGroup(group)">
+              {{ group.name || ('config.workflows.rules.deletedGroup' | transloco) }}
+              <button matChipRemove type="button" [attr.aria-label]="'config.workflows.rules.removeGroup' | transloco: { name: group.name }">
+                <mat-icon aria-hidden="true">cancel</mat-icon>
+              </button>
+            </mat-chip>
+          }
+        </mat-chip-set>
+      }
+      <mat-form-field appearance="outline">
+        <mat-label>{{ 'config.workflows.rules.addGroup' | transloco }}</mat-label>
+        <input
+          #groupInput
+          matInput
+          class="group-search"
+          autocomplete="off"
+          [matAutocomplete]="groupAuto"
+          (input)="search(groupInput.value, 'group')"
+          (focus)="search(groupInput.value, 'group')"
+        />
+        <mat-autocomplete #groupAuto="matAutocomplete" (optionSelected)="addGroup($event, groupInput)">
+          @for (group of groupOptions(); track group.id) {
+            <mat-option [value]="group">{{ group.name }}</mat-option>
+          }
+        </mat-autocomplete>
+      </mat-form-field>
+      <button matButton type="button" class="combine" (click)="combine()">
+        <mat-icon aria-hidden="true">account_tree</mat-icon>
+        {{ 'config.workflows.rules.advanced.combine' | transloco }}
+      </button>
+    }
   </fieldset>
 
   <fieldset class="section">

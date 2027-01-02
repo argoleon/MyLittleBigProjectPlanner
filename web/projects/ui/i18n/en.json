@@ -923,6 +923,9 @@
       "source_unreachable": "The source cannot be reached or answered badly.",
       "wrong_state": "The import has moved on since: reload the page.",
       "already_running": "This site is already being imported again: finish that import or give it up first."
+    },
+    "transition": {
+      "condition_not_met": "The ticket does not meet the condition of this transition."
     }
   },
   "dialog": {
@@ -1812,12 +1815,138 @@
           "set": "Sets {{field}}",
           "clear": "Clears {{field}}",
           "comment": "Adds a comment",
-          "screen": "Shows {{name}}"
+          "screen": "Shows {{name}}",
+          "onlyIf": "Only if {{condition}}"
         },
         "screen": "Transition screen",
         "screenLabel": "Screen shown before it runs",
         "noScreen": "None",
-        "screenHint": "Its fields follow the rules of the status it leads to."
+        "screenHint": "Its fields follow the rules of the status it leads to.",
+        "advanced": {
+          "combine": "Combine more conditions",
+          "clear": "Remove all the conditions",
+          "hint": "The transition is offered when the ticket and whoever takes it meet these conditions. Organization administrators always meet what is asked of people.",
+          "inShort": "Offered when",
+          "mode": "How the conditions combine",
+          "modeOf": "How the conditions of group {{place}} combine",
+          "modes": {
+            "all": "All of these",
+            "any": "One of these"
+          },
+          "group": "Group",
+          "removeGroup": "Remove group {{place}}",
+          "condition": "Condition {{place}}",
+          "remove": "Remove condition {{place}}",
+          "removeRef": "Remove {{name}}",
+          "add": "Add a condition",
+          "addGroup": "Add a group",
+          "kinds": {
+            "field": "Value of a field",
+            "assignee": "Assignee",
+            "reporter": "Reporter",
+            "roles": "Role of whoever takes it",
+            "groups": "Group of whoever takes it",
+            "subtasks": "Status of the sub-tasks",
+            "links": "Status of the linked tickets"
+          },
+          "persons": {
+            "current_user": "Whoever takes the transition",
+            "not_current_user": "Someone else, or nobody",
+            "member": "A member",
+            "somebody": "Anyone",
+            "nobody": "Nobody"
+          },
+          "operator": "Comparison",
+          "operators": {
+            "is_empty": "is empty",
+            "is_not_empty": "is filled in",
+            "equals": "is",
+            "not_equals": "is not",
+            "contains": "contains",
+            "not_contains": "does not contain",
+            "less_than": "is less than",
+            "at_most": "is at most",
+            "greater_than": "is more than",
+            "at_least": "is at least",
+            "time": {
+              "less_than": "is before",
+              "at_most": "is on or before",
+              "greater_than": "is after",
+              "at_least": "is on or after"
+            }
+          },
+          "notChecked": "Not ticked",
+          "groupValue": "Group of users",
+          "howMany": "How many",
+          "quantifiers": {
+            "all": "All of them",
+            "any": "At least one",
+            "none": "None"
+          },
+          "relation": "This ticket",
+          "statuses": "Their status",
+          "missing": {
+            "conditions": "Add a condition to this group, or remove it.",
+            "roles": "Choose a role.",
+            "groups": "Choose a group.",
+            "member": "Choose a member.",
+            "field": "Choose a field.",
+            "operator": "Choose a comparison.",
+            "value": "Enter a value.",
+            "statuses": "Choose a status."
+          },
+          "summary": {
+            "and": " and ",
+            "or": ", or ",
+            "orName": " or ",
+            "roles": "whoever takes it has the role {{names}}",
+            "groups": "whoever takes it is in the group {{names}}",
+            "assignee": {
+              "current_user": "it is assigned to whoever takes it",
+              "not_current_user": "it is not assigned to whoever takes it",
+              "member": "it is assigned to {{name}}",
+              "somebody": "it is assigned",
+              "nobody": "it is not assigned"
+            },
+            "reporter": {
+              "current_user": "whoever takes it reported it",
+              "not_current_user": "someone else reported it",
+              "member": "{{name}} reported it",
+              "somebody": "it has a reporter",
+              "nobody": "it has no reporter"
+            },
+            "field": {
+              "ticked": "{{name}} is ticked",
+              "not_ticked": "{{name}} is not ticked",
+              "is_empty": "{{name}} is empty",
+              "is_not_empty": "{{name}} is filled in",
+              "equals": "{{name}} is {{value}}",
+              "not_equals": "{{name}} is not {{value}}",
+              "contains": "{{name}} contains {{value}}",
+              "not_contains": "{{name}} does not contain {{value}}",
+              "less_than": "{{name}} is less than {{value}}",
+              "at_most": "{{name}} is at most {{value}}",
+              "greater_than": "{{name}} is more than {{value}}",
+              "at_least": "{{name}} is at least {{value}}",
+              "time": {
+                "less_than": "{{name}} is before {{value}}",
+                "at_most": "{{name}} is on or before {{value}}",
+                "greater_than": "{{name}} is after {{value}}",
+                "at_least": "{{name}} is on or after {{value}}"
+              }
+            },
+            "subtasks": {
+              "all": "every sub-task is {{statuses}}",
+              "any": "at least one sub-task is {{statuses}}",
+              "none": "no sub-task is {{statuses}}"
+            },
+            "links": {
+              "all": "every ticket linked as “{{relation}}” is {{statuses}}",
+              "any": "at least one ticket linked as “{{relation}}” is {{statuses}}",
+              "none": "no ticket linked as “{{relation}}” is {{statuses}}"
+            }
+          }
+        }
       }
     },
     "screens": {
@@ -2077,7 +2206,8 @@
     },
     "transition": {
       "menu": "Status: {{ status }}. Change it",
-      "to": "The ticket goes to “{{ status }}”."
+      "to": "The ticket goes to “{{ status }}”.",
+      "takes": "What the transition takes"
     },
     "comments": {
       "title": "Comments ({{ count }})",
@@ -2847,7 +2977,8 @@
       "transition_restricted": "You may not run the transition",
       "issue_subtask_moves": "A sub-task moves with its parent only",
       "move_not_mapped": "A type or status is not mapped",
-      "unknown": "Not changed"
+      "unknown": "Not changed",
+      "transition_condition_not_met": "The ticket does not meet the condition of the transition"
     },
     "report": {
       "page": "Bulk action",

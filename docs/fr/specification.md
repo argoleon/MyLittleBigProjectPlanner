@@ -178,6 +178,14 @@ Après le MVP : éditeur graphique par glisser-déposer, conditions avancées, a
 - Un problème qui empêche la publication s'affiche sur le statut ou la transition concernés.
 - Les dernières modifications peuvent être annulées, sauf les retraits, qui demandent une confirmation.
 
+**Conditions avancées des transitions (lot P02)**
+
+- Une condition porte sur la personne qui prend la transition (rôle, groupe), sur le responsable ou le rapporteur, sur la valeur d'un champ, ou sur la catégorie de statut des sous-tâches ou des tickets liés.
+- Les conditions se combinent en groupes imbriqués : toutes, ou au moins une. 50 au plus, sur 5 niveaux. Les rôles et groupes des transitions existantes gardent leur sens : l'un d'eux suffit.
+- Seules les transitions dont la condition est remplie sont proposées. Un refus, dans l'interface, l'API, une action en masse ou le serveur MCP, nomme ce qui n'est pas rempli.
+- Les administrateurs de l'organisation remplissent ce qui est demandé aux personnes, pas ce qui est demandé au ticket.
+- Le ticket est jugé tel qu'il est avant la transition, sans les valeurs saisies dans son écran.
+
 **Tickets**
 
 - Clé lisible `PROJ-123`, unique par tenant. Elle est conservée comme alias si le ticket change de projet.

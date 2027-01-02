@@ -196,7 +196,7 @@ Changes the status of a ticket through its workflow. Scope `tickets:write`.
 {"key": "PLAT-142", "to": "in_review"}
 ```
 
-The workflow and your role decide. A transition you may not run is refused with the reason, and the assistant gets those you may.
+The workflow and your role decide. A transition you may not run, or whose condition the ticket does not meet, is refused with what is missing, and the assistant gets those you may.
 
 ### `add_comment`
 

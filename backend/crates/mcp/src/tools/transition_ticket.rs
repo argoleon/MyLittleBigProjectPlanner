@@ -16,8 +16,8 @@ pub const NAME: &str = "transition_ticket";
 
 const DESCRIPTION: &str = "Change the status of a ticket through a transition of its workflow, as the user. \
 Ask the user to confirm first. Name the status to reach (`to`, its key) or the transition (`transition`, its \
-name or id); `list_options` gives the workflow. The workflow and the user's role decide: a transition they \
-may not run is refused with the reason, and the error lists those they may. Some transitions ask for field \
+name or id); `list_options` gives the workflow. The workflow, the user's role and the state of the ticket decide: a \
+transition refused says what is not met (`conditions`), and the error lists those they may run. Some transitions ask for field \
 values (`fields`, by key). Give `version` to change it only if nobody did since `get_ticket` read it.";
 
 /// Transitions listed in an error.
@@ -136,8 +136,10 @@ fn not_in_workflow(wanted: &Wanted, status: &str, offered: &[Value]) -> ToolErro
 
 /// A transition refused by the API, with those the user may run.
 fn refused(mut error: ToolError, offered: &[Value]) -> ToolError {
-    if matches!(error.code(), "permission.denied" | "validation_failed")
-        && let Some(object) = error.0.as_object_mut()
+    if matches!(
+        error.code(),
+        "permission.denied" | "transition.condition_not_met" | "validation_failed"
+    ) && let Some(object) = error.0.as_object_mut()
     {
         object.insert(
             "available".to_owned(),

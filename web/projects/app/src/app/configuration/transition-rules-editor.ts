@@ -1,4 +1,4 @@
-import { Component, inject, input, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, Injector, afterNextRender, effect, inject, input, signal } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { MatAutocompleteModule, MatAutocompleteSelectedEvent } from '@angular/material/autocomplete';
 import { MatButtonModule } from '@angular/material/button';
@@ -8,7 +8,7 @@ import { MatIconModule } from '@angular/material/icon';
 import { MatInputModule } from '@angular/material/input';
 import { MatSelectModule } from '@angular/material/select';
 import { MatSlideToggleModule } from '@angular/material/slide-toggle';
-import { TranslocoPipe } from '@jsverse/transloco';
+import { TranslocoPipe, TranslocoService } from '@jsverse/transloco';
 import {
   AccessRole,
   Api,
@@ -16,11 +16,16 @@ import {
   ConfigScreen,
   GrantCandidate,
   HolderKind,
+  LocaleService,
   NamedRef,
   TranslatedPipe,
   listTransitionCandidates,
+  Translations,
+  resolveLabel,
 } from 'ui';
 
+import { ConditionGroupEditor } from './condition-group';
+import { GroupDraft, MAX_CONDITIONS, countOf, groupOfWho, groupTexts } from './conditions';
 import {
   ASSIGN_TARGETS,
   COMMENT_MAX,
@@ -40,6 +45,7 @@ import {
 @Component({
   selector: 'app-transition-rules',
   imports: [
+    ConditionGroupEditor,
     MatAutocompleteModule,
     MatButtonModule,
     MatChipsModule,
@@ -57,6 +63,10 @@ import {
 })
 export class TransitionRulesEditor {
   private readonly api = inject(Api);
+  private readonly transloco = inject(TranslocoService);
+  private readonly locale = inject(LocaleService);
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly injector = inject(Injector);
 
   readonly form = input.required<RulesForm>();
   /** The roles of the tenant. */
@@ -72,6 +82,59 @@ export class TransitionRulesEditor {
   protected readonly groupOptions = signal<NamedRef[]>([]);
   protected readonly memberOptions = signal<GrantCandidate[]>([]);
   private searches = 0;
+
+  constructor() {
+    // The dialog touches the conditions and puts the errors of the API on
+    // them: shown here, whose view nothing else tells.
+    const changes = inject(ChangeDetectorRef);
+    effect((onCleanup) => {
+      const events = this.form().controls.group.events.subscribe(() => changes.markForCheck());
+      onCleanup(() => events.unsubscribe());
+    });
+  }
+
+  protected isFull(group: GroupDraft): boolean {
+    return countOf(group) >= MAX_CONDITIONS;
+  }
+
+  /** The roles and groups chosen, to combine with other conditions. */
+  protected combine(): void {
+    const { roleIds, groups, group } = this.form().controls;
+    this.setGroup(groupOfWho(roleIds.value, groups.value));
+    roleIds.setValue([]);
+    groups.setValue([]);
+    group.markAsUntouched();
+    this.focus('app-condition-group mat-select');
+  }
+
+  /** No more conditions: whoever may edit the ticket. */
+  protected clearConditions(): void {
+    this.setGroup(null);
+    this.focus('button.combine');
+  }
+
+  protected setGroup(group: GroupDraft | null): void {
+    this.form().controls.group.setValue(group);
+    this.form().controls.group.markAsDirty();
+  }
+
+  /** What the complete conditions of `group` say. */
+  protected summary(group: GroupDraft): string[] {
+    const label = (labels: Translations) => resolveLabel(labels, this.locale.language());
+    return groupTexts(group, {
+      t: (name, params) => this.transloco.translate(name, params),
+      label,
+      fields: this.fields(),
+      role: (id) => {
+        const role = this.roles().find((r) => r.id === id);
+        return role && label(role.labelTranslations);
+      },
+    });
+  }
+
+  private focus(selector: string): void {
+    afterNextRender(() => this.host.nativeElement.querySelector<HTMLElement>(selector)?.focus(), { injector: this.injector });
+  }
 
   /** The fields "Set a field" can give a value to here. */
   protected settable(): ConfigField[] {

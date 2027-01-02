@@ -549,7 +549,14 @@ pub async fn list(
     let all = repo::load(&mut tx, version).await?;
     let types = types_of(&mut tx, version).await?;
     let language = Language::of(&tx, &accept);
-    let references = references(&mut tx, &language, all.transitions.iter().map(|t| &t.rules)).await?;
+    let fields = infra::fields::list(&mut tx, version).await?;
+    let references = references(
+        &mut tx,
+        &language,
+        &fields,
+        all.transitions.iter().map(|t| &t.rules),
+    )
+    .await?;
     tx.commit().await?;
     let items = all
         .workflows

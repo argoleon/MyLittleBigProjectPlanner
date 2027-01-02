@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 
 import { SESSION, accessibilityViolations, expect, test } from './fixtures';
 
@@ -541,6 +541,59 @@ test('a transition is restricted to a role, requires a field and gets post-funct
           { kind: 'add_comment', text: 'Sent back' },
         ],
       },
+    }),
+  ]);
+});
+
+test('conditions are combined in groups with the keyboard, and read back in words', async ({ page }) => {
+  const sent = await mockConfigurations(page);
+  await page.goto(`/admin/configurations/${SOFTWARE.id}/workflows`);
+  await page.getByRole('button', { name: 'Edit Reject' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Change the transition' });
+  await expect(dialog.locator(':focus')).toHaveCount(1);
+  const choose = async (select: Locator, option: string) => {
+    await select.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('option', { name: option, exact: true }).click();
+    await expect(page.getByRole('option')).toHaveCount(0);
+  };
+  await dialog.getByRole('button', { name: 'Combine more conditions' }).press('Enter');
+  // The focus goes to the first condition.
+  await expect(dialog.getByRole('combobox', { name: 'Condition 1' })).toBeFocused();
+  await choose(dialog.getByRole('combobox', { name: 'Field', exact: true }), 'Remaining work');
+  await dialog.getByLabel('Value').fill('3');
+  await dialog.getByRole('button', { name: 'Add a group' }).press('Enter');
+  await choose(dialog.getByRole('combobox', { name: 'Condition 2.1' }), 'Status of the sub-tasks');
+  await dialog.getByRole('button', { name: 'Add a condition' }).first().press('Enter');
+  await choose(dialog.getByRole('combobox', { name: 'Condition 2.2' }), 'Assignee');
+  await expect(dialog.locator('.summary li')).toHaveText(['Remaining work is 3', 'every sub-task is Done, or it is assigned to whoever takes it']);
+  expect(await accessibilityViolations(page)).toEqual([]);
+  await dialog.getByRole('button', { name: 'Save' }).press('Enter');
+  await expect(page.getByRole('status')).toHaveText('Transition saved in “Standard workflow”.');
+  expect(sent.transitions).toEqual([
+    expect.objectContaining({
+      rules: expect.objectContaining({
+        conditions: {
+          roleIds: [],
+          groupIds: [],
+          group: {
+            mode: 'all',
+            conditions: [
+              { kind: 'field', fieldId: 'f3', operator: 'equals', value: 3 },
+              {
+                kind: 'group',
+                group: {
+                  mode: 'any',
+                  conditions: [
+                    { kind: 'subtasks', quantifier: 'all', statusCategories: ['done'] },
+                    { kind: 'assignee', person: 'current_user' },
+                  ],
+                },
+              },
+            ],
+          },
+        },
+      }),
     }),
   ]);
 });

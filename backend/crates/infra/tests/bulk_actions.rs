@@ -7,6 +7,8 @@
 
 #![allow(clippy::unwrap_used)]
 
+use std::collections::BTreeMap;
+
 use domain::audit::Origin;
 use domain::bulk::Outcome;
 use infra::accounts::TenantRole;
@@ -39,6 +41,7 @@ fn done(outcome: Outcome) -> Done {
         outcome,
         reason: None,
         errors: Vec::new(),
+        conditions: BTreeMap::new(),
         new_key: None,
     }
 }
@@ -113,6 +116,7 @@ async fn a_background_action_counts_down_and_tells_its_requester_once_done() {
         outcome: Outcome::Refused,
         reason: Some(domain::bulk::reason::PERMISSION_DENIED),
         errors: vec![domain::validation::FieldError::new("fields.x", "required")],
+        conditions: BTreeMap::new(),
         new_key: None,
     };
     assert_eq!(

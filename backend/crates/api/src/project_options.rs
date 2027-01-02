@@ -12,7 +12,6 @@
 use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use domain::permissions::Permission;
-use domain::transitions::allowed;
 use infra::fields::Field;
 use infra::uuid::Uuid;
 use infra::workflows::Workflow;
@@ -55,7 +54,8 @@ pub struct OptionTransitionView {
     from_status_id: Option<Uuid>,
     to_status_id: Uuid,
     /// The member may run it: they have `edit` on the project, which is not
-    /// archived, and meet its role or group condition.
+    /// archived, and their roles and groups meet its condition; what it asks
+    /// of the ticket may still refuse it.
     allowed: bool,
 }
 
@@ -161,9 +161,9 @@ pub async fn read(
 ) -> Result<Response, Problem> {
     let project = project_of_key(&state, &mut tx, &key).await?;
     let content = Content::of(&mut tx, project.id).await?;
-    let (actor, admin) = actor(&state, &mut tx, project.id).await?;
+    let actor = actor(&state, &mut tx, project.id).await?;
     let may_edit = ensure_changeable(&project).is_ok()
-        && (admin
+        && (actor.admin
             || permissions::effective(&state, &mut tx, Some(project.id))
                 .await?
                 .contains(Permission::Edit));
@@ -195,7 +195,7 @@ pub async fn read(
                 name: language.label(&t.name_translations),
                 from_status_id: t.from_status_id,
                 to_status_id: t.to_status_id,
-                allowed: may_edit && (admin || allowed(&t.rules.condition, &actor)),
+                allowed: may_edit && t.rules.condition.possible(&actor),
             })
             .collect(),
     };

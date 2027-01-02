@@ -48,6 +48,8 @@ export class IssueStatus {
   });
   protected readonly running = signal(false);
   protected readonly errorKey = signal<string | null>(null);
+  /** What the transition asks that is not met. */
+  protected readonly conditions = signal<readonly string[]>([]);
   protected readonly conflict = signal(false);
 
   /**
@@ -65,6 +67,7 @@ export class IssueStatus {
 
   protected async run(transition: IssueTransition): Promise<void> {
     this.errorKey.set(null);
+    this.conditions.set([]);
     this.conflict.set(false);
     if (transition.fields.length > 0) {
       const data: TransitionDialogData = { ticket: this.issue(), transition };
@@ -91,7 +94,10 @@ export class IssueStatus {
       this.saved.emit(saved);
     } catch (error) {
       if (isApiProblem(error) && error.status === 412) this.conflict.set(true);
-      else this.errorKey.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));
+      else {
+        this.errorKey.set(isApiProblem(error) ? error.translationKey : errorTranslationKey('unknown'));
+        this.conditions.set(isApiProblem(error) ? error.conditions : []);
+      }
     } finally {
       this.running.set(false);
     }

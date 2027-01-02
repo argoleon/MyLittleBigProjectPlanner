@@ -22,6 +22,8 @@ pub mod capacity;
 pub mod captcha;
 pub mod comments;
 mod common_passwords;
+pub mod condition_text;
+pub mod conditions;
 pub mod configuration;
 pub mod conflicts;
 pub mod dashboards;

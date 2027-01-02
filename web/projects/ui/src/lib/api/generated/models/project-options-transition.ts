@@ -9,7 +9,8 @@ export interface ProjectOptionsTransition {
 
   /**
    * The member may run it: they have `edit` on the project, which is not
-   * archived, and meet its role or group condition.
+   * archived, and their roles and groups meet its condition; what it asks
+   * of the ticket may still refuse it.
    */
   allowed: boolean;
 

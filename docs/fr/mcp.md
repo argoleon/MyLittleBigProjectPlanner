@@ -196,7 +196,7 @@ Change le statut d'un ticket en suivant son workflow. Scope `tickets:write`.
 {"key": "PLAT-142", "to": "in_review"}
 ```
 
-Le workflow et votre rôle décident. Une transition que vous ne pouvez pas exécuter est refusée avec la raison, et l'assistant reçoit celles que vous pouvez exécuter.
+Le workflow et votre rôle décident. Une transition que vous ne pouvez pas exécuter, ou dont le ticket ne remplit pas la condition, est refusée avec ce qui manque, et l'assistant reçoit celles que vous pouvez exécuter.
 
 ### `add_comment`
 

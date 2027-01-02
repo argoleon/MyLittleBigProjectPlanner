@@ -78,6 +78,8 @@ interface Cell {
 interface Message {
   readonly key: string;
   readonly params?: Record<string, string>;
+  /** What a transition refused asks that is not met. */
+  readonly conditions?: readonly string[];
 }
 
 /** A card moved, and the column it was moved to. */
@@ -410,7 +412,7 @@ export class BoardPage {
         }
       }
     } catch (error) {
-      this.message.set(this.refusal(error, card, column));
+      this.message.set({ ...this.refusal(error, card, column), conditions: isApiProblem(error) ? error.conditions : [] });
     } finally {
       if (this.moving() === card.id) this.moving.set(null);
       this.follow.set({ card, column });

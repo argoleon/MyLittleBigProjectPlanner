@@ -146,6 +146,14 @@ impl Language {
         domain::i18n::resolve(translations, self.locale, &self.fallback).map(str::to_owned)
     }
 
+    /// The texts of `translations` in this language, else in English.
+    pub(crate) fn texts(&self, mut translations: BTreeMap<String, Vec<String>>) -> Vec<String> {
+        translations
+            .remove(self.locale)
+            .or_else(|| translations.remove("en"))
+            .unwrap_or_default()
+    }
+
     fn view(&self, role: Role, grant_count: u64) -> RoleView {
         let label = self.label(&role.label_translations);
         RoleView {

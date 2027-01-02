@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE bulk_action_item\n        SET outcome = $2, reason = $3, errors = $4, new_key = $5, conditions = $6, done_at = now()\n        WHERE id = $1 AND outcome IS NULL\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "66ff152e195773850ba16c0e3229410f690a2d41d36693541bc8339316f5d19a"
+}

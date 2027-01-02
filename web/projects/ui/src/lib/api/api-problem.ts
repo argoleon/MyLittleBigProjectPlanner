@@ -67,6 +67,8 @@ export class ApiProblem extends Error {
     readonly overload: OverloadProblem | null = null,
     /** For time slots refused (code time_slot.conflict): the slots overlapping another booking. */
     readonly slots: SlotProblem | null = null,
+    /** For a transition refused: what is not met of its condition, in the user's language. */
+    readonly conditions: readonly string[] = [],
   ) {
     super(`${status} ${code}: ${title}`);
   }
@@ -101,6 +103,7 @@ export class ApiProblem extends Error {
         parseQueryProblem(body['query']),
         parseOverloadProblem(body['overload']),
         parseSlotProblem(body['slots']),
+        Array.isArray(body['conditions']) ? body['conditions'].filter((c) => typeof c === 'string') : [],
       );
     }
     // Not a Problem Details body, or a code this client does not know yet.

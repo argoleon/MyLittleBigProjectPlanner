@@ -18,13 +18,18 @@ export interface GetBulkAction$Params {
   id: string;
 
 /**
+ * Language of the conditions not met
+ */
+  'Accept-Language'?: (string | null);
+
+/**
  * Only the tickets with this outcome (`refused`: the failures); the
  * counts stay those of all.
  */
   outcome?: BulkOutcome;
 
 /**
- * Comma-separated fields to return of each element of `items`, e.g. `errors,issueId`. Default: every field. An unknown name: 400 `invalid_query`.
+ * Comma-separated fields to return of each element of `items`, e.g. `conditions,errors`. Default: every field. An unknown name: 400 `invalid_query`.
  */
   fields?: string;
 }
@@ -33,6 +38,7 @@ export function getBulkAction(http: HttpClient, rootUrl: string, params: GetBulk
   const rb = new RequestBuilder(rootUrl, getBulkAction.PATH, 'get');
   if (params) {
     rb.path('id', params.id, {});
+    rb.header('Accept-Language', params['Accept-Language'], {});
     rb.query('outcome', params.outcome, {});
     rb.query('fields', params.fields, {});
   }

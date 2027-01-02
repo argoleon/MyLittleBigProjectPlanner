@@ -74,6 +74,7 @@ export const ERROR_CODE: ErrorCode[] = [
   'calendar.name_taken',
   'board.name_taken',
   'board.no_transition',
+  'transition.condition_not_met',
   'board.not_scrum',
   'sprint.closed',
   'sprint.not_future',

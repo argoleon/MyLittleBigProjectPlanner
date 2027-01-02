@@ -195,6 +195,7 @@ describe('the report of a bulk action', () => {
           { issueId: 'i2', key: 'PLAT-2', outcome: 'with_parent', errors: [] },
           { issueId: 'i3', key: 'PLAT-4', outcome: 'refused', reason: 'validation_failed', errors: [{ field: 'fields.x', code: 'required' }] },
           { issueId: 'i4', key: 'PLAT-5', outcome: null, errors: [] },
+          { issueId: 'i5', key: 'PLAT-6', outcome: 'refused', reason: 'transition.condition_not_met', errors: [], conditions: ['every sub-task is Done', 'Risk is filled in'] },
         ],
       }),
     );
@@ -210,6 +211,7 @@ describe('the report of a bulk action', () => {
       'PLAT-2 Moved with its parent',
       'PLAT-4 A value is refused (fields.x)',
       'PLAT-5 Waiting',
+      'PLAT-6 The ticket does not meet the condition of the transition (every sub-task is Done, Risk is filled in)',
     ]);
     expect(root.querySelector('a')?.getAttribute('href')).toBe('/issues/CRM-1');
     expect(root.querySelector('.counts')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
@@ -222,10 +224,10 @@ describe('the report of a bulk action', () => {
     const toggle = root.querySelector<HTMLButtonElement>('.only-refused button[role="switch"]');
     toggle?.click();
     await fixture.whenStable();
-    expect(Array.from(root.querySelectorAll('tbody tr td.key')).map((cell) => cell.textContent?.trim())).toEqual(['PLAT-4']);
+    expect(Array.from(root.querySelectorAll('tbody tr td.key')).map((cell) => cell.textContent?.trim())).toEqual(['PLAT-4', 'PLAT-6']);
     toggle?.click();
     await fixture.whenStable();
-    expect(root.querySelectorAll('tbody tr').length).toBe(4);
+    expect(root.querySelectorAll('tbody tr').length).toBe(5);
   });
 
   it('offers the refused ones alone only when some are, among others', async () => {
